@@ -1,0 +1,60 @@
+version: "2"
+
+linters:
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - revive
+    - sqlclosecheck
+    - unconvert
+    - unparam
+  settings:
+    # Layering rules from ARCHITECTURE.md. domain imports nothing from the
+    # project, service never sees HTTP, and only cmd/ wires HTTP in.
+    depguard:
+      rules:
+        domain:
+          files: ["**/internal/domain/**"]
+          deny:
+            - pkg: github.com/alterbeken/corong/api/internal
+              desc: domain holds plain types and rules and imports nothing from the project
+        service:
+          files: ["**/internal/service/**"]
+          deny:
+            - pkg: github.com/alterbeken/corong/api/internal/http
+              desc: services must not know about HTTP
+        repo:
+          files: ["**/internal/repo/**"]
+          deny:
+            - pkg: github.com/alterbeken/corong/api/internal/http
+              desc: repos must not know about HTTP
+            - pkg: github.com/alterbeken/corong/api/internal/service
+              desc: services call repos, not the other way round
+        http-is-a-leaf:
+          files: ["**/internal/**", "!**/internal/http/**"]
+          deny:
+            - pkg: github.com/alterbeken/corong/api/internal/http
+              desc: only cmd/ and internal/http may import internal/http
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+  exclusions:
+    generated: strict
+    presets:
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/alterbeken/corong
+  exclusions:
+    generated: strict
