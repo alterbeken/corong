@@ -34,7 +34,8 @@ fails the lint if `domain` imports anything from the project, if `service` or
 `repo` import `http`, or if anything outside `cmd/` and `internal/http` imports
 `internal/http`.
 
-**PostgreSQL 18, not 19.** 19.0 came out in November 2026. Hosted Postgres
+**PostgreSQL 18, not 19.** 19.0 came out in November 2026 (as of December
+2026, according to endoflife.date). Hosted Postgres
 providers usually offer a new major some months after release, and 18 already
 has the one feature I was waiting for, a built-in `uuidv7()`. I will move to 19
 once the host I deploy to supports it.
@@ -51,11 +52,12 @@ They are not in `api/go.mod`, so the API's dependency list only contains what
 the API itself uses. oapi-codegen is the exception: it is a `tool` in `go.mod`
 because `go generate` calls it from inside the module.
 
-**TypeScript 6 and ESLint 9 on the web side.** TypeScript 7 is out, but
-typescript-eslint supports only up to 6.0, and type-aware lint rules matter
-more to me than a faster compiler. ESLint 10 is out too, but
-eslint-plugin-jsx-a11y does not support it yet, and I want its accessibility
-rules. I will revisit both when the plugins catch up.
+**TypeScript 6 and ESLint 9 on the web side.** TypeScript 7 came out in July
+2026 and ESLint 10 in February 2026 (as of December 2026, according to npm).
+typescript-eslint supports TypeScript only up to 6.0, and type-aware lint rules
+matter more to me than a faster compiler. eslint-plugin-jsx-a11y does not
+support ESLint 10 yet, and I want its accessibility rules. I will revisit both
+when the plugins catch up.
 
 **The first migration only enables `pg_stat_statements`.** It is the tool I use
 to measure the analytics queries later, and it keeps tables out of the
