@@ -18,6 +18,10 @@ var (
 	// ErrSessionChanged means the page was loaded in another session than the
 	// one that sent the request.
 	ErrSessionChanged = errors.New("the session has changed")
+	ErrBadSignature   = errors.New("missing, wrong or expired signature")
+	// ErrIdempotencyKeyReused means the key came with a different request before.
+	ErrIdempotencyKeyReused = errors.New("idempotency key was used for another request")
+	ErrFileImported         = errors.New("this file was imported before")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can
