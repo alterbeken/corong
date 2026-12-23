@@ -3,6 +3,8 @@ import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'reac
 
 import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
+import { ImportPage } from '../features/imports/ImportPage'
+import { NewImport } from '../features/imports/NewImport'
 import { LeadPage } from '../features/leads/LeadPage'
 import { Leads } from '../features/leads/Leads'
 import { NewLead } from '../features/leads/NewLead'
@@ -64,6 +66,8 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
             { path: '/prospek/baru', element: <NewLead api={api} /> },
             { path: '/prospek/:leadId', element: <LeadPage api={api} /> },
             { path: '/sumber', element: <ReferenceData api={api} /> },
+            { path: '/impor', element: <NewImport api={api} /> },
+            { path: '/impor/:importId', element: <ImportPage api={api} /> },
             { path: '/anggota', element: <Members api={api} /> },
           ],
         },
