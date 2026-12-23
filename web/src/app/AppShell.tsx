@@ -39,7 +39,7 @@ function SignOut({ session }: { session: Session }) {
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button variant="secondary" disabled={progress === 'busy'} onClick={() => void signOut()}>
+      <Button variant="secondary" busy={progress === 'busy'} onClick={() => void signOut()}>
         {t(progress === 'busy' ? 'signOut.busy' : 'signOut.action')}
       </Button>
       {progress === 'failed' && <Notice tone="error">{t('signOut.failed')}</Notice>}
@@ -83,7 +83,7 @@ function Shell({ api, session, loaded }: ShellProps & { loaded: Me }) {
     <div className="lg:flex">
       <a
         href={`#${contentId}`}
-        className="rounded-nota sr-only bg-tinta px-3.5 py-1.5 font-semibold text-kertas focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10"
+        className="rounded-nota sr-only bg-tinta font-semibold text-kertas focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10 focus:px-3.5 focus:py-1.5"
       >
         {t('nav.skip')}
       </a>
@@ -123,6 +123,8 @@ function Shell({ api, session, loaded }: ShellProps & { loaded: Me }) {
                       end={path === '/'}
                       onClick={() => {
                         setMenuOpen(false)
+                        // The link disappears with the menu.
+                        content.current?.focus({ preventScroll: true })
                       }}
                       className="flex min-h-9 items-center border-l-2 border-transparent px-2.5 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold"
                     >

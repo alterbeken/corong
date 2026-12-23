@@ -8,11 +8,12 @@ import { PasswordField } from '../../components/PasswordField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import { ApiError } from '../../lib/api/errors'
+import { failureMessage } from '../../lib/api/failureMessage'
 import type { Session } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
 import { zodResolver } from '../../lib/zodResolver'
 import { AuthLayout } from './AuthLayout'
-import { failureMessage, showFieldErrors } from './failures'
+import { showFieldErrors } from './failures'
 
 // Only what is missing. Whether the rest is right is for the API to say.
 const schema = z.object({
@@ -79,7 +80,7 @@ export function SignIn({ session }: { session: Session }) {
           {...register('password')}
         />
         <div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy}>
             {busy ? t('signIn.busy') : t('signIn.submit')}
           </Button>
         </div>

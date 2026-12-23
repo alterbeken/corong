@@ -1,7 +1,8 @@
-import { useRevalidator } from 'react-router'
+import { useRevalidator, useRouteError } from 'react-router'
 
 import { Button } from '../components/Button'
 import { TextLink } from '../components/TextLink'
+import { ApiError } from '../lib/api/errors'
 import { t } from '../lib/i18n'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -18,12 +19,14 @@ export function Loading() {
 export function LoadFailed() {
   usePageTitle(t('loadFailed.title'))
   const { revalidate, state } = useRevalidator()
+  // Anything else may be the connection or a fault in the app itself.
+  const refused = useRouteError() instanceof ApiError
 
   return (
     <main className={layout}>
       <h1 className="text-title font-semibold">{t('loadFailed.title')}</h1>
-      <p className="max-w-prose">{t('loadFailed.advice')}</p>
-      <Button disabled={state === 'loading'} onClick={() => void revalidate()}>
+      <p className="max-w-prose">{t(refused ? 'failure.server' : 'loadFailed.advice')}</p>
+      <Button busy={state === 'loading'} onClick={() => void revalidate()}>
         {t('action.retry')}
       </Button>
     </main>

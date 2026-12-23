@@ -124,6 +124,16 @@ describe('registration page', () => {
     expect(field('field.organizationName')).toHaveFocus()
   })
 
+  it('asks for a password before judging its length', async () => {
+    await openAndFill()
+    fill('field.password', '')
+    press('register.submit')
+
+    await waitFor(() => {
+      expect(field('field.password')).toHaveAccessibleDescription(t('field.required'))
+    })
+  })
+
   it('puts objections of the API next to their fields', async () => {
     await openAndFill()
     server.use(

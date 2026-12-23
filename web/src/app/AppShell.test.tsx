@@ -73,6 +73,18 @@ describe('app shell', () => {
     expect(screen.getByRole('main')).toHaveFocus()
   })
 
+  it('moves focus out of the menu when the page is already open', async () => {
+    fake.signedInBefore()
+    renderApp('/')
+    await heading(t('overview.title'))
+    fireEvent.click(screen.getByRole('button', { name: t('nav.open') }))
+    const link = within(nav()).getByRole('link', { name: t('overview.title') })
+    link.focus()
+    fireEvent.click(link)
+
+    expect(screen.getByRole('main')).toHaveFocus()
+  })
+
   it('goes to a plain sign-in page after signing out', async () => {
     fake.signedInBefore()
     server.use(http.get(membersUrl, () => HttpResponse.json({ items: members })))
@@ -142,7 +154,7 @@ describe('member list', () => {
       http.get(membersUrl, () => (broken ? problem(404) : HttpResponse.json({ items: members }))),
     )
     renderApp('/anggota')
-    expect(await screen.findByRole('alert')).toHaveTextContent(t('members.failed'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
 
     broken = false
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))

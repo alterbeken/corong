@@ -30,7 +30,3 @@ export function showFieldErrors<Values extends FieldValues>(
   }
   return shown
 }
-
-export function failureMessage(error: unknown): string {
-  return t(error instanceof ApiError ? 'failure.server' : 'failure.network')
-}
