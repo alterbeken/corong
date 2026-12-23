@@ -24,6 +24,9 @@ const SessionTTL = 30 * 24 * time.Hour
 
 const slugAttempts = 5
 
+// Refresh and logout finish even if the client goes away, within this limit.
+const revokeTimeout = 5 * time.Second
+
 // The values the check on sessions.revoke_reason allows.
 const (
 	revokedByLogout = "logout"
@@ -164,10 +167,13 @@ func (s *Auth) Login(ctx context.Context, email, password, userAgent string) (Is
 // Refresh replaces a refresh token with a new one. A token that was already
 // used means two parties hold copies of it, so the session ends for both.
 func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) {
+	ctx, cancel := detach(ctx)
+	defer cancel()
+
 	hash := auth.HashRefreshToken(token)
 	now := s.Now()
 	var issued IssuedTokens
-	reused := false
+	var reused *queries.Session
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
 		session, err := q.LockSessionByToken(ctx, hash)
 		if repo.IsNotFound(err) {
@@ -186,11 +192,7 @@ func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) 
 		}
 		if current.UsedAt != nil {
 			// Returns nil on purpose: the revocation has to be committed.
-			reused = true
-			s.Logger.WarnContext(ctx, "refresh token reused, session revoked",
-				slog.String("session_id", session.ID.String()),
-				slog.String("user_id", session.UserID.String()),
-			)
+			reused = &session
 			return revoke(ctx, q, session, revokedForReuse, now)
 		}
 
@@ -203,7 +205,11 @@ func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) 
 	if err != nil {
 		return IssuedTokens{}, err
 	}
-	if reused {
+	if reused != nil {
+		s.Logger.WarnContext(ctx, "refresh token reused, session revoked",
+			slog.String("session_id", reused.ID.String()),
+			slog.String("user_id", reused.UserID.String()),
+		)
 		return IssuedTokens{}, domain.ErrUnauthenticated
 	}
 	return issued, nil
@@ -246,6 +252,9 @@ func (s *Auth) Profile(ctx context.Context, actor domain.Actor) (queries.GetProf
 // Logout revokes the session behind the token. An unknown token or an already
 // revoked session is fine, the user is signed out either way.
 func (s *Auth) Logout(ctx context.Context, token string) error {
+	ctx, cancel := detach(ctx)
+	defer cancel()
+
 	return s.Store.InTx(ctx, func(q *queries.Queries) error {
 		session, err := q.LockSessionByToken(ctx, auth.HashRefreshToken(token))
 		if repo.IsNotFound(err) {
@@ -256,6 +265,12 @@ func (s *Auth) Logout(ctx context.Context, token string) error {
 		}
 		return revoke(ctx, q, session, revokedByLogout, s.Now())
 	})
+}
+
+// detach keeps a closed tab from rolling back a revocation. Someone who signs
+// out on a shared computer and closes the browser must really be signed out.
+func detach(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.WithoutCancel(ctx), revokeTimeout)
 }
 
 func revoke(ctx context.Context, q *queries.Queries, session queries.Session, reason string, now time.Time) error {

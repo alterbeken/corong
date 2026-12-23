@@ -28,4 +28,11 @@ func (s *Store) InTx(ctx context.Context, fn func(q *queries.Queries) error) err
 	})
 }
 
+// TimezoneExists is written by hand because sqlc does not know the system view.
+func (s *Store) TimezoneExists(ctx context.Context, name string) (bool, error) {
+	var exists bool
+	err := s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)", name).Scan(&exists)
+	return exists, err
+}
+
 func IsNotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

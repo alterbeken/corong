@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -83,7 +84,8 @@ func TestPostgresRefreshNeedsCookieAndHeader(t *testing.T) {
 	}
 	withoutCookie := func(r *http.Request) { r.Header.Set("X-Corong-Client", "web") }
 	assert.Equal(t, http.StatusUnauthorized, a.do(http.MethodPost, "/api/v1/auth/refresh", nil, withoutCookie).Code)
-	assert.Equal(t, http.StatusUnauthorized, a.refresh(&http.Cookie{Name: refreshCookie, Value: "made-up"}).Code)
+	madeUp := &http.Cookie{Name: refreshCookie, Value: "made-up"} //nolint:gosec // sent by the client, flags do not apply
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(madeUp).Code)
 
 	assert.Equal(t, http.StatusOK, a.refresh(s.refresh).Code, "none of the above touched the session")
 }
@@ -102,5 +104,18 @@ func TestPostgresLogout(t *testing.T) {
 		assert.Negative(t, cookies[0].MaxAge)
 	}
 	assert.Equal(t, http.StatusUnauthorized, a.refresh(s.refresh).Code)
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'logout'"))
+}
+
+func TestPostgresLogoutSurvivesDisconnect(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	a.do(http.MethodPost, "/api/v1/auth/logout", nil, withRefresh(s.refresh),
+		func(r *http.Request) { *r = *r.WithContext(gone) })
+
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'logout'"))
 }

@@ -82,6 +82,11 @@ replacement.
   for now. Login does not reveal it, neither in the answer nor by its timing.
 - Three queries run before an organization is known and so do not filter on it:
   the user by email, their oldest membership, and the session by token hash.
+  `refresh_tokens` has no `org_id` of its own. A token is only reached through its
+  hash or its session, and the isolation test does not compare that table.
+- Any site on a sibling subdomain could set its own `corong_refresh` cookie and
+  sign a visitor in to the wrong account. The app's parent domain must not host
+  anything I do not control.
 - `Secure` cookies work on `http://localhost` in Chrome and Firefox. Safari drops
   them, so local development in Safari needs HTTPS.
 - Expired sessions stay in the table until a cleanup job exists.

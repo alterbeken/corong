@@ -10,8 +10,6 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
-	// Timezone names have to resolve on hosts without a timezone database too.
-	_ "time/tzdata"
 
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
