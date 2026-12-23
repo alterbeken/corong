@@ -4,17 +4,22 @@ GOOSE_VERSION         := v3.30.2
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION   := v1.11.0
 GITLEAKS_VERSION      := v8.30.1
+SQLC_VERSION          := 1.31.1
 
 GOOSE         := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 GITLEAKS      := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 
+# From its image: building sqlc from source pulls in several database engines.
+# MSYS_NO_PATHCONV stops Git Bash from rewriting /src into a Windows path.
+SQLC := MSYS_NO_PATHCONV=1 docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR)/api:/src" -w /src sqlc/sqlc:$(SQLC_VERSION)
+
 # The database in docker-compose.yml, as seen from the host.
 LOCAL_DATABASE_URL := postgres://corong:corong@localhost:5432/corong?sslmode=disable
 
 MIGRATIONS := db/migrations
-GENERATED  := api/internal/http/oapi/oapi.gen.go web/src/lib/api/schema.gen.ts
+GENERATED  := api/internal/repo/queries api/internal/http/oapi/oapi.gen.go web/src/lib/api/schema.gen.ts
 
 # Spelled with character classes so the pattern does not match this file.
 HISTORY_PATTERN := cl[a]ude|anthr[o]pic|op[e]nai|chatg[p]t|cop[i]lot|gem[i]ni|curs[o]r (ai|ide)|\.curs[o]r|co-auth[o]red-by|gener[a]ted (with|by)
@@ -45,8 +50,12 @@ db-up: ## Start only Postgres and wait until it accepts connections
 down: ## Stop the local stack, keeping the database volume
 	docker compose down
 
+.PHONY: sqlc
+sqlc: ## Regenerate Go code from api/db/queries
+	$(SQLC) generate
+
 .PHONY: gen
-gen: ## Regenerate the Go server and TS client from api/openapi.yaml
+gen: sqlc ## Regenerate query code, the Go server and the TS client
 	cd api && go generate ./...
 	cd web && npm run gen
 
@@ -122,6 +131,6 @@ build: ## Build the API binary and the web bundle
 check-history: ## Fail if any commit or tracked file mentions an assistant or tool
 	@if git log --all --format='%an <%ae>%n%cn <%ce>%n%B' | grep -iE '$(HISTORY_PATTERN)'; then \
 		echo "history check failed"; exit 1; fi
-	@if git grep -iE '$(TREE_PATTERN)' -- . ':!*.gen.go' ':!*.gen.ts'; then \
+	@if git grep -iE '$(TREE_PATTERN)' -- . ':!*.gen.go' ':!*.gen.ts' ':!api/internal/repo/queries'; then \
 		echo "tree check failed"; exit 1; fi
 	@echo "history and tree are clean"

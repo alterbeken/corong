@@ -1,0 +1,43 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries
+    gen:
+      go:
+        package: queries
+        out: internal/repo/queries
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        emit_empty_slices: true
+        overrides:
+          - db_type: citext
+            go_type: string
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - column: organizations.id
+            go_type: &org_id github.com/alterbeken/corong/api/internal/domain.OrgID
+          - column: memberships.org_id
+            go_type: *org_id
+          - column: sessions.org_id
+            go_type: *org_id
+          - column: users.id
+            go_type: &user_id github.com/alterbeken/corong/api/internal/domain.UserID
+          - column: memberships.user_id
+            go_type: *user_id
+          - column: sessions.user_id
+            go_type: *user_id
+          - column: sessions.id
+            go_type: &session_id github.com/alterbeken/corong/api/internal/domain.SessionID
+          - column: refresh_tokens.session_id
+            go_type: *session_id
+          - column: memberships.role
+            go_type: github.com/alterbeken/corong/api/internal/domain.Role
