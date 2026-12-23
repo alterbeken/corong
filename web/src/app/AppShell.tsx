@@ -8,6 +8,7 @@ import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
 import { meQuery } from './queries'
+import { pageLayout } from './pageLayout'
 import { Loading } from './StatusPages'
 import type { Me, ShellData } from './useMe'
 
@@ -62,6 +63,15 @@ export function AppShell({ api, session }: ShellProps) {
   // previous session. A click on it would act for the new one.
   if (sessionId !== currentId) return <Loading />
   return <Shell api={api} session={session} loaded={me} sessionId={sessionId} />
+}
+
+export function ShellIfSignedIn(props: ShellProps) {
+  if (useLoaderData<ShellData | null>() !== null) return <AppShell {...props} />
+  return (
+    <main className={pageLayout}>
+      <Outlet />
+    </main>
+  )
 }
 
 function Shell({

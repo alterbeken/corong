@@ -76,6 +76,7 @@ const shots: Shot[] = [
     },
   },
   { name: 'tidak-ada', path: '/tidak-ada' },
+  { name: 'tidak-ada-di-dalam', path: '/tidak-ada', signedIn: true },
   { name: 'ringkasan', path: '/', signedIn: true },
   {
     name: 'menu',
