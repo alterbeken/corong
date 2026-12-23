@@ -22,11 +22,13 @@ VALUES ($1, $2, $3, $4);
 
 -- name: GetOldestMembership :one
 -- Decides which organization a login opens. It runs before the organization is
--- known, which is why it filters on the user only.
+-- known, which is why it filters on the user only. The lock keeps the membership
+-- from being removed before the session that points at it exists.
 SELECT * FROM memberships
 WHERE user_id = $1
 ORDER BY created_at, org_id
-LIMIT 1;
+LIMIT 1
+FOR KEY SHARE;
 
 -- name: ListMembers :many
 SELECT u.id, u.email, u.display_name, m.role, m.created_at AS joined_at

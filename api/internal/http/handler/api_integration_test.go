@@ -22,7 +22,7 @@ import (
 	"github.com/alterbeken/corong/api/internal/testdb"
 )
 
-const testPassword = "kopi tubruk pagi"
+const testPassword = "kopi tubruk pagi" //nolint:gosec // only used against throwaway databases
 
 // testAPI is the whole server on a real database, with a clock tests can move.
 type testAPI struct {

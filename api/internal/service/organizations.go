@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/repo"
@@ -40,8 +39,16 @@ func (s *Organizations) Update(ctx context.Context, actor domain.Actor, c Organi
 	if err := actor.Require(domain.PermOrgUpdate); err != nil {
 		return queries.Organization{}, err
 	}
-	if c.Timezone != nil && !validTimezone(*c.Timezone) {
-		return queries.Organization{}, domain.Invalid("timezone", "unknown_timezone", "must be an IANA timezone such as Asia/Jakarta")
+	if c.Timezone != nil {
+		// Postgres is asked because it does the date math. Go knows names that
+		// the Postgres image does not have, such as US/Pacific.
+		known, err := s.store.TimezoneExists(ctx, *c.Timezone)
+		if err != nil {
+			return queries.Organization{}, fmt.Errorf("check timezone: %w", err)
+		}
+		if !known {
+			return queries.Organization{}, domain.Invalid("timezone", "unknown_timezone", "must be an IANA timezone such as Asia/Jakarta")
+		}
 	}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
@@ -54,15 +61,6 @@ func (s *Organizations) Update(ctx context.Context, actor domain.Actor, c Organi
 		return org, fmt.Errorf("update organization: %w", err)
 	}
 	return org, nil
-}
-
-// validTimezone also refuses "Local", which Go accepts and Postgres does not.
-func validTimezone(name string) bool {
-	if name == "" || name == "Local" {
-		return false
-	}
-	_, err := time.LoadLocation(name)
-	return err == nil
 }
 
 func (s *Organizations) Members(ctx context.Context, actor domain.Actor) ([]queries.ListMembersRow, error) {

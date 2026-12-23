@@ -67,10 +67,12 @@ SELECT org_id, user_id, role, created_at FROM memberships
 WHERE user_id = $1
 ORDER BY created_at, org_id
 LIMIT 1
+FOR KEY SHARE
 `
 
 // Decides which organization a login opens. It runs before the organization is
-// known, which is why it filters on the user only.
+// known, which is why it filters on the user only. The lock keeps the membership
+// from being removed before the session that points at it exists.
 func (q *Queries) GetOldestMembership(ctx context.Context, userID domain.UserID) (Membership, error) {
 	row := q.db.QueryRow(ctx, getOldestMembership, userID)
 	var i Membership

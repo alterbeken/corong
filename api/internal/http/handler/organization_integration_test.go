@@ -74,6 +74,7 @@ func TestPostgresOrganizationUpdate(t *testing.T) {
 	for _, tt := range []struct{ field, value, code string }{
 		{"timezone", "Asia/Bandung", "unknown_timezone"},
 		{"timezone", "Local", "unknown_timezone"},
+		{"timezone", "US/Pacific", "unknown_timezone"},
 		{"timezone", "../../etc/passwd", "unknown_timezone"},
 		{"timezone", "", "required"},
 		{"name", "", "required"},

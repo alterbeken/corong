@@ -17,9 +17,10 @@ import (
 	"github.com/alterbeken/corong/api/internal/domain"
 )
 
-// argon2id with the first setting OWASP lists. 19 MiB per hash is affordable on
+// argon2id with the minimum OWASP recommends. 19 MiB per hash is affordable on
 // a small instance. Every hash records its own parameters, so raising these
-// later does not break existing passwords.
+// later does not break existing passwords. Raising them also needs a rehash at
+// login: old hashes would verify faster than the decoy for unknown emails.
 const (
 	argonMemoryKiB = 19 * 1024
 	argonTime      = 2
