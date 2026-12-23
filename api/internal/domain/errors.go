@@ -1,0 +1,40 @@
+package domain
+
+import (
+	"errors"
+	"strings"
+)
+
+var (
+	// ErrInvalidCredentials covers both an unknown email and a wrong password.
+	// Callers must not tell the two apart.
+	ErrInvalidCredentials = errors.New("invalid credentials")
+	ErrUnauthenticated    = errors.New("not signed in")
+	ErrForbidden          = errors.New("not allowed for this role")
+	ErrNoOrganization     = errors.New("user has no organization")
+	ErrEmailTaken         = errors.New("email already registered")
+)
+
+// FieldError describes one rejected input. Code is stable, so the web app can
+// translate it. Message is for people reading the API response.
+type FieldError struct {
+	Field   string
+	Code    string
+	Message string
+}
+
+type ValidationError struct {
+	Fields []FieldError
+}
+
+func (e *ValidationError) Error() string {
+	names := make([]string, len(e.Fields))
+	for i, f := range e.Fields {
+		names[i] = f.Field + ": " + f.Code
+	}
+	return "invalid input: " + strings.Join(names, ", ")
+}
+
+func Invalid(field, code, message string) error {
+	return &ValidationError{Fields: []FieldError{{Field: field, Code: code, Message: message}}}
+}
