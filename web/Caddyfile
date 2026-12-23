@@ -6,7 +6,8 @@
 :8080 {
 	encode zstd gzip
 
-	handle_path /api/* {
+	@api path /api/* /readyz
+	handle @api {
 		reverse_proxy {$API_UPSTREAM:api:8080}
 	}
 
