@@ -13,6 +13,11 @@ var (
 	ErrForbidden          = errors.New("not allowed for this role")
 	ErrNoOrganization     = errors.New("user has no organization")
 	ErrEmailTaken         = errors.New("email already registered")
+	// ErrNotFound is also the answer for something in another organization.
+	ErrNotFound = errors.New("not found")
+	// ErrSessionChanged means the page was loaded in another session than the
+	// one that sent the request.
+	ErrSessionChanged = errors.New("the session has changed")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can
