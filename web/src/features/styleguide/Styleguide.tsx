@@ -315,7 +315,11 @@ export default function Styleguide() {
           <Button busy>Sedang masuk…</Button>
         </div>
         <p>
-          Tautan di dalam kalimat: <TextLink to="/styleguide">buka panduan gaya</TextLink>.
+          Tautan di dalam kalimat:{' '}
+          <TextLink inline to="/styleguide">
+            buka panduan gaya
+          </TextLink>
+          .
         </p>
       </Section>
 
