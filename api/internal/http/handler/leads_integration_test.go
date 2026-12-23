@@ -134,6 +134,26 @@ func TestPostgresMoveLead(t *testing.T) {
 	assert.Equal(t, []string{"value_idr out_of_range"}, a.fieldCodes(a.post(events, s.access, map[string]any{"stage": "won", "value_idr": -1})))
 }
 
+// The second server's clock is behind the first one's.
+func TestPostgresMoveLeadWithEarlierClock(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	events := leadsPath + "/" + a.newLead(s.access, a.newSource(s.access, "Website"), nil) + "/events"
+
+	a.now = a.now.Add(3 * time.Minute)
+	a.must(http.StatusCreated, a.post(events, s.access, map[string]any{"stage": "contacted"}))
+	a.now = a.now.Add(3 * time.Minute)
+	a.must(http.StatusCreated, a.post(events, s.access, map[string]any{"stage": "qualified"}))
+	a.now = a.now.Add(-2 * time.Second)
+	detail := a.must(http.StatusCreated, a.post(events, s.access, map[string]any{"stage": "proposal"}))
+
+	timeline := detail["events"].([]any)
+	last := timeline[len(timeline)-1].(map[string]any)
+	assert.Equal(t, "proposal", last["stage_to"])
+	assert.Equal(t, "2026-03-02T09:06:00Z", last["occurred_at"])
+}
+
 func TestPostgresCreateLeadRefusals(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t)
