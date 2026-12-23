@@ -11,7 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var testSecret = strings.Repeat("s", minJWTSecretLen)
+var (
+	testSecret     = strings.Repeat("s", minSecretLen)
+	testDataSecret = strings.Repeat("d", minSecretLen)
+)
 
 func envFrom(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
@@ -21,6 +24,7 @@ func TestLoadDefaults(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
 		"DATABASE_URL": "postgres://localhost:5432/corong",
 		"JWT_SECRET":   testSecret,
+		"DATA_SECRET":  testDataSecret,
 	}))
 	require.NoError(t, err)
 
@@ -36,6 +40,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"HTTP_ADDR":        "0.0.0.0:9000",
 		"DATABASE_URL":     "postgresql://db.internal/corong?sslmode=require",
 		"JWT_SECRET":       testSecret,
+		"DATA_SECRET":      testDataSecret,
 		"LOG_LEVEL":        "warn",
 		"SHUTDOWN_TIMEOUT": "30s",
 	}))
@@ -44,12 +49,13 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, EnvProd, cfg.Env)
 	assert.Equal(t, "0.0.0.0:9000", cfg.HTTPAddr)
 	assert.Equal(t, []byte(testSecret), cfg.JWTSecret)
+	assert.Equal(t, []byte(testDataSecret), cfg.DataSecret)
 	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
 	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
 }
 
 func TestLoadRejects(t *testing.T) {
-	valid := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret}
+	valid := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}
 
 	tests := []struct {
 		name    string
@@ -61,6 +67,8 @@ func TestLoadRejects(t *testing.T) {
 		{"mysql url", "DATABASE_URL", "mysql://localhost/corong", "DATABASE_URL: must be a postgres:// URL"},
 		{"missing secret", "JWT_SECRET", "", "JWT_SECRET: required"},
 		{"short secret", "JWT_SECRET", testSecret[1:], "JWT_SECRET: must be at least 32 bytes"},
+		{"missing data secret", "DATA_SECRET", "", "DATA_SECRET: required"},
+		{"one secret for both", "DATA_SECRET", testSecret, "DATA_SECRET: must not be the same as JWT_SECRET"},
 		{"unknown env", "APP_ENV", "staging", `APP_ENV: must be "dev" or "prod"`},
 		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
@@ -86,21 +94,23 @@ func TestLoadRefusesLocalSecretInProd(t *testing.T) {
 	compose, err := os.ReadFile("../../../docker-compose.yml")
 	require.NoError(t, err)
 	require.Contains(t, string(compose), "JWT_SECRET: "+localJWTSecret+"\n", "docker-compose.yml and config.go have to agree")
+	require.Contains(t, string(compose), "DATA_SECRET: "+localDataSecret+"\n", "docker-compose.yml and config.go have to agree")
 
-	env := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret}
+	env := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret, "DATA_SECRET": localDataSecret}
 	_, err = Load(envFrom(env))
 	require.NoError(t, err, "the local stack runs as dev")
 
 	env["APP_ENV"] = "prod"
 	_, err = Load(envFrom(env))
 	assert.ErrorContains(t, err, "JWT_SECRET: must not be the value from docker-compose.yml")
+	assert.ErrorContains(t, err, "DATA_SECRET: must not be the value from docker-compose.yml")
 }
 
 func TestLoadReportsAllProblemsAtOnce(t *testing.T) {
 	_, err := Load(envFrom(map[string]string{"APP_ENV": "staging", "LOG_LEVEL": "loud"}))
 	require.Error(t, err)
 
-	for _, key := range []string{"APP_ENV", "DATABASE_URL", "JWT_SECRET", "LOG_LEVEL"} {
+	for _, key := range []string{"APP_ENV", "DATABASE_URL", "JWT_SECRET", "DATA_SECRET", "LOG_LEVEL"} {
 		assert.Contains(t, err.Error(), key)
 	}
 }

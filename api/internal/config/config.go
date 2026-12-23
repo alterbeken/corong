@@ -13,12 +13,16 @@ import (
 
 type Env string
 
-// HS256 wants a key at least as long as its output.
-const minJWTSecretLen = 32
+// HS256 wants a key at least as long as its output. The same goes for the
+// HMACs made with the data secret.
+const minSecretLen = 32
 
-// The value in docker-compose.yml. It is public, so anyone could sign tokens
-// for a deployment that copied it.
-const localJWTSecret = "local-stack-only-local-stack-only-0000"
+// The values in docker-compose.yml. They are public, so anyone could sign
+// tokens and requests for a deployment that copied them.
+const (
+	localJWTSecret  = "local-stack-only-local-stack-only-0000"
+	localDataSecret = "local-stack-only-local-stack-only-1111"
+)
 
 const (
 	EnvDev  Env = "dev"
@@ -30,6 +34,7 @@ type Config struct {
 	HTTPAddr        string
 	DatabaseURL     string
 	JWTSecret       []byte
+	DataSecret      []byte
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 }
@@ -67,14 +72,22 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
 	}
 
-	cfg.JWTSecret = []byte(get("JWT_SECRET", ""))
-	switch n := len(cfg.JWTSecret); {
-	case n == 0:
-		problems = append(problems, "JWT_SECRET: required")
-	case n < minJWTSecretLen:
-		problems = append(problems, fmt.Sprintf("JWT_SECRET: must be at least %d bytes, got %d", minJWTSecretLen, n))
-	case cfg.Env == EnvProd && string(cfg.JWTSecret) == localJWTSecret:
-		problems = append(problems, "JWT_SECRET: must not be the value from docker-compose.yml in prod")
+	secret := func(key, local string) []byte {
+		value := get(key, "")
+		switch n := len(value); {
+		case n == 0:
+			problems = append(problems, key+": required")
+		case n < minSecretLen:
+			problems = append(problems, fmt.Sprintf("%s: must be at least %d bytes, got %d", key, minSecretLen, n))
+		case cfg.Env == EnvProd && value == local:
+			problems = append(problems, key+": must not be the value from docker-compose.yml in prod")
+		}
+		return []byte(value)
+	}
+	cfg.JWTSecret = secret("JWT_SECRET", localJWTSecret)
+	cfg.DataSecret = secret("DATA_SECRET", localDataSecret)
+	if len(cfg.DataSecret) > 0 && string(cfg.DataSecret) == string(cfg.JWTSecret) {
+		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
