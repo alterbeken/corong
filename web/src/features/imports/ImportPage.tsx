@@ -22,7 +22,8 @@ export function ImportPage({ api }: { api: Api }) {
   // 400 is an address that holds no ID at all.
   const gone =
     query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 400)
-  const title = t(gone ? 'import.notFound' : 'import.done')
+  const done = query.data === undefined ? 'import.result' : 'import.done'
+  const title = t(gone ? 'import.notFound' : done)
   usePageTitle(title)
 
   let content

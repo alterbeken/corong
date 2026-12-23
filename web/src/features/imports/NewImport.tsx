@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { useCanEdit, useChangeHeaders } from '../../app/useMe'
@@ -63,7 +63,7 @@ const guide: Column<FileColumn>[] = [
       </span>
     ),
   },
-  { header: t('import.columnMeaning'), cell: ({ meaning }) => meaning },
+  { header: t('import.columnMeaning'), long: true, cell: ({ meaning }) => meaning },
   { header: t('import.columnExample'), cell: ({ example }) => example },
 ]
 
@@ -91,15 +91,28 @@ function TemplateButton({ api }: { api: Api }) {
   )
 }
 
+// What is wrong with the file, or undefined if something else went wrong.
+function refusedFile(error: Error | null): string | undefined {
+  if (!(error instanceof ApiError)) return undefined
+  return error.status === 413 ? t('file.too_large') : fileProblem(error.fields)
+}
+
+const importFailure = (error: Error) =>
+  error instanceof ApiError && error.status === 409 ? t('import.repeated') : failureMessage(error)
+
 function ImportForm({ api }: { api: Api }) {
   const headers = useChangeHeaders()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [file, setFile] = useState<File>()
   const [fileError, setFileError] = useState<string>()
+  const input = useRef<HTMLInputElement>(null)
 
   const check = useMutation({
     mutationFn: (chosen: File) => sendFile(api, { file: chosen, dryRun: true, headers }),
+    onError: (error) => {
+      if (refusedFile(error) !== undefined) input.current?.focus()
+    },
   })
   const run = useMutation({
     mutationFn: (chosen: File) => sendFile(api, { file: chosen, dryRun: false, headers }),
@@ -111,10 +124,7 @@ function ImportForm({ api }: { api: Api }) {
     },
   })
 
-  const failure = run.error ?? check.error
-  const refused = failure instanceof ApiError ? failure : undefined
-  const problem = refused?.status === 413 ? t('file.too_large') : fileProblem(refused?.fields ?? [])
-  const busy = check.isPending || run.isPending
+  const problem = refusedFile(check.error)
   const preview = check.data
 
   return (
@@ -123,26 +133,26 @@ function ImportForm({ api }: { api: Api }) {
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
-          if (file === undefined) setFileError(t('file.required'))
-          else if (file.size > maxFileBytes) setFileError(t('file.too_large'))
-          else {
+          if (file === undefined || file.size > maxFileBytes) {
+            setFileError(t(file === undefined ? 'file.required' : 'file.too_large'))
+            input.current?.focus()
+          } else {
             run.reset()
             check.mutate(file)
           }
         }}
         className="flex flex-col gap-4"
       >
-        {failure !== null && problem === undefined && (
-          <Notice tone="error">
-            {refused?.status === 409 ? t('import.repeated') : failureMessage(failure)}
-          </Notice>
+        {check.error !== null && problem === undefined && (
+          <Notice tone="error">{importFailure(check.error)}</Notice>
         )}
         <FileField
+          ref={input}
           label={t('import.file')}
           hint={t('import.fileHint')}
           error={fileError ?? problem}
           accept=".csv,text/csv"
-          disabled={busy}
+          disabled={run.isPending}
           onChange={(event) => {
             // What was checked is no longer what would be sent.
             check.reset()
@@ -170,9 +180,12 @@ function ImportForm({ api }: { api: Api }) {
           </div>
           <ImportResult job={preview} />
           {preview.ok_rows === 0 ? (
-            <p>{t('import.nothing')}</p>
+            <p>{t(preview.error_rows === 0 ? 'import.allKnown' : 'import.nothing')}</p>
           ) : (
-            <div>
+            <div className="flex flex-col items-start gap-3">
+              {run.error !== null && (
+                <Notice tone="error">{refusedFile(run.error) ?? importFailure(run.error)}</Notice>
+              )}
               <Button
                 busy={run.isPending}
                 onClick={() => {

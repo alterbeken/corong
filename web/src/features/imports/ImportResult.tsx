@@ -10,7 +10,7 @@ import type { ImportJob, RowError } from './queries'
 const shownErrors = 50
 
 const columns: Column<RowError & { key: string }>[] = [
-  { header: t('import.row'), cell: ({ row }) => formatNumber(row) },
+  { header: t('import.row'), numeric: true, cell: ({ row }) => formatNumber(row) },
   { header: t('import.column'), cell: ({ field }) => field },
   { header: t('import.problem'), cell: (error) => problemText(error) },
 ]

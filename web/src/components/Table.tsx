@@ -3,6 +3,8 @@ import type { AriaRole, ReactNode } from 'react'
 export interface Column<Row> {
   header: string
   numeric?: boolean
+  // Whole sentences. On a card they go below their label instead of beside it.
+  long?: boolean
   cell: (row: Row) => ReactNode
 }
 
@@ -44,7 +46,7 @@ export function Table<Row>({
         const layout = cards
           ? index === 0
             ? 'max-sm:block max-sm:font-semibold'
-            : `max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:before:font-normal max-sm:before:content-[attr(data-label)] ${isResult ? '' : 'max-sm:before:text-karbon'}`
+            : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:before:font-normal max-sm:before:content-[attr(data-label)] ${isResult ? '' : 'max-sm:before:text-karbon'}`
           : ''
         const figure =
           isResult && index === mainFigure
