@@ -85,10 +85,17 @@ test: ## Run Go and web unit tests
 	cd api && go test $(GOTESTFLAGS) ./...
 	cd web && npm test
 
+# On Windows, testcontainers sometimes fails to find Docker when two test
+# packages start at once. Naming the endpoint skips that search. A DOCKER_HOST
+# that is already set wins, and other systems are left alone.
+ifeq ($(OS),Windows_NT)
+TEST_DOCKER_HOST := DOCKER_HOST="$${DOCKER_HOST:-$$(docker context inspect --format '{{.Endpoints.docker.Host}}')}"
+endif
+
 # -count=1 because Go caches results without noticing a changed migration.
 .PHONY: test-integration
 test-integration: ## Run Go tests that start Postgres in Docker
-	cd api && GOOSE_VERSION=$(GOOSE_VERSION) go test $(GOTESTFLAGS) -count=1 -tags=integration -run Postgres ./...
+	cd api && $(TEST_DOCKER_HOST) GOOSE_VERSION=$(GOOSE_VERSION) go test $(GOTESTFLAGS) -count=1 -tags=integration -run Postgres ./...
 
 .PHONY: shots
 shots: ## Save screenshots of the web pages at three widths to web/.shots
