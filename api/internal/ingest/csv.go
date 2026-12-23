@@ -19,6 +19,9 @@ import (
 const (
 	MaxFileBytes = 10 << 20
 	MaxRows      = 50_000
+	// More than any real file has. The CSV reader keeps a whole row in memory,
+	// and every separator costs it many times its own size.
+	maxSeparators = 1000
 )
 
 // Columns of the CSV file, in the order of the template. The stage of a lead is
@@ -48,8 +51,14 @@ func ParseCSV(content []byte, loc *time.Location) ([]Row, error) {
 		return nil, domain.Invalid("file", "not_utf8", "must be saved as UTF-8 text")
 	}
 
+	comma := separator(content)
+	for line := range bytes.Lines(content) {
+		if bytes.Count(line, []byte(string(comma))) > maxSeparators {
+			return nil, domain.Invalid("file", "invalid_csv", "has a line with too many columns")
+		}
+	}
 	r := csv.NewReader(bytes.NewReader(content))
-	r.Comma = separator(content)
+	r.Comma = comma
 	r.FieldsPerRecord = -1
 	header, err := r.Read()
 	if err != nil {
