@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { AriaRole, ReactNode } from 'react'
 
 export interface Column<Row> {
   header: string
@@ -28,11 +28,15 @@ export function Table<Row>({
   narrow = 'cards',
 }: TableProps<Row>) {
   const cards = narrow === 'cards'
+  // Browsers drop the table semantics of elements that are not displayed as a
+  // table, so the cards have to spell them out.
+  const role = (name: AriaRole) => (cards ? { role: name } : {})
   const mainFigure = columns.findIndex((column) => column.numeric)
 
   const renderRow = (row: Row, isResult: boolean) => (
     <tr
       key={rowKey(row)}
+      {...role('row')}
       className={`${isResult ? 'bg-rangkap font-semibold' : 'border-karbon not-first:border-t'} ${cards ? 'max-sm:block max-sm:py-2' : ''}`}
     >
       {columns.map((column, index) => {
@@ -49,6 +53,7 @@ export function Table<Row>({
         return (
           <Cell
             key={column.header}
+            {...role(index === 0 ? 'rowheader' : 'cell')}
             scope={index === 0 ? 'row' : undefined}
             data-label={column.header}
             className={`px-1.5 py-1 align-baseline sm:px-3 ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
@@ -61,17 +66,18 @@ export function Table<Row>({
   )
 
   return (
-    <table className={`w-full border-collapse ${cards ? 'max-sm:block' : ''}`}>
+    <table {...role('table')} className={`w-full border-collapse ${cards ? 'max-sm:block' : ''}`}>
       <caption
         className={`px-1.5 pb-2 text-left font-semibold sm:px-3 ${cards ? 'max-sm:block' : ''}`}
       >
         {caption}
       </caption>
-      <thead className={cards ? 'max-sm:sr-only' : ''}>
-        <tr>
+      <thead {...role('rowgroup')} className={cards ? 'max-sm:sr-only' : ''}>
+        <tr {...role('row')}>
           {columns.map((column) => (
             <th
               key={column.header}
+              {...role('columnheader')}
               scope="col"
               className={`px-1.5 py-1 align-bottom text-label font-normal font-stretch-semi-condensed text-karbon sm:px-3 ${column.numeric ? 'text-right' : 'text-left'}`}
             >
@@ -80,11 +86,13 @@ export function Table<Row>({
           ))}
         </tr>
       </thead>
-      <tbody className={cards ? 'max-sm:block' : ''}>
+      <tbody {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
         {rows.map((row) => renderRow(row, false))}
       </tbody>
       {result !== undefined && (
-        <tfoot className={cards ? 'max-sm:block' : ''}>{renderRow(result, true)}</tfoot>
+        <tfoot {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+          {renderRow(result, true)}
+        </tfoot>
       )}
     </table>
   )
