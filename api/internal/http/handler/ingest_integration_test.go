@@ -4,8 +4,10 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -69,6 +71,44 @@ func TestPostgresIngestReplay(t *testing.T) {
 	// WEB-1 to WEB-4, and the one without an ID once.
 	assert.Equal(t, 5, a.count("SELECT count(*) FROM leads"))
 	assert.Equal(t, 5, a.count("SELECT count(*) FROM lead_events WHERE actor_kind = 'api_key'"))
+}
+
+// Two senders with the same leads in another order each hold what the other one
+// waits for, unless both insert in the same order.
+func TestPostgresIngestOverlappingBatches(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false).key
+
+	const rounds, size = 8, 200
+	for round := range rounds {
+		ids := make([]string, size)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("WEB-%d-%d", round, i)
+		}
+		reversed := slices.Clone(ids)
+		slices.Reverse(reversed)
+
+		var wg sync.WaitGroup
+		codes := make([]int, 2)
+		for i, batch := range [][]string{ids, reversed} {
+			wg.Go(func() { codes[i] = a.ingest(key, fmt.Sprintf("%d-%d", round, i), ingestBody(batch...)).Code })
+		}
+		wg.Wait()
+		require.Equal(t, []int{http.StatusOK, http.StatusOK}, codes, "round %d", round)
+	}
+	assert.Equal(t, rounds*size, a.count("SELECT count(*) FROM leads"))
+
+	t.Run("the answer keeps the order of the request", func(t *testing.T) {
+		body := a.must(http.StatusOK, a.ingest(key, "urutan", ingestBody("WEB-Z", "WEB-0-0", "WEB-A", "WEB-Z")))
+		var statuses []any
+		for _, lead := range body["leads"].([]any) {
+			statuses = append(statuses, lead.(map[string]any)["status"])
+		}
+		assert.Equal(t, []any{"created", "duplicate", "created", "duplicate"}, statuses)
+	})
 }
 
 func TestPostgresIngestRefusals(t *testing.T) {
