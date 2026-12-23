@@ -80,6 +80,11 @@ test: ## Run Go and web unit tests
 test-integration: ## Run Go tests that start Postgres in Docker
 	cd api && go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
 
+.PHONY: shots
+shots: ## Save screenshots of the web pages at three widths to web/.shots
+	cd web && npx playwright install --only-shell chromium
+	cd web && npm run shots
+
 .PHONY: lint
 lint: lint-api lint-web ## Lint and typecheck both sides, check formatting
 
