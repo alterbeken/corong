@@ -225,7 +225,7 @@ const leadColumns: Column<Lead>[] = [
 export default function Styleguide() {
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-6 sm:px-6">
-      <h1 className="text-title font-bold">Panduan gaya Corong</h1>
+      <h1 className="text-total font-bold">Panduan gaya Corong</h1>
 
       <Section title="Warna">
         <Swatches />
@@ -259,6 +259,9 @@ export default function Styleguide() {
       </Section>
 
       <Section title="Tombol">
+        <p className="max-w-prose">
+          Garis putus-putus berarti tombol nonaktif dan tidak bisa diklik.
+        </p>
         <div className="flex flex-wrap gap-3">
           <Button>Simpan perubahan</Button>
           <Button variant="secondary">Salin tautan</Button>
@@ -267,7 +270,12 @@ export default function Styleguide() {
       </Section>
 
       <Section title="Input">
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <p className="max-w-prose">
+          Garis putus-putus berarti isinya tidak bisa diubah. Teks abu-abu: nonaktif (disabled),
+          tidak bisa dipilih dan tidak ikut terkirim. Teks biru: hanya-baca (readonly), masih bisa
+          disalin dan tetap terkirim.
+        </p>
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <TextField label="Nama usaha" defaultValue="Bengkel Sari Motor" />
           <TextField
             label="Cari prospek"
@@ -281,7 +289,13 @@ export default function Styleguide() {
             defaultValue="0812-77"
             error="Nomor terlalu pendek. Tulis 10 sampai 13 angka."
           />
-          <TextField label="Zona waktu" defaultValue="Asia/Makassar" disabled />
+          <TextField label="Zona waktu" defaultValue="Asia/Makassar" hint="Nonaktif." disabled />
+          <TextField
+            label="Kode usaha"
+            defaultValue="bengkel-sari-motor"
+            hint="Hanya-baca."
+            readOnly
+          />
         </div>
       </Section>
 
