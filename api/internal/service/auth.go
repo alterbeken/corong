@@ -209,6 +209,40 @@ func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) 
 	return issued, nil
 }
 
+// Authenticate turns an access token into an Actor. The token only says which
+// session it belongs to. Whether that session is still valid, and with which
+// role, comes from the database.
+func (s *Auth) Authenticate(ctx context.Context, accessToken string) (domain.Actor, error) {
+	subject, err := s.Tokens.Verify(accessToken)
+	if err != nil {
+		return domain.Actor{}, domain.ErrUnauthenticated
+	}
+	role, err := s.Store.GetActiveRole(ctx, queries.GetActiveRoleParams{
+		SessionID: subject.SessionID, OrgID: subject.OrgID, UserID: subject.UserID, Now: s.Now(),
+	})
+	if repo.IsNotFound(err) {
+		return domain.Actor{}, domain.ErrUnauthenticated
+	}
+	if err != nil {
+		return domain.Actor{}, fmt.Errorf("get active role: %w", err)
+	}
+	return domain.Actor{UserID: subject.UserID, OrgID: subject.OrgID, SessionID: subject.SessionID, Role: role}, nil
+}
+
+func (s *Auth) Profile(ctx context.Context, actor domain.Actor) (queries.GetProfileRow, error) {
+	if err := actor.Require(domain.PermOrgRead); err != nil {
+		return queries.GetProfileRow{}, err
+	}
+	p, err := s.Store.GetProfile(ctx, queries.GetProfileParams{OrgID: actor.OrgID, UserID: actor.UserID})
+	if repo.IsNotFound(err) {
+		return p, domain.ErrUnauthenticated
+	}
+	if err != nil {
+		return p, fmt.Errorf("get profile: %w", err)
+	}
+	return p, nil
+}
+
 // Logout revokes the session behind the token. An unknown token or an already
 // revoked session is fine, the user is signed out either way.
 func (s *Auth) Logout(ctx context.Context, token string) error {

@@ -36,7 +36,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	a := &testAPI{t: t, pool: testdb.New(t), now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return a.now }
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	a.router = NewRouter(Deps{
+	router, err := NewRouter(Deps{
 		Logger: logger,
 		DB:     a.pool,
 		Auth: service.NewAuth(service.AuthConfig{
@@ -47,6 +47,8 @@ func newTestAPI(t *testing.T) *testAPI {
 			NewID:  platform.NewID,
 		}),
 	})
+	require.NoError(t, err)
+	a.router = router
 	return a
 }
 
@@ -118,4 +120,13 @@ func withRefresh(c *http.Cookie) requestOption {
 func (a *testAPI) refresh(c *http.Cookie) *httptest.ResponseRecorder {
 	a.t.Helper()
 	return a.do(http.MethodPost, "/api/v1/auth/refresh", nil, withRefresh(c))
+}
+
+func withAccess(token string) requestOption {
+	return func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+}
+
+func (a *testAPI) get(path, accessToken string) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.do(http.MethodGet, path, nil, withAccess(accessToken))
 }

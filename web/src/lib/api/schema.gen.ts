@@ -129,6 +129,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user, their role and organization */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -148,6 +165,36 @@ export interface components {
             email: string;
             /** @example kopi tubruk pagi */
             password: string;
+        };
+        /** @enum {string} */
+        Role: "owner" | "admin" | "viewer";
+        User: {
+            /** Format: uuid */
+            id: string;
+            /** @example sari@renovasirapi.id */
+            email: string;
+            /** @example Sari Wulandari */
+            display_name: string;
+        };
+        Organization: {
+            /** Format: uuid */
+            id: string;
+            /** @example Renovasi Rapi */
+            name: string;
+            /** @example renovasi-rapi */
+            slug: string;
+            /** @enum {string} */
+            plan: "free" | "pro";
+            /**
+             * @description IANA name. Reports use it for day and week boundaries.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+        };
+        Me: {
+            user: components["schemas"]["User"];
+            role: components["schemas"]["Role"];
+            organization: components["schemas"]["Organization"];
         };
         AccessToken: {
             /** @description Send as a bearer token. Keep it in memory only. */
@@ -359,6 +406,27 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who is signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Problem"];
         };
     };
 }

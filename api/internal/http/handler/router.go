@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -27,7 +28,13 @@ type server struct {
 	Auth
 }
 
-func NewRouter(d Deps) http.Handler {
+func NewRouter(d Deps) (http.Handler, error) {
+	spec, err := oapi.GetSpec()
+	if err != nil {
+		return nil, fmt.Errorf("load openapi spec: %w", err)
+	}
+	authenticate := middleware.Authenticate(d.Auth, middleware.PublicRoutes(spec), d.Logger)
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
 		middleware.NoStore, middleware.UserAgent, middleware.JSONBody(maxBodyBytes))
@@ -55,20 +62,14 @@ func NewRouter(d Deps) http.Handler {
 			problem.Write(w, problem.New(http.StatusBadRequest, "The body is not valid JSON for this endpoint."))
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			p, known := problem.FromError(err)
-			if !known {
-				d.Logger.ErrorContext(r.Context(), "handler error",
-					slog.String("request_id", middleware.RequestIDFrom(r.Context())),
-					slog.Any("error", err),
-				)
-			}
-			problem.Write(w, p)
+			middleware.WriteError(d.Logger, w, r, err)
 		},
 	})
 	return oapi.HandlerWithOptions(strict, oapi.ChiServerOptions{
-		BaseRouter: r,
+		BaseRouter:  r,
+		Middlewares: []oapi.MiddlewareFunc{authenticate},
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			problem.Write(w, problem.New(http.StatusBadRequest, err.Error()))
 		},
-	})
+	}), nil
 }

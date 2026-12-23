@@ -22,7 +22,8 @@ func (f fakeDB) Ping(context.Context) error { return f.err }
 
 func serve(t *testing.T, db Pinger, method, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	router := NewRouter(Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: db})
+	router, err := NewRouter(Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), DB: db})
+	require.NoError(t, err)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), method, path, nil))
 	return rec
