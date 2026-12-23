@@ -21,8 +21,10 @@ composition on top of the standard library and nothing else. Handlers are plain
 
 **The OpenAPI file is the source of truth.** oapi-codegen generates the Go
 server interface in strict mode: each handler takes a typed request and returns
-one of the response types the spec allows, so a handler cannot return a status
-the spec does not list. openapi-typescript generates the web client types from
+one of the response types the spec allows, so a success response always has the
+shape the spec gives it. Errors take another route: handlers return a domain
+error and one function maps it to a status, so the compiler does not check
+error statuses against the spec. openapi-typescript generates the web client types from
 the same file. `make gen-check` fails CI when either side is stale.
 
 **Errors are RFC 9457 problem documents.** Every error response, including 404,
