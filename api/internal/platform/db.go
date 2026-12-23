@@ -18,7 +18,7 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("parse database url: %w", err)
 	}
 
-	ReadTimesAsUTC(cfg)
+	Configure(cfg)
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
@@ -34,9 +34,14 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// ReadTimesAsUTC keeps the timezone of the server out of API responses. pgx
-// would return times in the local one.
-func ReadTimesAsUTC(cfg *pgxpool.Config) {
+// Configure sets what every connection of the API needs.
+func Configure(cfg *pgxpool.Config) {
+	// Lists have optional filters. A plan made for any combination of them reads
+	// every lead of the organization, and Postgres may switch to such a plan
+	// after a few runs. Planning each time takes about a millisecond.
+	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
+
+	// pgx would return times in the timezone of the server.
 	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		conn.TypeMap().RegisterType(&pgtype.Type{
 			Name: "timestamptz", OID: pgtype.TimestamptzOID, Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC},
