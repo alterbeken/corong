@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 
+import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
@@ -53,7 +54,10 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
         },
         {
           loader: requireNoSession,
-          children: [{ path: '/masuk', element: <SignIn /> }],
+          children: [
+            { path: '/masuk', element: <SignIn session={session} /> },
+            { path: '/daftar', element: <Register session={session} /> },
+          ],
         },
         // DEV is false at build time, which drops the import from the bundle.
         ...(import.meta.env.DEV

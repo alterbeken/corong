@@ -8,15 +8,14 @@ workshops.
 
 The project is in its first phase. The API can register an organization, sign
 people in, keep sessions, and read and change organization settings by role. The
-web app keeps track of the session, its pages come next. Features arrive phase by
-phase.
+web app has the sign-in and registration pages. Features arrive phase by phase.
 
 ## Stack
 
 - API: Go, chi, pgx, sqlc, PostgreSQL 18. Contract in `api/openapi.yaml`, server
   interface generated with oapi-codegen.
-- Web: React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query. API types
-  generated from the same OpenAPI file.
+- Web: React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query,
+  react-hook-form with zod. API types generated from the same OpenAPI file.
 
 Why each piece was picked is in [docs/adr/001-stack-and-layout.md](docs/adr/001-stack-and-layout.md).
 How sessions and tenant isolation work is in
