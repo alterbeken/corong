@@ -6,6 +6,7 @@ import { Notice } from '../../components/Notice'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
+import { failureMessage } from '../../lib/api/failureMessage'
 import type { components } from '../../lib/api/schema.gen'
 import { formatDate } from '../../lib/format'
 import { t } from '../../lib/i18n'
@@ -36,7 +37,7 @@ const columns = (timeZone: string): Column<Member>[] => [
 export function Members({ api }: { api: Api }) {
   usePageTitle(t('members.title'))
   const { organization } = useMe()
-  const { data, error, isFetching, refetch } = useQuery(membersQuery(api))
+  const { data, error, errorUpdateCount, isFetching, refetch } = useQuery(membersQuery(api))
   const forbidden = error instanceof ApiError && error.status === 403
 
   let content
@@ -52,12 +53,13 @@ export function Members({ api }: { api: Api }) {
         rowKey={({ user }) => user.id}
       />
     )
-  } else if (error !== null) {
+  } else if (errorUpdateCount > 0) {
+    // Stays while trying again, so the button keeps the keyboard focus.
     content = (
       <>
-        <Notice tone="error">{t('members.failed')}</Notice>
+        {error !== null && <Notice tone="error">{failureMessage(error)}</Notice>}
         <div>
-          <Button disabled={isFetching} onClick={() => void refetch()}>
+          <Button busy={isFetching} onClick={() => void refetch()}>
             {t('action.retry')}
           </Button>
         </div>

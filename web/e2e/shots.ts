@@ -8,6 +8,8 @@ interface Shot {
   name: string
   path: string
   signedIn?: boolean
+  // An API path that answers 500.
+  broken?: string
   // Brings the page into the state to show.
   prepare?: (page: Page) => Promise<void>
 }
@@ -52,6 +54,18 @@ const shots: Shot[] = [
     signedIn: true,
     prepare: (page) => page.getByRole('table').waitFor(),
   },
+  {
+    name: 'anggota-gagal',
+    path: '/anggota',
+    signedIn: true,
+    broken: '/api/v1/org/members',
+    prepare: (page) => page.getByRole('alert').waitFor(),
+  },
+  {
+    name: 'gagal-dimuat',
+    path: '/',
+    broken: '/api/v1/auth/refresh',
+  },
 ]
 const widths = [375, 768, 1440]
 
@@ -88,9 +102,11 @@ const answers: Record<string, unknown> = {
   },
 }
 
-async function playApi(page: Page, signedIn: boolean) {
+async function playApi(page: Page, { signedIn = false, broken }: Shot) {
   await page.route('**/api/v1/**', (route) => {
-    const answer = answers[new URL(route.request().url()).pathname]
+    const { pathname } = new URL(route.request().url())
+    if (pathname === broken) return route.fulfill({ status: 500, body: '' })
+    const answer = answers[pathname]
     return signedIn && answer !== undefined
       ? route.fulfill({ json: answer })
       : route.fulfill({
@@ -113,7 +129,7 @@ async function take(shot: Shot, width: number) {
   const name = `${shot.name}-${String(width)}`
   const page = await browser.newPage({ viewport: { width, height: 900 } })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
-  await playApi(page, shot.signedIn ?? false)
+  await playApi(page, shot)
 
   await page.goto(new URL(shot.path, origin).href)
   await page.getByRole('heading', { level: 1 }).waitFor()

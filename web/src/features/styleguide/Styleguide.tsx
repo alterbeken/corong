@@ -264,12 +264,13 @@ export default function Styleguide() {
 
       <Section title="Tombol">
         <p className="max-w-prose">
-          Garis putus-putus berarti tombol nonaktif dan tidak bisa diklik.
+          Garis putus-putus berarti tombol nonaktif, atau pekerjaannya sedang berjalan.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button>Simpan perubahan</Button>
           <Button variant="secondary">Salin tautan</Button>
           <Button disabled>Impor 214 prospek</Button>
+          <Button busy>Sedang masuk…</Button>
         </div>
         <p>
           Tautan di dalam kalimat: <TextLink to="/styleguide">buka panduan gaya</TextLink>.

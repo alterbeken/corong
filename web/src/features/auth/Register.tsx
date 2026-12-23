@@ -8,11 +8,12 @@ import { PasswordField } from '../../components/PasswordField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import { ApiError } from '../../lib/api/errors'
+import { failureMessage } from '../../lib/api/failureMessage'
 import type { Session } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
 import { zodResolver } from '../../lib/zodResolver'
 import { AuthLayout } from './AuthLayout'
-import { failureMessage, showFieldErrors } from './failures'
+import { showFieldErrors } from './failures'
 
 const requiredText = z
   .string()
@@ -26,9 +27,12 @@ const schema = z.object({
   display_name: requiredText,
   email: requiredText.pipe(z.email({ error: () => t('field.invalidEmail') })),
   // Counted in characters, as the API does. length would count an emoji twice.
-  password: z.string().refine((value) => Array.from(value).length >= 10, {
-    error: () => t('field.passwordTooShort'),
-  }),
+  password: z
+    .string()
+    .min(1, { error: () => t('field.required') })
+    .refine((value) => Array.from(value).length >= 10, {
+      error: () => t('field.passwordTooShort'),
+    }),
 })
 
 type Registration = z.infer<typeof schema>
@@ -97,7 +101,7 @@ export function Register({ session }: { session: Session }) {
           {...register('password')}
         />
         <div>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" busy={busy}>
             {busy ? t('register.busy') : t('register.submit')}
           </Button>
         </div>
