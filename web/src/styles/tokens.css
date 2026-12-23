@@ -1,0 +1,39 @@
+/* The Tailwind defaults are cleared, so a class like bg-blue-500 or shadow-md
+   produces nothing. static keeps every variable in the output, used or not. */
+@theme static {
+  --color-*: initial;
+  --color-kertas: #f8fafc; /* page background, text on filled buttons */
+  --color-tinta: #17347a; /* text, buttons, this period */
+  --color-karbon: #5f6b7a; /* previous period, secondary text, input borders */
+  --color-rangkap: #f7d3db; /* result rows and selected rows, nothing else */
+  --color-stempel: #b4232c; /* worse, errors */
+  --color-lunas: #1c6b4a; /* better */
+
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+
+  --text-*: initial;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.375rem;
+  --text-title: 1.25rem;
+  --text-title--line-height: 1.625rem;
+  --text-total: 1.75rem;
+  --text-total--line-height: 2.125rem;
+
+  --radius-*: initial;
+  --radius-nota: 3px;
+
+  --shadow-*: initial;
+}
+
+/* Not switched on anywhere yet. The values are here so the contrast test
+   covers them before pages depend on them. */
+[data-theme='dark'] {
+  --color-kertas: #141b2e;
+  --color-tinta: #c9d7f7;
+  --color-karbon: #93a0b5;
+  --color-rangkap: #4a2635;
+  --color-stempel: #ff9a94;
+  --color-lunas: #7fcba2;
+}

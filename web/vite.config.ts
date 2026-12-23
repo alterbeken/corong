@@ -21,6 +21,8 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}'],
+    // CSS imports are empty in tests by default. The contrast test reads this one.
+    css: { include: [/tokens\.css/] },
     clearMocks: true,
   },
 })
