@@ -1,0 +1,109 @@
+import { useQuery } from '@tanstack/react-query'
+import { useParams } from 'react-router'
+
+import { useCanEdit, useMe } from '../../app/useMe'
+import { EmptyState } from '../../components/EmptyState'
+import { FactList, type Fact } from '../../components/FactList'
+import { QueryFallback } from '../../components/QueryFallback'
+import { TextLink } from '../../components/TextLink'
+import { Timeline } from '../../components/Timeline'
+import type { Api } from '../../lib/api/client'
+import { ApiError } from '../../lib/api/errors'
+import { formatDateTime, formatRupiah } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { usePageTitle } from '../../lib/usePageTitle'
+import { DeleteLead } from './DeleteLead'
+import { firstContact } from './firstContact'
+import { MoveLead } from './MoveLead'
+import { leadQuery, type LeadDetail } from './queries'
+
+type Event = LeadDetail['events'][number]
+
+const actorText = { user: 'lead.byUser', api_key: 'lead.byKey', import: 'lead.byImport' } as const
+
+function eventNote(event: Event): string {
+  const actor = t(actorText[event.actor_kind], { name: event.actor_name })
+  return event.value_idr === null
+    ? actor
+    : `${actor}, ${t('lead.valueSet', { value: formatRupiah(event.value_idr) })}`
+}
+
+function facts({ lead, same_phone_leads: samePhone }: LeadDetail, timeZone: string): Fact[] {
+  const list: Fact[] = [
+    { label: t('leads.stage'), value: t(`stage.${lead.stage}`) },
+    {
+      label: t('lead.value'),
+      value: lead.value_idr === null ? t('leads.unknown') : formatRupiah(lead.value_idr),
+    },
+    { label: t('leads.source'), value: lead.source.name },
+    { label: t('leads.partner'), value: lead.partner?.name ?? t('leads.noPartner') },
+    { label: t('leads.created'), value: formatDateTime(lead.created_at, timeZone) },
+    { label: t('leads.firstContact'), value: firstContact(lead) },
+    {
+      label: t('lead.phone'),
+      value: (
+        <>
+          {lead.contact_phone ?? t('lead.phoneNotStored')}
+          {samePhone > 0 && <>, {t('lead.samePhone', { count: samePhone })}</>}
+        </>
+      ),
+    },
+  ]
+  if (lead.external_id !== null) list.push({ label: t('lead.code'), value: lead.external_id })
+  return list
+}
+
+export function LeadPage({ api }: { api: Api }) {
+  const { leadId = '' } = useParams()
+  const { organization } = useMe()
+  const canEdit = useCanEdit()
+  const query = useQuery(leadQuery(api, leadId))
+  // 400 is an address that holds no ID at all.
+  const gone =
+    query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 400)
+  const detail = gone ? undefined : query.data
+  const title = detail?.lead.contact_name ?? t(gone ? 'lead.notFound' : 'lead.title')
+  usePageTitle(title)
+
+  return (
+    <>
+      <div className="flex flex-col items-start gap-2">
+        <h1 className="text-title font-semibold wrap-anywhere">{title}</h1>
+        <TextLink to="/prospek">{t('lead.back')}</TextLink>
+      </div>
+      {gone && (
+        <EmptyState title={t('lead.notFound')}>
+          <p>{t('lead.notFoundAdvice')}</p>
+        </EmptyState>
+      )}
+      {!gone && detail === undefined && <QueryFallback query={query} loading={t('lead.loading')} />}
+      {detail !== undefined && (
+        <div className="grid items-start gap-x-12 gap-y-8 xl:grid-cols-2">
+          <div className="flex flex-col gap-8">
+            <section className="flex flex-col gap-3">
+              <h2 className="text-title font-semibold">{t('lead.facts')}</h2>
+              <FactList facts={facts(detail, organization.timezone)} />
+            </section>
+            {canEdit && <MoveLead api={api} lead={detail.lead} />}
+          </div>
+          <section className="flex flex-col gap-3">
+            <h2 className="text-title font-semibold">{t('lead.history')}</h2>
+            <Timeline
+              label={t('lead.history')}
+              entries={detail.events.map((event) => ({
+                id: event.id,
+                time: formatDateTime(event.occurred_at, organization.timezone),
+                title:
+                  event.stage_to === 'new'
+                    ? t('lead.created')
+                    : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
+                note: eventNote(event),
+              }))}
+            />
+          </section>
+          {canEdit && <DeleteLead api={api} lead={detail.lead} />}
+        </div>
+      )}
+    </>
+  )
+}
