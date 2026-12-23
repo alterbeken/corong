@@ -47,7 +47,7 @@ func New(t *testing.T) *pgxpool.Pool {
 	cfg, err := pgxpool.ParseConfig(adminURL)
 	require.NoError(t, err)
 	cfg.ConnConfig.Database = name
-	platform.ReadTimesAsUTC(cfg)
+	platform.Configure(cfg)
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
