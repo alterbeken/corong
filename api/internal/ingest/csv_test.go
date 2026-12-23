@@ -63,6 +63,7 @@ func TestParseCSVRefusesTheFile(t *testing.T) {
 		{"open quote", header + "2026-12-23,\"Wahyu,Iklan\n", "file invalid_csv"},
 		{"a spreadsheet file", "PK\x03\x04", "created_at missing_column"},
 		{"column twice", "created_at,contact_name,source,source\n", "source duplicate_column"},
+		{"only separators", strings.Repeat(",", MaxFileBytes), "file invalid_csv"},
 		{"too many rows", header + strings.Repeat("2026-12-23,Wahyu,Iklan\n", MaxRows+1), "file too_many_rows"},
 	}
 	for _, tt := range tests {
