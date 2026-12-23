@@ -9,8 +9,9 @@ import { server } from './server'
 // to fetch when its module loads, so interception has to be in place first.
 server.listen({ onUnhandledFrame: 'error' })
 
-// jsdom has no Web Locks.
+// jsdom has no Web Locks and does not scroll.
 Object.defineProperty(navigator, 'locks', { value: new LockQueue() })
+window.scrollTo = () => undefined
 
 afterEach(() => {
   cleanup()

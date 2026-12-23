@@ -30,7 +30,7 @@ describe('routes', () => {
     fake.signedInBefore()
     renderApp('/')
 
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
   })
 
   it('goes back to the requested page after signing in', async () => {
@@ -40,7 +40,7 @@ describe('routes', () => {
 
     await act(() => session.signIn(credentials))
 
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
     expect(address()).toBe('/?sumber=iklan')
   })
 
@@ -48,14 +48,14 @@ describe('routes', () => {
     fake.signedInBefore()
     const { address } = renderApp('/masuk?ke=//example.com')
 
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
     expect(address()).toBe('/')
   })
 
   it('shows the other person after another tab changed the session', async () => {
     fake.signedInBefore()
     const { api } = renderApp('/')
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
 
     fake.signedInBefore({
       ...owner,
@@ -63,13 +63,13 @@ describe('routes', () => {
     })
     await act(() => api.GET('/api/v1/me'))
 
-    await heading('Bilyar Sudirman')
+    await screen.findByText('Bilyar Sudirman')
   })
 
   it('returns to the sign-in page when the session ends', async () => {
     fake.signedInBefore()
     const { address, api } = renderApp('/?sumber=iklan')
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
 
     fake.revokeSessions()
     await act(() => api.GET('/api/v1/me'))
@@ -88,7 +88,7 @@ describe('routes', () => {
 
     await heading(t('loadFailed.title'))
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
   })
 
   it('says when a page does not exist', async () => {

@@ -7,6 +7,7 @@ import { createServer } from 'vite'
 interface Shot {
   name: string
   path: string
+  signedIn?: boolean
   // Brings the page into the state to show.
   prepare?: (page: Page) => Promise<void>
 }
@@ -35,17 +36,69 @@ const shots: Shot[] = [
     },
   },
   { name: 'tidak-ada', path: '/tidak-ada' },
+  { name: 'ringkasan', path: '/', signedIn: true },
+  {
+    name: 'menu',
+    path: '/',
+    signedIn: true,
+    prepare: async (page) => {
+      const open = page.getByRole('button', { name: 'Buka menu' })
+      if (await open.isVisible()) await open.click()
+    },
+  },
+  {
+    name: 'anggota',
+    path: '/anggota',
+    signedIn: true,
+    prepare: (page) => page.getByRole('table').waitFor(),
+  },
 ]
 const widths = [375, 768, 1440]
 
-async function playApi(page: Page) {
-  await page.route('**/api/v1/**', (route) =>
-    route.fulfill({
-      status: 401,
-      contentType: 'application/problem+json',
-      body: JSON.stringify({ type: 'about:blank', title: 'Unauthorized', status: 401 }),
-    }),
-  )
+const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulandari' }
+const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
+
+const answers: Record<string, unknown> = {
+  '/api/v1/auth/refresh': { access_token: `e30.${claims}.`, expires_in: 900 },
+  '/api/v1/me': {
+    user: sari,
+    role: 'owner',
+    organization: {
+      id: '1',
+      name: 'Renovasi Rapi',
+      slug: 'renovasi-rapi',
+      plan: 'free',
+      timezone: 'Asia/Jakarta',
+    },
+  },
+  '/api/v1/org/members': {
+    items: [
+      { user: sari, role: 'owner', joined_at: '2026-11-03T02:14:00Z' },
+      {
+        user: { id: '2', email: 'bagus.hidayat@renovasirapi.id', display_name: 'Bagus Hidayat' },
+        role: 'admin',
+        joined_at: '2026-11-17T08:41:00Z',
+      },
+      {
+        user: { id: '3', email: 'maria.simbolon@hitungbuku.id', display_name: 'Maria Simbolon' },
+        role: 'viewer',
+        joined_at: '2026-12-08T04:05:00Z',
+      },
+    ],
+  },
+}
+
+async function playApi(page: Page, signedIn: boolean) {
+  await page.route('**/api/v1/**', (route) => {
+    const answer = answers[new URL(route.request().url()).pathname]
+    return signedIn && answer !== undefined
+      ? route.fulfill({ json: answer })
+      : route.fulfill({
+          status: 401,
+          contentType: 'application/problem+json',
+          body: JSON.stringify({ type: 'about:blank', title: 'Unauthorized', status: 401 }),
+        })
+  })
 }
 
 const server = await createServer({ server: { port: 0 }, logLevel: 'warn' })
@@ -60,7 +113,7 @@ async function take(shot: Shot, width: number) {
   const name = `${shot.name}-${String(width)}`
   const page = await browser.newPage({ viewport: { width, height: 900 } })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
-  await playApi(page)
+  await playApi(page, shot.signedIn ?? false)
 
   await page.goto(new URL(shot.path, origin).href)
   await page.getByRole('heading', { level: 1 }).waitFor()

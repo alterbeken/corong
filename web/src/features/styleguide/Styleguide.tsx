@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { Change } from '../../components/Change'
+import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
 import { PasswordField } from '../../components/PasswordField'
 import { Table, type Column } from '../../components/Table'
@@ -278,6 +279,12 @@ export default function Styleguide() {
       <Section title="Pemberitahuan">
         <Notice>Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.</Notice>
         <Notice tone="error">Email atau kata sandi salah.</Notice>
+      </Section>
+
+      <Section title="Keadaan kosong">
+        <EmptyState title="Belum ada prospek dari Iklan bulan ini.">
+          <p>Pilih sumber lain, atau perpanjang rentang tanggalnya.</p>
+        </EmptyState>
       </Section>
 
       <Section title="Input">

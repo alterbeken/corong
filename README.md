@@ -8,7 +8,8 @@ workshops.
 
 The project is in its first phase. The API can register an organization, sign
 people in, keep sessions, and read and change organization settings by role. The
-web app has the sign-in and registration pages. Features arrive phase by phase.
+web app has the pages to register and sign in, and shows who belongs to the
+organization. Features arrive phase by phase.
 
 ## Stack
 
