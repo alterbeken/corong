@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 
+import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
@@ -15,6 +16,7 @@ const options = (items: { id: string; name: string }[] = []) =>
   items.map(({ id, name }) => ({ value: id, label: name }))
 
 export function LeadFilterBar({ api }: { api: Api }) {
+  const canEdit = useCanEdit()
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params)
   const sources = useQuery(sourcesQuery(api))
@@ -94,7 +96,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
             // Follows the address when it changes by another way than typing.
             key={filters.q ?? ''}
             label={t('filter.search')}
-            hint={t('filter.searchHint')}
+            hint={t(canEdit ? 'filter.searchHint' : 'filter.searchHintViewer')}
             error={searchError}
             type="search"
             name="q"

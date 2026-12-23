@@ -888,7 +888,10 @@ export interface components {
         FromDate: string;
         /** @description Last day to include, in the organization's timezone. */
         ToDate: string;
-        /** @description Part of a contact name or external ID, or a whole phone number. */
+        /**
+         * @description Part of a contact name or external ID, or a whole phone number. Viewers cannot
+         *     search by phone number, because they only see part of it.
+         */
         Search: string;
         /** @description By created_at. A minus sign means newest first, which is the default. */
         LeadSort: "-created_at" | "created_at";
@@ -1378,7 +1381,10 @@ export interface operations {
                 from?: components["parameters"]["FromDate"];
                 /** @description Last day to include, in the organization's timezone. */
                 to?: components["parameters"]["ToDate"];
-                /** @description Part of a contact name or external ID, or a whole phone number. */
+                /**
+                 * @description Part of a contact name or external ID, or a whole phone number. Viewers cannot
+                 *     search by phone number, because they only see part of it.
+                 */
                 q?: components["parameters"]["Search"];
                 /** @description By created_at. A minus sign means newest first, which is the default. */
                 sort?: components["parameters"]["LeadSort"];

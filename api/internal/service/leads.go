@@ -73,7 +73,8 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 	}
 	if search := strings.TrimSpace(f.Search); search != "" {
 		params.Search = &search
-		if phone, ok := domain.NormalizePhone(search); ok {
+		// Someone who gets numbers masked could otherwise try out the rest.
+		if phone, ok := domain.NormalizePhone(search); ok && actor.Role.Can(domain.PermPhonesRead) {
 			params.PhoneHash = s.Secret.PhoneHash(actor.OrgID, phone)
 		}
 	}
