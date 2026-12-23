@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/http/oapi"
 	"github.com/alterbeken/corong/api/internal/service"
@@ -39,6 +40,28 @@ func (h Auth) Login(ctx context.Context, req oapi.LoginRequestObject) (oapi.Logi
 		return nil, err
 	}
 	return oapi.Login200JSONResponse{SignedInJSONResponse: signedIn(s)}, nil
+}
+
+func (h Auth) Refresh(ctx context.Context, req oapi.RefreshRequestObject) (oapi.RefreshResponseObject, error) {
+	if req.Params.CorongRefresh == nil {
+		return nil, domain.ErrUnauthenticated
+	}
+	s, err := h.auth.Refresh(ctx, *req.Params.CorongRefresh)
+	if err != nil {
+		return nil, err
+	}
+	return oapi.Refresh200JSONResponse{SignedInJSONResponse: signedIn(s)}, nil
+}
+
+func (h Auth) Logout(ctx context.Context, req oapi.LogoutRequestObject) (oapi.LogoutResponseObject, error) {
+	if req.Params.CorongRefresh != nil {
+		if err := h.auth.Logout(ctx, *req.Params.CorongRefresh); err != nil {
+			return nil, err
+		}
+	}
+	// A negative MaxAge deletes the cookie.
+	cleared := newRefreshCookie("", -time.Second)
+	return oapi.Logout204Response{Headers: oapi.Logout204ResponseHeaders{SetCookie: &cleared}}, nil
 }
 
 func signedIn(s service.IssuedTokens) oapi.SignedInJSONResponse {

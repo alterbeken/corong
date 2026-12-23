@@ -24,6 +24,12 @@ const SessionTTL = 30 * 24 * time.Hour
 
 const slugAttempts = 5
 
+// The values the check on sessions.revoke_reason allows.
+const (
+	revokedByLogout = "logout"
+	revokedForReuse = "token_reuse"
+)
+
 type AuthConfig struct {
 	Store  *repo.Store
 	Tokens *auth.AccessTokens
@@ -153,6 +159,79 @@ func (s *Auth) Login(ctx context.Context, email, password, userAgent string) (Is
 		return err
 	})
 	return issued, err
+}
+
+// Refresh replaces a refresh token with a new one. A token that was already
+// used means two parties hold copies of it, so the session ends for both.
+func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) {
+	hash := auth.HashRefreshToken(token)
+	now := s.Now()
+	var issued IssuedTokens
+	reused := false
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		session, err := q.LockSessionByToken(ctx, hash)
+		if repo.IsNotFound(err) {
+			return domain.ErrUnauthenticated
+		}
+		if err != nil {
+			return fmt.Errorf("lock session: %w", err)
+		}
+		if session.RevokedAt != nil || !now.Before(session.ExpiresAt) {
+			return domain.ErrUnauthenticated
+		}
+
+		current, err := q.GetRefreshToken(ctx, hash)
+		if err != nil {
+			return fmt.Errorf("get refresh token: %w", err)
+		}
+		if current.UsedAt != nil {
+			// Returns nil on purpose: the revocation has to be committed.
+			reused = true
+			s.Logger.WarnContext(ctx, "refresh token reused, session revoked",
+				slog.String("session_id", session.ID.String()),
+				slog.String("user_id", session.UserID.String()),
+			)
+			return revoke(ctx, q, session, revokedForReuse, now)
+		}
+
+		if err := q.MarkRefreshTokenUsed(ctx, queries.MarkRefreshTokenUsedParams{ID: current.ID, UsedAt: now}); err != nil {
+			return fmt.Errorf("mark refresh token used: %w", err)
+		}
+		issued, err = s.issueTokens(ctx, q, session, now)
+		return err
+	})
+	if err != nil {
+		return IssuedTokens{}, err
+	}
+	if reused {
+		return IssuedTokens{}, domain.ErrUnauthenticated
+	}
+	return issued, nil
+}
+
+// Logout revokes the session behind the token. An unknown token or an already
+// revoked session is fine, the user is signed out either way.
+func (s *Auth) Logout(ctx context.Context, token string) error {
+	return s.Store.InTx(ctx, func(q *queries.Queries) error {
+		session, err := q.LockSessionByToken(ctx, auth.HashRefreshToken(token))
+		if repo.IsNotFound(err) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("lock session: %w", err)
+		}
+		return revoke(ctx, q, session, revokedByLogout, s.Now())
+	})
+}
+
+func revoke(ctx context.Context, q *queries.Queries, session queries.Session, reason string, now time.Time) error {
+	err := q.RevokeSession(ctx, queries.RevokeSessionParams{
+		ID: session.ID, OrgID: session.OrgID, RevokeReason: reason, RevokedAt: now,
+	})
+	if err != nil {
+		return fmt.Errorf("revoke session: %w", err)
+	}
+	return nil
 }
 
 func (s *Auth) startSession(ctx context.Context, q *queries.Queries, orgID domain.OrgID, userID domain.UserID, userAgent string, now time.Time) (IssuedTokens, error) {

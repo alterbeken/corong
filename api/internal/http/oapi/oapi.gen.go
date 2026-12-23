@@ -108,8 +108,34 @@ type RegisterRequest struct {
 	Password string `json:"password" validate:"required"`
 }
 
+// Client Example: web
+type Client = string
+
+// RefreshCookie defines model for RefreshCookie.
+type RefreshCookie = string
+
 // SignedIn defines model for SignedIn.
 type SignedIn = AccessToken
+
+// LogoutParams defines parameters for Logout.
+type LogoutParams struct {
+	// XCorongClient Any value, the web app sends "web". Another site cannot add this header
+	// without a CORS preflight, which the API never approves.
+	XCorongClient Client `json:"X-Corong-Client"`
+
+	// CorongRefresh Set by register, login and refresh.
+	CorongRefresh *RefreshCookie `form:"corong_refresh,omitempty" json:"corong_refresh,omitempty"`
+}
+
+// RefreshParams defines parameters for Refresh.
+type RefreshParams struct {
+	// XCorongClient Any value, the web app sends "web". Another site cannot add this header
+	// without a CORS preflight, which the API never approves.
+	XCorongClient Client `json:"X-Corong-Client"`
+
+	// CorongRefresh Set by register, login and refresh.
+	CorongRefresh *RefreshCookie `form:"corong_refresh,omitempty" json:"corong_refresh,omitempty"`
+}
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
@@ -122,6 +148,12 @@ type ServerInterface interface {
 	// Login Sign in
 	// (POST /api/v1/auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
+	// Logout Sign out
+	// (POST /api/v1/auth/logout)
+	Logout(w http.ResponseWriter, r *http.Request, params LogoutParams)
+	// Refresh Trade the refresh cookie for new tokens
+	// (POST /api/v1/auth/refresh)
+	Refresh(w http.ResponseWriter, r *http.Request, params RefreshParams)
 	// Register Create an account and its organization
 	// (POST /api/v1/auth/register)
 	Register(w http.ResponseWriter, r *http.Request)
@@ -139,6 +171,18 @@ type Unimplemented struct{}
 // Login Sign in
 // (POST /api/v1/auth/login)
 func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Logout Sign out
+// (POST /api/v1/auth/logout)
+func (_ Unimplemented) Logout(w http.ResponseWriter, r *http.Request, params LogoutParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Refresh Trade the refresh cookie for new tokens
+// (POST /api/v1/auth/refresh)
+func (_ Unimplemented) Refresh(w http.ResponseWriter, r *http.Request, params RefreshParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -174,6 +218,126 @@ func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.Login(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Logout operation middleware
+func (siw *ServerInterfaceWrapper) Logout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LogoutParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Corong-Client" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Corong-Client")]; found {
+		var XCorongClient Client
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Corong-Client", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Corong-Client", valueList[0], &XCorongClient, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Corong-Client", Err: err})
+			return
+		}
+
+		params.XCorongClient = XCorongClient
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Corong-Client is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Corong-Client", Err: err})
+		return
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("corong_refresh"); err == nil {
+			var value RefreshCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "corong_refresh", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "corong_refresh", Err: err})
+				return
+			}
+			params.CorongRefresh = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Logout(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Refresh operation middleware
+func (siw *ServerInterfaceWrapper) Refresh(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RefreshParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Corong-Client" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Corong-Client")]; found {
+		var XCorongClient Client
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Corong-Client", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Corong-Client", valueList[0], &XCorongClient, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Corong-Client", Err: err})
+			return
+		}
+
+		params.XCorongClient = XCorongClient
+
+	} else {
+		err := fmt.Errorf("Header parameter X-Corong-Client is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Corong-Client", Err: err})
+		return
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("corong_refresh"); err == nil {
+			var value RefreshCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "corong_refresh", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "corong_refresh", Err: err})
+				return
+			}
+			params.CorongRefresh = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Refresh(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -351,6 +515,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/auth/login", wrapper.Login)
 	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/auth/refresh", wrapper.Refresh)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/auth/logout", wrapper.Logout)
+	})
 
 	return r
 }
@@ -437,6 +607,83 @@ func (response Login422ApplicationProblemPlusJSONResponse) VisitLoginResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LogoutRequestObject struct {
+	Params LogoutParams
+}
+
+type LogoutResponseObject interface {
+	VisitLogoutResponse(w http.ResponseWriter) error
+}
+
+type Logout204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type Logout204Response struct {
+	Headers Logout204ResponseHeaders
+}
+
+func (response Logout204Response) VisitLogoutResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type RefreshRequestObject struct {
+	Params RefreshParams
+}
+
+type RefreshResponseObject interface {
+	VisitRefreshResponse(w http.ResponseWriter) error
+}
+
+type Refresh200JSONResponse struct{ SignedInJSONResponse }
+
+func (response Refresh200JSONResponse) VisitRefreshResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Refresh401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response Refresh401ApplicationProblemPlusJSONResponse) VisitRefreshResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -563,6 +810,12 @@ type StrictServerInterface interface {
 	// Login Sign in
 	// (POST /api/v1/auth/login)
 	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
+	// Logout Sign out
+	// (POST /api/v1/auth/logout)
+	Logout(ctx context.Context, request LogoutRequestObject) (LogoutResponseObject, error)
+	// Refresh Trade the refresh cookie for new tokens
+	// (POST /api/v1/auth/refresh)
+	Refresh(ctx context.Context, request RefreshRequestObject) (RefreshResponseObject, error)
 	// Register Create an account and its organization
 	// (POST /api/v1/auth/register)
 	Register(ctx context.Context, request RegisterRequestObject) (RegisterResponseObject, error)
@@ -640,6 +893,58 @@ func (sh *strictHandler) Login(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(LoginResponseObject); ok {
 		if err := validResponse.VisitLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Logout operation middleware
+func (sh *strictHandler) Logout(w http.ResponseWriter, r *http.Request, params LogoutParams) {
+	var request LogoutRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Logout(ctx, request.(LogoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Logout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LogoutResponseObject); ok {
+		if err := validResponse.VisitLogoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Refresh operation middleware
+func (sh *strictHandler) Refresh(w http.ResponseWriter, r *http.Request, params RefreshParams) {
+	var request RefreshRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Refresh(ctx, request.(RefreshRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Refresh")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RefreshResponseObject); ok {
+		if err := validResponse.VisitRefreshResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -731,31 +1036,38 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"aTGfTiubYVVar/Of0p9Ss73e/mcA",
+	"xFhtb9vIEf4rg22/lZZox0EvAgrUdS9N2gAJ5BR3QGwYI3JEbkTOsrtDybpA/73YXeqFFv2SNrl8k0ju",
+	"7jPPPPO2X1Rm6sYwsTg1+aIatFiTkA3/LitNLP5XTi6zuhFtWE3UBa9hiVVLCUhJsKIZYNOAI84dXKsV",
+	"za7VCC7YSEkWnBaCDJmNAOY5SKkdlIQ52WteaSlNK4Bw+X56BY2leaWLUhJYlTorw/4XH94C05KsP8Wa",
+	"JbnRNatEaY8lbqQSxViTmqhfTy6NNVycdOATZek/rbaUq4nYlhLlspJq9FbRHdZN5VetaKYSJevG/3Fi",
+	"NRdqs0nUlOaWXHlpzELTMRFXJDBbg6VCOyGbQGUKzYCcg40rR1ucWdxihzMLKG+7z9QhrPswNt4G1xh2",
+	"FNzywZpZRbX/mRmWzkXYNJXO0CMbN/GLP312HuaXg73/aGmuJuoP473fx/GtG2/3DSf2Df1YEngeyQms",
+	"0HnrWkf5SG0SdaULpvwtP4Ln63BcZBk599EsiIewxPNA8wg8rEgslKbKXZBLRymI38DzHyUSqLsiOXnI",
+	"mX2PJPBGpHnP1TqBStdaKAcxMMZGj5enY2wl+PYRr20229fh6EOrfKRZ05AVHV2K4eWtbN/elxnngA4Q",
+	"ZoSWbGca/IuoAS2gGWqqjV2D4Wo9OlZyouiu0ZbcrR7cPjM+clsWXQUKI5x4DHRL/ba7gHmVprtDNAsV",
+	"ZNVmcxhrn/o29RDc7Naa2WfKxAN8ranKf7bW2GN2MpMPBZ/grCLQObHoufbhVxOywNxYEIvsKhTNRbCo",
+	"JuewoJ4RSoy5daWxMsTY3APqZ4kGnVsZmw993h3QX1C3TmBGgAIVoRM4TSEr0WIWUuxQxjlkMEJIov37",
+	"I4boe0NYSXklKK07JtDtnhO3td/aLNTNU8d3q4aOe+fz3DQmhOPjqEZd9ZlwaPVfLbFZotMWGz3SxzQm",
+	"6u7EYKNPvMEF8QndicUTwSJsu8RK5yh+wRZmUuPdX85enifxSG/Bzkm98xem0SDtzLYLaLDQ3+rs0zRN",
+	"tyl6z1xEc4BliMODNN4X9vT1Jbw6f/ln6NI45CSoqxCBfaLji4HskyjyoeSON3/PBMRi19CQBUseDeUQ",
+	"pJaAYUA4PzsLZUuodk/l6oOw3exsRGtx7f9rdoKc0SDCrp7c6nwgtrGm2GL4vOcD+NeTTm4nb3PYlsOu",
+	"jRjMeHvN389TiRIt1TCo+OBQOTgzrUxmFfLiyYANb7fbJ48F0LRrGR6MoVy7psL1bWwXDgFdodXwS1sh",
+	"52i9kGu8e0dcSKkmp2fp/y5sp7moqNJMUdpnaTDw+dF8AMTH5PeIbmMLZP1baCsGuJl2mGCKze9AzbNz",
+	"zSEzvnTWmne40v+fqGdkoKSvqCEmj3Xqw4iy1mpZX/mAj9KMTchFK+X+32tjaxQ1Uf/85eO2LfI7xbf7",
+	"wClFmohW89wcB/47whzmLTNVgIzVWnTmQkV3ZJc6I5i1TjM5FzuSLpJVbPr9qKAStSTr4nbp6HSU+ngz",
+	"DbGXxES9GKWjF4EZKYM5hy3dODTw/mlj3MDk874hjvnokL7woHVk4bPRHLKpdeInIGh5wWbFEPwRBgO8",
+	"5lXAunUNFHpJYQvnsx6yW5GNE45PCOGEt7nnJmDbJc6/mXz9zXruXkG/pyaxLd2fQc7S9KEtd9+Nd5PB",
+	"JlHn6enTC3YTiP/+xdd9f3b2Fd8fCFtNPt0kyrV1jXbdjRcQeI4B90l5Yagbv+a+VEwrD2tlSkuzoKgW",
+	"R84rMgggqwhtfBxnlxFcHPTbDswcpETZLrpmJ6aBlbEL382igOHMLwpCcXCWnsN+jA7ZodsYxJgHhOSR",
+	"J71x/9MweftPxt1EvUme/LI/Nm9ujsRzPlDy41hnWvmKme0yctkf3Z4zlz3m/MjNE97vznrY/T8vya77",
+	"w2jwoevc929fU8AwAYILExiIrgnsXjbXvCpNtVNPAjPKsHXkZz4/6jhwpia/BVW+GQojYmaa9Qg6D2gu",
+	"rjk35ICNAN2JnyQPBdn4qeRFCjmuHcytqcPbkAWHlDPdXVf8MOl817zziDQ+Wsypd8HQBZkvTkyrLnqf",
+	"o5zY+j0snUtLKHRcZ5J9ocHOj2bFZP30PyPrSt2AmIKkJJtcs5TE4HTBbr9ue2vS16V24eYAHLFAp6KQ",
+	"mQYl0MH/PoXofmP8rFp0+rWaePVjakt0LCD7GxbTerI5By2u5+ZhCZVhwv/NAylosNxIa9mXg9TfnVZR",
+	"q401obRoB20zgr9vU4GYtrtdzVFwho5GR57+B8mb7tDhKPwmDu/dXAxc933YW2Bb5u3Y9RDF7/SS2H+f",
+	"lZQtDqiM/HVkWsJ8/VwuiXtEdR2aj5LGp3BfezXDWZfF3SCR03jgD+QxIPBXmL6RJhCL87nOvLxfpi8e",
+	"QfHN75IvIKeGOCfO1kGXjEvUlb/Me9Sz3gD9hGv7y/ujyqcbX02C9V3Ram3VjSST8bgyGValcTL5Kf0p",
+	"VZubzX8HAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

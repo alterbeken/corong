@@ -1,0 +1,106 @@
+//go:build integration
+
+package handler
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestPostgresRefreshRotates(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	first := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+
+	a.now = a.now.Add(24 * time.Hour)
+	second := a.signedIn(a.refresh(first.refresh))
+	assert.NotEqual(t, first.refresh.Value, second.refresh.Value)
+	assert.Equal(t, 29*24*60*60, second.refresh.MaxAge, "refreshing must not extend the session")
+
+	third := a.signedIn(a.refresh(second.refresh))
+
+	t.Run("the session ends 30 days after the login", func(t *testing.T) {
+		a.now = a.now.Add(29 * 24 * time.Hour)
+		assert.Equal(t, http.StatusUnauthorized, a.refresh(third.refresh).Code)
+	})
+}
+
+func TestPostgresRefreshReuseRevokesSession(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	stolen := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	otherDevice := a.signedIn(a.login("sari@renovasirapi.id", testPassword))
+	current := a.signedIn(a.refresh(stolen.refresh))
+
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(stolen.refresh).Code)
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(current.refresh).Code, "the newest token dies with the session")
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'token_reuse'"))
+	assert.Equal(t, http.StatusOK, a.refresh(otherDevice.refresh).Code, "other sessions are not affected")
+}
+
+// Whoever comes second sees a used token. That has to hold when both requests
+// arrive together, and the winner's new token must not outlive the session.
+func TestPostgresRefreshConcurrentReuse(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+
+	const requests = 8
+	responses := make([]*httptest.ResponseRecorder, requests)
+	var wg sync.WaitGroup
+	for i := range requests {
+		wg.Go(func() { responses[i] = a.refresh(s.refresh) })
+	}
+	wg.Wait()
+
+	var winners []signIn
+	for _, rec := range responses {
+		if rec.Code == http.StatusOK {
+			winners = append(winners, a.signedIn(rec))
+			continue
+		}
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, rec.Body.String())
+	}
+	require.Len(t, winners, 1)
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(winners[0].refresh).Code)
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'token_reuse'"))
+}
+
+func TestPostgresRefreshNeedsCookieAndHeader(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+
+	withoutHeader := func(r *http.Request) { r.AddCookie(s.refresh) }
+	for _, path := range []string{"/api/v1/auth/refresh", "/api/v1/auth/logout"} {
+		assert.Equal(t, http.StatusBadRequest, a.do(http.MethodPost, path, nil, withoutHeader).Code, path)
+	}
+	withoutCookie := func(r *http.Request) { r.Header.Set("X-Corong-Client", "web") }
+	assert.Equal(t, http.StatusUnauthorized, a.do(http.MethodPost, "/api/v1/auth/refresh", nil, withoutCookie).Code)
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(&http.Cookie{Name: refreshCookie, Value: "made-up"}).Code)
+
+	assert.Equal(t, http.StatusOK, a.refresh(s.refresh).Code, "none of the above touched the session")
+}
+
+func TestPostgresLogout(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+
+	for range 2 {
+		rec := a.do(http.MethodPost, "/api/v1/auth/logout", nil, withRefresh(s.refresh))
+		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+		cookies := rec.Result().Cookies()
+		require.Len(t, cookies, 1)
+		assert.Equal(t, "/api/v1/auth", cookies[0].Path)
+		assert.Negative(t, cookies[0].MaxAge)
+	}
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(s.refresh).Code)
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'logout'"))
+}

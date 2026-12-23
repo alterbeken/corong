@@ -86,6 +86,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade the refresh cookie for new tokens
+         * @description Every refresh token works once. Using one a second time revokes the
+         *     whole session, because it means someone else has a copy. Refreshing
+         *     does not extend the session past 30 days from the login.
+         */
+        post: operations["refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out
+         * @description Revokes the session and clears the cookie. Access tokens of that session
+         *     stop working at once. Answers 204 without a valid cookie too.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -166,7 +209,15 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /**
+         * @description Any value, the web app sends "web". Another site cannot add this header
+         *     without a CORS preflight, which the API never approves.
+         */
+        Client: string;
+        /** @description Set by register, login and refresh. */
+        RefreshCookie: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -257,6 +308,57 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    refresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Any value, the web app sends "web". Another site cannot add this header
+                 *     without a CORS preflight, which the API never approves.
+                 */
+                "X-Corong-Client": components["parameters"]["Client"];
+            };
+            path?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["SignedIn"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Any value, the web app sends "web". Another site cannot add this header
+                 *     without a CORS preflight, which the API never approves.
+                 */
+                "X-Corong-Client": components["parameters"]["Client"];
+            };
+            path?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            204: {
+                headers: {
+                    /** @description Clears corong_refresh. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
 }

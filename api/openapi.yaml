@@ -89,7 +89,62 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+  /api/v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Trade the refresh cookie for new tokens
+      description: |
+        Every refresh token works once. Using one a second time revokes the
+        whole session, because it means someone else has a copy. Refreshing
+        does not extend the session past 30 days from the login.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Client"
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "200":
+          $ref: "#/components/responses/SignedIn"
+        "401":
+          $ref: "#/components/responses/Problem"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out
+      description: |
+        Revokes the session and clears the cookie. Access tokens of that session
+        stop working at once. Answers 204 without a valid cookie too.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Client"
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "204":
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Clears corong_refresh.
 components:
+  parameters:
+    Client:
+      name: X-Corong-Client
+      in: header
+      required: true
+      description: |
+        Any value, the web app sends "web". Another site cannot add this header
+        without a CORS preflight, which the API never approves.
+      schema:
+        type: string
+        example: web
+    RefreshCookie:
+      name: corong_refresh
+      in: cookie
+      description: Set by register, login and refresh.
+      schema:
+        type: string
   securitySchemes:
     bearerAuth:
       type: http
