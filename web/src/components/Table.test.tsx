@@ -1,0 +1,46 @@
+import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { Table } from './Table'
+
+interface Line {
+  name: string
+  count: string
+}
+
+const columns = [
+  { header: 'Tahap', cell: (line: Line) => line.name },
+  { header: 'Jumlah', numeric: true, cell: (line: Line) => line.count },
+]
+
+describe('Table', () => {
+  it('names the table, its columns and its rows', () => {
+    render(
+      <Table
+        caption="Prospek"
+        columns={columns}
+        rows={[{ name: 'Dihubungi', count: '268' }]}
+        rowKey={(line) => line.name}
+      />,
+    )
+
+    const table = screen.getByRole('table', { name: 'Prospek' })
+    expect(within(table).getByRole('columnheader', { name: 'Jumlah' })).toBeInTheDocument()
+    const row = within(table).getByRole('row', { name: 'Dihubungi 268' })
+    expect(within(row).getByRole('rowheader')).toHaveTextContent('Dihubungi')
+  })
+
+  it('puts the result after the other rows', () => {
+    render(
+      <Table
+        caption="Prospek"
+        columns={columns}
+        rows={[{ name: 'Masuk', count: '347' }]}
+        rowKey={(line) => line.name}
+        result={{ name: 'Menang', count: '64' }}
+      />,
+    )
+
+    expect(screen.getAllByRole('row').at(-1)).toHaveTextContent('Menang64')
+  })
+})
