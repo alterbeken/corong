@@ -107,3 +107,15 @@ func (a *testAPI) count(sql string, args ...any) int {
 	require.NoError(a.t, a.pool.QueryRow(a.t.Context(), sql, args...).Scan(&n))
 	return n
 }
+
+func withRefresh(c *http.Cookie) requestOption {
+	return func(r *http.Request) {
+		r.Header.Set("X-Corong-Client", "web")
+		r.AddCookie(c)
+	}
+}
+
+func (a *testAPI) refresh(c *http.Cookie) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.do(http.MethodPost, "/api/v1/auth/refresh", nil, withRefresh(c))
+}
