@@ -37,6 +37,7 @@ make install            # Go modules and npm packages, for the targets below
 make test               # unit tests, API and web
 make test-integration   # Go tests that start their own Postgres in Docker
 make lint               # golangci-lint, ESLint, tsc, Prettier
+make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
 make build              # api/bin/api and web/dist
 make db-up              # only Postgres
 make                    # list every target
