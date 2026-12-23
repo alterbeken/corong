@@ -60,6 +60,21 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            /** @description Same value as the X-Request-Id response header. */
+            request_id?: string;
+            /** @description One entry per rejected field, on a 422. */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        FieldError: {
+            /** @example password */
+            field: string;
+            /**
+             * @description Stable identifier, meant for translating the message.
+             * @example too_short
+             */
+            code: string;
+            /** @example must be at least 10 characters */
+            message: string;
         };
     };
     responses: never;

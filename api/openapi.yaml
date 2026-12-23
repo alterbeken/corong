@@ -63,3 +63,25 @@ components:
           type: string
         instance:
           type: string
+        request_id:
+          type: string
+          description: Same value as the X-Request-Id response header.
+        errors:
+          type: array
+          description: One entry per rejected field, on a 422.
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          example: password
+        code:
+          type: string
+          description: Stable identifier, meant for translating the message.
+          example: too_short
+        message:
+          type: string
+          example: must be at least 10 characters
