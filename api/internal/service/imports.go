@@ -1,0 +1,241 @@
+package service
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/google/uuid"
+
+	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/ingest"
+	"github.com/alterbeken/corong/api/internal/repo"
+	"github.com/alterbeken/corong/api/internal/repo/queries"
+)
+
+const (
+	// The report covers this many bad rows. A file with more has one problem in
+	// every row, and the first thousand show it.
+	reportedRows   = 1000
+	maxFilenameLen = 255
+)
+
+type Imports struct{ LeadsConfig }
+
+func NewImports(cfg LeadsConfig) *Imports { return &Imports{cfg} }
+
+type ImportError struct {
+	Row     int    `json:"row"`
+	Field   string `json:"field"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// ImportReport has no ID and no time when it is a preview.
+type ImportReport struct {
+	ID                           *domain.ImportID
+	Filename                     string
+	Total, OK, Duplicate, Failed int
+	Errors                       []ImportError
+	CreatedAt                    *time.Time
+}
+
+func (r ImportReport) Truncated() bool { return r.Failed > reportedRows }
+
+// Run imports a CSV file, or only says what would happen. Rows without a
+// problem are added in one transaction and the others are reported.
+func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, content []byte, dryRun bool) (ImportReport, error) {
+	if err := actor.Require(domain.PermImport); err != nil {
+		return ImportReport{}, err
+	}
+	id := domain.ImportID(s.NewID())
+	hash := sha256.Sum256(content)
+	now := s.Now()
+
+	var report ImportReport
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		repeated, err := q.FileWasImported(ctx, queries.FileWasImportedParams{OrgID: actor.OrgID, FileHash: hash[:]})
+		if err != nil {
+			return fmt.Errorf("look for an earlier import: %w", err)
+		}
+		if repeated {
+			return domain.ErrFileImported
+		}
+		rows, err := parseFor(ctx, q, actor.OrgID, content)
+		if err != nil {
+			return err
+		}
+		in, err := openIntake(ctx, q, actor.OrgID, origin{byImport, uuid.UUID(id)}, s.Secret, s.NewID)
+		if err != nil {
+			return err
+		}
+		var leads []newLead
+		leads, report = check(in, rows, now)
+		report.Filename = cleanFilename(filename)
+
+		if dryRun {
+			report.Duplicate, err = countKnown(ctx, q, actor.OrgID, leads)
+			report.OK = len(leads) - report.Duplicate
+			return err
+		}
+		created, err := insertLeads(ctx, q, leads)
+		if err != nil {
+			return err
+		}
+		for _, isNew := range created {
+			if isNew {
+				report.OK++
+			}
+		}
+		report.Duplicate = len(leads) - report.OK
+		report.ID, report.CreatedAt = &id, &now
+		return saveImport(ctx, q, actor, report, hash[:])
+	})
+	// Two uploads of one file at the same moment both pass the first check.
+	if repo.Violates(err, "import_jobs_file_once_idx") {
+		err = domain.ErrFileImported
+	}
+	return report, err
+}
+
+func parseFor(ctx context.Context, q *queries.Queries, org domain.OrgID, content []byte) ([]ingest.Row, error) {
+	settings, err := q.GetOrganization(ctx, org)
+	if err != nil {
+		return nil, fmt.Errorf("get organization: %w", err)
+	}
+	loc, err := time.LoadLocation(settings.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load timezone: %w", err)
+	}
+	return ingest.ParseCSV(content, loc)
+}
+
+// check separates the rows that can be stored from the ones that cannot.
+func check(in *intake, rows []ingest.Row, now time.Time) ([]newLead, ImportReport) {
+	report := ImportReport{Total: len(rows), Errors: []ImportError{}}
+	var leads []newLead
+	for _, row := range rows {
+		lead, wrong := in.fromDraft(row.Draft, now)
+		// A cell that could not be read says more than what follows from it.
+		unreadable := map[string]bool{}
+		for _, e := range row.Errors {
+			unreadable[e.Field] = true
+		}
+		problems := row.Errors
+		for _, e := range wrong {
+			if len(row.Errors) == 0 || (!unreadable[e.Field] && !strings.HasSuffix(e.Field, "_at")) {
+				problems = append(problems, e)
+			}
+		}
+		if len(problems) == 0 {
+			leads = append(leads, lead)
+			continue
+		}
+		report.Failed++
+		if report.Failed > reportedRows {
+			continue
+		}
+		for _, p := range problems {
+			report.Errors = append(report.Errors, ImportError{Row: row.Number, Field: p.Field, Code: p.Code, Message: p.Message})
+		}
+	}
+	return leads, report
+}
+
+// countKnown finds how many leads have an external_id the organization, or an
+// earlier row, already has.
+func countKnown(ctx context.Context, q *queries.Queries, org domain.OrgID, leads []newLead) (int, error) {
+	var ids []string
+	for _, lead := range leads {
+		if lead.row.ExternalID != nil {
+			ids = append(ids, *lead.row.ExternalID)
+		}
+	}
+	existing, err := q.ListExistingExternalIDs(ctx, queries.ListExistingExternalIDsParams{OrgID: org, ExternalIds: ids})
+	if err != nil {
+		return 0, fmt.Errorf("list existing leads: %w", err)
+	}
+	known := make(map[string]bool, len(ids))
+	for _, id := range existing {
+		known[id] = true
+	}
+	count := 0
+	for _, id := range ids {
+		if known[id] {
+			count++
+		}
+		known[id] = true
+	}
+	return count, nil
+}
+
+func saveImport(ctx context.Context, q *queries.Queries, actor domain.Actor, r ImportReport, hash []byte) error {
+	problems, err := json.Marshal(r.Errors)
+	if err != nil {
+		return fmt.Errorf("write import errors: %w", err)
+	}
+	//nolint:gosec // the counts are at most ingest.MaxRows
+	_, err = q.CreateImportJob(ctx, queries.CreateImportJobParams{
+		OrgID: actor.OrgID, ID: *r.ID, Filename: r.Filename, FileHash: hash,
+		TotalRows: int32(r.Total), OkRows: int32(r.OK), DuplicateRows: int32(r.Duplicate), ErrorRows: int32(r.Failed),
+		Errors: problems, CreatedBy: actor.UserID, CreatedAt: *r.CreatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("create import job: %w", err)
+	}
+	return nil
+}
+
+func (s *Imports) Get(ctx context.Context, actor domain.Actor, id domain.ImportID) (ImportReport, error) {
+	if err := actor.Require(domain.PermImport); err != nil {
+		return ImportReport{}, err
+	}
+	job, err := s.Store.GetImportJob(ctx, queries.GetImportJobParams{OrgID: actor.OrgID, ID: id})
+	if repo.IsNotFound(err) {
+		return ImportReport{}, domain.ErrNotFound
+	}
+	if err != nil {
+		return ImportReport{}, fmt.Errorf("get import job: %w", err)
+	}
+	report := ImportReport{
+		ID: &job.ID, Filename: job.Filename, Total: int(job.TotalRows), OK: int(job.OkRows),
+		Duplicate: int(job.DuplicateRows), Failed: int(job.ErrorRows), CreatedAt: &job.CreatedAt,
+	}
+	if err := json.Unmarshal(job.Errors, &report.Errors); err != nil {
+		return ImportReport{}, fmt.Errorf("read import errors: %w", err)
+	}
+	return report, nil
+}
+
+// Template returns the empty CSV file.
+func (s *Imports) Template(actor domain.Actor) (string, error) {
+	if err := actor.Require(domain.PermImport); err != nil {
+		return "", err
+	}
+	return ingest.Template(), nil
+}
+
+// cleanFilename keeps only what is safe to show. The name comes from the
+// sender's computer and is never used as a path.
+func cleanFilename(name string) string {
+	if i := strings.LastIndexAny(name, `/\`); i >= 0 {
+		name = name[i+1:]
+	}
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == unicode.ReplacementChar {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(name, "")))
+	if runes := []rune(name); len(runes) > maxFilenameLen {
+		name = string(runes[:maxFilenameLen])
+	}
+	if name == "" {
+		return "import.csv"
+	}
+	return name
+}
