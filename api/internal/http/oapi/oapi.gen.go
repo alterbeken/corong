@@ -221,6 +221,12 @@ type RefreshCookie = string
 // SignedIn defines model for SignedIn.
 type SignedIn = AccessToken
 
+// LoginParams defines parameters for Login.
+type LoginParams struct {
+	// CorongRefresh Set by register, login and refresh.
+	CorongRefresh *RefreshCookie `form:"corong_refresh,omitempty" json:"corong_refresh,omitempty"`
+}
+
 // LogoutParams defines parameters for Logout.
 type LogoutParams struct {
 	// XCorongClient Any value, the web app sends "web". Another site cannot add this header
@@ -241,6 +247,12 @@ type RefreshParams struct {
 	CorongRefresh *RefreshCookie `form:"corong_refresh,omitempty" json:"corong_refresh,omitempty"`
 }
 
+// RegisterParams defines parameters for Register.
+type RegisterParams struct {
+	// CorongRefresh Set by register, login and refresh.
+	CorongRefresh *RefreshCookie `form:"corong_refresh,omitempty" json:"corong_refresh,omitempty"`
+}
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -254,7 +266,7 @@ type UpdateOrganizationJSONRequestBody = OrganizationUpdate
 type ServerInterface interface {
 	// Login Sign in
 	// (POST /api/v1/auth/login)
-	Login(w http.ResponseWriter, r *http.Request)
+	Login(w http.ResponseWriter, r *http.Request, params LoginParams)
 	// Logout Sign out
 	// (POST /api/v1/auth/logout)
 	Logout(w http.ResponseWriter, r *http.Request, params LogoutParams)
@@ -263,7 +275,7 @@ type ServerInterface interface {
 	Refresh(w http.ResponseWriter, r *http.Request, params RefreshParams)
 	// Register Create an account and its organization
 	// (POST /api/v1/auth/register)
-	Register(w http.ResponseWriter, r *http.Request)
+	Register(w http.ResponseWriter, r *http.Request, params RegisterParams)
 	// GetMe The signed-in user, their role and organization
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -289,7 +301,7 @@ type Unimplemented struct{}
 
 // Login Sign in
 // (POST /api/v1/auth/login)
-func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request, params LoginParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -307,7 +319,7 @@ func (_ Unimplemented) Refresh(w http.ResponseWriter, r *http.Request, params Re
 
 // Register Create an account and its organization
 // (POST /api/v1/auth/register)
-func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request) {
+func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request, params RegisterParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -359,8 +371,29 @@ type MiddlewareFunc func(http.Handler) http.Handler
 // Login operation middleware
 func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params LoginParams
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("corong_refresh"); err == nil {
+			var value RefreshCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "corong_refresh", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "corong_refresh", Err: err})
+				return
+			}
+			params.CorongRefresh = &value
+
+		}
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Login(w, r)
+		siw.Handler.Login(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -493,8 +526,29 @@ func (siw *ServerInterfaceWrapper) Refresh(w http.ResponseWriter, r *http.Reques
 // Register operation middleware
 func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Request) {
 
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegisterParams
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("corong_refresh"); err == nil {
+			var value RefreshCookie
+			err = runtime.BindStyledParameterWithOptions("simple", "corong_refresh", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "corong_refresh", Err: err})
+				return
+			}
+			params.CorongRefresh = &value
+
+		}
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.Register(w, r)
+		siw.Handler.Register(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -748,7 +802,8 @@ type SignedInJSONResponse struct {
 }
 
 type LoginRequestObject struct {
-	Body *LoginJSONRequestBody
+	Params LoginParams
+	Body   *LoginJSONRequestBody
 }
 
 type LoginResponseObject interface {
@@ -900,7 +955,8 @@ func (response Refresh401ApplicationProblemPlusJSONResponse) VisitRefreshRespons
 }
 
 type RegisterRequestObject struct {
-	Body *RegisterJSONRequestBody
+	Params RegisterParams
+	Body   *RegisterJSONRequestBody
 }
 
 type RegisterResponseObject interface {
@@ -1284,8 +1340,10 @@ type strictHandler struct {
 }
 
 // Login operation middleware
-func (sh *strictHandler) Login(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) Login(w http.ResponseWriter, r *http.Request, params LoginParams) {
 	var request LoginRequestObject
+
+	request.Params = params
 
 	var body LoginJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -1367,8 +1425,10 @@ func (sh *strictHandler) Refresh(w http.ResponseWriter, r *http.Request, params 
 }
 
 // Register operation middleware
-func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request) {
+func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request, params RegisterParams) {
 	var request RegisterRequestObject
+
+	request.Params = params
 
 	var body RegisterJSONRequestBody
 	if err := runtime.BindJSONBody(r, &body); err != nil {
@@ -1553,47 +1613,48 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"rlu1LZpm2kW/X5gUi9w4ufhy8OVALe+W/x0A",
+	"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",
+	"vh58PVDLu+W/BwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

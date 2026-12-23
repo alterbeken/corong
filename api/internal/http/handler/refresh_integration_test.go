@@ -119,3 +119,33 @@ func TestPostgresLogoutSurvivesDisconnect(t *testing.T) {
 
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'logout'"))
 }
+
+func TestPostgresSigningInReplacesSession(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	const loginPath, registerPath = "/api/v1/auth/login", "/api/v1/auth/register"
+	credentials := func(password string) map[string]string {
+		return map[string]string{"email": "sari@renovasirapi.id", "password": password}
+	}
+	first := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	otherDevice := a.signedIn(a.login("sari@renovasirapi.id", testPassword))
+
+	failed := a.do(http.MethodPost, loginPath, credentials("bukan ini sandinya"), withRefresh(first.refresh))
+	require.Equal(t, http.StatusUnauthorized, failed.Code)
+	assert.Equal(t, http.StatusOK, a.get("/api/v1/me", first.access).Code, "a failed login changes nothing")
+
+	second := a.signedIn(a.do(http.MethodPost, loginPath, credentials(testPassword), withRefresh(first.refresh)))
+	assert.Equal(t, http.StatusUnauthorized, a.get("/api/v1/me", first.access).Code)
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(first.refresh).Code)
+	assert.Equal(t, http.StatusOK, a.get("/api/v1/me", second.access).Code)
+
+	taken := a.do(http.MethodPost, registerPath, registration("sari@renovasirapi.id", "Lagi"), withRefresh(second.refresh))
+	require.Equal(t, http.StatusConflict, taken.Code)
+	assert.Equal(t, http.StatusOK, a.get("/api/v1/me", second.access).Code, "a failed registration changes nothing")
+
+	third := a.signedIn(a.do(http.MethodPost, registerPath, registration("budi@biliar88.id", "Biliar 88"), withRefresh(second.refresh)))
+	assert.Equal(t, http.StatusUnauthorized, a.get("/api/v1/me", second.access).Code)
+	assert.Equal(t, http.StatusOK, a.get("/api/v1/me", third.access).Code)
+
+	assert.Equal(t, http.StatusOK, a.get("/api/v1/me", otherDevice.access).Code, "other devices stay signed in")
+}

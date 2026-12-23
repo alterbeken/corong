@@ -31,6 +31,11 @@ sessions of the same user keep working. There is no grace period: a client that
 loses the response to a refresh has to sign in again. Browser tabs share the
 cookie, so the web app has to let one tab refresh at a time.
 
+**Signing in ends the session the browser had before.** The new cookie overwrites
+the old one, so the old token would never be presented again. If someone had
+stolen it, the reuse check could not notice. A login or registration that fails
+leaves the existing session alone.
+
 **Sessions have their own table.** The common design puts a family ID on every
 refresh token and revokes by updating all rows of the family. That leaves a gap:
 a rotation running at the same moment can insert a token the revocation does not
@@ -48,7 +53,7 @@ picker, login takes the membership that was created first. It is predictable,
 and for most people it is their own business.
 
 **Refresh and logout need an `X-Corong-Client` header.** They are the only
-endpoints that trust a cookie. `SameSite=Lax` already keeps the cookie off
+endpoints that act on a cookie alone. `SameSite=Lax` already keeps the cookie off
 cross-site POST requests. The header is a second check: another site can only
 add it after a CORS preflight, and the API approves none. Every request with a
 body must also be `application/json`, so an HTML form elsewhere cannot sign
