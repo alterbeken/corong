@@ -20,6 +20,9 @@ interface Destination {
 
 const destinations: Destination[] = [
   { path: '/', label: 'overview.title' },
+  { path: '/prospek', label: 'leads.title' },
+  { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
+  { path: '/sumber', label: 'reference.title' },
   { path: '/anggota', label: 'members.title', roles: ['owner', 'admin'] },
 ]
 
