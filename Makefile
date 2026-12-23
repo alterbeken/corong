@@ -85,9 +85,10 @@ test: ## Run Go and web unit tests
 	cd api && go test $(GOTESTFLAGS) ./...
 	cd web && npm test
 
+# -count=1 because Go caches results without noticing a changed migration.
 .PHONY: test-integration
 test-integration: ## Run Go tests that start Postgres in Docker
-	cd api && GOOSE_VERSION=$(GOOSE_VERSION) go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
+	cd api && GOOSE_VERSION=$(GOOSE_VERSION) go test $(GOTESTFLAGS) -count=1 -tags=integration -run Postgres ./...
 
 .PHONY: shots
 shots: ## Save screenshots of the web pages at three widths to web/.shots
