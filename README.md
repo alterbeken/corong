@@ -42,6 +42,9 @@ make db-up              # only Postgres
 make                    # list every target
 ```
 
+The dev server also has http://localhost:5173/styleguide with the colors, type and
+base components. It is left out of the production build.
+
 To run the API against a Postgres you already have:
 
 ```sh
