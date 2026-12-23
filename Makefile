@@ -1,0 +1,122 @@
+# Single entry point for dev tasks. On Windows, run make from Git Bash.
+
+GOOSE_VERSION         := v3.30.2
+GOLANGCI_LINT_VERSION := v2.16.0
+GOVULNCHECK_VERSION   := v1.11.0
+GITLEAKS_VERSION      := v8.30.1
+
+GOOSE         := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
+GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+GOVULNCHECK   := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+GITLEAKS      := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
+
+# The database in docker-compose.yml, as seen from the host.
+LOCAL_DATABASE_URL := postgres://corong:corong@localhost:5432/corong?sslmode=disable
+
+MIGRATIONS := db/migrations
+GENERATED  := api/internal/http/oapi/oapi.gen.go web/src/lib/api/schema.gen.ts
+
+# Spelled with character classes so the pattern does not match this file.
+HISTORY_PATTERN := cl[a]ude|anthr[o]pic|op[e]nai|chatg[p]t|cop[i]lot|gem[i]ni|curs[o]r (ai|ide)|\.curs[o]r|co-auth[o]red-by|gener[a]ted (with|by)
+TREE_PATTERN    := cl[a]ude|anthr[o]pic|chatg[p]t|cop[i]lot|as an [a]i|gener[a]ted by
+
+.DEFAULT_GOAL := help
+
+.PHONY: help
+help: ## List targets
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+
+.PHONY: install
+install: ## Download Go modules and install web packages
+	cd api && go mod download
+	cd web && npm ci
+
+# Always migrates the compose database, even if DATABASE_URL points elsewhere.
+.PHONY: dev
+dev: db-up ## Migrate the local database, then run everything with live reload
+	$(MAKE) migrate DATABASE_URL='$(LOCAL_DATABASE_URL)'
+	docker compose up --build --watch
+
+.PHONY: db-up
+db-up: ## Start only Postgres and wait until it accepts connections
+	docker compose up --detach --wait db
+
+.PHONY: down
+down: ## Stop the local stack, keeping the database volume
+	docker compose down
+
+.PHONY: gen
+gen: ## Regenerate the Go server and TS client from api/openapi.yaml
+	cd api && go generate ./...
+	cd web && npm run gen
+
+.PHONY: gen-check
+gen-check: gen ## Fail if generated code is out of date
+	@test -z "$$(git status --porcelain -- $(GENERATED))" || \
+		{ echo "generated code is out of date, run make gen and commit:"; git status --porcelain -- $(GENERATED); exit 1; }
+
+.PHONY: migrate
+migrate: ## Apply migrations to DATABASE_URL
+	cd api && $(GOOSE) -dir $(MIGRATIONS) postgres "$$DATABASE_URL" up
+
+.PHONY: migrate-down
+migrate-down: ## Roll back the last migration on DATABASE_URL
+	cd api && $(GOOSE) -dir $(MIGRATIONS) postgres "$$DATABASE_URL" down
+
+.PHONY: migrate-status
+migrate-status: ## Show migration status for DATABASE_URL
+	cd api && $(GOOSE) -dir $(MIGRATIONS) postgres "$$DATABASE_URL" status
+
+.PHONY: migrate-check
+migrate-check: ## Check migration files parse, without a database
+	cd api && $(GOOSE) -dir $(MIGRATIONS) validate
+
+.PHONY: test
+test: ## Run Go and web unit tests
+	cd api && go test $(GOTESTFLAGS) ./...
+	cd web && npm test
+
+.PHONY: test-integration
+test-integration: ## Run Go tests that start Postgres in Docker
+	cd api && go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
+
+.PHONY: lint
+lint: lint-api lint-web ## Lint and typecheck both sides, check formatting
+
+.PHONY: lint-api
+lint-api: ## Lint Go code and check formatting
+	cd api && $(GOLANGCI_LINT) run ./...
+	cd api && $(GOLANGCI_LINT) fmt --diff ./...
+
+.PHONY: lint-web
+lint-web: ## Lint and typecheck web code, check formatting
+	cd web && npm run lint
+	cd web && npm run typecheck
+	cd web && npm run format:check
+
+.PHONY: vuln
+vuln: ## Check Go and npm dependencies for known vulnerabilities
+	cd api && $(GOVULNCHECK) ./...
+	cd web && npm audit --omit=dev
+
+.PHONY: secrets
+secrets: ## Scan the git history for leaked secrets
+	$(GITLEAKS) git --redact --no-banner .
+
+.PHONY: fmt
+fmt: ## Format Go and web code
+	cd api && $(GOLANGCI_LINT) fmt ./...
+	cd web && npm run format
+
+.PHONY: build
+build: ## Build the API binary and the web bundle
+	cd api && go build -o bin/api$$(go env GOEXE) ./cmd/api
+	cd web && npm run build
+
+.PHONY: check-history
+check-history: ## Fail if any commit or tracked file mentions an assistant or tool
+	@if git log --all --format='%an <%ae>%n%cn <%ce>%n%B' | grep -iE '$(HISTORY_PATTERN)'; then \
+		echo "history check failed"; exit 1; fi
+	@if git grep -iE '$(TREE_PATTERN)' -- . ':!*.gen.go' ':!*.gen.ts'; then \
+		echo "tree check failed"; exit 1; fi
+	@echo "history and tree are clean"
