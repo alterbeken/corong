@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -79,6 +80,20 @@ func TestLoadRejects(t *testing.T) {
 			assert.Contains(t, err.Error(), tt.message)
 		})
 	}
+}
+
+func TestLoadRefusesLocalSecretInProd(t *testing.T) {
+	compose, err := os.ReadFile("../../../docker-compose.yml")
+	require.NoError(t, err)
+	require.Contains(t, string(compose), "JWT_SECRET: "+localJWTSecret+"\n", "docker-compose.yml and config.go have to agree")
+
+	env := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret}
+	_, err = Load(envFrom(env))
+	require.NoError(t, err, "the local stack runs as dev")
+
+	env["APP_ENV"] = "prod"
+	_, err = Load(envFrom(env))
+	assert.ErrorContains(t, err, "JWT_SECRET: must not be the value from docker-compose.yml")
 }
 
 func TestLoadReportsAllProblemsAtOnce(t *testing.T) {
