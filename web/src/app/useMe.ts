@@ -19,3 +19,6 @@ export const useMe = () => useOutletContext<ShellData>().me
 export function useChangeHeaders(): Record<string, string> {
   return { [sessionHeader]: useOutletContext<ShellData>().sessionId ?? '' }
 }
+
+// Hides what the API would refuse, see docs/authz.md. The API still decides.
+export const useCanEdit = () => useMe().role !== 'viewer'

@@ -5,6 +5,7 @@ import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
 import { Members } from '../features/members/Members'
 import { Overview } from '../features/overview/Overview'
+import { ReferenceData } from '../features/reference/ReferenceData'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { AppShell } from './AppShell'
@@ -56,6 +57,7 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
           element: <AppShell api={api} session={session} />,
           children: [
             { path: '/', element: <Overview /> },
+            { path: '/sumber', element: <ReferenceData api={api} /> },
             { path: '/anggota', element: <Members api={api} /> },
           ],
         },
