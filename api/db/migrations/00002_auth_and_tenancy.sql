@@ -60,6 +60,9 @@ CREATE TABLE refresh_tokens (
 -- At most one usable token per session, whatever the application does.
 CREATE UNIQUE INDEX refresh_tokens_one_unused_idx ON refresh_tokens (session_id) WHERE used_at IS NULL;
 
+-- The partial unique index only covers unused tokens, so it does not help find all tokens of one session.
+CREATE INDEX refresh_tokens_session_id_idx ON refresh_tokens (session_id);
+
 -- +goose Down
 DROP TABLE refresh_tokens;
 DROP TABLE sessions;
