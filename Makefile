@@ -8,6 +8,9 @@ GOOSE         := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 
+# The database in docker-compose.yml, as seen from the host.
+LOCAL_DATABASE_URL := postgres://corong:corong@localhost:5432/corong?sslmode=disable
+
 MIGRATIONS := db/migrations
 GENERATED  := api/internal/http/oapi/oapi.gen.go web/src/lib/api/schema.gen.ts
 
@@ -25,6 +28,20 @@ help: ## List targets
 install: ## Download Go modules and install web packages
 	cd api && go mod download
 	cd web && npm ci
+
+# Always migrates the compose database, even if DATABASE_URL points elsewhere.
+.PHONY: dev
+dev: db-up ## Migrate the local database, then run everything with live reload
+	$(MAKE) migrate DATABASE_URL='$(LOCAL_DATABASE_URL)'
+	docker compose up --build --watch
+
+.PHONY: db-up
+db-up: ## Start only Postgres and wait until it accepts connections
+	docker compose up --detach --wait db
+
+.PHONY: down
+down: ## Stop the local stack, keeping the database volume
+	docker compose down
 
 .PHONY: gen
 gen: ## Regenerate the Go server and TS client from api/openapi.yaml
