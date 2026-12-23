@@ -24,10 +24,16 @@ jobs:
         with:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.sum
-      - uses: golangci/golangci-lint-action@v10
+      # make lint covers web too, so it needs Node and the web packages.
+      - uses: actions/setup-node@v7
         with:
-          version: v2.16.0
-          working-directory: api
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: make lint
+        working-directory: .
       - run: go test -race -coverprofile=coverage.out ./...
       - run: go tool cover -func=coverage.out | tail -1
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
@@ -97,6 +103,10 @@ jobs:
 
   secrets:
     runs-on: ubuntu-latest
+    # Replaces the workflow permissions, so contents is repeated here.
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7
         with:
