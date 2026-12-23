@@ -31,7 +31,7 @@ export function Button({
         if (busy) event.preventDefault()
         else onClick?.(event)
       }}
-      className={`rounded-nota min-h-9 border px-3.5 py-1.5 font-semibold ${busy || disabled ? inactive : `cursor-pointer ${variants[variant]}`}`}
+      className={`rounded-nota min-h-9 border max-md:min-h-11 px-3.5 py-1.5 font-semibold ${busy || disabled ? inactive : `cursor-pointer ${variants[variant]}`}`}
       {...props}
     />
   )

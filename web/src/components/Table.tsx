@@ -33,14 +33,14 @@ export function Table<Row>({
   const renderRow = (row: Row, isResult: boolean) => (
     <tr
       key={rowKey(row)}
-      className={`${isResult ? 'bg-rangkap font-semibold' : ''} ${cards ? 'max-sm:block max-sm:py-2' : ''}`}
+      className={`${isResult ? 'bg-rangkap font-semibold' : 'border-karbon not-first:border-t'} ${cards ? 'max-sm:block max-sm:py-2' : ''}`}
     >
       {columns.map((column, index) => {
         const Cell = index === 0 ? 'th' : 'td'
         const layout = cards
           ? index === 0
             ? 'max-sm:block max-sm:font-semibold'
-            : 'max-sm:flex max-sm:justify-between max-sm:before:font-normal max-sm:before:content-[attr(data-label)]'
+            : `max-sm:flex max-sm:justify-between max-sm:gap-4 max-sm:before:font-normal max-sm:before:content-[attr(data-label)] ${isResult ? '' : 'max-sm:before:text-karbon'}`
           : ''
         const figure =
           isResult && index === mainFigure
