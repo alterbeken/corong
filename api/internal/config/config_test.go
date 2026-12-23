@@ -1,0 +1,83 @@
+package config
+
+import (
+	"log/slog"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func envFrom(m map[string]string) func(string) string {
+	return func(k string) string { return m[k] }
+}
+
+func TestLoadDefaults(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{
+		"DATABASE_URL": "postgres://localhost:5432/corong",
+	}))
+	require.NoError(t, err)
+
+	assert.Equal(t, EnvDev, cfg.Env)
+	assert.Equal(t, ":8080", cfg.HTTPAddr)
+	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
+	assert.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
+}
+
+func TestLoadReadsEveryVariable(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{
+		"APP_ENV":          "prod",
+		"HTTP_ADDR":        "0.0.0.0:9000",
+		"DATABASE_URL":     "postgresql://db.internal/corong?sslmode=require",
+		"LOG_LEVEL":        "warn",
+		"SHUTDOWN_TIMEOUT": "30s",
+	}))
+	require.NoError(t, err)
+
+	assert.Equal(t, EnvProd, cfg.Env)
+	assert.Equal(t, "0.0.0.0:9000", cfg.HTTPAddr)
+	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
+	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
+}
+
+func TestLoadRejects(t *testing.T) {
+	valid := map[string]string{"DATABASE_URL": "postgres://localhost/corong"}
+
+	tests := []struct {
+		name    string
+		key     string
+		value   string
+		message string
+	}{
+		{"missing database url", "DATABASE_URL", "", "DATABASE_URL: required"},
+		{"mysql url", "DATABASE_URL", "mysql://localhost/corong", "DATABASE_URL: must be a postgres:// URL"},
+		{"unknown env", "APP_ENV", "staging", `APP_ENV: must be "dev" or "prod"`},
+		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
+		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
+		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
+		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			env := map[string]string{}
+			for k, v := range valid {
+				env[k] = v
+			}
+			env[tt.key] = tt.value
+
+			_, err := Load(envFrom(env))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.message)
+		})
+	}
+}
+
+func TestLoadReportsAllProblemsAtOnce(t *testing.T) {
+	_, err := Load(envFrom(map[string]string{"APP_ENV": "staging", "LOG_LEVEL": "loud"}))
+	require.Error(t, err)
+
+	for _, key := range []string{"APP_ENV", "DATABASE_URL", "LOG_LEVEL"} {
+		assert.Contains(t, err.Error(), key)
+	}
+}

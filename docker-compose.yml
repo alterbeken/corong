@@ -1,0 +1,105 @@
+# Local development stack. Start it with `make dev`, or only the database with
+# `make db-up`. Ports are bound to localhost because the password is public.
+name: corong
+
+services:
+  db:
+    image: postgres:18.7-trixie
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+    environment:
+      POSTGRES_USER: corong
+      POSTGRES_PASSWORD: corong
+      POSTGRES_DB: corong
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      # From 18 on, the image keeps its data in a versioned directory below
+      # /var/lib/postgresql, so the volume goes here and not on .../data.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP on purpose: the temporary server that runs during the first
+      # init only listens on the unix socket and must not count as healthy.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, corong, -d, corong]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build:
+      context: api
+      target: dev
+    environment:
+      APP_ENV: dev
+      HTTP_ADDR: :8080
+      DATABASE_URL: postgres://corong:corong@db:5432/corong?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - 127.0.0.1:8080:8080
+    volumes:
+      - go-build-cache:/root/.cache/go-build
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/readyz]
+      # Every check is a line in the API log, so keep them rare once it is up.
+      interval: 60s
+      timeout: 3s
+      retries: 5
+      # The first start compiles the API from an empty cache.
+      start_period: 120s
+      start_interval: 1s
+    # Files are synced rather than bind mounted: file events do not cross a
+    # bind mount from Windows, so air and Vite would never see a change.
+    develop:
+      watch:
+        - action: sync
+          path: ./api
+          target: /src
+          ignore:
+            - bin/
+            - tmp/
+            - go.mod
+            - go.sum
+        - action: rebuild
+          path: ./api/go.mod
+        - action: rebuild
+          path: ./api/go.sum
+
+  web:
+    build:
+      context: web
+      target: dev
+    environment:
+      API_PROXY_TARGET: http://api:8080
+    ports:
+      - 127.0.0.1:5173:5173
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:5173/]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+    develop:
+      watch:
+        - action: sync
+          path: ./web
+          target: /src
+          ignore:
+            - node_modules/
+            - dist/
+            - package.json
+            - package-lock.json
+        - action: rebuild
+          path: ./web/package-lock.json
+
+volumes:
+  db-data:
+  go-build-cache:
