@@ -36,11 +36,13 @@ func newTestAPI(t *testing.T) *testAPI {
 	a := &testAPI{t: t, pool: testdb.New(t), now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return a.now }
 	store := repo.NewStore(a.pool)
+	timezones, err := store.Timezones(t.Context())
+	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router, err := NewRouter(Deps{
 		Logger: logger,
 		DB:     a.pool,
-		Orgs:   service.NewOrganizations(store),
+		Orgs:   service.NewOrganizations(store, timezones),
 		Auth: service.NewAuth(service.AuthConfig{
 			Store:  store,
 			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),

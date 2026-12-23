@@ -43,6 +43,10 @@ func run() error {
 	defer pool.Close()
 
 	store := repo.NewStore(pool)
+	timezones, err := store.Timezones(ctx)
+	if err != nil {
+		return err
+	}
 	authService := service.NewAuth(service.AuthConfig{
 		Store:  store,
 		Tokens: auth.NewAccessTokens(cfg.JWTSecret, time.Now),
@@ -55,7 +59,7 @@ func run() error {
 		Logger: logger,
 		DB:     pool,
 		Auth:   authService,
-		Orgs:   service.NewOrganizations(store),
+		Orgs:   service.NewOrganizations(store, timezones),
 	})
 	if err != nil {
 		return err
