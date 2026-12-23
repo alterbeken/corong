@@ -32,6 +32,31 @@ jobs:
       - run: go tool cover -func=coverage.out | tail -1
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 
+  integration:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgres://corong:corong@localhost:5432/corong?sslmode=disable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      - run: make test-integration GOTESTFLAGS=-race
+      - run: make db-up
+      # Up, down, up again, so a broken rollback fails here.
+      - run: make migrate
+      - run: make migrate-down
+      - run: make migrate
+      - run: make migrate-status
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build --target runtime api
+      - run: docker build --target runtime web
+
   web:
     runs-on: ubuntu-latest
     defaults:
