@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
@@ -123,6 +124,18 @@ type Me struct {
 	User         User         `json:"user"`
 }
 
+// Member defines model for Member.
+type Member struct {
+	JoinedAt time.Time `json:"joined_at"`
+	Role     Role      `json:"role"`
+	User     User      `json:"user"`
+}
+
+// MemberList defines model for MemberList.
+type MemberList struct {
+	Items []Member `json:"items"`
+}
+
 // Organization defines model for Organization.
 type Organization struct {
 	Id openapi_types.UUID `json:"id"`
@@ -142,6 +155,17 @@ type Organization struct {
 
 // OrganizationPlan defines model for Organization.Plan.
 type OrganizationPlan string
+
+// OrganizationUpdate defines model for OrganizationUpdate.
+type OrganizationUpdate struct {
+	// Name Example: Renovasi Rapi Bandung
+	Name *string `json:"name,omitempty" validate:"omitnil,singleline,max=120"`
+
+	// Timezone IANA name
+	//
+	// Example: Asia/Makassar
+	Timezone *string `json:"timezone,omitempty" validate:"omitnil,singleline,max=64"`
+}
 
 // Problem RFC 9457 problem details.
 type Problem struct {
@@ -223,6 +247,9 @@ type LoginJSONRequestBody = LoginRequest
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
 
+// UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
+type UpdateOrganizationJSONRequestBody = OrganizationUpdate
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// Login Sign in
@@ -240,6 +267,15 @@ type ServerInterface interface {
 	// GetMe The signed-in user, their role and organization
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// GetOrganization The current organization
+	// (GET /api/v1/org)
+	GetOrganization(w http.ResponseWriter, r *http.Request)
+	// UpdateOrganization Change the organization's name or timezone
+	// (PATCH /api/v1/org)
+	UpdateOrganization(w http.ResponseWriter, r *http.Request)
+	// ListMembers Everyone in the organization, oldest member first
+	// (GET /api/v1/org/members)
+	ListMembers(w http.ResponseWriter, r *http.Request)
 	// GetHealthz Liveness check
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -278,6 +314,24 @@ func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request) {
 // GetMe The signed-in user, their role and organization
 // (GET /api/v1/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetOrganization The current organization
+// (GET /api/v1/org)
+func (_ Unimplemented) GetOrganization(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateOrganization Change the organization's name or timezone
+// (PATCH /api/v1/org)
+func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListMembers Everyone in the organization, oldest member first
+// (GET /api/v1/org/members)
+func (_ Unimplemented) ListMembers(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -464,6 +518,48 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrganization operation middleware
+func (siw *ServerInterfaceWrapper) GetOrganization(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrganization(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateOrganization operation middleware
+func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateOrganization(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMembers operation middleware
+func (siw *ServerInterfaceWrapper) ListMembers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMembers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHealthz operation middleware
 func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Request) {
 
@@ -626,6 +722,15 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/org", wrapper.GetOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/org", wrapper.UpdateOrganization)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/org/members", wrapper.ListMembers)
 	})
 
 	return r
@@ -892,6 +997,160 @@ func (response GetMe401ApplicationProblemPlusJSONResponse) VisitGetMeResponse(w 
 	return err
 }
 
+type GetOrganizationRequestObject struct {
+}
+
+type GetOrganizationResponseObject interface {
+	VisitGetOrganizationResponse(w http.ResponseWriter) error
+}
+
+type GetOrganization200JSONResponse Organization
+
+func (response GetOrganization200JSONResponse) VisitGetOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrganization401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetOrganization401ApplicationProblemPlusJSONResponse) VisitGetOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganizationRequestObject struct {
+	Body *UpdateOrganizationJSONRequestBody
+}
+
+type UpdateOrganizationResponseObject interface {
+	VisitUpdateOrganizationResponse(w http.ResponseWriter) error
+}
+
+type UpdateOrganization200JSONResponse Organization
+
+func (response UpdateOrganization200JSONResponse) VisitUpdateOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganization401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateOrganization401ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganization403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateOrganization403ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateOrganization422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateOrganization422ApplicationProblemPlusJSONResponse) VisitUpdateOrganizationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembersRequestObject struct {
+}
+
+type ListMembersResponseObject interface {
+	VisitListMembersResponse(w http.ResponseWriter) error
+}
+
+type ListMembers200JSONResponse MemberList
+
+func (response ListMembers200JSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListMembers401ApplicationProblemPlusJSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMembers403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListMembers403ApplicationProblemPlusJSONResponse) VisitListMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHealthzRequestObject struct {
 }
 
@@ -965,6 +1224,15 @@ type StrictServerInterface interface {
 	// GetMe The signed-in user, their role and organization
 	// (GET /api/v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetOrganization The current organization
+	// (GET /api/v1/org)
+	GetOrganization(ctx context.Context, request GetOrganizationRequestObject) (GetOrganizationResponseObject, error)
+	// UpdateOrganization Change the organization's name or timezone
+	// (PATCH /api/v1/org)
+	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
+	// ListMembers Everyone in the organization, oldest member first
+	// (GET /api/v1/org/members)
+	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
 	// GetHealthz Liveness check
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
@@ -1153,6 +1421,85 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetOrganization operation middleware
+func (sh *strictHandler) GetOrganization(w http.ResponseWriter, r *http.Request) {
+	var request GetOrganizationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrganization(ctx, request.(GetOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrganizationResponseObject); ok {
+		if err := validResponse.VisitGetOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateOrganization operation middleware
+func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Request) {
+	var request UpdateOrganizationRequestObject
+
+	var body UpdateOrganizationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateOrganization(ctx, request.(UpdateOrganizationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateOrganization")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateOrganizationResponseObject); ok {
+		if err := validResponse.VisitUpdateOrganizationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMembers operation middleware
+func (sh *strictHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
+	var request ListMembersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMembers(ctx, request.(ListMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMembersResponseObject); ok {
+		if err := validResponse.VisitListMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetHealthz operation middleware
 func (sh *strictHandler) GetHealthz(w http.ResponseWriter, r *http.Request) {
 	var request GetHealthzRequestObject
@@ -1206,42 +1553,47 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"aO5vo8GgMCkWuXEy+nX461Ctb9b/GwA=",
+	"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",
+	"rlu1LZpm2kW/X5gUi9w4ufhy8OVALe+W/x0A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

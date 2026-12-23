@@ -20,12 +20,14 @@ type Deps struct {
 	Logger *slog.Logger
 	DB     Pinger
 	Auth   *service.Auth
+	Orgs   *service.Organizations
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
 type server struct {
 	Health
 	Auth
+	Organization
 }
 
 func NewRouter(d Deps) (http.Handler, error) {
@@ -47,8 +49,9 @@ func NewRouter(d Deps) (http.Handler, error) {
 	})
 
 	server := server{
-		Health: Health{db: d.DB, logger: d.Logger},
-		Auth:   Auth{auth: d.Auth},
+		Health:       Health{db: d.DB, logger: d.Logger},
+		Auth:         Auth{auth: d.Auth},
+		Organization: Organization{orgs: d.Orgs},
 	}
 	validation := []oapi.StrictMiddlewareFunc{validateRequests(newValidator())}
 	strict := oapi.NewStrictHandlerWithOptions(server, validation, oapi.StrictHTTPServerOptions{

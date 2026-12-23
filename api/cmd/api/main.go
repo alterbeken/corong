@@ -10,6 +10,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	// Timezone names have to resolve on hosts without a timezone database too.
+	_ "time/tzdata"
 
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
@@ -42,15 +44,21 @@ func run() error {
 	}
 	defer pool.Close()
 
+	store := repo.NewStore(pool)
 	authService := service.NewAuth(service.AuthConfig{
-		Store:  repo.NewStore(pool),
+		Store:  store,
 		Tokens: auth.NewAccessTokens(cfg.JWTSecret, time.Now),
 		Logger: logger,
 		Now:    time.Now,
 		NewID:  platform.NewID,
 	})
 
-	router, err := handler.NewRouter(handler.Deps{Logger: logger, DB: pool, Auth: authService})
+	router, err := handler.NewRouter(handler.Deps{
+		Logger: logger,
+		DB:     pool,
+		Auth:   authService,
+		Orgs:   service.NewOrganizations(store),
+	})
 	if err != nil {
 		return err
 	}

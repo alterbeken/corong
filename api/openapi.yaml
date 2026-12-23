@@ -141,6 +141,61 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Problem"
+  /api/v1/org:
+    get:
+      operationId: getOrganization
+      summary: The current organization
+      tags: [organization]
+      responses:
+        "200":
+          description: The organization of the current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateOrganization
+      summary: Change the organization's name or timezone
+      description: Needs the admin or owner role. Fields left out stay as they are.
+      tags: [organization]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationUpdate"
+      responses:
+        "200":
+          description: The organization after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/org/members:
+    get:
+      operationId: listMembers
+      summary: Everyone in the organization, oldest member first
+      description: Needs the admin or owner role, because it lists email addresses.
+      tags: [organization]
+      responses:
+        "200":
+          description: All members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Client:
@@ -262,6 +317,40 @@ components:
           type: string
           description: IANA name. Reports use it for day and week boundaries.
           example: Asia/Jakarta
+    OrganizationUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          example: Renovasi Rapi Bandung
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=120
+        timezone:
+          type: string
+          description: IANA name
+          example: Asia/Makassar
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=64
+    Member:
+      type: object
+      required: [user, role, joined_at]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        role:
+          $ref: "#/components/schemas/Role"
+        joined_at:
+          type: string
+          format: date-time
+    MemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Member"
     Me:
       type: object
       required: [user, role, organization]
