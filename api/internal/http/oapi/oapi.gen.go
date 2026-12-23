@@ -34,6 +34,17 @@ func (e HealthStatusStatus) Valid() bool {
 	}
 }
 
+// AccessToken defines model for AccessToken.
+type AccessToken struct {
+	// AccessToken Send as a bearer token. Keep it in memory only.
+	AccessToken string `json:"access_token"`
+
+	// ExpiresIn Seconds until the access token expires.
+	//
+	// Example: 900
+	ExpiresIn int `json:"expires_in"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	// Code Stable identifier, meant for translating the message.
@@ -56,6 +67,15 @@ type HealthStatus struct {
 // HealthStatusStatus defines model for HealthStatus.Status.
 type HealthStatusStatus string
 
+// LoginRequest defines model for LoginRequest.
+type LoginRequest struct {
+	// Email Example: sari@renovasirapi.id
+	Email string `json:"email" validate:"required,max=254,email"`
+
+	// Password Example: kopi tubruk pagi
+	Password string `json:"password" validate:"required,max=1000"`
+}
+
 // Problem RFC 9457 problem details.
 type Problem struct {
 	Detail *string `json:"detail,omitempty"`
@@ -73,8 +93,38 @@ type Problem struct {
 	Type string `json:"type"`
 }
 
+// RegisterRequest defines model for RegisterRequest.
+type RegisterRequest struct {
+	// DisplayName Example: Sari Wulandari
+	DisplayName string `json:"display_name" validate:"singleline,max=120"`
+
+	// Email Example: sari@renovasirapi.id
+	Email string `json:"email" validate:"required,max=254,email"`
+
+	// OrganizationName Example: Renovasi Rapi
+	OrganizationName string `json:"organization_name" validate:"singleline,max=120"`
+
+	// Password Example: kopi tubruk pagi
+	Password string `json:"password" validate:"required"`
+}
+
+// SignedIn defines model for SignedIn.
+type SignedIn = AccessToken
+
+// LoginJSONRequestBody defines body for Login for application/json ContentType.
+type LoginJSONRequestBody = LoginRequest
+
+// RegisterJSONRequestBody defines body for Register for application/json ContentType.
+type RegisterJSONRequestBody = RegisterRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// Login Sign in
+	// (POST /api/v1/auth/login)
+	Login(w http.ResponseWriter, r *http.Request)
+	// Register Create an account and its organization
+	// (POST /api/v1/auth/register)
+	Register(w http.ResponseWriter, r *http.Request)
 	// GetHealthz Liveness check
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -85,6 +135,18 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// Login Sign in
+// (POST /api/v1/auth/login)
+func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Register Create an account and its organization
+// (POST /api/v1/auth/register)
+func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // GetHealthz Liveness check
 // (GET /healthz)
@@ -106,6 +168,34 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// Login operation middleware
+func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Login(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Register operation middleware
+func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Register(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetHealthz operation middleware
 func (siw *ServerInterfaceWrapper) GetHealthz(w http.ResponseWriter, r *http.Request) {
@@ -255,8 +345,161 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/readyz", wrapper.GetReadyz)
 	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/auth/register", wrapper.Register)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/auth/login", wrapper.Login)
+	})
 
 	return r
+}
+
+type ProblemApplicationProblemPlusJSONResponse Problem
+
+type SignedInResponseHeaders struct {
+	SetCookie *string
+}
+type SignedInJSONResponse struct {
+	Body AccessToken
+
+	Headers SignedInResponseHeaders
+}
+
+type LoginRequestObject struct {
+	Body *LoginJSONRequestBody
+}
+
+type LoginResponseObject interface {
+	VisitLoginResponse(w http.ResponseWriter) error
+}
+
+type Login200JSONResponse struct{ SignedInJSONResponse }
+
+func (response Login200JSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Login401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response Login401ApplicationProblemPlusJSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Login403ApplicationProblemPlusJSONResponse Problem
+
+func (response Login403ApplicationProblemPlusJSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Login422ApplicationProblemPlusJSONResponse Problem
+
+func (response Login422ApplicationProblemPlusJSONResponse) VisitLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterRequestObject struct {
+	Body *RegisterJSONRequestBody
+}
+
+type RegisterResponseObject interface {
+	VisitRegisterResponse(w http.ResponseWriter) error
+}
+
+type Register201JSONResponse struct{ SignedInJSONResponse }
+
+func (response Register201JSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Register409ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response Register409ApplicationProblemPlusJSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Register422ApplicationProblemPlusJSONResponse Problem
+
+func (response Register422ApplicationProblemPlusJSONResponse) VisitRegisterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
 }
 
 type GetHealthzRequestObject struct {
@@ -317,6 +560,12 @@ func (response GetReadyz503ApplicationProblemPlusJSONResponse) VisitGetReadyzRes
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// Login Sign in
+	// (POST /api/v1/auth/login)
+	Login(ctx context.Context, request LoginRequestObject) (LoginResponseObject, error)
+	// Register Create an account and its organization
+	// (POST /api/v1/auth/register)
+	Register(ctx context.Context, request RegisterRequestObject) (RegisterResponseObject, error)
 	// GetHealthz Liveness check
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
@@ -365,6 +614,68 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// Login operation middleware
+func (sh *strictHandler) Login(w http.ResponseWriter, r *http.Request) {
+	var request LoginRequestObject
+
+	var body LoginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Login(ctx, request.(LoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Login")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LoginResponseObject); ok {
+		if err := validResponse.VisitLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Register operation middleware
+func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var request RegisterRequestObject
+
+	var body RegisterJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Register(ctx, request.(RegisterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Register")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterResponseObject); ok {
+		if err := validResponse.VisitRegisterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetHealthz operation middleware
@@ -420,19 +731,31 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"xFVRj9s2DP4rhLa3uYmbtljnt6Jb1wMG7HB9GTAcCkZiYrUypYl0btkh/32QnLs0i7fbnvZkWaLIj9/3",
-	"mb43Ng4pMrGK6e6N2J4GrMt3noL7IeeYy1vKMVFWT/XMRkfl6Uhs9kl9ZNOZD4rrQOAdsfqNp9zAQMgK",
-	"m5hBM7IEVM9b0J5gIBHc0sI0hn7HIQUyndEYP0ofs5rG6D6VLdHseWsOjdkUQKXqKT6hyF3Mbi78WOD8",
-	"wjCKwpoAFQKhKDxvwfaY0SpluUxzaEym30afyZnu1yOEZur/VOL28V5cfyKrpfx7wqD9B0Ud5ZJAedwn",
-	"HoeSOn42t0+VP96aK3ed4zrQcCnKzbu38N3LV99CmiLAkaIPUog/xzQdlNUFl1RsIJfJf2YCYs17SJQh",
-	"U0FDDipNDUQGhJerVSnllYaa4OtMG9OZr5Yn4y2Prlt+YbnDY4+YM+7Lu2dRZEuzCAtNJPrRuxlf4kCw",
-	"wzASoFTz/fLsZop/duUgk6TIQtATOsqLOTOd9DoeeVba0oTTa5gHNW186T9cx1G7dUD+/KTZ6ulD+ubv",
-	"xT9UbjbxsvGfCB1sRmYKgIxhr95K/RqF8s5bgvUonkmEZPFYqjNvY468hTfXV6YxO8oypWsXzxdt6Ssm",
-	"YkzedObFol28KE5C7Ss9y776/o+y3pLO+JF0zCywalu4632gKkjK0ZIIeIExLeD7SAIcFTSOtq8RDhXX",
-	"KHVgFNdiyXflTGd+JH1/LNqYBzErmFXbTtOKlbhiwZSCt/Xu8pNEPs28p7x59j1Xzs/7uj51kEfmB0Fl",
-	"HAbM+yKG31GhGmxPtqqPWyk6T4yZ2xK+zIRu/2/ZIz6jBpDljrIAQipj9s5r7xlWIGQjO5ml7mYq+D8y",
-	"VxGAxmpKKj+Kzcbb4rNX7Yt/QHEcaN/8NzQPg3IGyBtwlIgdsd1XJzLu0IfyU/uLlgWyf0LMcqE0lMv+",
-	"vRlzMJ3pVVO3XIZoMfRRtHvdvm7N4fbw5wA=",
+	"xFhtb9vIEf4rg22/lZZoJUEvAgrUTZsmbYAEdoArkBjGiByRE5Oz7O5Qsi7Qfy92Sb3QYmKn9fW+ifsy",
+	"88yzz8zu6KvJbN1YIVFv5l+NI99Y8RQ/Pji7qKgOPzMrSqLhJzZNxRkqW5k23Yo/fPFWwpzPSqox/Pq9",
+	"o6WZm99ND/an3ayf7uxut9vE5OQzx00wZ+bmY0ng6N8teYU1enC0bD3lE7NNzBUXQvlb+Q6eH8NxkWXk",
+	"/Ud7SzKGpfMHLBMIsDJrb5mgtFXuQSPOpSNfggYDE5OYkjAnF6m7Ij17FTeEr6HdzDorxU2/PYE3qs17",
+	"qTYJVFyzUg5qYYoNT1fnU2y1DLYPEemmITM3Xh1LEXBvt7vp6Po4qvlX0zjbkFPujhTj5I3uZu9FTJID",
+	"ekBYEDpyfWjwT6IGWIEFaqqt24CVahNg3QOTGLpr2JG/4VHzmZXcQyvKVaSwg9O5gX5rMEt3WDcVmfnL",
+	"NN07YVEqyJkQb9AIO8rN/NMwpgGC6/1eu/hCmQaAr5mq/G/OWXfKTmbzkfO6UlxUBJyTKC+ZXAI1oSgs",
+	"rQN1KL5CZSliRDV5jwUNgjBq7Y0vrdMxxpYBUPB6WN+g92vr8rHlvYPhhrr1CgsCVKgIvcJ5ClmJDjMl",
+	"50/N3GOwg5B08R9cjNH3hrDS8kpRW39KoN+Pk7R1MG1vzfVD7vtdY+7e2YLlsisIp+6oRq6GTHh0/GdH",
+	"Ylfo2WHDEz6lMTF3ZxYbPgsBFyRndKcOzxSLaHaFFeeoYcMOZlLj3Z9mL54nncsQwf6QBv5vbcOg7cK1",
+	"t9BgwU/l+zxN065IHTPXoTnCMsbhURkfCvvy9St4+fzFH6Ev45CTIlcxA4dEdxMj1ScxFFLJnxp/LwQk",
+	"6jbQkANHAQ3lEKWWgBVAeD6bBVesVPuHavVR2m73MaJzuAnfLF5RMhpF2N8nN5yP5DbWBCusWgp1LyTw",
+	"v856uZ29zWF3HUJX2kcr3kHz9+tUYpS1GgfVDRwrBxe21fmiQrl9MGHj7M588r0EuqSCvZL7Zg7l7JsK",
+	"NzeC9T1AV+gYfm4rlBxdEHKNd+9ICi3N/HyW/vfC9ixFRRULddKepTHAx2fzEZCQk79GdltXoPAv8Vkx",
+	"ws1ljwkusfk/UPPoWnPMTLg6a5Y9rvR/J+oRFSgZKmqMyVOdhjSirHWsm6uQ8J00u0fIRavl4eu1dTWq",
+	"mZt//Pxx9ywKlrrZQ+KUqk2HlmVpTxP/HWEOy1aEKkDBaqOc+Xije3IrzggWrWch77sXSZ/J5lV8vMHF",
+	"h7cmMStyvjOXTs4nacg325AESczNs0k6eRaZ0TKGc/ykm1bhYgujjfV6Cu99Q9LVo2P64kDrycEXyxKr",
+	"qfM6gQuBVm7FrgXieQCGd9xnWUesu6OBglcUTfhQ9VD8mtzks5iI2kUPb/PATcS2L5x/sfnmyd7cgwv9",
+	"nprUtRQHjnqQWZp+y+R+3XTfGWwT8zw9f3jDvgMJ65/92PrZ7AfWHwnbzD9dJ8a3dY1u07cXEHnuEu6T",
+	"CcIw12HPQCquL+HfVssrR6h0qpfkIJigiDi9FnLhFb8g50tuQG1BWpJLPouWJOC5EH/Yt+t+Bs0OsI8d",
+	"AHgS7RqGrjsaU9PuBvqVBHX/gnuUps5/VFMvfxuNdAcLKKFTsm0gW3Jg9YNjHpdQGV/qvwQgBY2I5pK0",
+	"deJhlqawLrnqSkPjbGzJ2EPbTOCvljyIVVDbZmVckaPiAj1NTk7676RveqfjWfwkBz7oQEba9g+HCFwr",
+	"sns+fYvid7wiCeuzkrLbIyo7/noyHWG+eSyXJAOi+kobsqQJbeKatWSBGfiuHx4l8rJz+BvyGBGEvyLC",
+	"hUih0V0uOQvyfpE++w6KJ/9P6AJyakhykmwTdSm4Qq5CU/7dkw0B8ANHO9w+fHJ8ut4GeyF65+Ns66r+",
+	"aTGfTiubYVVar/Of0p9Ss73e/mcA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

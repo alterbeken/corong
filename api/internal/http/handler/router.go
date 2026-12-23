@@ -10,6 +10,7 @@ import (
 	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/http/oapi"
 	"github.com/alterbeken/corong/api/internal/http/problem"
+	"github.com/alterbeken/corong/api/internal/service"
 )
 
 const maxBodyBytes = 1 << 20
@@ -17,11 +18,19 @@ const maxBodyBytes = 1 << 20
 type Deps struct {
 	Logger *slog.Logger
 	DB     Pinger
+	Auth   *service.Auth
+}
+
+// server combines the handlers into the one interface oapi-codegen expects.
+type server struct {
+	Health
+	Auth
 }
 
 func NewRouter(d Deps) http.Handler {
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger), middleware.JSONBody(maxBodyBytes))
+	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
+		middleware.NoStore, middleware.UserAgent, middleware.JSONBody(maxBodyBytes))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.New(http.StatusNotFound, ""))
@@ -30,7 +39,10 @@ func NewRouter(d Deps) http.Handler {
 		problem.Write(w, problem.New(http.StatusMethodNotAllowed, ""))
 	})
 
-	server := Health{db: d.DB, logger: d.Logger}
+	server := server{
+		Health: Health{db: d.DB, logger: d.Logger},
+		Auth:   Auth{auth: d.Auth},
+	}
 	validation := []oapi.StrictMiddlewareFunc{validateRequests(newValidator())}
 	strict := oapi.NewStrictHandlerWithOptions(server, validation, oapi.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {

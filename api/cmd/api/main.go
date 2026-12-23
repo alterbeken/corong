@@ -11,9 +11,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
 	"github.com/alterbeken/corong/api/internal/http/handler"
 	"github.com/alterbeken/corong/api/internal/platform"
+	"github.com/alterbeken/corong/api/internal/repo"
+	"github.com/alterbeken/corong/api/internal/service"
 )
 
 func main() {
@@ -39,9 +42,17 @@ func run() error {
 	}
 	defer pool.Close()
 
+	authService := service.NewAuth(service.AuthConfig{
+		Store:  repo.NewStore(pool),
+		Tokens: auth.NewAccessTokens(cfg.JWTSecret, time.Now),
+		Logger: logger,
+		Now:    time.Now,
+		NewID:  platform.NewID,
+	})
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           handler.NewRouter(handler.Deps{Logger: logger, DB: pool}),
+		Handler:           handler.NewRouter(handler.Deps{Logger: logger, DB: pool, Auth: authService}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,

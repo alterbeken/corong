@@ -52,6 +52,11 @@ func New(t *testing.T) *pgxpool.Pool {
 }
 
 func startServer() (string, error) {
+	version := os.Getenv("GOOSE_VERSION")
+	if version == "" {
+		return "", errors.New("GOOSE_VERSION is not set, run these tests with make test-integration")
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
@@ -63,7 +68,7 @@ func startServer() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := migrate(ctx, templateURL); err != nil {
+	if err := migrate(ctx, version, templateURL); err != nil {
 		return "", err
 	}
 	// Connect elsewhere from here on: a template cannot be copied while in use.
@@ -72,11 +77,7 @@ func startServer() (string, error) {
 
 // migrate runs the same goose version as make migrate. It is started as a
 // command so that goose stays out of go.mod.
-func migrate(ctx context.Context, databaseURL string) error {
-	version := os.Getenv("GOOSE_VERSION")
-	if version == "" {
-		return errors.New("GOOSE_VERSION is not set, run these tests with make test-integration")
-	}
+func migrate(ctx context.Context, version, databaseURL string) error {
 	_, file, _, _ := runtime.Caller(0)
 	dir := filepath.Join(filepath.Dir(file), "..", "..", "db", "migrations")
 
