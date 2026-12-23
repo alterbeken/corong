@@ -49,7 +49,7 @@ base components. It is left out of the production build.
 To run the API against a Postgres you already have:
 
 ```sh
-cp .env.example .env              # then edit DATABASE_URL
+cp .env.example .env              # then set DATABASE_URL and JWT_SECRET
 export $(grep -v '^#' .env | xargs)
 make migrate
 cd api && go run ./cmd/api

@@ -13,6 +13,9 @@ import (
 
 type Env string
 
+// HS256 wants a key at least as long as its output.
+const minJWTSecretLen = 32
+
 const (
 	EnvDev  Env = "dev"
 	EnvProd Env = "prod"
@@ -22,6 +25,7 @@ type Config struct {
 	Env             Env
 	HTTPAddr        string
 	DatabaseURL     string
+	JWTSecret       []byte
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 }
@@ -57,6 +61,14 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATABASE_URL: required")
 	case err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql"):
 		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
+	}
+
+	cfg.JWTSecret = []byte(get("JWT_SECRET", ""))
+	switch n := len(cfg.JWTSecret); {
+	case n == 0:
+		problems = append(problems, "JWT_SECRET: required")
+	case n < minJWTSecretLen:
+		problems = append(problems, fmt.Sprintf("JWT_SECRET: must be at least %d bytes, got %d", minJWTSecretLen, n))
 	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
