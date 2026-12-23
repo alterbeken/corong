@@ -1,0 +1,142 @@
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, useId, useRef, useState } from 'react'
+import { NavLink, Outlet, ScrollRestoration, useLoaderData, useLocation } from 'react-router'
+
+import { Button } from '../components/Button'
+import { Notice } from '../components/Notice'
+import type { Api } from '../lib/api/client'
+import type { Session } from '../lib/api/session'
+import { t, type MessageKey } from '../lib/i18n'
+import { meQuery } from './queries'
+import type { Me } from './useMe'
+
+interface Destination {
+  path: string
+  label: MessageKey
+  // Hides pages the API would refuse, see docs/authz.md. The API still decides.
+  roles?: Me['role'][]
+}
+
+const destinations: Destination[] = [
+  { path: '/', label: 'overview.title' },
+  { path: '/anggota', label: 'members.title', roles: ['owner', 'admin'] },
+]
+
+const contentId = 'isi'
+
+function SignOut({ session }: { session: Session }) {
+  const [progress, setProgress] = useState<'idle' | 'busy' | 'failed'>('idle')
+
+  async function signOut() {
+    setProgress('busy')
+    try {
+      await session.signOut()
+    } catch {
+      setProgress('failed')
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Button variant="secondary" disabled={progress === 'busy'} onClick={() => void signOut()}>
+        {t(progress === 'busy' ? 'signOut.busy' : 'signOut.action')}
+      </Button>
+      {progress === 'failed' && <Notice tone="error">{t('signOut.failed')}</Notice>}
+    </div>
+  )
+}
+
+export function AppShell({ api, session }: { api: Api; session: Session }) {
+  const loaded = useLoaderData<Me>()
+  // Asked again when the window gets focus, so a tab left open notices a new
+  // role or a sign-out elsewhere.
+  const { data: me = loaded } = useQuery(meQuery(api))
+
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuId = useId()
+
+  const { pathname } = useLocation()
+  const content = useRef<HTMLElement>(null)
+  const shownPath = useRef(pathname)
+  useEffect(() => {
+    if (shownPath.current === pathname) return
+    shownPath.current = pathname
+    // Otherwise a screen reader stays on the link and says nothing.
+    content.current?.focus({ preventScroll: true })
+  }, [pathname])
+
+  return (
+    <div className="lg:flex">
+      <a
+        href={`#${contentId}`}
+        className="rounded-nota sr-only bg-tinta px-3.5 py-1.5 font-semibold text-kertas focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10"
+      >
+        {t('nav.skip')}
+      </a>
+      <header className="border-b border-tinta px-4 py-3 sm:px-6 lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-60 lg:shrink-0 lg:flex-col lg:gap-6 lg:overflow-y-auto lg:border-r lg:border-b-0 lg:py-6">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <p className="text-title font-bold wrap-break-word font-stretch-semi-expanded">
+              {me.organization.name}
+            </p>
+            <p className="text-label text-karbon">{t('app.name')}</p>
+          </div>
+          <div className="shrink-0 lg:hidden">
+            <Button
+              variant="secondary"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              onClick={() => {
+                setMenuOpen(!menuOpen)
+              }}
+            >
+              {t(menuOpen ? 'nav.close' : 'nav.open')}
+            </Button>
+          </div>
+        </div>
+        <div
+          id={menuId}
+          className={`${menuOpen ? 'flex' : 'hidden'} flex-col gap-6 pt-4 lg:flex lg:grow lg:justify-between lg:pt-0`}
+        >
+          <nav aria-label={t('nav.label')}>
+            <ul className="flex flex-col gap-1">
+              {destinations
+                .filter(({ roles }) => roles?.includes(me.role) ?? true)
+                .map(({ path, label }) => (
+                  <li key={path}>
+                    <NavLink
+                      to={path}
+                      end={path === '/'}
+                      onClick={() => {
+                        setMenuOpen(false)
+                      }}
+                      className="flex min-h-9 items-center border-l-2 border-transparent px-2.5 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold"
+                    >
+                      {t(label)}
+                    </NavLink>
+                  </li>
+                ))}
+            </ul>
+          </nav>
+          <div className="flex flex-col gap-3">
+            <div>
+              <p className="font-semibold wrap-break-word">{me.user.display_name}</p>
+              <p className="text-label wrap-break-word text-karbon">{me.user.email}</p>
+              <p className="text-label text-karbon">{t(`role.${me.role}`)}</p>
+            </div>
+            <SignOut session={session} />
+          </div>
+        </div>
+      </header>
+      <main
+        id={contentId}
+        ref={content}
+        tabIndex={-1}
+        className="flex min-w-0 grow flex-col gap-6 px-4 py-6 outline-none sm:px-6"
+      >
+        <Outlet context={me} />
+      </main>
+      <ScrollRestoration />
+    </div>
+  )
+}

@@ -3,9 +3,11 @@ import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'reac
 
 import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
+import { Members } from '../features/members/Members'
+import { Overview } from '../features/overview/Overview'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
-import { Home } from './Home'
+import { AppShell } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
 import { meQuery } from './queries'
 import { returnPath, signInPath } from './returnPath'
@@ -48,9 +50,12 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
       ErrorBoundary: LoadFailed,
       children: [
         {
-          path: '/',
           loader: requireSession,
-          element: <Home />,
+          element: <AppShell api={api} session={session} />,
+          children: [
+            { path: '/', element: <Overview /> },
+            { path: '/anggota', element: <Members api={api} /> },
+          ],
         },
         {
           loader: requireNoSession,

@@ -33,7 +33,7 @@ describe('sign-in page', () => {
     fill('field.password', password)
     press('signIn.submit')
 
-    await heading(owner.organization.name)
+    await screen.findByText(owner.organization.name)
     expect(address()).toBe('/')
   })
 
@@ -104,7 +104,7 @@ describe('registration page', () => {
     await openAndFill()
     press('register.submit')
 
-    await heading('Bengkel Sari Motor')
+    await screen.findByText('Bengkel Sari Motor')
   })
 
   it('catches typing mistakes before sending anything', async () => {
