@@ -1,0 +1,87 @@
+# 002. Sessions, tokens and tenant isolation
+
+Status: accepted, December 2026
+
+## Context
+
+Several businesses share one database, and a leak between them would be the
+worst bug this product can have. People also stay signed in for weeks on office
+computers and phones, so a stolen token has to stop working quickly.
+
+## Decision
+
+**Three lifetimes.**
+
+| What          | Lives for                                         | Where it is kept                                        |
+| ------------- | ------------------------------------------------- | ------------------------------------------------------- |
+| Access token  | 15 minutes                                        | Memory of the page, sent as a bearer token              |
+| Refresh token | One use, and never past the end of its session    | Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, auth path |
+| Session       | 30 days from the login, refreshing adds no time   | Table `sessions`                                        |
+
+The access token is a JWT signed with HS256, because the API both issues and
+reads it. The refresh token is 32 random bytes, and the database only has its
+SHA-256 hash. A slow hash would add nothing, since nobody can guess 256 random
+bits. Passwords can be guessed, so those use argon2id with 19 MiB of memory, two
+passes and one thread.
+
+**A used refresh token ends the session.** Each refresh marks the token used and
+issues a new one. If a used token comes back, two parties have a copy and I
+cannot tell which one is the thief, so the session is revoked for both. Other
+sessions of the same user keep working. There is no grace period: a client that
+loses the response to a refresh has to sign in again. Browser tabs share the
+cookie, so the web app has to let one tab refresh at a time.
+
+**Sessions have their own table.** The common design puts a family ID on every
+refresh token and revokes by updating all rows of the family. That leaves a gap:
+a rotation running at the same moment can insert a token the revocation does not
+see. Here refresh and logout first lock the one session row, so they take turns.
+A partial unique index also limits each session to one unused token.
+
+**The access token carries no role.** It names the user, organization and
+session. Each request looks up the role and checks that the session is still
+valid. That costs one indexed query per request, and in return a logout, a role
+change or a removed member takes effect at once and not up to 15 minutes later.
+
+**Login opens the oldest membership.** One person can belong to several
+organizations, and a session belongs to exactly one of them. Until there is a
+picker, login takes the membership that was created first. It is predictable,
+and for most people it is their own business.
+
+**Refresh and logout need an `X-Corong-Client` header.** They are the only
+endpoints that trust a cookie. `SameSite=Lax` already keeps the cookie off
+cross-site POST requests. The header is a second check: another site can only
+add it after a CORS preflight, and the API approves none. Every request with a
+body must also be `application/json`, so an HTML form elsewhere cannot sign
+someone in to an account that is not theirs. I did not add a double-submit
+token, because it would protect the same two endpoints from the same attack.
+
+**Endpoints are closed by default.** The API reads the list of public operations
+from `openapi.yaml` and asks for an access token everywhere else.
+
+**Tenants are separated by an `org_id` filter and composite foreign keys, not by
+row level security.** The organization ID comes from the verified session, never
+from the request, and every query on tenant data filters on it. Tables that
+point at each other do so with `(org_id, id)` pairs, so Postgres itself refuses a
+row in one organization that refers to a row in another; `sessions` already
+points at `memberships` this way. Both are visible in the SQL I read and in
+`EXPLAIN`. Row level security would also catch a query that forgets the filter,
+which these two do not. But it needs a second database role that does not own
+the tables, a setting on every transaction, and care that a pooled connection
+never keeps the previous tenant's setting. A mistake there fails quietly too.
+For now a test covers the forgotten filter: it goes through every operation in
+`openapi.yaml`, calls it from another organization and compares the rows before
+and after. I plan to add row level security later as a second layer, not as a
+replacement.
+
+## Consequences
+
+- There is no rate limit on login and registration yet. Until there is, the API
+  must not be reachable from the internet.
+- Registration answers 409 for an email that exists, so it can be used to find
+  out who has an account. Hiding that needs email verification, which I left out
+  for now. Login does not reveal it, neither in the answer nor by its timing.
+- Three queries run before an organization is known and so do not filter on it:
+  the user by email, their oldest membership, and the session by token hash.
+- `Secure` cookies work on `http://localhost` in Chrome and Firefox. Safari drops
+  them, so local development in Safari needs HTTPS.
+- Expired sessions stay in the table until a cleanup job exists.

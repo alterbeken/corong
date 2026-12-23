@@ -6,18 +6,22 @@ responds. It is built for small service businesses in Indonesia that live on
 leads and bookings, such as renovation contractors, billiard halls, clinics and
 workshops.
 
-The project is in its first phase. What exists today is the foundation: an API
-with health checks, a web app that reports whether the API is reachable, and the
-tooling around them. Features arrive phase by phase.
+The project is in its first phase. The API can register an organization, sign
+people in, keep sessions, and read and change organization settings by role. The
+web app does not use any of that yet, it only reports whether the API is
+reachable. Features arrive phase by phase.
 
 ## Stack
 
-- API: Go, chi, pgx, PostgreSQL 18. Contract in `api/openapi.yaml`, server
+- API: Go, chi, pgx, sqlc, PostgreSQL 18. Contract in `api/openapi.yaml`, server
   interface generated with oapi-codegen.
 - Web: React 19, TypeScript, Vite, Tailwind CSS v4, TanStack Query. API types
   generated from the same OpenAPI file.
 
 Why each piece was picked is in [docs/adr/001-stack-and-layout.md](docs/adr/001-stack-and-layout.md).
+How sessions and tenant isolation work is in
+[docs/adr/002-sessions-and-tenancy.md](docs/adr/002-sessions-and-tenancy.md), and
+who may do what in [docs/authz.md](docs/authz.md).
 
 ## Running it
 
@@ -37,6 +41,7 @@ make install            # Go modules and npm packages, for the targets below
 make test               # unit tests, API and web
 make test-integration   # Go tests that start their own Postgres in Docker
 make lint               # golangci-lint, ESLint, tsc, Prettier
+make gen                # query code, Go server and TS client (sqlc runs in Docker)
 make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
 make build              # api/bin/api and web/dist
 make db-up              # only Postgres
