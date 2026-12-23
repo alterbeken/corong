@@ -1,0 +1,66 @@
+import { t, type MessageKey } from '../../lib/i18n'
+import type { RowError } from './queries'
+
+const messages: Partial<Record<string, MessageKey>> = {
+  required: 'problem.required',
+  too_long: 'problem.too_long',
+  invalid: 'problem.invalid',
+  invalid_phone: 'problem.invalid_phone',
+  out_of_range: 'problem.out_of_range',
+  invalid_amount: 'problem.invalid_amount',
+  invalid_time: 'problem.invalid_time',
+  in_future: 'problem.in_future',
+  too_old: 'problem.too_old',
+  out_of_order: 'problem.out_of_order',
+  stage_not_allowed: 'problem.stage_not_allowed',
+  unknown_source: 'problem.unknown_source',
+  unknown_partner: 'problem.unknown_partner',
+}
+
+export const problemText = ({ code }: Pick<RowError, 'code'>) =>
+  t(messages[code] ?? 'problem.other')
+
+// Semicolons and a byte order mark, which is what a spreadsheet set to
+// Indonesian opens without asking. The texts are our own, never the file's.
+export function reportCsv(errors: RowError[]): string {
+  const quote = (text: string) => `"${text.replaceAll('"', '""')}"`
+  const lines = [
+    [t('import.row'), t('import.column'), t('import.problem')].map(quote).join(';'),
+    ...errors.map((error) =>
+      [String(error.row), quote(error.field), quote(problemText(error))].join(';'),
+    ),
+  ]
+  return `\ufeff${lines.join('\r\n')}\r\n`
+}
+
+const fileMessages: Partial<Record<string, MessageKey>> = {
+  required: 'file.required',
+  empty_file: 'file.empty_file',
+  not_utf8: 'file.not_utf8',
+  invalid_csv: 'file.invalid_csv',
+  too_large: 'file.too_large',
+  too_many_rows: 'file.too_many_rows',
+  no_rows: 'file.no_rows',
+}
+
+// What is wrong with the file as a whole, or undefined if the API objected to
+// something else.
+export function fileProblem(fields: { field: string; code: string }[]): string | undefined {
+  const columns = (code: string) =>
+    fields
+      .filter((error) => error.code === code)
+      .map(({ field }) => field)
+      .join(', ')
+  const missing = columns('missing_column')
+  const twice = columns('duplicate_column')
+  if (missing !== '' || twice !== '') {
+    return [
+      missing !== '' && t('file.missing_column', { columns: missing }),
+      twice !== '' && t('file.duplicate_column', { columns: twice }),
+    ]
+      .filter((text) => text !== false)
+      .join(' ')
+  }
+  const key = fields.map(({ code }) => fileMessages[code]).find((found) => found !== undefined)
+  return key === undefined ? undefined : t(key)
+}

@@ -1,0 +1,66 @@
+import { useQuery } from '@tanstack/react-query'
+import { useParams } from 'react-router'
+
+import { useCanEdit, useMe } from '../../app/useMe'
+import { EmptyState } from '../../components/EmptyState'
+import { Notice } from '../../components/Notice'
+import { QueryFallback } from '../../components/QueryFallback'
+import { TextLink } from '../../components/TextLink'
+import type { Api } from '../../lib/api/client'
+import { ApiError } from '../../lib/api/errors'
+import { formatDateTime } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { usePageTitle } from '../../lib/usePageTitle'
+import { ImportResult } from './ImportResult'
+import { importQuery } from './queries'
+
+export function ImportPage({ api }: { api: Api }) {
+  const { importId = '' } = useParams()
+  const { organization } = useMe()
+  const canEdit = useCanEdit()
+  const query = useQuery({ ...importQuery(api, importId), enabled: canEdit })
+  // 400 is an address that holds no ID at all.
+  const gone =
+    query.error instanceof ApiError && (query.error.status === 404 || query.error.status === 400)
+  const title = t(gone ? 'import.notFound' : 'import.done')
+  usePageTitle(title)
+
+  let content
+  if (!canEdit) {
+    content = <Notice>{t('import.forbidden')}</Notice>
+  } else if (gone) {
+    content = (
+      <EmptyState title={t('import.notFound')}>
+        <p>{t('import.notFoundAdvice')}</p>
+      </EmptyState>
+    )
+  } else if (query.data === undefined) {
+    content = <QueryFallback query={query} loading={t('import.loading')} />
+  } else {
+    const { filename, created_at: time } = query.data
+    content = (
+      <>
+        <p className="wrap-anywhere">
+          {time === undefined
+            ? filename
+            : t('import.when', {
+                file: filename,
+                time: formatDateTime(time, organization.timezone),
+              })}
+        </p>
+        <ImportResult job={query.data} />
+      </>
+    )
+  }
+
+  return (
+    <>
+      <h1 className="text-title font-semibold">{title}</h1>
+      {content}
+      <p className="flex flex-wrap gap-x-6 gap-y-2">
+        <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
+        {canEdit && <TextLink to="/impor">{t('import.another')}</TextLink>}
+      </p>
+    </>
+  )
+}
