@@ -13,7 +13,7 @@ import { Overview } from '../features/overview/Overview'
 import { ReferenceData } from '../features/reference/ReferenceData'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
-import { AppShell } from './AppShell'
+import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
 import { meQuery } from './queries'
 import { returnPath, signInPath } from './returnPath'
@@ -41,6 +41,16 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     const { pathname, search } = new URL(request.url)
     const left = state.status === 'signedOut' && state.reason === 'left'
     return replace(signInPath(left ? '/' : pathname + search))
+  }
+
+  // An address that leads nowhere is no reason to ask for a sign-in.
+  async function sessionIfAny(args: LoaderFunctionArgs) {
+    try {
+      await session.start()
+    } catch {
+      return null
+    }
+    return session.current().status === 'signedIn' ? requireSession(args) : null
   }
 
   async function requireNoSession({ request }: LoaderFunctionArgs) {
@@ -89,7 +99,11 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               },
             ]
           : []),
-        { path: '*', element: <NotFound /> },
+        {
+          loader: sessionIfAny,
+          element: <ShellIfSignedIn api={api} session={session} />,
+          children: [{ path: '*', element: <NotFound /> }],
+        },
       ],
     },
   ]
