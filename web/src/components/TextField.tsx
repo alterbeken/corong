@@ -22,7 +22,7 @@ export function TextField({ label, hint, error, ...props }: TextFieldProps) {
         id={id}
         aria-invalid={error !== undefined}
         aria-describedby={message === undefined ? undefined : `${id}-message`}
-        className="rounded-nota min-h-9 border border-karbon px-2.5 py-1.5 placeholder:text-karbon disabled:cursor-not-allowed disabled:border-dashed disabled:text-karbon aria-invalid:border-2 aria-invalid:border-stempel"
+        className="rounded-nota min-h-9 border border-karbon px-2.5 py-1.5 placeholder:text-karbon read-only:border-dashed disabled:cursor-not-allowed disabled:border-dashed disabled:text-karbon aria-invalid:border-2 aria-invalid:border-stempel"
         {...props}
       />
       {message !== undefined && (
