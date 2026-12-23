@@ -76,6 +76,7 @@ describe('routes', () => {
 
     await heading(t('signIn.title'))
     expect(address()).toBe('/masuk?ke=%2F%3Fsumber%3Diklan')
+    expect(screen.getByRole('status')).toHaveTextContent(t('signIn.expired'))
   })
 
   it('offers another try when the server cannot be reached', async () => {

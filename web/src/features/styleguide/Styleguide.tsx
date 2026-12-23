@@ -2,8 +2,11 @@ import type { ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { Change } from '../../components/Change'
+import { Notice } from '../../components/Notice'
+import { PasswordField } from '../../components/PasswordField'
 import { Table, type Column } from '../../components/Table'
 import { TextField } from '../../components/TextField'
+import { TextLink } from '../../components/TextLink'
 import {
   formatCompactRupiah,
   formatNumber,
@@ -267,6 +270,14 @@ export default function Styleguide() {
           <Button variant="secondary">Salin tautan</Button>
           <Button disabled>Impor 214 prospek</Button>
         </div>
+        <p>
+          Tautan di dalam kalimat: <TextLink to="/styleguide">buka panduan gaya</TextLink>.
+        </p>
+      </Section>
+
+      <Section title="Pemberitahuan">
+        <Notice>Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.</Notice>
+        <Notice tone="error">Email atau kata sandi salah.</Notice>
       </Section>
 
       <Section title="Input">
@@ -296,6 +307,7 @@ export default function Styleguide() {
             hint="Hanya-baca."
             readOnly
           />
+          <PasswordField label="Kata sandi" defaultValue="kopi tubruk pagi" />
         </div>
       </Section>
 

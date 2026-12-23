@@ -1,6 +1,7 @@
-import { Link, useRevalidator } from 'react-router'
+import { useRevalidator } from 'react-router'
 
 import { Button } from '../components/Button'
+import { TextLink } from '../components/TextLink'
 import { t } from '../lib/i18n'
 import { usePageTitle } from '../lib/usePageTitle'
 
@@ -36,9 +37,7 @@ export function NotFound() {
     <main className={layout}>
       <h1 className="text-title font-semibold">{t('notFound.title')}</h1>
       <p className="max-w-prose">{t('notFound.advice')}</p>
-      <Link to="/" className="font-semibold underline underline-offset-2">
-        {t('notFound.home')}
-      </Link>
+      <TextLink to="/">{t('notFound.home')}</TextLink>
     </main>
   )
 }
