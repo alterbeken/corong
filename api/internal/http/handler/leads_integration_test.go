@@ -321,6 +321,7 @@ func TestPostgresListLeads(t *testing.T) {
 		"sort=value":                    "sort unknown_sort",
 		"from=2026-02-02&to=2026-02-01": "to before_from",
 		"q=ab":                          "q too_short",
+		"q=%ff%ff%ff":                   "q invalid",
 		"limit=0":                       "limit out_of_range",
 		"limit=101":                     "limit out_of_range",
 		"cursor=abc":                    "cursor invalid",
