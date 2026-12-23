@@ -127,6 +127,20 @@ paths:
               schema:
                 type: string
               description: Clears corong_refresh.
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: The signed-in user, their role and organization
+      tags: [auth]
+      responses:
+        "200":
+          description: Who is signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Client:
@@ -212,6 +226,52 @@ components:
           example: kopi tubruk pagi
           x-oapi-codegen-extra-tags:
             validate: required,max=1000
+    Role:
+      type: string
+      enum: [owner, admin, viewer]
+    User:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          example: sari@renovasirapi.id
+        display_name:
+          type: string
+          example: Sari Wulandari
+    Organization:
+      type: object
+      required: [id, name, slug, plan, timezone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Renovasi Rapi
+        slug:
+          type: string
+          example: renovasi-rapi
+        plan:
+          type: string
+          enum: [free, pro]
+        timezone:
+          type: string
+          description: IANA name. Reports use it for day and week boundaries.
+          example: Asia/Jakarta
+    Me:
+      type: object
+      required: [user, role, organization]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        role:
+          $ref: "#/components/schemas/Role"
+        organization:
+          $ref: "#/components/schemas/Organization"
     AccessToken:
       type: object
       required: [access_token, expires_in]

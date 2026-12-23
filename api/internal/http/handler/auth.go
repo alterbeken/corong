@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/http/oapi"
@@ -62,6 +64,24 @@ func (h Auth) Logout(ctx context.Context, req oapi.LogoutRequestObject) (oapi.Lo
 	// A negative MaxAge deletes the cookie.
 	cleared := newRefreshCookie("", -time.Second)
 	return oapi.Logout204Response{Headers: oapi.Logout204ResponseHeaders{SetCookie: &cleared}}, nil
+}
+
+func (h Auth) GetMe(ctx context.Context, _ oapi.GetMeRequestObject) (oapi.GetMeResponseObject, error) {
+	p, err := h.auth.Profile(ctx, middleware.ActorFrom(ctx))
+	if err != nil {
+		return nil, err
+	}
+	return oapi.GetMe200JSONResponse{
+		User: oapi.User{Id: uuid.UUID(p.ID), Email: p.Email, DisplayName: p.DisplayName},
+		Role: oapi.Role(p.Role),
+		Organization: oapi.Organization{
+			Id:       uuid.UUID(p.OrgID),
+			Name:     p.OrgName,
+			Slug:     p.OrgSlug,
+			Plan:     oapi.OrganizationPlan(p.OrgPlan),
+			Timezone: p.OrgTimezone,
+		},
+	}, nil
 }
 
 func signedIn(s service.IssuedTokens) oapi.SignedInJSONResponse {

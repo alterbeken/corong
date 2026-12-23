@@ -50,9 +50,14 @@ func run() error {
 		NewID:  platform.NewID,
 	})
 
+	router, err := handler.NewRouter(handler.Deps{Logger: logger, DB: pool, Auth: authService})
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           handler.NewRouter(handler.Deps{Logger: logger, DB: pool, Auth: authService}),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      60 * time.Second,
