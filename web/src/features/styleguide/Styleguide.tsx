@@ -2,8 +2,12 @@ import type { ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { Change } from '../../components/Change'
+import { EmptyState } from '../../components/EmptyState'
+import { Notice } from '../../components/Notice'
+import { PasswordField } from '../../components/PasswordField'
 import { Table, type Column } from '../../components/Table'
 import { TextField } from '../../components/TextField'
+import { TextLink } from '../../components/TextLink'
 import {
   formatCompactRupiah,
   formatNumber,
@@ -28,7 +32,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const colorUses: Record<string, string> = {
   kertas: 'Latar halaman',
   tinta: 'Teks, tombol, periode ini',
-  karbon: 'Periode lalu, teks sekunder',
+  karbon: 'Periode lalu, teks sekunder, garis tabel',
   rangkap: 'Baris hasil dan baris terpilih',
   stempel: 'Memburuk, galat',
   lunas: 'Membaik',
@@ -260,13 +264,29 @@ export default function Styleguide() {
 
       <Section title="Tombol">
         <p className="max-w-prose">
-          Garis putus-putus berarti tombol nonaktif dan tidak bisa diklik.
+          Garis putus-putus berarti tombol nonaktif, atau pekerjaannya sedang berjalan. Tinggi
+          tombol dan input 36 px, di bawah 768 px menjadi 44 px supaya mudah disentuh.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button>Simpan perubahan</Button>
           <Button variant="secondary">Salin tautan</Button>
           <Button disabled>Impor 214 prospek</Button>
+          <Button busy>Sedang masuk…</Button>
         </div>
+        <p>
+          Tautan di dalam kalimat: <TextLink to="/styleguide">buka panduan gaya</TextLink>.
+        </p>
+      </Section>
+
+      <Section title="Pemberitahuan">
+        <Notice>Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.</Notice>
+        <Notice tone="error">Email atau kata sandi salah.</Notice>
+      </Section>
+
+      <Section title="Keadaan kosong">
+        <EmptyState title="Belum ada prospek dari Iklan bulan ini.">
+          <p>Pilih sumber lain, atau perpanjang rentang tanggalnya.</p>
+        </EmptyState>
       </Section>
 
       <Section title="Input">
@@ -296,10 +316,15 @@ export default function Styleguide() {
             hint="Hanya-baca."
             readOnly
           />
+          <PasswordField label="Kata sandi" defaultValue="kopi tubruk pagi" />
         </div>
       </Section>
 
       <Section title="Tabel dan baris hasil">
+        <p className="max-w-prose">
+          Garis tipis memisahkan baris. Di bawah 640 px baris bisa menjadi kartu dengan label
+          abu-abu, kecuali di baris hasil: abu-abu di atas merah muda kurang kontras.
+        </p>
         <div className="grid items-start gap-x-12 gap-y-8 pb-4 lg:grid-cols-2">
           <Table
             caption="Ringkasan November"

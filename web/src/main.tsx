@@ -1,7 +1,13 @@
-import { lazy, StrictMode, Suspense } from 'react'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { createBrowserRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 
-import { App } from './app/App'
+import { followSession } from './app/followSession'
+import { createQueryClient } from './app/queries'
+import { createRoutes } from './app/routes'
+import { createApi } from './lib/api/client'
 import './styles/base.css'
 
 const root = document.getElementById('root')
@@ -9,20 +15,15 @@ if (root === null) {
   throw new Error('index.html is missing #root')
 }
 
-// DEV is false at build time, which drops the import from the bundle.
-const Styleguide = import.meta.env.DEV
-  ? lazy(() => import('./features/styleguide/Styleguide'))
-  : null
-const showStyleguide = window.location.pathname === '/styleguide'
+const { api, session } = createApi()
+const queryClient = createQueryClient()
+const router = createBrowserRouter(createRoutes({ api, session, queryClient }))
+followSession(session, queryClient, router)
 
 createRoot(root).render(
   <StrictMode>
-    {Styleguide !== null && showStyleguide ? (
-      <Suspense>
-        <Styleguide />
-      </Suspense>
-    ) : (
-      <App />
-    )}
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>
   </StrictMode>,
 )

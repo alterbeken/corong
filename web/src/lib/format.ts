@@ -34,3 +34,7 @@ export const formatCompactRupiah = (value: number) => withMinus(compactRupiahFor
 // Percent formatters take a ratio: 0.184 is 18,4%.
 export const formatPercent = (ratio: number) => withMinus(percentFormat.format(ratio))
 export const formatSignedPercent = (ratio: number) => withMinus(signedPercentFormat.format(ratio))
+
+// Takes the organization's timezone, so everyone in it reads the same date.
+export const formatDate = (isoTime: string, timeZone: string) =>
+  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
