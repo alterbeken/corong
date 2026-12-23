@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/go-playground/validator/v10"
 
@@ -27,10 +28,11 @@ func newValidator() *validator.Validate {
 }
 
 // singleLine accepts text with at least one visible character and no control
-// characters. Postgres refuses a NUL byte, and a name has no use for the rest.
+// characters. Postgres refuses a NUL byte and broken UTF-8, and a name has no
+// use for the rest.
 func singleLine(f validator.FieldLevel) bool {
 	s := f.Field().String()
-	return strings.TrimSpace(s) != "" && !strings.ContainsFunc(s, unicode.IsControl)
+	return utf8.ValidString(s) && strings.TrimSpace(s) != "" && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // validateRequests checks every request against the validate tags, which come

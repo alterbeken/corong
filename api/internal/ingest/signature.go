@@ -15,7 +15,8 @@ import (
 const signatureWindow = 5 * time.Minute
 
 // VerifySignature checks a header such as "t=1798000000,v1=5257a8...". The time
-// is part of what is signed, so an old request cannot be sent again.
+// is part of what is signed, so a request cannot be sent again after the window.
+// Within it, the Idempotency-Key is what stops a repeat, and that is not signed.
 func VerifySignature(header, secret string, body []byte, now time.Time) error {
 	var stamp, signature string
 	for part := range strings.SplitSeq(header, ",") {
