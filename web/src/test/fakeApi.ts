@@ -18,6 +18,7 @@ export const owner: Schemas['Me'] = {
     slug: 'renovasi-rapi',
     plan: 'free',
     timezone: 'Asia/Jakarta',
+    store_contact_phones: false,
   },
 }
 

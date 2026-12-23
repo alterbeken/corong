@@ -2,7 +2,15 @@ openapi: 3.0.3
 info:
   title: Corong API
   version: 0.1.0
-  description: Lead funnel analytics for service businesses.
+  description: |
+    Lead funnel analytics for service businesses.
+
+    Everything belongs to the organization of the session or API key. An ID of
+    another organization gives the same answer as one that does not exist.
+
+    The web app sends X-Corong-Session with every change: the ID of the session
+    the page was loaded in, which is the sid claim of the access token. If the
+    request arrives in another session, the API refuses it with a 409.
 servers:
   - url: http://localhost:8080
 # Every operation needs an access token unless it opts out with security: [].
@@ -202,6 +210,471 @@ paths:
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
+  /api/v1/org/api-keys:
+    get:
+      operationId: listApiKeys
+      summary: API keys of the organization, newest first
+      description: |
+        Needs the admin or owner role. Revoked keys stay in the list.
+      tags: [ingestion]
+      responses:
+        "200":
+          description: All keys, without the keys themselves
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createApiKey
+      summary: Create an API key for sending leads
+      description: |
+        Needs the admin or owner role. The answer is the only time the key and its
+        signing secret are shown.
+      tags: [ingestion]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApiKeyCreate"
+      responses:
+        "201":
+          description: The new key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiKeyCreated"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/org/api-keys/{api_key_id}:
+    delete:
+      operationId: revokeApiKey
+      summary: Revoke an API key
+      description: |
+        Works at once. Needs the admin or owner role. Revoking a revoked key gives a 404.
+      tags: [ingestion]
+      parameters:
+        - $ref: "#/components/parameters/ApiKeyId"
+      responses:
+        "204":
+          description: Revoked
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /api/v1/sources:
+    get:
+      operationId: listSources
+      summary: Where leads come from, by name
+      tags: [reference data]
+      responses:
+        "200":
+          description: All sources
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SourceList"
+        "401":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createSource
+      summary: Add a source
+      description: |
+        Needs the admin or owner role. Names are unique, ignoring case.
+      tags: [reference data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceCreate"
+      responses:
+        "201":
+          description: The new source
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/sources/{source_id}:
+    patch:
+      operationId: updateSource
+      summary: Rename a source or change its kind
+      description: |
+        Needs the admin or owner role. Fields left out stay as they are.
+      tags: [reference data]
+      parameters:
+        - $ref: "#/components/parameters/SourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SourceUpdate"
+      responses:
+        "200":
+          description: The source after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Source"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/partners:
+    get:
+      operationId: listPartners
+      summary: Contractors, branches or staff who handle leads, by name
+      tags: [reference data]
+      responses:
+        "200":
+          description: All partners, inactive ones too
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PartnerList"
+        "401":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createPartner
+      summary: Add a partner
+      description: |
+        Needs the admin or owner role. Names are unique, ignoring case.
+      tags: [reference data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartnerCreate"
+      responses:
+        "201":
+          description: The new partner
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Partner"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/partners/{partner_id}:
+    patch:
+      operationId: updatePartner
+      summary: Rename a partner or switch it on or off
+      description: |
+        Needs the admin or owner role. Fields left out stay as they are.
+      tags: [reference data]
+      parameters:
+        - $ref: "#/components/parameters/PartnerId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PartnerUpdate"
+      responses:
+        "200":
+          description: The partner after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Partner"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/leads:
+    get:
+      operationId: listLeads
+      summary: One page of leads
+      description: |
+        Ordered by when the lead came in. An ID of a source or partner that does not
+        exist gives an empty page.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/Stage"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/LeadSort"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: A page of leads
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createLead
+      summary: Add a lead by hand
+      description: |
+        Needs the admin or owner role. The lead starts in the stage new, with the current time.
+      tags: [leads]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadCreate"
+      responses:
+        "201":
+          description: The new lead
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/leads/{lead_id}:
+    get:
+      operationId: getLead
+      summary: One lead and everything that happened to it
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+      responses:
+        "200":
+          description: The lead with its events, oldest first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteLead
+      summary: Delete a lead and its events
+      description: |
+        Needs the admin or owner role. Cannot be undone. The audit log keeps that it happened.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+  /api/v1/leads/{lead_id}/events:
+    post:
+      operationId: moveLead
+      summary: Move a lead to another stage
+      description: |
+        Needs the admin or owner role. A lead can skip stages and can be lost from any
+        of them. It cannot go back, and won or lost is final: that gives a 409.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadMove"
+      responses:
+        "201":
+          description: The lead after the move
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/ingest/leads:
+    post:
+      operationId: ingestLeads
+      summary: Add leads from another system
+      description: |
+        For machines. Takes an API key, not an access token. Either every lead in the
+        batch is accepted or none. Sources and partners are named and have to exist.
+        A lead whose external_id is already known is reported as a duplicate and
+        stays as it is.
+        
+        Send a new Idempotency-Key for every batch and the same one when retrying it.
+        A retry gets the first answer again, with Idempotency-Replayed: true. The same
+        key with a different body gives a 409.
+        
+        X-Corong-Signature is t=<unix seconds>,v1=<hex>, where v1 is the HMAC-SHA256
+        of "<t>.<body>" with the signing secret of the key. It is checked whenever it
+        is sent, and refused when t is more than 5 minutes off.
+      tags: [ingestion]
+      security:
+        - apiKey: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestRequest"
+      responses:
+        "200":
+          description: The batch was accepted
+          headers:
+            Idempotency-Replayed:
+              schema:
+                type: string
+              description: true when this answer was given before
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestResult"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/imports:
+    post:
+      operationId: createImport
+      summary: Import leads from a CSV file
+      description: |
+        Needs the admin or owner role. Rows that are fine are added, the others are
+        reported. The columns are those of /imports/template.csv, separated by commas
+        or semicolons, up to 10 MB and 50,000 rows. Times without an offset are in the
+        organization's timezone.
+        
+        A file that added leads before gives a 409.
+      tags: [imports]
+      parameters:
+        - $ref: "#/components/parameters/DryRun"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "200":
+          description: With dry_run, what the import would do. Nothing is saved.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJob"
+        "201":
+          description: The finished import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJob"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/imports/template.csv:
+    get:
+      operationId: getImportTemplate
+      summary: An empty CSV file with the right columns
+      description: |
+        Needs the admin or owner role.
+      tags: [imports]
+      responses:
+        "200":
+          description: The header line
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+  /api/v1/imports/{import_id}:
+    get:
+      operationId: getImport
+      summary: The outcome of an import
+      description: |
+        Needs the admin or owner role.
+      tags: [imports]
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: The import
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportJob"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     Client:
@@ -220,7 +693,136 @@ components:
       description: Set by register, login and refresh.
       schema:
         type: string
+    LeadId:
+      name: lead_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SourceId:
+      name: source_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PartnerId:
+      name: partner_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ApiKeyId:
+      name: api_key_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ImportId:
+      name: import_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    FilterSourceId:
+      name: source_id
+      in: query
+      schema:
+        type: string
+        format: uuid
+    FilterPartnerId:
+      name: partner_id
+      in: query
+      schema:
+        type: string
+        format: uuid
+    Stage:
+      name: stage
+      in: query
+      schema:
+        $ref: "#/components/schemas/Stage"
+    FromDate:
+      name: from
+      in: query
+      description: First day to include, in the organization's timezone.
+      schema:
+        type: string
+        format: date
+    ToDate:
+      name: to
+      in: query
+      description: Last day to include, in the organization's timezone.
+      schema:
+        type: string
+        format: date
+    Search:
+      name: q
+      in: query
+      description: |
+        Part of a contact name or external ID, or a whole phone number.
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,singleline,min=3,max=120
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 120
+    LeadSort:
+      name: sort
+      in: query
+      description: By created_at. A minus sign means newest first, which is the default.
+      schema:
+        type: string
+        enum: ["-created_at", created_at]
+    Limit:
+      name: limit
+      in: query
+      x-oapi-codegen-extra-tags:
+        validate: omitnil,min=1,max=100
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    Cursor:
+      name: cursor
+      in: query
+      description: next_cursor of the previous page, with the same filters and sort.
+      schema:
+        type: string
+        maxLength: 200
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      x-oapi-codegen-extra-tags:
+        validate: singleline,max=200
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+        example: form-2026-12-23-0147
+    Signature:
+      name: X-Corong-Signature
+      in: header
+      schema:
+        type: string
+        example: t=1798000000,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+    DryRun:
+      name: dry_run
+      in: query
+      description: Only check the file.
+      schema:
+        type: boolean
+        default: false
   securitySchemes:
+    apiKey:
+      type: http
+      scheme: bearer
+      bearerFormat: API key, starts with corong_
     bearerAuth:
       type: http
       scheme: bearer
@@ -305,7 +907,7 @@ components:
           example: Sari Wulandari
     Organization:
       type: object
-      required: [id, name, slug, plan, timezone]
+      required: [id, name, slug, plan, timezone, store_contact_phones]
       properties:
         id:
           type: string
@@ -323,6 +925,9 @@ components:
           type: string
           description: IANA name. Reports use it for day and week boundaries.
           example: Asia/Jakarta
+        store_contact_phones:
+          type: boolean
+          description: Whether phone numbers of leads are kept, or only a hash of them.
     OrganizationUpdate:
       type: object
       properties:
@@ -338,6 +943,9 @@ components:
           example: Asia/Makassar
           x-oapi-codegen-extra-tags:
             validate: omitnil,singleline,max=64
+        store_contact_phones:
+          type: boolean
+          description: Applies to leads added from now on.
     Member:
       type: object
       required: [user, role, joined_at]
@@ -378,6 +986,435 @@ components:
           type: integer
           description: Seconds until the access token expires.
           example: 900
+    Stage:
+      type: string
+      enum: [new, contacted, qualified, proposal, won, lost]
+    SourceKind:
+      type: string
+      enum: [website, whatsapp, referral, ads, other]
+    Source:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Iklan Instagram
+        kind:
+          $ref: "#/components/schemas/SourceKind"
+    SourceList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Source"
+    SourceCreate:
+      type: object
+      required: [name, kind]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Iklan Instagram
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=80
+        kind:
+          $ref: "#/components/schemas/SourceKind"
+    SourceUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Iklan Instagram
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=80
+        kind:
+          $ref: "#/components/schemas/SourceKind"
+    Partner:
+      type: object
+      required: [id, name, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Tukang Pak Darma
+        active:
+          type: boolean
+    PartnerList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Partner"
+    PartnerCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Tukang Pak Darma
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=80
+    PartnerUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Tukang Pak Darma
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=80
+        active:
+          type: boolean
+    NamedRef:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    Lead:
+      type: object
+      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, created_at, first_contacted_at, closed_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        external_id:
+          type: string
+          nullable: true
+          example: WEB-2381
+        contact_name:
+          type: string
+          example: Wahyu Prasetyo
+        contact_phone:
+          type: string
+          nullable: true
+          description: Digits with the country code, or masked for the viewer role.
+          example: "6281234567890"
+        source:
+          $ref: "#/components/schemas/NamedRef"
+        partner:
+          $ref: "#/components/schemas/NamedRef"
+        value_idr:
+          type: integer
+          format: int64
+          nullable: true
+          description: Whole rupiah, null while it is not known.
+          example: 1275000
+        stage:
+          $ref: "#/components/schemas/Stage"
+        created_at:
+          type: string
+          format: date-time
+        first_contacted_at:
+          type: string
+          format: date-time
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+          nullable: true
+    LeadPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Lead"
+        next_cursor:
+          type: string
+          nullable: true
+          description: null on the last page.
+    LeadEvent:
+      type: object
+      required: [id, stage_to, occurred_at, actor_kind, actor_name, value_idr]
+      properties:
+        id:
+          type: integer
+          format: int64
+        stage_from:
+          $ref: "#/components/schemas/Stage"
+        stage_to:
+          $ref: "#/components/schemas/Stage"
+        occurred_at:
+          type: string
+          format: date-time
+        actor_kind:
+          type: string
+          enum: [user, api_key, import]
+        actor_name:
+          type: string
+          description: Name of the person or API key, or of the imported file.
+        value_idr:
+          type: integer
+          format: int64
+          nullable: true
+          description: The value set with this move, if any.
+    LeadDetail:
+      type: object
+      required: [lead, events, same_phone_leads]
+      properties:
+        lead:
+          $ref: "#/components/schemas/Lead"
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/LeadEvent"
+        same_phone_leads:
+          type: integer
+          description: Other leads in the organization with the same phone number.
+    LeadCreate:
+      type: object
+      required: [contact_name, source_id]
+      properties:
+        contact_name:
+          type: string
+          maxLength: 120
+          example: Wahyu Prasetyo
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=120
+        contact_phone:
+          type: string
+          maxLength: 40
+          description: |
+            Used to recognize the same contact. The number itself is only kept if
+            the organization has store_contact_phones on.
+          example: 0812-3456-7890
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=40
+        source_id:
+          type: string
+          format: uuid
+        partner_id:
+          type: string
+          format: uuid
+        value_idr:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000000
+          description: Whole rupiah. Leave it out while it is not known.
+          example: 1275000
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=1000000000000
+        external_id:
+          type: string
+          maxLength: 120
+          example: WEB-2381
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=120
+    LeadMove:
+      type: object
+      required: [stage]
+      properties:
+        stage:
+          $ref: "#/components/schemas/Stage"
+        value_idr:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000000
+          description: Whole rupiah. Leave it out while it is not known.
+          example: 1275000
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,min=0,max=1000000000000
+    IngestLead:
+      type: object
+      required: [contact_name, source]
+      properties:
+        external_id:
+          type: string
+          maxLength: 120
+          description: ID of the lead in the other system. Without it, duplicates cannot be noticed.
+          example: WEB-2381
+        contact_name:
+          type: string
+          maxLength: 120
+          example: Wahyu Prasetyo
+        contact_phone:
+          type: string
+          maxLength: 40
+          description: |
+            Used to recognize the same contact. The number itself is only kept if
+            the organization has store_contact_phones on.
+          example: 0812-3456-7890
+        source:
+          type: string
+          description: Name of an existing source, ignoring case.
+          example: Website
+        partner:
+          type: string
+          description: Name of an existing partner, ignoring case.
+          example: Tukang Pak Darma
+        value_idr:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 1000000000000
+          example: 1275000
+        created_at:
+          type: string
+          format: date-time
+          description: When the lead came in. Now, if left out.
+    IngestRequest:
+      type: object
+      required: [leads]
+      properties:
+        leads:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/IngestLead"
+          x-oapi-codegen-extra-tags:
+            validate: min=1,max=500
+    IngestResult:
+      type: object
+      required: [created, duplicates, leads]
+      properties:
+        created:
+          type: integer
+        duplicates:
+          type: integer
+        leads:
+          type: array
+          description: In the order they were sent.
+          items:
+            $ref: "#/components/schemas/IngestedLead"
+    IngestedLead:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [created, duplicate]
+        id:
+          type: string
+          format: uuid
+          description: Only for a lead that was created.
+    ApiKey:
+      type: object
+      required: [id, name, prefix, require_signature, created_at, last_used_at, revoked_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Formulir situs web
+        prefix:
+          type: string
+          description: Start of the key, to tell keys apart.
+          example: corong_k7f2mq9x
+        require_signature:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          nullable: true
+        revoked_at:
+          type: string
+          format: date-time
+          nullable: true
+    ApiKeyList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ApiKey"
+    ApiKeyCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 80
+          example: Formulir situs web
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=80
+        require_signature:
+          type: boolean
+          default: false
+          description: Refuse requests without X-Corong-Signature.
+    ApiKeyCreated:
+      type: object
+      required: [api_key, key, signing_secret]
+      properties:
+        api_key:
+          $ref: "#/components/schemas/ApiKey"
+        key:
+          type: string
+          description: Send as a bearer token. It cannot be shown again.
+        signing_secret:
+          type: string
+          description: Signs requests, see X-Corong-Signature. It cannot be shown again.
+    ImportJob:
+      type: object
+      required: [status, filename, total_rows, ok_rows, duplicate_rows, error_rows, errors, errors_truncated]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Missing in a preview.
+        status:
+          type: string
+          enum: [preview, completed]
+        filename:
+          type: string
+        total_rows:
+          type: integer
+        ok_rows:
+          type: integer
+        duplicate_rows:
+          type: integer
+          description: Rows whose external_id was already known. They were left out.
+        error_rows:
+          type: integer
+        errors:
+          type: array
+          description: In the order of the file, 1,000 at most.
+          items:
+            $ref: "#/components/schemas/ImportError"
+        errors_truncated:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          description: Missing in a preview.
+    ImportError:
+      type: object
+      required: [row, field, code, message]
+      properties:
+        row:
+          type: integer
+          description: Line in the file, as a spreadsheet counts them. The header is 1.
+        field:
+          type: string
+          example: contacted_at
+        code:
+          type: string
+          example: invalid_time
+        message:
+          type: string
     HealthStatus:
       type: object
       required: [status]

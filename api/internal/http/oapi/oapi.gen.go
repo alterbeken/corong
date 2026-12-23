@@ -8,7 +8,10 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"path"
@@ -30,6 +33,63 @@ const (
 func (e HealthStatusStatus) Valid() bool {
 	switch e {
 	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ImportJobStatus.
+const (
+	Completed ImportJobStatus = "completed"
+	Preview   ImportJobStatus = "preview"
+)
+
+// Valid indicates whether the value is a known member of the ImportJobStatus enum.
+func (e ImportJobStatus) Valid() bool {
+	switch e {
+	case Completed:
+		return true
+	case Preview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IngestedLeadStatus.
+const (
+	Created   IngestedLeadStatus = "created"
+	Duplicate IngestedLeadStatus = "duplicate"
+)
+
+// Valid indicates whether the value is a known member of the IngestedLeadStatus enum.
+func (e IngestedLeadStatus) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Duplicate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LeadEventActorKind.
+const (
+	LeadEventActorKindApiKey LeadEventActorKind = "api_key"
+	LeadEventActorKindImport LeadEventActorKind = "import"
+	LeadEventActorKindUser   LeadEventActorKind = "user"
+)
+
+// Valid indicates whether the value is a known member of the LeadEventActorKind enum.
+func (e LeadEventActorKind) Valid() bool {
+	switch e {
+	case LeadEventActorKindApiKey:
+		return true
+	case LeadEventActorKindImport:
+		return true
+	case LeadEventActorKindUser:
 		return true
 	default:
 		return false
@@ -75,6 +135,99 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for SourceKind.
+const (
+	Ads      SourceKind = "ads"
+	Other    SourceKind = "other"
+	Referral SourceKind = "referral"
+	Website  SourceKind = "website"
+	Whatsapp SourceKind = "whatsapp"
+)
+
+// Valid indicates whether the value is a known member of the SourceKind enum.
+func (e SourceKind) Valid() bool {
+	switch e {
+	case Ads:
+		return true
+	case Other:
+		return true
+	case Referral:
+		return true
+	case Website:
+		return true
+	case Whatsapp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Stage.
+const (
+	Contacted Stage = "contacted"
+	Lost      Stage = "lost"
+	New       Stage = "new"
+	Proposal  Stage = "proposal"
+	Qualified Stage = "qualified"
+	Won       Stage = "won"
+)
+
+// Valid indicates whether the value is a known member of the Stage enum.
+func (e Stage) Valid() bool {
+	switch e {
+	case Contacted:
+		return true
+	case Lost:
+		return true
+	case New:
+		return true
+	case Proposal:
+		return true
+	case Qualified:
+		return true
+	case Won:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LeadSort.
+const (
+	LeadSortCreatedAt      LeadSort = "created_at"
+	LeadSortMinusCreatedAt LeadSort = "-created_at"
+)
+
+// Valid indicates whether the value is a known member of the LeadSort enum.
+func (e LeadSort) Valid() bool {
+	switch e {
+	case LeadSortCreatedAt:
+		return true
+	case LeadSortMinusCreatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListLeadsParamsSort.
+const (
+	ListLeadsParamsSortCreatedAt      ListLeadsParamsSort = "created_at"
+	ListLeadsParamsSortMinusCreatedAt ListLeadsParamsSort = "-created_at"
+)
+
+// Valid indicates whether the value is a known member of the ListLeadsParamsSort enum.
+func (e ListLeadsParamsSort) Valid() bool {
+	switch e {
+	case ListLeadsParamsSortCreatedAt:
+		return true
+	case ListLeadsParamsSortMinusCreatedAt:
+		return true
+	default:
+		return false
+	}
+}
+
 // AccessToken defines model for AccessToken.
 type AccessToken struct {
 	// AccessToken Send as a bearer token. Keep it in memory only.
@@ -84,6 +237,48 @@ type AccessToken struct {
 	//
 	// Example: 900
 	ExpiresIn int `json:"expires_in"`
+}
+
+// ApiKey defines model for ApiKey.
+type ApiKey struct {
+	CreatedAt  time.Time          `json:"created_at"`
+	Id         openapi_types.UUID `json:"id"`
+	LastUsedAt *time.Time         `json:"last_used_at"`
+
+	// Name Example: Formulir situs web
+	Name string `json:"name"`
+
+	// Prefix Start of the key, to tell keys apart.
+	//
+	// Example: corong_k7f2mq9x
+	Prefix           string     `json:"prefix"`
+	RequireSignature bool       `json:"require_signature"`
+	RevokedAt        *time.Time `json:"revoked_at"`
+}
+
+// ApiKeyCreate defines model for ApiKeyCreate.
+type ApiKeyCreate struct {
+	// Name Example: Formulir situs web
+	Name string `json:"name" validate:"singleline,max=80"`
+
+	// RequireSignature Refuse requests without X-Corong-Signature.
+	RequireSignature *bool `json:"require_signature,omitempty"`
+}
+
+// ApiKeyCreated defines model for ApiKeyCreated.
+type ApiKeyCreated struct {
+	ApiKey ApiKey `json:"api_key"`
+
+	// Key Send as a bearer token. It cannot be shown again.
+	Key string `json:"key"`
+
+	// SigningSecret Signs requests, see X-Corong-Signature. It cannot be shown again.
+	SigningSecret string `json:"signing_secret"`
+}
+
+// ApiKeyList defines model for ApiKeyList.
+type ApiKeyList struct {
+	Items []ApiKey `json:"items"`
 }
 
 // FieldError defines model for FieldError.
@@ -107,6 +302,196 @@ type HealthStatus struct {
 
 // HealthStatusStatus defines model for HealthStatus.Status.
 type HealthStatusStatus string
+
+// ImportError defines model for ImportError.
+type ImportError struct {
+	// Code Example: invalid_time
+	Code string `json:"code"`
+
+	// Field Example: contacted_at
+	Field   string `json:"field"`
+	Message string `json:"message"`
+
+	// Row Line in the file, as a spreadsheet counts them. The header is 1.
+	Row int `json:"row"`
+}
+
+// ImportJob defines model for ImportJob.
+type ImportJob struct {
+	// CreatedAt Missing in a preview.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// DuplicateRows Rows whose external_id was already known. They were left out.
+	DuplicateRows int `json:"duplicate_rows"`
+	ErrorRows     int `json:"error_rows"`
+
+	// Errors In the order of the file, 1,000 at most.
+	Errors          []ImportError `json:"errors"`
+	ErrorsTruncated bool          `json:"errors_truncated"`
+	Filename        string        `json:"filename"`
+
+	// Id Missing in a preview.
+	Id        *openapi_types.UUID `json:"id,omitempty"`
+	OkRows    int                 `json:"ok_rows"`
+	Status    ImportJobStatus     `json:"status"`
+	TotalRows int                 `json:"total_rows"`
+}
+
+// ImportJobStatus defines model for ImportJob.Status.
+type ImportJobStatus string
+
+// IngestLead defines model for IngestLead.
+type IngestLead struct {
+	// ContactName Example: Wahyu Prasetyo
+	ContactName string `json:"contact_name"`
+
+	// ContactPhone Used to recognize the same contact. The number itself is only kept if
+	// the organization has store_contact_phones on.
+	//
+	//
+	// Example: 0812-3456-7890
+	ContactPhone *string `json:"contact_phone,omitempty"`
+
+	// CreatedAt When the lead came in. Now, if left out.
+	CreatedAt *time.Time `json:"created_at,omitempty"`
+
+	// ExternalId ID of the lead in the other system. Without it, duplicates cannot be noticed.
+	//
+	// Example: WEB-2381
+	ExternalId *string `json:"external_id,omitempty"`
+
+	// Partner Name of an existing partner, ignoring case.
+	//
+	// Example: Tukang Pak Darma
+	Partner *string `json:"partner,omitempty"`
+
+	// Source Name of an existing source, ignoring case.
+	//
+	// Example: Website
+	Source string `json:"source"`
+
+	// ValueIdr Example: 1275000
+	ValueIdr *int64 `json:"value_idr,omitempty"`
+}
+
+// IngestRequest defines model for IngestRequest.
+type IngestRequest struct {
+	Leads []IngestLead `json:"leads" validate:"min=1,max=500"`
+}
+
+// IngestResult defines model for IngestResult.
+type IngestResult struct {
+	Created    int `json:"created"`
+	Duplicates int `json:"duplicates"`
+
+	// Leads In the order they were sent.
+	Leads []IngestedLead `json:"leads"`
+}
+
+// IngestedLead defines model for IngestedLead.
+type IngestedLead struct {
+	// Id Only for a lead that was created.
+	Id     *openapi_types.UUID `json:"id,omitempty"`
+	Status IngestedLeadStatus  `json:"status"`
+}
+
+// IngestedLeadStatus defines model for IngestedLead.Status.
+type IngestedLeadStatus string
+
+// Lead defines model for Lead.
+type Lead struct {
+	ClosedAt *time.Time `json:"closed_at"`
+
+	// ContactName Example: Wahyu Prasetyo
+	ContactName string `json:"contact_name"`
+
+	// ContactPhone Digits with the country code, or masked for the viewer role.
+	//
+	// Example: 6281234567890
+	ContactPhone *string   `json:"contact_phone"`
+	CreatedAt    time.Time `json:"created_at"`
+
+	// ExternalId Example: WEB-2381
+	ExternalId       *string            `json:"external_id"`
+	FirstContactedAt *time.Time         `json:"first_contacted_at"`
+	Id               openapi_types.UUID `json:"id"`
+	Partner          *NamedRef          `json:"partner,omitempty"`
+	Source           NamedRef           `json:"source"`
+	Stage            Stage              `json:"stage"`
+
+	// ValueIdr Whole rupiah, null while it is not known.
+	//
+	// Example: 1275000
+	ValueIdr *int64 `json:"value_idr"`
+}
+
+// LeadCreate defines model for LeadCreate.
+type LeadCreate struct {
+	// ContactName Example: Wahyu Prasetyo
+	ContactName string `json:"contact_name" validate:"singleline,max=120"`
+
+	// ContactPhone Used to recognize the same contact. The number itself is only kept if
+	// the organization has store_contact_phones on.
+	//
+	//
+	// Example: 0812-3456-7890
+	ContactPhone *string `json:"contact_phone,omitempty" validate:"omitnil,max=40"`
+
+	// ExternalId Example: WEB-2381
+	ExternalId *string             `json:"external_id,omitempty" validate:"omitnil,singleline,max=120"`
+	PartnerId  *openapi_types.UUID `json:"partner_id,omitempty"`
+	SourceId   openapi_types.UUID  `json:"source_id"`
+
+	// ValueIdr Whole rupiah. Leave it out while it is not known.
+	//
+	// Example: 1275000
+	ValueIdr *int64 `json:"value_idr,omitempty" validate:"omitnil,min=0,max=1000000000000"`
+}
+
+// LeadDetail defines model for LeadDetail.
+type LeadDetail struct {
+	Events []LeadEvent `json:"events"`
+	Lead   Lead        `json:"lead"`
+
+	// SamePhoneLeads Other leads in the organization with the same phone number.
+	SamePhoneLeads int `json:"same_phone_leads"`
+}
+
+// LeadEvent defines model for LeadEvent.
+type LeadEvent struct {
+	ActorKind LeadEventActorKind `json:"actor_kind"`
+
+	// ActorName Name of the person or API key, or of the imported file.
+	ActorName  string    `json:"actor_name"`
+	Id         int64     `json:"id"`
+	OccurredAt time.Time `json:"occurred_at"`
+	StageFrom  *Stage    `json:"stage_from,omitempty"`
+	StageTo    Stage     `json:"stage_to"`
+
+	// ValueIdr The value set with this move, if any.
+	ValueIdr *int64 `json:"value_idr"`
+}
+
+// LeadEventActorKind defines model for LeadEvent.ActorKind.
+type LeadEventActorKind string
+
+// LeadMove defines model for LeadMove.
+type LeadMove struct {
+	Stage Stage `json:"stage"`
+
+	// ValueIdr Whole rupiah. Leave it out while it is not known.
+	//
+	// Example: 1275000
+	ValueIdr *int64 `json:"value_idr,omitempty" validate:"omitnil,min=0,max=1000000000000"`
+}
+
+// LeadPage defines model for LeadPage.
+type LeadPage struct {
+	Items []Lead `json:"items"`
+
+	// NextCursor null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
 
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
@@ -136,6 +521,12 @@ type MemberList struct {
 	Items []Member `json:"items"`
 }
 
+// NamedRef defines model for NamedRef.
+type NamedRef struct {
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
 // Organization defines model for Organization.
 type Organization struct {
 	Id openapi_types.UUID `json:"id"`
@@ -146,6 +537,9 @@ type Organization struct {
 
 	// Slug Example: renovasi-rapi
 	Slug string `json:"slug"`
+
+	// StoreContactPhones Whether phone numbers of leads are kept, or only a hash of them.
+	StoreContactPhones bool `json:"store_contact_phones"`
 
 	// Timezone IANA name. Reports use it for day and week boundaries.
 	//
@@ -161,10 +555,41 @@ type OrganizationUpdate struct {
 	// Name Example: Renovasi Rapi Bandung
 	Name *string `json:"name,omitempty" validate:"omitnil,singleline,max=120"`
 
+	// StoreContactPhones Applies to leads added from now on.
+	StoreContactPhones *bool `json:"store_contact_phones,omitempty"`
+
 	// Timezone IANA name
 	//
 	// Example: Asia/Makassar
 	Timezone *string `json:"timezone,omitempty" validate:"omitnil,singleline,max=64"`
+}
+
+// Partner defines model for Partner.
+type Partner struct {
+	Active bool               `json:"active"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Name Example: Tukang Pak Darma
+	Name string `json:"name"`
+}
+
+// PartnerCreate defines model for PartnerCreate.
+type PartnerCreate struct {
+	// Name Example: Tukang Pak Darma
+	Name string `json:"name" validate:"singleline,max=80"`
+}
+
+// PartnerList defines model for PartnerList.
+type PartnerList struct {
+	Items []Partner `json:"items"`
+}
+
+// PartnerUpdate defines model for PartnerUpdate.
+type PartnerUpdate struct {
+	Active *bool `json:"active,omitempty"`
+
+	// Name Example: Tukang Pak Darma
+	Name *string `json:"name,omitempty" validate:"omitnil,singleline,max=80"`
 }
 
 // Problem RFC 9457 problem details.
@@ -202,6 +627,42 @@ type RegisterRequest struct {
 // Role defines model for Role.
 type Role string
 
+// Source defines model for Source.
+type Source struct {
+	Id   openapi_types.UUID `json:"id"`
+	Kind SourceKind         `json:"kind"`
+
+	// Name Example: Iklan Instagram
+	Name string `json:"name"`
+}
+
+// SourceCreate defines model for SourceCreate.
+type SourceCreate struct {
+	Kind SourceKind `json:"kind"`
+
+	// Name Example: Iklan Instagram
+	Name string `json:"name" validate:"singleline,max=80"`
+}
+
+// SourceKind defines model for SourceKind.
+type SourceKind string
+
+// SourceList defines model for SourceList.
+type SourceList struct {
+	Items []Source `json:"items"`
+}
+
+// SourceUpdate defines model for SourceUpdate.
+type SourceUpdate struct {
+	Kind *SourceKind `json:"kind,omitempty"`
+
+	// Name Example: Iklan Instagram
+	Name *string `json:"name,omitempty" validate:"omitnil,singleline,max=80"`
+}
+
+// Stage defines model for Stage.
+type Stage string
+
 // User defines model for User.
 type User struct {
 	// DisplayName Example: Sari Wulandari
@@ -212,11 +673,59 @@ type User struct {
 	Id    openapi_types.UUID `json:"id"`
 }
 
+// ApiKeyId defines model for ApiKeyId.
+type ApiKeyId = openapi_types.UUID
+
 // Client Example: web
 type Client = string
 
+// Cursor defines model for Cursor.
+type Cursor = string
+
+// DryRun defines model for DryRun.
+type DryRun = bool
+
+// FilterPartnerId defines model for FilterPartnerId.
+type FilterPartnerId = openapi_types.UUID
+
+// FilterSourceId defines model for FilterSourceId.
+type FilterSourceId = openapi_types.UUID
+
+// FromDate defines model for FromDate.
+type FromDate = openapi_types.Date
+
+// IdempotencyKey Example: form-2026-12-23-0147
+type IdempotencyKey = string
+
+// ImportId defines model for ImportId.
+type ImportId = openapi_types.UUID
+
+// LeadId defines model for LeadId.
+type LeadId = openapi_types.UUID
+
+// LeadSort defines model for LeadSort.
+type LeadSort string
+
+// Limit defines model for Limit.
+type Limit = int
+
+// PartnerId defines model for PartnerId.
+type PartnerId = openapi_types.UUID
+
 // RefreshCookie defines model for RefreshCookie.
 type RefreshCookie = string
+
+// Search defines model for Search.
+type Search = string
+
+// Signature Example: t=1798000000,v1=5257a869e7ecebeda32affa62cdca3fa51cad7e77a0e56ff536d0ce8e108d8bd
+type Signature = string
+
+// SourceId defines model for SourceId.
+type SourceId = openapi_types.UUID
+
+// ToDate defines model for ToDate.
+type ToDate = openapi_types.Date
 
 // SignedIn defines model for SignedIn.
 type SignedIn = AccessToken
@@ -253,14 +762,84 @@ type RegisterParams struct {
 	CorongRefresh *RefreshCookie `form:"corong_refresh,omitempty" json:"corong_refresh,omitempty"`
 }
 
+// CreateImportMultipartBody defines body for CreateImport for multipart/form-data ContentType.
+type CreateImportMultipartBody struct {
+	File openapi_types.File `json:"file"`
+}
+
+// CreateImportParams defines parameters for CreateImport.
+type CreateImportParams struct {
+	// DryRun Only check the file.
+	DryRun *DryRun `form:"dry_run,omitempty" json:"dry_run,omitempty"`
+}
+
+// IngestLeadsParams defines parameters for IngestLeads.
+type IngestLeadsParams struct {
+	IdempotencyKey   IdempotencyKey `json:"Idempotency-Key" validate:"singleline,max=200"`
+	XCorongSignature *Signature     `json:"X-Corong-Signature,omitempty"`
+}
+
+// ListLeadsParams defines parameters for ListLeads.
+type ListLeadsParams struct {
+	Stage     *Stage           `form:"stage,omitempty" json:"stage,omitempty"`
+	SourceId  *FilterSourceId  `form:"source_id,omitempty" json:"source_id,omitempty"`
+	PartnerId *FilterPartnerId `form:"partner_id,omitempty" json:"partner_id,omitempty"`
+
+	// From First day to include, in the organization's timezone.
+	From *FromDate `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Last day to include, in the organization's timezone.
+	To *ToDate `form:"to,omitempty" json:"to,omitempty"`
+
+	// Q Part of a contact name or external ID, or a whole phone number.
+	Q *Search `form:"q,omitempty" json:"q,omitempty" validate:"omitnil,singleline,min=3,max=120"`
+
+	// Sort By created_at. A minus sign means newest first, which is the default.
+	Sort  *ListLeadsParamsSort `form:"sort,omitempty" json:"sort,omitempty"`
+	Limit *Limit               `form:"limit,omitempty" json:"limit,omitempty" validate:"omitnil,min=1,max=100"`
+
+	// Cursor next_cursor of the previous page, with the same filters and sort.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// ListLeadsParamsSort defines parameters for ListLeads.
+type ListLeadsParamsSort string
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
 // RegisterJSONRequestBody defines body for Register for application/json ContentType.
 type RegisterJSONRequestBody = RegisterRequest
 
+// CreateImportMultipartRequestBody defines body for CreateImport for multipart/form-data ContentType.
+type CreateImportMultipartRequestBody CreateImportMultipartBody
+
+// IngestLeadsJSONRequestBody defines body for IngestLeads for application/json ContentType.
+type IngestLeadsJSONRequestBody = IngestRequest
+
+// CreateLeadJSONRequestBody defines body for CreateLead for application/json ContentType.
+type CreateLeadJSONRequestBody = LeadCreate
+
+// MoveLeadJSONRequestBody defines body for MoveLead for application/json ContentType.
+type MoveLeadJSONRequestBody = LeadMove
+
 // UpdateOrganizationJSONRequestBody defines body for UpdateOrganization for application/json ContentType.
 type UpdateOrganizationJSONRequestBody = OrganizationUpdate
+
+// CreateApiKeyJSONRequestBody defines body for CreateApiKey for application/json ContentType.
+type CreateApiKeyJSONRequestBody = ApiKeyCreate
+
+// CreatePartnerJSONRequestBody defines body for CreatePartner for application/json ContentType.
+type CreatePartnerJSONRequestBody = PartnerCreate
+
+// UpdatePartnerJSONRequestBody defines body for UpdatePartner for application/json ContentType.
+type UpdatePartnerJSONRequestBody = PartnerUpdate
+
+// CreateSourceJSONRequestBody defines body for CreateSource for application/json ContentType.
+type CreateSourceJSONRequestBody = SourceCreate
+
+// UpdateSourceJSONRequestBody defines body for UpdateSource for application/json ContentType.
+type UpdateSourceJSONRequestBody = SourceUpdate
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -276,6 +855,33 @@ type ServerInterface interface {
 	// Register Create an account and its organization
 	// (POST /api/v1/auth/register)
 	Register(w http.ResponseWriter, r *http.Request, params RegisterParams)
+	// CreateImport Import leads from a CSV file
+	// (POST /api/v1/imports)
+	CreateImport(w http.ResponseWriter, r *http.Request, params CreateImportParams)
+	// GetImportTemplate An empty CSV file with the right columns
+	// (GET /api/v1/imports/template.csv)
+	GetImportTemplate(w http.ResponseWriter, r *http.Request)
+	// GetImport The outcome of an import
+	// (GET /api/v1/imports/{import_id})
+	GetImport(w http.ResponseWriter, r *http.Request, importId ImportId)
+	// IngestLeads Add leads from another system
+	// (POST /api/v1/ingest/leads)
+	IngestLeads(w http.ResponseWriter, r *http.Request, params IngestLeadsParams)
+	// ListLeads One page of leads
+	// (GET /api/v1/leads)
+	ListLeads(w http.ResponseWriter, r *http.Request, params ListLeadsParams)
+	// CreateLead Add a lead by hand
+	// (POST /api/v1/leads)
+	CreateLead(w http.ResponseWriter, r *http.Request)
+	// DeleteLead Delete a lead and its events
+	// (DELETE /api/v1/leads/{lead_id})
+	DeleteLead(w http.ResponseWriter, r *http.Request, leadId LeadId)
+	// GetLead One lead and everything that happened to it
+	// (GET /api/v1/leads/{lead_id})
+	GetLead(w http.ResponseWriter, r *http.Request, leadId LeadId)
+	// MoveLead Move a lead to another stage
+	// (POST /api/v1/leads/{lead_id}/events)
+	MoveLead(w http.ResponseWriter, r *http.Request, leadId LeadId)
 	// GetMe The signed-in user, their role and organization
 	// (GET /api/v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -285,9 +891,36 @@ type ServerInterface interface {
 	// UpdateOrganization Change the organization's name or timezone
 	// (PATCH /api/v1/org)
 	UpdateOrganization(w http.ResponseWriter, r *http.Request)
+	// ListApiKeys API keys of the organization, newest first
+	// (GET /api/v1/org/api-keys)
+	ListApiKeys(w http.ResponseWriter, r *http.Request)
+	// CreateApiKey Create an API key for sending leads
+	// (POST /api/v1/org/api-keys)
+	CreateApiKey(w http.ResponseWriter, r *http.Request)
+	// RevokeApiKey Revoke an API key
+	// (DELETE /api/v1/org/api-keys/{api_key_id})
+	RevokeApiKey(w http.ResponseWriter, r *http.Request, apiKeyId ApiKeyId)
 	// ListMembers Everyone in the organization, oldest member first
 	// (GET /api/v1/org/members)
 	ListMembers(w http.ResponseWriter, r *http.Request)
+	// ListPartners Contractors, branches or staff who handle leads, by name
+	// (GET /api/v1/partners)
+	ListPartners(w http.ResponseWriter, r *http.Request)
+	// CreatePartner Add a partner
+	// (POST /api/v1/partners)
+	CreatePartner(w http.ResponseWriter, r *http.Request)
+	// UpdatePartner Rename a partner or switch it on or off
+	// (PATCH /api/v1/partners/{partner_id})
+	UpdatePartner(w http.ResponseWriter, r *http.Request, partnerId PartnerId)
+	// ListSources Where leads come from, by name
+	// (GET /api/v1/sources)
+	ListSources(w http.ResponseWriter, r *http.Request)
+	// CreateSource Add a source
+	// (POST /api/v1/sources)
+	CreateSource(w http.ResponseWriter, r *http.Request)
+	// UpdateSource Rename a source or change its kind
+	// (PATCH /api/v1/sources/{source_id})
+	UpdateSource(w http.ResponseWriter, r *http.Request, sourceId SourceId)
 	// GetHealthz Liveness check
 	// (GET /healthz)
 	GetHealthz(w http.ResponseWriter, r *http.Request)
@@ -323,6 +956,60 @@ func (_ Unimplemented) Register(w http.ResponseWriter, r *http.Request, params R
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// CreateImport Import leads from a CSV file
+// (POST /api/v1/imports)
+func (_ Unimplemented) CreateImport(w http.ResponseWriter, r *http.Request, params CreateImportParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetImportTemplate An empty CSV file with the right columns
+// (GET /api/v1/imports/template.csv)
+func (_ Unimplemented) GetImportTemplate(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetImport The outcome of an import
+// (GET /api/v1/imports/{import_id})
+func (_ Unimplemented) GetImport(w http.ResponseWriter, r *http.Request, importId ImportId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// IngestLeads Add leads from another system
+// (POST /api/v1/ingest/leads)
+func (_ Unimplemented) IngestLeads(w http.ResponseWriter, r *http.Request, params IngestLeadsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListLeads One page of leads
+// (GET /api/v1/leads)
+func (_ Unimplemented) ListLeads(w http.ResponseWriter, r *http.Request, params ListLeadsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateLead Add a lead by hand
+// (POST /api/v1/leads)
+func (_ Unimplemented) CreateLead(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteLead Delete a lead and its events
+// (DELETE /api/v1/leads/{lead_id})
+func (_ Unimplemented) DeleteLead(w http.ResponseWriter, r *http.Request, leadId LeadId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetLead One lead and everything that happened to it
+// (GET /api/v1/leads/{lead_id})
+func (_ Unimplemented) GetLead(w http.ResponseWriter, r *http.Request, leadId LeadId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// MoveLead Move a lead to another stage
+// (POST /api/v1/leads/{lead_id}/events)
+func (_ Unimplemented) MoveLead(w http.ResponseWriter, r *http.Request, leadId LeadId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // GetMe The signed-in user, their role and organization
 // (GET /api/v1/me)
 func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -341,9 +1028,63 @@ func (_ Unimplemented) UpdateOrganization(w http.ResponseWriter, r *http.Request
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// ListApiKeys API keys of the organization, newest first
+// (GET /api/v1/org/api-keys)
+func (_ Unimplemented) ListApiKeys(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateApiKey Create an API key for sending leads
+// (POST /api/v1/org/api-keys)
+func (_ Unimplemented) CreateApiKey(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RevokeApiKey Revoke an API key
+// (DELETE /api/v1/org/api-keys/{api_key_id})
+func (_ Unimplemented) RevokeApiKey(w http.ResponseWriter, r *http.Request, apiKeyId ApiKeyId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // ListMembers Everyone in the organization, oldest member first
 // (GET /api/v1/org/members)
 func (_ Unimplemented) ListMembers(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListPartners Contractors, branches or staff who handle leads, by name
+// (GET /api/v1/partners)
+func (_ Unimplemented) ListPartners(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreatePartner Add a partner
+// (POST /api/v1/partners)
+func (_ Unimplemented) CreatePartner(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdatePartner Rename a partner or switch it on or off
+// (PATCH /api/v1/partners/{partner_id})
+func (_ Unimplemented) UpdatePartner(w http.ResponseWriter, r *http.Request, partnerId PartnerId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListSources Where leads come from, by name
+// (GET /api/v1/sources)
+func (_ Unimplemented) ListSources(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateSource Add a source
+// (POST /api/v1/sources)
+func (_ Unimplemented) CreateSource(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateSource Rename a source or change its kind
+// (PATCH /api/v1/sources/{source_id})
+func (_ Unimplemented) UpdateSource(w http.ResponseWriter, r *http.Request, sourceId SourceId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -558,6 +1299,372 @@ func (siw *ServerInterfaceWrapper) Register(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// CreateImport operation middleware
+func (siw *ServerInterfaceWrapper) CreateImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateImportParams
+
+	// ------------- Optional query parameter "dry_run" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "dry_run", r.URL.Query(), &params.DryRun, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "dry_run"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "dry_run", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateImport(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetImportTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetImportTemplate(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImportTemplate(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetImport operation middleware
+func (siw *ServerInterfaceWrapper) GetImport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "import_id" -------------
+	var importId ImportId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "import_id", chi.URLParam(r, "import_id"), &importId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "import_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetImport(w, r, importId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// IngestLeads operation middleware
+func (siw *ServerInterfaceWrapper) IngestLeads(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params IngestLeadsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "X-Corong-Signature" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Corong-Signature")]; found {
+		var XCorongSignature Signature
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Corong-Signature", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Corong-Signature", valueList[0], &XCorongSignature, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Corong-Signature", Err: err})
+			return
+		}
+
+		params.XCorongSignature = &XCorongSignature
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IngestLeads(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListLeads operation middleware
+func (siw *ServerInterfaceWrapper) ListLeads(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListLeadsParams
+
+	// ------------- Optional query parameter "stage" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "stage", r.URL.Query(), &params.Stage, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "stage"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "stage", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "source_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "source_id", r.URL.Query(), &params.SourceId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "source_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "partner_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "partner_id", r.URL.Query(), &params.PartnerId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "partner_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "partner_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "sort" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "sort", r.URL.Query(), &params.Sort, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "sort"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sort", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLeads(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateLead operation middleware
+func (siw *ServerInterfaceWrapper) CreateLead(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateLead(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteLead operation middleware
+func (siw *ServerInterfaceWrapper) DeleteLead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lead_id" -------------
+	var leadId LeadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lead_id", chi.URLParam(r, "lead_id"), &leadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lead_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteLead(w, r, leadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLead operation middleware
+func (siw *ServerInterfaceWrapper) GetLead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lead_id" -------------
+	var leadId LeadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lead_id", chi.URLParam(r, "lead_id"), &leadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lead_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLead(w, r, leadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// MoveLead operation middleware
+func (siw *ServerInterfaceWrapper) MoveLead(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "lead_id" -------------
+	var leadId LeadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "lead_id", chi.URLParam(r, "lead_id"), &leadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "lead_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.MoveLead(w, r, leadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
@@ -600,11 +1707,173 @@ func (siw *ServerInterfaceWrapper) UpdateOrganization(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListApiKeys operation middleware
+func (siw *ServerInterfaceWrapper) ListApiKeys(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListApiKeys(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateApiKey operation middleware
+func (siw *ServerInterfaceWrapper) CreateApiKey(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateApiKey(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeApiKey operation middleware
+func (siw *ServerInterfaceWrapper) RevokeApiKey(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "api_key_id" -------------
+	var apiKeyId ApiKeyId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "api_key_id", chi.URLParam(r, "api_key_id"), &apiKeyId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "api_key_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeApiKey(w, r, apiKeyId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMembers operation middleware
 func (siw *ServerInterfaceWrapper) ListMembers(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListMembers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListPartners operation middleware
+func (siw *ServerInterfaceWrapper) ListPartners(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPartners(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePartner operation middleware
+func (siw *ServerInterfaceWrapper) CreatePartner(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePartner(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdatePartner operation middleware
+func (siw *ServerInterfaceWrapper) UpdatePartner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "partner_id" -------------
+	var partnerId PartnerId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "partner_id", chi.URLParam(r, "partner_id"), &partnerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "partner_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdatePartner(w, r, partnerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSources operation middleware
+func (siw *ServerInterfaceWrapper) ListSources(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSources(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateSource operation middleware
+func (siw *ServerInterfaceWrapper) CreateSource(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSource(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSource operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source_id" -------------
+	var sourceId SourceId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source_id", chi.URLParam(r, "source_id"), &sourceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSource(w, r, sourceId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -785,6 +2054,60 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/org/members", wrapper.ListMembers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/org/api-keys", wrapper.ListApiKeys)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/org/api-keys", wrapper.CreateApiKey)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/org/api-keys/{api_key_id}", wrapper.RevokeApiKey)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/sources", wrapper.ListSources)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/sources", wrapper.CreateSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/sources/{source_id}", wrapper.UpdateSource)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/partners", wrapper.ListPartners)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/partners", wrapper.CreatePartner)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/partners/{partner_id}", wrapper.UpdatePartner)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/leads", wrapper.ListLeads)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/leads", wrapper.CreateLead)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/leads/{lead_id}", wrapper.DeleteLead)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/leads/{lead_id}", wrapper.GetLead)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/leads/{lead_id}/events", wrapper.MoveLead)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/ingest/leads", wrapper.IngestLeads)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/imports", wrapper.CreateImport)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/imports/template.csv", wrapper.GetImportTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/imports/{import_id}", wrapper.GetImport)
 	})
 
 	return r
@@ -1016,6 +2339,702 @@ func (response Register422ApplicationProblemPlusJSONResponse) VisitRegisterRespo
 	return err
 }
 
+type CreateImportRequestObject struct {
+	Params CreateImportParams
+	Body   *multipart.Reader
+}
+
+type CreateImportResponseObject interface {
+	VisitCreateImportResponse(w http.ResponseWriter) error
+}
+
+type CreateImport200JSONResponse ImportJob
+
+func (response CreateImport200JSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport201JSONResponse ImportJob
+
+func (response CreateImport201JSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateImport400ApplicationProblemPlusJSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport401ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateImport401ApplicationProblemPlusJSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateImport403ApplicationProblemPlusJSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport409ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateImport409ApplicationProblemPlusJSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport413ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateImport413ApplicationProblemPlusJSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateImport422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateImport422ApplicationProblemPlusJSONResponse) VisitCreateImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImportTemplateRequestObject struct {
+}
+
+type GetImportTemplateResponseObject interface {
+	VisitGetImportTemplateResponse(w http.ResponseWriter) error
+}
+
+type GetImportTemplate200TextcsvResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetImportTemplate200TextcsvResponse) VisitGetImportTemplateResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetImportTemplate401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetImportTemplate401ApplicationProblemPlusJSONResponse) VisitGetImportTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImportTemplate403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetImportTemplate403ApplicationProblemPlusJSONResponse) VisitGetImportTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImportRequestObject struct {
+	ImportId ImportId `json:"import_id"`
+}
+
+type GetImportResponseObject interface {
+	VisitGetImportResponse(w http.ResponseWriter) error
+}
+
+type GetImport200JSONResponse ImportJob
+
+func (response GetImport200JSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImport401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetImport401ApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImport403ApplicationProblemPlusJSONResponse Problem
+
+func (response GetImport403ApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetImport404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetImport404ApplicationProblemPlusJSONResponse) VisitGetImportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestLeadsRequestObject struct {
+	Params IngestLeadsParams
+	Body   *IngestLeadsJSONRequestBody
+}
+
+type IngestLeadsResponseObject interface {
+	VisitIngestLeadsResponse(w http.ResponseWriter) error
+}
+
+type IngestLeads200ResponseHeaders struct {
+	IdempotencyReplayed *string
+}
+
+type IngestLeads200JSONResponse struct {
+	Body    IngestResult
+	Headers IngestLeads200ResponseHeaders
+}
+
+func (response IngestLeads200JSONResponse) VisitIngestLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.IdempotencyReplayed != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Idempotency-Replayed", *response.Headers.IdempotencyReplayed, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Idempotency-Replayed: %w", err)
+			}
+			w.Header().Set("Idempotency-Replayed", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestLeads400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response IngestLeads400ApplicationProblemPlusJSONResponse) VisitIngestLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestLeads401ApplicationProblemPlusJSONResponse Problem
+
+func (response IngestLeads401ApplicationProblemPlusJSONResponse) VisitIngestLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestLeads409ApplicationProblemPlusJSONResponse Problem
+
+func (response IngestLeads409ApplicationProblemPlusJSONResponse) VisitIngestLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestLeads413ApplicationProblemPlusJSONResponse Problem
+
+func (response IngestLeads413ApplicationProblemPlusJSONResponse) VisitIngestLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IngestLeads422ApplicationProblemPlusJSONResponse Problem
+
+func (response IngestLeads422ApplicationProblemPlusJSONResponse) VisitIngestLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLeadsRequestObject struct {
+	Params ListLeadsParams
+}
+
+type ListLeadsResponseObject interface {
+	VisitListLeadsResponse(w http.ResponseWriter) error
+}
+
+type ListLeads200JSONResponse LeadPage
+
+func (response ListLeads200JSONResponse) VisitListLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLeads400ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListLeads400ApplicationProblemPlusJSONResponse) VisitListLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLeads401ApplicationProblemPlusJSONResponse Problem
+
+func (response ListLeads401ApplicationProblemPlusJSONResponse) VisitListLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLeads422ApplicationProblemPlusJSONResponse Problem
+
+func (response ListLeads422ApplicationProblemPlusJSONResponse) VisitListLeadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLeadRequestObject struct {
+	Body *CreateLeadJSONRequestBody
+}
+
+type CreateLeadResponseObject interface {
+	VisitCreateLeadResponse(w http.ResponseWriter) error
+}
+
+type CreateLead201JSONResponse LeadDetail
+
+func (response CreateLead201JSONResponse) VisitCreateLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLead401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateLead401ApplicationProblemPlusJSONResponse) VisitCreateLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLead403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLead403ApplicationProblemPlusJSONResponse) VisitCreateLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateLead422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateLead422ApplicationProblemPlusJSONResponse) VisitCreateLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLeadRequestObject struct {
+	LeadId LeadId `json:"lead_id"`
+}
+
+type DeleteLeadResponseObject interface {
+	VisitDeleteLeadResponse(w http.ResponseWriter) error
+}
+
+type DeleteLead204Response struct {
+}
+
+func (response DeleteLead204Response) VisitDeleteLeadResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteLead401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response DeleteLead401ApplicationProblemPlusJSONResponse) VisitDeleteLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLead403ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteLead403ApplicationProblemPlusJSONResponse) VisitDeleteLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteLead404ApplicationProblemPlusJSONResponse Problem
+
+func (response DeleteLead404ApplicationProblemPlusJSONResponse) VisitDeleteLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLeadRequestObject struct {
+	LeadId LeadId `json:"lead_id"`
+}
+
+type GetLeadResponseObject interface {
+	VisitGetLeadResponse(w http.ResponseWriter) error
+}
+
+type GetLead200JSONResponse LeadDetail
+
+func (response GetLead200JSONResponse) VisitGetLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLead401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response GetLead401ApplicationProblemPlusJSONResponse) VisitGetLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLead404ApplicationProblemPlusJSONResponse Problem
+
+func (response GetLead404ApplicationProblemPlusJSONResponse) VisitGetLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveLeadRequestObject struct {
+	LeadId LeadId `json:"lead_id"`
+	Body   *MoveLeadJSONRequestBody
+}
+
+type MoveLeadResponseObject interface {
+	VisitMoveLeadResponse(w http.ResponseWriter) error
+}
+
+type MoveLead201JSONResponse LeadDetail
+
+func (response MoveLead201JSONResponse) VisitMoveLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveLead401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response MoveLead401ApplicationProblemPlusJSONResponse) VisitMoveLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveLead403ApplicationProblemPlusJSONResponse Problem
+
+func (response MoveLead403ApplicationProblemPlusJSONResponse) VisitMoveLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveLead404ApplicationProblemPlusJSONResponse Problem
+
+func (response MoveLead404ApplicationProblemPlusJSONResponse) VisitMoveLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveLead409ApplicationProblemPlusJSONResponse Problem
+
+func (response MoveLead409ApplicationProblemPlusJSONResponse) VisitMoveLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type MoveLead422ApplicationProblemPlusJSONResponse Problem
+
+func (response MoveLead422ApplicationProblemPlusJSONResponse) VisitMoveLeadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -1156,6 +3175,183 @@ func (response UpdateOrganization422ApplicationProblemPlusJSONResponse) VisitUpd
 	return err
 }
 
+type ListApiKeysRequestObject struct {
+}
+
+type ListApiKeysResponseObject interface {
+	VisitListApiKeysResponse(w http.ResponseWriter) error
+}
+
+type ListApiKeys200JSONResponse ApiKeyList
+
+func (response ListApiKeys200JSONResponse) VisitListApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiKeys401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListApiKeys401ApplicationProblemPlusJSONResponse) VisitListApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApiKeys403ApplicationProblemPlusJSONResponse Problem
+
+func (response ListApiKeys403ApplicationProblemPlusJSONResponse) VisitListApiKeysResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKeyRequestObject struct {
+	Body *CreateApiKeyJSONRequestBody
+}
+
+type CreateApiKeyResponseObject interface {
+	VisitCreateApiKeyResponse(w http.ResponseWriter) error
+}
+
+type CreateApiKey201JSONResponse ApiKeyCreated
+
+func (response CreateApiKey201JSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateApiKey401ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateApiKey403ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateApiKey422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateApiKey422ApplicationProblemPlusJSONResponse) VisitCreateApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKeyRequestObject struct {
+	ApiKeyId ApiKeyId `json:"api_key_id"`
+}
+
+type RevokeApiKeyResponseObject interface {
+	VisitRevokeApiKeyResponse(w http.ResponseWriter) error
+}
+
+type RevokeApiKey204Response struct {
+}
+
+func (response RevokeApiKey204Response) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeApiKey401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response RevokeApiKey401ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKey403ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeApiKey403ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeApiKey404ApplicationProblemPlusJSONResponse Problem
+
+func (response RevokeApiKey404ApplicationProblemPlusJSONResponse) VisitRevokeApiKeyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMembersRequestObject struct {
 }
 
@@ -1203,6 +3399,374 @@ func (response ListMembers403ApplicationProblemPlusJSONResponse) VisitListMember
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPartnersRequestObject struct {
+}
+
+type ListPartnersResponseObject interface {
+	VisitListPartnersResponse(w http.ResponseWriter) error
+}
+
+type ListPartners200JSONResponse PartnerList
+
+func (response ListPartners200JSONResponse) VisitListPartnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPartners401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListPartners401ApplicationProblemPlusJSONResponse) VisitListPartnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePartnerRequestObject struct {
+	Body *CreatePartnerJSONRequestBody
+}
+
+type CreatePartnerResponseObject interface {
+	VisitCreatePartnerResponse(w http.ResponseWriter) error
+}
+
+type CreatePartner201JSONResponse Partner
+
+func (response CreatePartner201JSONResponse) VisitCreatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePartner401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreatePartner401ApplicationProblemPlusJSONResponse) VisitCreatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePartner403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreatePartner403ApplicationProblemPlusJSONResponse) VisitCreatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePartner422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreatePartner422ApplicationProblemPlusJSONResponse) VisitCreatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePartnerRequestObject struct {
+	PartnerId PartnerId `json:"partner_id"`
+	Body      *UpdatePartnerJSONRequestBody
+}
+
+type UpdatePartnerResponseObject interface {
+	VisitUpdatePartnerResponse(w http.ResponseWriter) error
+}
+
+type UpdatePartner200JSONResponse Partner
+
+func (response UpdatePartner200JSONResponse) VisitUpdatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePartner401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdatePartner401ApplicationProblemPlusJSONResponse) VisitUpdatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePartner403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdatePartner403ApplicationProblemPlusJSONResponse) VisitUpdatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePartner404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdatePartner404ApplicationProblemPlusJSONResponse) VisitUpdatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdatePartner422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdatePartner422ApplicationProblemPlusJSONResponse) VisitUpdatePartnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSourcesRequestObject struct {
+}
+
+type ListSourcesResponseObject interface {
+	VisitListSourcesResponse(w http.ResponseWriter) error
+}
+
+type ListSources200JSONResponse SourceList
+
+func (response ListSources200JSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSources401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response ListSources401ApplicationProblemPlusJSONResponse) VisitListSourcesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSourceRequestObject struct {
+	Body *CreateSourceJSONRequestBody
+}
+
+type CreateSourceResponseObject interface {
+	VisitCreateSourceResponse(w http.ResponseWriter) error
+}
+
+type CreateSource201JSONResponse Source
+
+func (response CreateSource201JSONResponse) VisitCreateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSource401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response CreateSource401ApplicationProblemPlusJSONResponse) VisitCreateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSource403ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSource403ApplicationProblemPlusJSONResponse) VisitCreateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSource422ApplicationProblemPlusJSONResponse Problem
+
+func (response CreateSource422ApplicationProblemPlusJSONResponse) VisitCreateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSourceRequestObject struct {
+	SourceId SourceId `json:"source_id"`
+	Body     *UpdateSourceJSONRequestBody
+}
+
+type UpdateSourceResponseObject interface {
+	VisitUpdateSourceResponse(w http.ResponseWriter) error
+}
+
+type UpdateSource200JSONResponse Source
+
+func (response UpdateSource200JSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSource401ApplicationProblemPlusJSONResponse struct {
+	ProblemApplicationProblemPlusJSONResponse
+}
+
+func (response UpdateSource401ApplicationProblemPlusJSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ProblemApplicationProblemPlusJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSource403ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateSource403ApplicationProblemPlusJSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSource404ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateSource404ApplicationProblemPlusJSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSource422ApplicationProblemPlusJSONResponse Problem
+
+func (response UpdateSource422ApplicationProblemPlusJSONResponse) VisitUpdateSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1277,6 +3841,33 @@ type StrictServerInterface interface {
 	// Register Create an account and its organization
 	// (POST /api/v1/auth/register)
 	Register(ctx context.Context, request RegisterRequestObject) (RegisterResponseObject, error)
+	// CreateImport Import leads from a CSV file
+	// (POST /api/v1/imports)
+	CreateImport(ctx context.Context, request CreateImportRequestObject) (CreateImportResponseObject, error)
+	// GetImportTemplate An empty CSV file with the right columns
+	// (GET /api/v1/imports/template.csv)
+	GetImportTemplate(ctx context.Context, request GetImportTemplateRequestObject) (GetImportTemplateResponseObject, error)
+	// GetImport The outcome of an import
+	// (GET /api/v1/imports/{import_id})
+	GetImport(ctx context.Context, request GetImportRequestObject) (GetImportResponseObject, error)
+	// IngestLeads Add leads from another system
+	// (POST /api/v1/ingest/leads)
+	IngestLeads(ctx context.Context, request IngestLeadsRequestObject) (IngestLeadsResponseObject, error)
+	// ListLeads One page of leads
+	// (GET /api/v1/leads)
+	ListLeads(ctx context.Context, request ListLeadsRequestObject) (ListLeadsResponseObject, error)
+	// CreateLead Add a lead by hand
+	// (POST /api/v1/leads)
+	CreateLead(ctx context.Context, request CreateLeadRequestObject) (CreateLeadResponseObject, error)
+	// DeleteLead Delete a lead and its events
+	// (DELETE /api/v1/leads/{lead_id})
+	DeleteLead(ctx context.Context, request DeleteLeadRequestObject) (DeleteLeadResponseObject, error)
+	// GetLead One lead and everything that happened to it
+	// (GET /api/v1/leads/{lead_id})
+	GetLead(ctx context.Context, request GetLeadRequestObject) (GetLeadResponseObject, error)
+	// MoveLead Move a lead to another stage
+	// (POST /api/v1/leads/{lead_id}/events)
+	MoveLead(ctx context.Context, request MoveLeadRequestObject) (MoveLeadResponseObject, error)
 	// GetMe The signed-in user, their role and organization
 	// (GET /api/v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -1286,9 +3877,36 @@ type StrictServerInterface interface {
 	// UpdateOrganization Change the organization's name or timezone
 	// (PATCH /api/v1/org)
 	UpdateOrganization(ctx context.Context, request UpdateOrganizationRequestObject) (UpdateOrganizationResponseObject, error)
+	// ListApiKeys API keys of the organization, newest first
+	// (GET /api/v1/org/api-keys)
+	ListApiKeys(ctx context.Context, request ListApiKeysRequestObject) (ListApiKeysResponseObject, error)
+	// CreateApiKey Create an API key for sending leads
+	// (POST /api/v1/org/api-keys)
+	CreateApiKey(ctx context.Context, request CreateApiKeyRequestObject) (CreateApiKeyResponseObject, error)
+	// RevokeApiKey Revoke an API key
+	// (DELETE /api/v1/org/api-keys/{api_key_id})
+	RevokeApiKey(ctx context.Context, request RevokeApiKeyRequestObject) (RevokeApiKeyResponseObject, error)
 	// ListMembers Everyone in the organization, oldest member first
 	// (GET /api/v1/org/members)
 	ListMembers(ctx context.Context, request ListMembersRequestObject) (ListMembersResponseObject, error)
+	// ListPartners Contractors, branches or staff who handle leads, by name
+	// (GET /api/v1/partners)
+	ListPartners(ctx context.Context, request ListPartnersRequestObject) (ListPartnersResponseObject, error)
+	// CreatePartner Add a partner
+	// (POST /api/v1/partners)
+	CreatePartner(ctx context.Context, request CreatePartnerRequestObject) (CreatePartnerResponseObject, error)
+	// UpdatePartner Rename a partner or switch it on or off
+	// (PATCH /api/v1/partners/{partner_id})
+	UpdatePartner(ctx context.Context, request UpdatePartnerRequestObject) (UpdatePartnerResponseObject, error)
+	// ListSources Where leads come from, by name
+	// (GET /api/v1/sources)
+	ListSources(ctx context.Context, request ListSourcesRequestObject) (ListSourcesResponseObject, error)
+	// CreateSource Add a source
+	// (POST /api/v1/sources)
+	CreateSource(ctx context.Context, request CreateSourceRequestObject) (CreateSourceResponseObject, error)
+	// UpdateSource Rename a source or change its kind
+	// (PATCH /api/v1/sources/{source_id})
+	UpdateSource(ctx context.Context, request UpdateSourceRequestObject) (UpdateSourceResponseObject, error)
 	// GetHealthz Liveness check
 	// (GET /healthz)
 	GetHealthz(ctx context.Context, request GetHealthzRequestObject) (GetHealthzResponseObject, error)
@@ -1457,6 +4075,264 @@ func (sh *strictHandler) Register(w http.ResponseWriter, r *http.Request, params
 	}
 }
 
+// CreateImport operation middleware
+func (sh *strictHandler) CreateImport(w http.ResponseWriter, r *http.Request, params CreateImportParams) {
+	var request CreateImportRequestObject
+
+	request.Params = params
+
+	if reader, err := r.MultipartReader(); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode multipart body: %w", err))
+		return
+	} else {
+		request.Body = reader
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateImport(ctx, request.(CreateImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateImportResponseObject); ok {
+		if err := validResponse.VisitCreateImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetImportTemplate operation middleware
+func (sh *strictHandler) GetImportTemplate(w http.ResponseWriter, r *http.Request) {
+	var request GetImportTemplateRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetImportTemplate(ctx, request.(GetImportTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImportTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImportTemplateResponseObject); ok {
+		if err := validResponse.VisitGetImportTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetImport operation middleware
+func (sh *strictHandler) GetImport(w http.ResponseWriter, r *http.Request, importId ImportId) {
+	var request GetImportRequestObject
+
+	request.ImportId = importId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetImport(ctx, request.(GetImportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetImport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetImportResponseObject); ok {
+		if err := validResponse.VisitGetImportResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// IngestLeads operation middleware
+func (sh *strictHandler) IngestLeads(w http.ResponseWriter, r *http.Request, params IngestLeadsParams) {
+	var request IngestLeadsRequestObject
+
+	request.Params = params
+
+	var body IngestLeadsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.IngestLeads(ctx, request.(IngestLeadsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "IngestLeads")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(IngestLeadsResponseObject); ok {
+		if err := validResponse.VisitIngestLeadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListLeads operation middleware
+func (sh *strictHandler) ListLeads(w http.ResponseWriter, r *http.Request, params ListLeadsParams) {
+	var request ListLeadsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListLeads(ctx, request.(ListLeadsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLeads")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLeadsResponseObject); ok {
+		if err := validResponse.VisitListLeadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateLead operation middleware
+func (sh *strictHandler) CreateLead(w http.ResponseWriter, r *http.Request) {
+	var request CreateLeadRequestObject
+
+	var body CreateLeadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateLead(ctx, request.(CreateLeadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateLead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateLeadResponseObject); ok {
+		if err := validResponse.VisitCreateLeadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteLead operation middleware
+func (sh *strictHandler) DeleteLead(w http.ResponseWriter, r *http.Request, leadId LeadId) {
+	var request DeleteLeadRequestObject
+
+	request.LeadId = leadId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteLead(ctx, request.(DeleteLeadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteLead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteLeadResponseObject); ok {
+		if err := validResponse.VisitDeleteLeadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLead operation middleware
+func (sh *strictHandler) GetLead(w http.ResponseWriter, r *http.Request, leadId LeadId) {
+	var request GetLeadRequestObject
+
+	request.LeadId = leadId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLead(ctx, request.(GetLeadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLeadResponseObject); ok {
+		if err := validResponse.VisitGetLeadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// MoveLead operation middleware
+func (sh *strictHandler) MoveLead(w http.ResponseWriter, r *http.Request, leadId LeadId) {
+	var request MoveLeadRequestObject
+
+	request.LeadId = leadId
+
+	var body MoveLeadJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.MoveLead(ctx, request.(MoveLeadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "MoveLead")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(MoveLeadResponseObject); ok {
+		if err := validResponse.VisitMoveLeadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -1536,6 +4412,87 @@ func (sh *strictHandler) UpdateOrganization(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// ListApiKeys operation middleware
+func (sh *strictHandler) ListApiKeys(w http.ResponseWriter, r *http.Request) {
+	var request ListApiKeysRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListApiKeys(ctx, request.(ListApiKeysRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListApiKeys")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListApiKeysResponseObject); ok {
+		if err := validResponse.VisitListApiKeysResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateApiKey operation middleware
+func (sh *strictHandler) CreateApiKey(w http.ResponseWriter, r *http.Request) {
+	var request CreateApiKeyRequestObject
+
+	var body CreateApiKeyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateApiKey(ctx, request.(CreateApiKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateApiKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateApiKeyResponseObject); ok {
+		if err := validResponse.VisitCreateApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeApiKey operation middleware
+func (sh *strictHandler) RevokeApiKey(w http.ResponseWriter, r *http.Request, apiKeyId ApiKeyId) {
+	var request RevokeApiKeyRequestObject
+
+	request.ApiKeyId = apiKeyId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeApiKey(ctx, request.(RevokeApiKeyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeApiKey")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeApiKeyResponseObject); ok {
+		if err := validResponse.VisitRevokeApiKeyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMembers operation middleware
 func (sh *strictHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	var request ListMembersRequestObject
@@ -1553,6 +4510,182 @@ func (sh *strictHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMembersResponseObject); ok {
 		if err := validResponse.VisitListMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListPartners operation middleware
+func (sh *strictHandler) ListPartners(w http.ResponseWriter, r *http.Request) {
+	var request ListPartnersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPartners(ctx, request.(ListPartnersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPartners")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPartnersResponseObject); ok {
+		if err := validResponse.VisitListPartnersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePartner operation middleware
+func (sh *strictHandler) CreatePartner(w http.ResponseWriter, r *http.Request) {
+	var request CreatePartnerRequestObject
+
+	var body CreatePartnerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePartner(ctx, request.(CreatePartnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePartner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePartnerResponseObject); ok {
+		if err := validResponse.VisitCreatePartnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdatePartner operation middleware
+func (sh *strictHandler) UpdatePartner(w http.ResponseWriter, r *http.Request, partnerId PartnerId) {
+	var request UpdatePartnerRequestObject
+
+	request.PartnerId = partnerId
+
+	var body UpdatePartnerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdatePartner(ctx, request.(UpdatePartnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdatePartner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdatePartnerResponseObject); ok {
+		if err := validResponse.VisitUpdatePartnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSources operation middleware
+func (sh *strictHandler) ListSources(w http.ResponseWriter, r *http.Request) {
+	var request ListSourcesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSources(ctx, request.(ListSourcesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSources")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSourcesResponseObject); ok {
+		if err := validResponse.VisitListSourcesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSource operation middleware
+func (sh *strictHandler) CreateSource(w http.ResponseWriter, r *http.Request) {
+	var request CreateSourceRequestObject
+
+	var body CreateSourceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSource(ctx, request.(CreateSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSourceResponseObject); ok {
+		if err := validResponse.VisitCreateSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSource operation middleware
+func (sh *strictHandler) UpdateSource(w http.ResponseWriter, r *http.Request, sourceId SourceId) {
+	var request UpdateSourceRequestObject
+
+	request.SourceId = sourceId
+
+	var body UpdateSourceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSource(ctx, request.(UpdateSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSourceResponseObject); ok {
+		if err := validResponse.VisitUpdateSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1613,48 +4746,116 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"vh58PVDLu+W/BwA=",
+	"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",
+	"03uhXOrMzxM5PzrKVMKzhTL2/OUEh818vv//AwA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

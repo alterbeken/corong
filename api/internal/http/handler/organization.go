@@ -25,7 +25,7 @@ func (h Organization) GetOrganization(ctx context.Context, _ oapi.GetOrganizatio
 
 func (h Organization) UpdateOrganization(ctx context.Context, req oapi.UpdateOrganizationRequestObject) (oapi.UpdateOrganizationResponseObject, error) {
 	org, err := h.orgs.Update(ctx, middleware.ActorFrom(ctx), service.OrganizationChange{
-		Name: req.Body.Name, Timezone: req.Body.Timezone,
+		Name: req.Body.Name, Timezone: req.Body.Timezone, StoreContactPhones: req.Body.StoreContactPhones,
 	})
 	if err != nil {
 		return nil, err
@@ -52,5 +52,6 @@ func (h Organization) ListMembers(ctx context.Context, _ oapi.ListMembersRequest
 func organizationBody(o queries.Organization) oapi.Organization {
 	return oapi.Organization{
 		Id: uuid.UUID(o.ID), Name: o.Name, Slug: o.Slug, Plan: oapi.OrganizationPlan(o.Plan), Timezone: o.Timezone,
+		StoreContactPhones: o.StoreContactPhones,
 	}
 }
