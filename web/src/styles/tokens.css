@@ -4,7 +4,7 @@
   --color-*: initial;
   --color-kertas: #f8fafc; /* page background, text on filled buttons */
   --color-tinta: #17347a; /* text, buttons, this period */
-  --color-karbon: #5f6b7a; /* previous period, secondary text, input borders */
+  --color-karbon: #5f6b7a; /* previous period, secondary text, input borders, table lines */
   --color-rangkap: #f7d3db; /* result rows and selected rows, nothing else */
   --color-stempel: #b4232c; /* worse, errors */
   --color-lunas: #1c6b4a; /* better */

@@ -10,7 +10,7 @@ export function PasswordField(props: Omit<ComponentProps<typeof TextField>, 'typ
   return (
     <div className="flex flex-col gap-2">
       <TextField {...props} type={visible ? 'text' : 'password'} spellCheck={false} />
-      <label className="flex min-h-6 w-fit cursor-pointer items-center gap-2">
+      <label className="flex min-h-6 max-md:min-h-11 w-fit cursor-pointer items-center gap-2">
         <input
           type="checkbox"
           checked={visible}

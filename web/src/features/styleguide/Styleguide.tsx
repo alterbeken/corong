@@ -32,7 +32,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const colorUses: Record<string, string> = {
   kertas: 'Latar halaman',
   tinta: 'Teks, tombol, periode ini',
-  karbon: 'Periode lalu, teks sekunder',
+  karbon: 'Periode lalu, teks sekunder, garis tabel',
   rangkap: 'Baris hasil dan baris terpilih',
   stempel: 'Memburuk, galat',
   lunas: 'Membaik',
@@ -264,7 +264,8 @@ export default function Styleguide() {
 
       <Section title="Tombol">
         <p className="max-w-prose">
-          Garis putus-putus berarti tombol nonaktif, atau pekerjaannya sedang berjalan.
+          Garis putus-putus berarti tombol nonaktif, atau pekerjaannya sedang berjalan. Tinggi
+          tombol dan input 36 px, di bawah 768 px menjadi 44 px supaya mudah disentuh.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button>Simpan perubahan</Button>
@@ -320,6 +321,10 @@ export default function Styleguide() {
       </Section>
 
       <Section title="Tabel dan baris hasil">
+        <p className="max-w-prose">
+          Garis tipis memisahkan baris. Di bawah 640 px baris bisa menjadi kartu dengan label
+          abu-abu, kecuali di baris hasil: abu-abu di atas merah muda kurang kontras.
+        </p>
         <div className="grid items-start gap-x-12 gap-y-8 pb-4 lg:grid-cols-2">
           <Table
             caption="Ringkasan November"
