@@ -95,14 +95,14 @@ jobs:
 
   secrets:
     runs-on: ubuntu-latest
-    # Replaces the workflow permissions, so contents is repeated here.
-    permissions:
-      contents: read
-      pull-requests: read
     steps:
+      # Full history, otherwise gitleaks only sees the latest commit.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: gitleaks/gitleaks-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Keyed on the Makefile, which pins gitleaks, so its build is cached.
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: Makefile
+      - run: make secrets

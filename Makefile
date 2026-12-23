@@ -3,10 +3,12 @@
 GOOSE_VERSION         := v3.30.2
 GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION   := v1.11.0
+GITLEAKS_VERSION      := v8.30.1
 
 GOOSE         := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 GOVULNCHECK   := go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+GITLEAKS      := go run github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 
 # The database in docker-compose.yml, as seen from the host.
 LOCAL_DATABASE_URL := postgres://corong:corong@localhost:5432/corong?sslmode=disable
@@ -96,6 +98,10 @@ lint-web: ## Lint and typecheck web code, check formatting
 vuln: ## Check Go and npm dependencies for known vulnerabilities
 	cd api && $(GOVULNCHECK) ./...
 	cd web && npm audit --omit=dev
+
+.PHONY: secrets
+secrets: ## Scan the git history for leaked secrets
+	$(GITLEAKS) git --redact --no-banner .
 
 .PHONY: fmt
 fmt: ## Format Go and web code
