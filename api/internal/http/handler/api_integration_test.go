@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,6 +23,15 @@ import (
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/service"
 	"github.com/alterbeken/corong/api/internal/testdb"
+)
+
+const (
+	sourcesPath  = "/api/v1/sources"
+	partnersPath = "/api/v1/partners"
+	leadsPath    = "/api/v1/leads"
+	keysPath     = "/api/v1/org/api-keys"
+	ingestPath   = "/api/v1/ingest/leads"
+	importsPath  = "/api/v1/imports"
 )
 
 const testPassword = "kopi tubruk pagi" //nolint:gosec // only used against throwaway databases
@@ -41,10 +52,15 @@ func newTestAPI(t *testing.T) *testAPI {
 	timezones, err := store.Timezones(t.Context())
 	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(&a.logs, nil))
+	leads := service.LeadsConfig{Store: store, Secret: []byte(strings.Repeat("d", 32)), Now: clock, NewID: platform.NewID}
 	router, err := NewRouter(Deps{
-		Logger: logger,
-		DB:     a.pool,
-		Orgs:   service.NewOrganizations(store, timezones),
+		Logger:    logger,
+		DB:        a.pool,
+		Orgs:      service.NewOrganizations(store, timezones),
+		Reference: service.NewReference(store, clock, platform.NewID),
+		Leads:     service.NewLeads(leads),
+		Ingestion: service.NewIngestion(leads),
+		Imports:   service.NewImports(leads),
 		Auth: service.NewAuth(service.AuthConfig{
 			Store:  store,
 			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),
@@ -60,17 +76,30 @@ func newTestAPI(t *testing.T) *testAPI {
 
 type requestOption func(*http.Request)
 
+// csvFile is sent as an upload, any other body as JSON.
+type csvFile struct{ name, content string }
+
 func (a *testAPI) do(method, path string, body any, opts ...requestOption) *httptest.ResponseRecorder {
 	a.t.Helper()
 	var reader io.Reader
-	if body != nil {
+	contentType := "application/json"
+	if file, ok := body.(csvFile); ok {
+		var form bytes.Buffer
+		w := multipart.NewWriter(&form)
+		part, err := w.CreateFormFile("file", file.name)
+		require.NoError(a.t, err)
+		_, err = io.WriteString(part, file.content)
+		require.NoError(a.t, err)
+		require.NoError(a.t, w.Close())
+		reader, contentType = &form, w.FormDataContentType()
+	} else if body != nil {
 		b, err := json.Marshal(body)
 		require.NoError(a.t, err)
 		reader = strings.NewReader(string(b))
 	}
 	req := httptest.NewRequestWithContext(a.t.Context(), method, path, reader)
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	for _, opt := range opts {
 		opt(req)
@@ -130,6 +159,58 @@ func (a *testAPI) refresh(c *http.Cookie) *httptest.ResponseRecorder {
 
 func withAccess(token string) requestOption {
 	return func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+token) }
+}
+
+// must decodes a response that has to have this status.
+func (a *testAPI) must(status int, rec *httptest.ResponseRecorder) map[string]any {
+	a.t.Helper()
+	require.Equal(a.t, status, rec.Code, rec.Body.String())
+	if rec.Body.Len() == 0 {
+		return nil
+	}
+	return decode(a.t, rec)
+}
+
+// fieldCodes lists the rejected fields of a 422 as "field code".
+func (a *testAPI) fieldCodes(rec *httptest.ResponseRecorder) []string {
+	a.t.Helper()
+	var codes []string
+	for _, e := range a.must(http.StatusUnprocessableEntity, rec)["errors"].([]any) {
+		field := e.(map[string]any)
+		codes = append(codes, field["field"].(string)+" "+field["code"].(string))
+	}
+	return codes
+}
+
+func (a *testAPI) post(path, access string, body any) *httptest.ResponseRecorder {
+	a.t.Helper()
+	return a.do(http.MethodPost, path, body, withAccess(access))
+}
+
+func (a *testAPI) newSource(access, name string) string {
+	a.t.Helper()
+	return a.must(http.StatusCreated, a.post(sourcesPath, access, map[string]any{"name": name, "kind": "website"}))["id"].(string)
+}
+
+func (a *testAPI) newPartner(access, name string) string {
+	a.t.Helper()
+	return a.must(http.StatusCreated, a.post(partnersPath, access, map[string]any{"name": name}))["id"].(string)
+}
+
+// newLead returns the ID of a lead created with these fields on top of a name.
+func (a *testAPI) newLead(access, sourceID string, fields map[string]any) string {
+	a.t.Helper()
+	body := map[string]any{"contact_name": "Wahyu Prasetyo", "source_id": sourceID}
+	maps.Copy(body, fields)
+	return a.must(http.StatusCreated, a.post(leadsPath, access, body))["lead"].(map[string]any)["id"].(string)
+}
+
+type apiKey struct{ id, key, secret string }
+
+func (a *testAPI) newKey(access string, requireSignature bool) apiKey {
+	a.t.Helper()
+	body := a.must(http.StatusCreated, a.post(keysPath, access, map[string]any{"name": "Formulir situs", "require_signature": requireSignature}))
+	return apiKey{body["api_key"].(map[string]any)["id"].(string), body["key"].(string), body["signing_secret"].(string)}
 }
 
 func (a *testAPI) get(path, accessToken string) *httptest.ResponseRecorder {
