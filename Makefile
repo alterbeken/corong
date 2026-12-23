@@ -79,9 +79,15 @@ test-integration: ## Run Go tests that start Postgres in Docker
 	cd api && go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
 
 .PHONY: lint
-lint: ## Lint and typecheck both sides, check formatting
+lint: lint-api lint-web ## Lint and typecheck both sides, check formatting
+
+.PHONY: lint-api
+lint-api: ## Lint Go code and check formatting
 	cd api && $(GOLANGCI_LINT) run ./...
 	cd api && $(GOLANGCI_LINT) fmt --diff ./...
+
+.PHONY: lint-web
+lint-web: ## Lint and typecheck web code, check formatting
 	cd web && npm run lint
 	cd web && npm run typecheck
 	cd web && npm run format:check
