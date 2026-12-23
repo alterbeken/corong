@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -30,6 +31,7 @@ type testAPI struct {
 	pool   *pgxpool.Pool
 	router http.Handler
 	now    time.Time
+	logs   bytes.Buffer
 }
 
 func newTestAPI(t *testing.T) *testAPI {
@@ -38,7 +40,7 @@ func newTestAPI(t *testing.T) *testAPI {
 	store := repo.NewStore(a.pool)
 	timezones, err := store.Timezones(t.Context())
 	require.NoError(t, err)
-	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	logger := slog.New(slog.NewTextHandler(&a.logs, nil))
 	router, err := NewRouter(Deps{
 		Logger: logger,
 		DB:     a.pool,

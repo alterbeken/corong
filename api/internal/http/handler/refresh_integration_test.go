@@ -107,17 +107,37 @@ func TestPostgresLogout(t *testing.T) {
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'logout'"))
 }
 
+// A thief who replays a token and hangs up must not be able to undo the
+// revocation that way.
+func TestPostgresRefreshReuseSurvivesDisconnect(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	stolen := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.signedIn(a.refresh(stolen.refresh))
+	require.NotContains(t, a.logs.String(), "refresh token reused")
+
+	a.do(http.MethodPost, "/api/v1/auth/refresh", nil, withRefresh(stolen.refresh), disconnected(t))
+
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'token_reuse'"))
+	assert.Contains(t, a.logs.String(), "refresh token reused, session revoked")
+	assert.NotContains(t, a.logs.String(), stolen.refresh.Value)
+}
+
 func TestPostgresLogoutSurvivesDisconnect(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t)
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 
-	gone, cancel := context.WithCancel(t.Context())
-	cancel()
-	a.do(http.MethodPost, "/api/v1/auth/logout", nil, withRefresh(s.refresh),
-		func(r *http.Request) { *r = *r.WithContext(gone) })
+	a.do(http.MethodPost, "/api/v1/auth/logout", nil, withRefresh(s.refresh), disconnected(t))
 
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM sessions WHERE revoke_reason = 'logout'"))
+}
+
+// disconnected makes the request look like the client has already gone away.
+func disconnected(t *testing.T) requestOption {
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	return func(r *http.Request) { *r = *r.WithContext(gone) }
 }
 
 func TestPostgresSigningInReplacesSession(t *testing.T) {
