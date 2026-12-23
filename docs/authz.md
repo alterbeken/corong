@@ -21,6 +21,9 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 Paths are below `/api/v1`. Viewers do not see the member list because it
 contains email addresses.
 
+Viewers cannot search by phone number either. They could otherwise work out a
+masked number by trying.
+
 `POST /ingest/leads` takes an API key instead of a session. A key can add leads
 to its own organization and do nothing else, and a session cannot use that
 endpoint.

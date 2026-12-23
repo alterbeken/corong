@@ -763,7 +763,8 @@ components:
       name: q
       in: query
       description: |
-        Part of a contact name or external ID, or a whole phone number.
+        Part of a contact name or external ID, or a whole phone number. Viewers cannot
+        search by phone number, because they only see part of it.
       x-oapi-codegen-extra-tags:
         validate: omitnil,singleline,min=3,max=120
       schema:

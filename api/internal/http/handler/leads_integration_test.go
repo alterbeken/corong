@@ -209,11 +209,18 @@ func TestPostgresPhoneNumbers(t *testing.T) {
 	phone, _ = phoneOf(second, viewer.access)
 	assert.Equal(t, "+62 8•• ••• 7890", phone)
 
-	for access, want := range map[string]string{s.access: "6281234567890", viewer.access: "+62 8•• ••• 7890"} {
-		items := a.must(http.StatusOK, a.get(leadsPath+"?q="+url.QueryEscape("0812 3456 7890"), access))["items"].([]any)
-		require.Len(t, items, 2, "a whole number finds both")
-		assert.Equal(t, want, items[0].(map[string]any)["contact_phone"])
+	search := func(access, text string) []any {
+		return a.must(http.StatusOK, a.get(leadsPath+"?q="+url.QueryEscape(text), access))["items"].([]any)
 	}
+	found := search(s.access, "0812 3456 7890")
+	require.Len(t, found, 2, "a whole number finds both")
+	assert.Equal(t, "6281234567890", found[0].(map[string]any)["contact_phone"])
+	assert.Empty(t, search(viewer.access, "0812 3456 7890"), "a viewer cannot find out a masked number by trying")
+
+	name := found[0].(map[string]any)["contact_name"].(string)
+	byName := search(viewer.access, name)
+	require.NotEmpty(t, byName)
+	assert.Equal(t, "+62 8•• ••• 7890", byName[0].(map[string]any)["contact_phone"])
 	assert.NotContains(t, a.logs.String(), "3456")
 	assert.NotContains(t, a.logs.String(), "Wahyu")
 }
