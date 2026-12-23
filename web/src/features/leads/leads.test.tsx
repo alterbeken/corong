@@ -300,6 +300,8 @@ describe('one lead', () => {
     fireEvent.click(confirm)
 
     expect(await screen.findByText(t('lead.final'))).toBeInTheDocument()
+    expect(await screen.findByText('Dipindahkan ke Menang.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: t('lead.move') })).toHaveFocus()
     expect(sent).toEqual([{ page: session.id(), body: { stage: 'won', value_idr: 12_400_000 } }])
   })
 

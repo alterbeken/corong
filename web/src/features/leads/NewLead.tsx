@@ -119,7 +119,7 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
         />
         <SelectField
           label={t('newLead.partner')}
-          placeholder={t('leads.noPartner')}
+          placeholder={t('newLead.noPartner')}
           options={partners
             .filter(({ active }) => active)
             .map(({ id, name }) => ({ value: id, label: name }))}
