@@ -68,10 +68,14 @@ points at `memberships` this way. Both are visible in the SQL I read and in
 which these two do not. But it needs a second database role that does not own
 the tables, a setting on every transaction, and care that a pooled connection
 never keeps the previous tenant's setting. A mistake there fails quietly too.
-For now a test covers the forgotten filter: it goes through every operation in
-`openapi.yaml`, calls it from another organization and compares the rows before
-and after. I plan to add row level security later as a second layer, not as a
-replacement.
+For now a test looks for the forgotten filter. One person who belongs to two
+organizations calls every operation in `openapi.yaml` from each of them. The test
+fails if a response contains anything of the other organization, or if that
+organization's rows change. It only sees what an operation returns or writes for
+its test data. It does not cover IDs of another organization in a path or body,
+because no operation takes one yet, and it fails on the first ID parameter in a
+path or query until a case is added. IDs in a body have to be remembered by hand.
+I plan to add row level security later as a second layer, not as a replacement.
 
 ## Consequences
 
@@ -83,7 +87,7 @@ replacement.
 - Three queries run before an organization is known and so do not filter on it:
   the user by email, their oldest membership, and the session by token hash.
   `refresh_tokens` has no `org_id` of its own. A token is only reached through its
-  hash or its session, and the isolation test does not compare that table.
+  hash or its session.
 - Any site on a sibling subdomain could set its own `corong_refresh` cookie and
   sign a visitor in to the wrong account. The app's parent domain must not host
   anything I do not control.
