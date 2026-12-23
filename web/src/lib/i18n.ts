@@ -5,6 +5,8 @@ const id = {
   'apiStatus.checking': 'Memeriksa koneksi ke server…',
   'apiStatus.ready': 'Server dan database siap.',
   'apiStatus.down': 'Server tidak bisa dihubungi. Jalankan make dev lalu muat ulang halaman ini.',
+  'change.better': 'membaik',
+  'change.worse': 'memburuk',
 } as const
 
 export type MessageKey = keyof typeof id
