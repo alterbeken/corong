@@ -35,12 +35,14 @@ type testAPI struct {
 func newTestAPI(t *testing.T) *testAPI {
 	a := &testAPI{t: t, pool: testdb.New(t), now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return a.now }
+	store := repo.NewStore(a.pool)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	router, err := NewRouter(Deps{
 		Logger: logger,
 		DB:     a.pool,
+		Orgs:   service.NewOrganizations(store),
 		Auth: service.NewAuth(service.AuthConfig{
-			Store:  repo.NewStore(a.pool),
+			Store:  store,
 			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),
 			Logger: logger,
 			Now:    clock,
