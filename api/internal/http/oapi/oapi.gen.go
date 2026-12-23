@@ -34,6 +34,20 @@ func (e HealthStatusStatus) Valid() bool {
 	}
 }
 
+// FieldError defines model for FieldError.
+type FieldError struct {
+	// Code Stable identifier, meant for translating the message.
+	//
+	// Example: too_short
+	Code string `json:"code"`
+
+	// Field Example: password
+	Field string `json:"field"`
+
+	// Message Example: must be at least 10 characters
+	Message string `json:"message"`
+}
+
 // HealthStatus defines model for HealthStatus.
 type HealthStatus struct {
 	Status HealthStatusStatus `json:"status"`
@@ -44,10 +58,16 @@ type HealthStatusStatus string
 
 // Problem RFC 9457 problem details.
 type Problem struct {
-	Detail   *string `json:"detail,omitempty"`
-	Instance *string `json:"instance,omitempty"`
-	Status   int     `json:"status"`
-	Title    string  `json:"title"`
+	Detail *string `json:"detail,omitempty"`
+
+	// Errors One entry per rejected field, on a 422.
+	Errors   *[]FieldError `json:"errors,omitempty"`
+	Instance *string       `json:"instance,omitempty"`
+
+	// RequestId Same value as the X-Request-Id response header.
+	RequestId *string `json:"request_id,omitempty"`
+	Status    int     `json:"status"`
+	Title     string  `json:"title"`
 
 	// Type Example: about:blank
 	Type string `json:"type"`
@@ -400,16 +420,19 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"xFRPb9NOEP0qq/n9bkSxaakovlVF0EocqnJEPYzXk3jb9eyyM04JUb472nXaqCVQOHHyeOfPvnnv2Ruw",
-	"YYiBiVWg2YDYngYs4QWh1/6zoo7lPaYQKamjqfDxnHgcoPkC4Q5uZqDrSNCAaHK8hO12Bom+ji5Rl2t2",
-	"Xfu60N6SVdjO4CqF1tOQJ3YkNrmoLjA0cP3h3Lx7c/LWxKnCdKTovMxh9gzTlMjRMxQzcCyKbOlgcr/L",
-	"LuVYaUkp59SpP9w1HWyAvuEQcw1gG0ZtWo98By8xUbIP42e/JmZbwC/Cz7x8IuzMYmQmb5DRr9VZMYuQ",
-	"jFBaOUumHcUxiZDMH69q4DykwEtzdnUJM1hRkmlcPX89r/NeIRJjdNDA8byeH2eWUftCT9UXT3zP8ZL0",
-	"gFakY2IxR3Vt7nvnyWhPWThLIsaJGePcvA8khoMaDaPtS0WHii0KZZxZUczzLjto4CPpxe7STKDEwDKp",
-	"fVTX+WEDK3HBgjF6Z0tvdSuB94bO0f+JFtDAf9Xe8dWUleqJ1wvnT/e62m+QRuYHQWUcBkzrLIZbUaba",
-	"2J5sUR+XknWeGIObXF4lwm79p+wRP6HGIMs9JTFoouOluXfaOzZHRsgG7uQgddfThf+QuYLAaCimJKMJ",
-	"Fwtns89O6uPfoNh97K/+Ds3DT+QAkDPTUSTuiO26OJFxhc5j6+mZlhmye0HM3JAXSvl8A2Py0ECvGpuq",
-	"8sGi74Noc1qf1rC92f4YAA==",
+	"xFVRj9s2DP4rhLa3uYmbtljnt6Jb1wMG7HB9GTAcCkZiYrUypYl0btkh/32QnLs0i7fbnvZkWaLIj9/3",
+	"mb43Ng4pMrGK6e6N2J4GrMt3noL7IeeYy1vKMVFWT/XMRkfl6Uhs9kl9ZNOZD4rrQOAdsfqNp9zAQMgK",
+	"m5hBM7IEVM9b0J5gIBHc0sI0hn7HIQUyndEYP0ofs5rG6D6VLdHseWsOjdkUQKXqKT6hyF3Mbi78WOD8",
+	"wjCKwpoAFQKhKDxvwfaY0SpluUxzaEym30afyZnu1yOEZur/VOL28V5cfyKrpfx7wqD9B0Ud5ZJAedwn",
+	"HoeSOn42t0+VP96aK3ed4zrQcCnKzbu38N3LV99CmiLAkaIPUog/xzQdlNUFl1RsIJfJf2YCYs17SJQh",
+	"U0FDDipNDUQGhJerVSnllYaa4OtMG9OZr5Yn4y2Prlt+YbnDY4+YM+7Lu2dRZEuzCAtNJPrRuxlf4kCw",
+	"wzASoFTz/fLsZop/duUgk6TIQtATOsqLOTOd9DoeeVba0oTTa5gHNW186T9cx1G7dUD+/KTZ6ulD+ubv",
+	"xT9UbjbxsvGfCB1sRmYKgIxhr95K/RqF8s5bgvUonkmEZPFYqjNvY468hTfXV6YxO8oypWsXzxdt6Ssm",
+	"YkzedObFol28KE5C7Ss9y776/o+y3pLO+JF0zCywalu4632gKkjK0ZIIeIExLeD7SAIcFTSOtq8RDhXX",
+	"KHVgFNdiyXflTGd+JH1/LNqYBzErmFXbTtOKlbhiwZSCt/Xu8pNEPs28p7x59j1Xzs/7uj51kEfmB0Fl",
+	"HAbM+yKG31GhGmxPtqqPWyk6T4yZ2xK+zIRu/2/ZIz6jBpDljrIAQipj9s5r7xlWIGQjO5ml7mYq+D8y",
+	"VxGAxmpKKj+Kzcbb4rNX7Yt/QHEcaN/8NzQPg3IGyBtwlIgdsd1XJzLu0IfyU/uLlgWyf0LMcqE0lMv+",
+	"vRlzMJ3pVVO3XIZoMfRRtHvdvm7N4fbw5wA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
