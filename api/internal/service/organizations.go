@@ -34,8 +34,9 @@ func (s *Organizations) Get(ctx context.Context, actor domain.Actor) (queries.Or
 
 // OrganizationChange leaves nil fields as they are.
 type OrganizationChange struct {
-	Name     *string
-	Timezone *string
+	Name               *string
+	Timezone           *string
+	StoreContactPhones *bool
 }
 
 func (s *Organizations) Update(ctx context.Context, actor domain.Actor, c OrganizationChange) (queries.Organization, error) {
@@ -50,7 +51,7 @@ func (s *Organizations) Update(ctx context.Context, actor domain.Actor, c Organi
 		c.Name = &name
 	}
 	org, err := s.store.UpdateOrganization(ctx, queries.UpdateOrganizationParams{
-		ID: actor.OrgID, Name: c.Name, Timezone: c.Timezone,
+		ID: actor.OrgID, Name: c.Name, Timezone: c.Timezone, StoreContactPhones: c.StoreContactPhones,
 	})
 	if err != nil {
 		return org, fmt.Errorf("update organization: %w", err)
