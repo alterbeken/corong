@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"unicode"
 
 	"github.com/go-playground/validator/v10"
-	"github.com/go-playground/validator/v10/non-standard/validators"
 
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/http/oapi"
@@ -18,12 +18,19 @@ import (
 func newValidator() *validator.Validate {
 	v := validator.New(validator.WithRequiredStructEnabled())
 	// Fails only for an empty tag name or a nil function.
-	_ = v.RegisterValidation("notblank", validators.NotBlank)
+	_ = v.RegisterValidation("singleline", singleLine)
 	v.RegisterTagNameFunc(func(f reflect.StructField) string {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		return name
 	})
 	return v
+}
+
+// singleLine accepts text with at least one visible character and no control
+// characters. Postgres refuses a NUL byte, and a name has no use for the rest.
+func singleLine(f validator.FieldLevel) bool {
+	s := f.Field().String()
+	return strings.TrimSpace(s) != "" && !strings.ContainsFunc(s, unicode.IsControl)
 }
 
 // validateRequests checks every request against the validate tags, which come
@@ -55,8 +62,13 @@ func check(v *validator.Validate, request any) error {
 
 func describe(f validator.FieldError) (code, message string) {
 	switch f.Tag() {
-	case "required", "notblank":
+	case "required":
 		return "required", "is required"
+	case "singleline":
+		if strings.TrimSpace(fmt.Sprint(f.Value())) == "" {
+			return "required", "is required"
+		}
+		return "invalid", "must not contain control characters"
 	case "email":
 		return "invalid_email", "must be an email address"
 	case "min":

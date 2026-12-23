@@ -5,6 +5,9 @@ info:
   description: Lead funnel analytics for service businesses.
 servers:
   - url: http://localhost:8080
+# Every operation needs an access token unless it opts out with security: [].
+security:
+  - bearerAuth: []
 paths:
   /healthz:
     get:
@@ -12,6 +15,7 @@ paths:
       summary: Liveness check
       description: Returns 200 while the process is up. Does not touch the database.
       tags: [health]
+      security: []
       responses:
         "200":
           description: Process is running
@@ -25,6 +29,7 @@ paths:
       summary: Readiness check
       description: Returns 200 when the database answers a ping within 2 seconds.
       tags: [health]
+      security: []
       responses:
         "200":
           description: Ready to serve traffic
@@ -38,8 +43,131 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an account and its organization
+      description: |
+        Creates the organization, the user and the owner membership together,
+        then signs the user in. The refresh token is only sent as a cookie.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          $ref: "#/components/responses/SignedIn"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign in
+      description: |
+        Opens the organization the user joined first. An unknown email and a
+        wrong password give the same answer.
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/SignedIn"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    SignedIn:
+      description: Signed in. The cookie holds the refresh token.
+      headers:
+        Set-Cookie:
+          schema:
+            type: string
+          description: corong_refresh, HttpOnly, limited to /api/v1/auth.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AccessToken"
+    Problem:
+      description: The request was refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, display_name, organization_name]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          example: sari@renovasirapi.id
+          x-oapi-codegen-extra-tags:
+            validate: required,max=254,email
+        password:
+          type: string
+          minLength: 10
+          maxLength: 200
+          example: kopi tubruk pagi
+          x-oapi-codegen-extra-tags:
+            validate: required
+        display_name:
+          type: string
+          maxLength: 120
+          example: Sari Wulandari
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=120
+        organization_name:
+          type: string
+          maxLength: 120
+          example: Renovasi Rapi
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=120
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          example: sari@renovasirapi.id
+          x-oapi-codegen-extra-tags:
+            validate: required,max=254,email
+        password:
+          type: string
+          example: kopi tubruk pagi
+          x-oapi-codegen-extra-tags:
+            validate: required,max=1000
+    AccessToken:
+      type: object
+      required: [access_token, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: Send as a bearer token. Keep it in memory only.
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+          example: 900
     HealthStatus:
       type: object
       required: [status]
