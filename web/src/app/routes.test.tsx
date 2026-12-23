@@ -12,6 +12,7 @@ const credentials = { email: owner.user.email, password }
 let fake: FakeApi
 
 beforeEach(() => {
+  localStorage.clear()
   fake = new FakeApi()
   server.use(...fake.handlers)
 })
@@ -66,6 +67,30 @@ describe('routes', () => {
     await screen.findByText('Bilyar Sudirman')
   })
 
+  it('takes the previous person off the screen before the next one is loaded', async () => {
+    fake.signedInBefore()
+    const { api } = renderApp('/')
+    await screen.findByText(owner.user.display_name)
+
+    let answer: () => void = () => undefined
+    const held = new Promise<undefined>((resolve) => {
+      answer = () => {
+        resolve(undefined)
+      }
+    })
+    server.use(
+      http.get(apiUrl('/api/v1/me'), () => held),
+      http.get(apiUrl('/api/v1/org'), () => new HttpResponse(null, { status: 401 })),
+    )
+    fake.signedInBefore({ ...owner, user: { ...owner.user, display_name: 'I Made Arnawa' } })
+    await act(() => api.GET('/api/v1/org'))
+
+    expect(screen.queryByText(owner.user.display_name)).not.toBeInTheDocument()
+    // Without an answer of its own the held handler passes the request on.
+    answer()
+    await screen.findByText('I Made Arnawa')
+  })
+
   it('returns to the sign-in page when the session ends', async () => {
     fake.signedInBefore()
     const { address, api } = renderApp('/?sumber=iklan')
@@ -88,7 +113,8 @@ describe('routes', () => {
 
     await heading(t('loadFailed.title'))
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
-    await screen.findByText(owner.organization.name)
+    // The unanswered request makes the next one wait for a second.
+    await screen.findByText(owner.organization.name, undefined, { timeout: 3_000 })
   })
 
   it('says when a page does not exist', async () => {

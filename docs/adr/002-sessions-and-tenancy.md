@@ -12,11 +12,11 @@ computers and phones, so a stolen token has to stop working quickly.
 
 **Three lifetimes.**
 
-| What          | Lives for                                         | Where it is kept                                        |
-| ------------- | ------------------------------------------------- | ------------------------------------------------------- |
-| Access token  | 15 minutes                                        | Memory of the page, sent as a bearer token              |
-| Refresh token | One use, and never past the end of its session    | Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, auth path |
-| Session       | 30 days from the login, refreshing adds no time   | Table `sessions`                                        |
+| What          | Lives for                                       | Where it is kept                                        |
+| ------------- | ----------------------------------------------- | ------------------------------------------------------- |
+| Access token  | 15 minutes                                      | Memory of the page, sent as a bearer token              |
+| Refresh token | One use, and never past the end of its session  | Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, auth path |
+| Session       | 30 days from the login, refreshing adds no time | Table `sessions`                                        |
 
 The access token is a JWT signed with HS256, because the API both issues and
 reads it. The refresh token is 32 random bytes, and the database only has its
@@ -31,7 +31,10 @@ sessions of the same user keep working. There is no grace period: a client that
 loses the response to a refresh has to sign in again. Browser tabs share the
 cookie, so in the web app every call that reads or replaces it (refresh, sign-in,
 registration, sign-out) holds a Web Lock. The tabs take turns, and each one sends
-the cookie the previous one received.
+the cookie the previous one received. A tab that is closed or reloaded loses its
+lock while its request is still on the way. It leaves a timestamp in
+`localStorage`, and the next tab then waits up to a second for the cookie. That
+makes a lost session rare, not impossible.
 
 **A tab notices when the session changed elsewhere.** The web app reads the
 session ID from the access token. If a refresh returns a different session,

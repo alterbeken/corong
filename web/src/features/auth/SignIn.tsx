@@ -56,6 +56,8 @@ export function SignIn({ session }: { session: Session }) {
     <AuthLayout title={t('signIn.title')}>
       {expired && errors.root?.server === undefined && <Notice>{t('signIn.expired')}</Notice>}
       <form
+        // Keeps the password out of the address if the page ever submits by itself.
+        method="post"
         noValidate
         onSubmit={(event) => void handleSubmit(submit)(event)}
         className="flex flex-col gap-5"

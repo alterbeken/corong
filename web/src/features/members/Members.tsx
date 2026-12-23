@@ -40,7 +40,10 @@ export function Members({ api }: { api: Api }) {
   const forbidden = error instanceof ApiError && error.status === 403
 
   let content
-  if (data !== undefined) {
+  // First, because the query keeps the old list when a later request is refused.
+  if (forbidden) {
+    content = <Notice>{t('members.forbidden')}</Notice>
+  } else if (data !== undefined) {
     content = (
       <Table
         caption={t('members.caption')}
@@ -49,8 +52,6 @@ export function Members({ api }: { api: Api }) {
         rowKey={({ user }) => user.id}
       />
     )
-  } else if (forbidden) {
-    content = <Notice>{t('members.forbidden')}</Notice>
   } else if (error !== null) {
     content = (
       <>
