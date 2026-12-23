@@ -11,10 +11,7 @@ export default defineConfig({
     // /api to the Go server; in prod the host does the same. That keeps the
     // refresh cookie first-party (see docs/adr/001). Paths are not rewritten,
     // so the cookie path the API sets is the path the browser sees.
-    proxy: {
-      '/api': apiTarget,
-      '/readyz': apiTarget,
-    },
+    proxy: { '/api': apiTarget },
   },
   test: {
     environment: 'jsdom',

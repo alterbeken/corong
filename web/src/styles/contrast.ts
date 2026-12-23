@@ -14,7 +14,7 @@ export const colorPairs = [
   { use: 'Teks baris hasil', text: 'tinta', background: 'rangkap', minimum: 4.5 },
   { use: 'Memburuk di baris hasil', text: 'stempel', background: 'rangkap', minimum: 4.5 },
   { use: 'Membaik di baris hasil', text: 'lunas', background: 'rangkap', minimum: 4.5 },
-  { use: 'Garis tepi input', text: 'karbon', background: 'kertas', minimum: 3 },
+  { use: 'Garis tepi input dan garis tabel', text: 'karbon', background: 'kertas', minimum: 3 },
 ] as const
 
 export type ColorPair = (typeof colorPairs)[number]

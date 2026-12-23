@@ -5,15 +5,33 @@ const variants = {
   secondary: 'border-tinta text-tinta enabled:hover:bg-tinta/8',
 }
 
-interface ButtonProps extends Omit<ComponentProps<'button'>, 'className'> {
+const inactive = 'cursor-not-allowed border-dashed border-karbon text-karbon'
+
+interface ButtonProps extends Omit<ComponentProps<'button'>, 'className' | 'aria-disabled'> {
   variant?: keyof typeof variants
+  // Its action is running. Unlike disabled this keeps the keyboard focus.
+  busy?: boolean
 }
 
-export function Button({ variant = 'primary', type = 'button', ...props }: ButtonProps) {
+export function Button({
+  variant = 'primary',
+  type = 'button',
+  busy = false,
+  disabled = false,
+  onClick,
+  ...props
+}: ButtonProps) {
   return (
     <button
       type={type}
-      className={`rounded-nota min-h-9 cursor-pointer border px-3.5 py-1.5 font-semibold disabled:cursor-not-allowed disabled:border-dashed disabled:border-karbon disabled:bg-transparent disabled:text-karbon ${variants[variant]}`}
+      disabled={disabled}
+      aria-disabled={busy || undefined}
+      onClick={(event) => {
+        // Also stops a submit button from sending the form again.
+        if (busy) event.preventDefault()
+        else onClick?.(event)
+      }}
+      className={`rounded-nota min-h-9 border max-md:min-h-11 px-3.5 py-1.5 font-semibold ${busy || disabled ? inactive : `cursor-pointer ${variants[variant]}`}`}
       {...props}
     />
   )
