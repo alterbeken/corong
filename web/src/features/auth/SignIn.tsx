@@ -87,7 +87,9 @@ export function SignIn({ session }: { session: Session }) {
       </form>
       <p>
         {t('signIn.noAccount')}{' '}
-        <TextLink to={{ pathname: '/daftar', search }}>{t('signIn.register')}</TextLink>
+        <TextLink inline to={{ pathname: '/daftar', search }}>
+          {t('signIn.register')}
+        </TextLink>
       </p>
     </AuthLayout>
   )
