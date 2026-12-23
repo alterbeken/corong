@@ -283,12 +283,14 @@ func (s *Leads) Move(ctx context.Context, actor domain.Actor, id domain.LeadID, 
 		if err != nil {
 			return fmt.Errorf("lock lead: %w", err)
 		}
+		last, err := q.LastLeadEventAt(ctx, queries.LastLeadEventAtParams{OrgID: actor.OrgID, LeadID: id})
+		if err != nil {
+			return fmt.Errorf("get last lead event: %w", err)
+		}
 		// Another server's clock may have been slightly ahead of this one.
 		at := s.Now()
-		for _, earlier := range []*time.Time{&lead.CreatedAt, lead.FirstContactedAt} {
-			if earlier != nil && earlier.After(at) {
-				at = *earlier
-			}
+		if last.After(at) {
+			at = last
 		}
 		state, err := domain.LeadState{
 			Stage: lead.CurrentStage, FirstContactedAt: lead.FirstContactedAt, ClosedAt: lead.ClosedAt,

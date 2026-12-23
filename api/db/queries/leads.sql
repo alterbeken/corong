@@ -85,6 +85,11 @@ ORDER BY e.occurred_at, e.id;
 -- against the stage the first one left behind.
 SELECT * FROM leads WHERE org_id = @org_id AND id = @id FOR UPDATE;
 
+-- name: LastLeadEventAt :one
+SELECT occurred_at FROM lead_events
+WHERE org_id = @org_id AND lead_id = @lead_id
+ORDER BY occurred_at DESC LIMIT 1;
+
 -- name: SetLeadState :exec
 UPDATE leads
 SET current_stage = @current_stage, first_contacted_at = @first_contacted_at,

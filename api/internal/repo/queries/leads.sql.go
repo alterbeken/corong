@@ -136,6 +136,24 @@ type InsertLeadEventsParams struct {
 	Meta       []byte
 }
 
+const lastLeadEventAt = `-- name: LastLeadEventAt :one
+SELECT occurred_at FROM lead_events
+WHERE org_id = $1 AND lead_id = $2
+ORDER BY occurred_at DESC LIMIT 1
+`
+
+type LastLeadEventAtParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+}
+
+func (q *Queries) LastLeadEventAt(ctx context.Context, arg LastLeadEventAtParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastLeadEventAt, arg.OrgID, arg.LeadID)
+	var occurred_at time.Time
+	err := row.Scan(&occurred_at)
+	return occurred_at, err
+}
+
 const listLeadEvents = `-- name: ListLeadEvents :many
 SELECT e.id, e.stage_from, e.stage_to, e.occurred_at, e.actor_kind, e.meta,
        COALESCE(u.display_name, k.name, j.filename, '')::text AS actor_name
