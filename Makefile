@@ -74,6 +74,10 @@ test: ## Run Go and web unit tests
 	cd api && go test $(GOTESTFLAGS) ./...
 	cd web && npm test
 
+.PHONY: test-integration
+test-integration: ## Run Go tests that start Postgres in Docker
+	cd api && go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
+
 .PHONY: lint
 lint: ## Lint and typecheck both sides, check formatting
 	cd api && $(GOLANGCI_LINT) run ./...
