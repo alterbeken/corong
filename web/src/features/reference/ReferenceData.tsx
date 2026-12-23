@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
@@ -47,13 +47,27 @@ function ReferenceSection<Row extends { id: string; name: string }>({
   const [editing, setEditing] = useState<Row>()
   const [saved, setSaved] = useState<string>()
 
+  // The form is below the list, so the focus goes there with a row, and back to
+  // the row's button afterwards.
+  const opener = useRef<HTMLButtonElement>(null)
+  const formBox = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (editing === undefined) return
+    const button = opener.current
+    formBox.current?.querySelector('input')?.focus()
+    return () => {
+      button?.focus()
+    }
+  }, [editing])
+
   const edit: Column<Row> = {
     header: t('reference.actions'),
     cell: (row) => (
       <Button
         variant="secondary"
         aria-label={`${t('action.edit')} ${row.name}`}
-        onClick={() => {
+        onClick={(event) => {
+          opener.current = event.currentTarget
           setSaved(undefined)
           setEditing(row)
         }}
@@ -84,7 +98,7 @@ function ReferenceSection<Row extends { id: string; name: string }>({
       {saved !== undefined && <Notice>{t('reference.saved', { name: saved })}</Notice>}
       {canEdit && (
         // The key gives every row a form of its own, with its own values.
-        <div key={editing?.id ?? 'new'}>
+        <div key={editing?.id ?? 'new'} ref={formBox}>
           {form({
             row: editing,
             onSaved: async (row) => {

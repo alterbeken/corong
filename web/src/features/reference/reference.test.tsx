@@ -79,8 +79,10 @@ describe('sources and partners', () => {
     )
     renderApp('/sumber')
     const partners = await section(t('partners.title'))
-    fireEvent.click(partners.getByRole('button', { name: `${t('action.edit')} ${darma.name}` }))
+    const edit = partners.getByRole('button', { name: `${t('action.edit')} ${darma.name}` })
+    fireEvent.click(edit)
     expect(partners.getByLabelText(t('reference.name'))).toHaveValue(darma.name)
+    expect(partners.getByLabelText(t('reference.name'))).toHaveFocus()
     fireEvent.change(partners.getByLabelText(t('partners.status')), {
       target: { value: 'inactive' },
     })
@@ -90,6 +92,7 @@ describe('sources and partners', () => {
       expect(body).toEqual({ name: darma.name, active: false })
     })
     expect(await partners.findByRole('button', { name: t('partners.add') })).toBeInTheDocument()
+    expect(edit).toHaveFocus()
   })
 
   it('is read only for viewers', async () => {
