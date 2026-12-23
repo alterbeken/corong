@@ -1,0 +1,121 @@
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { Link, useSearchParams } from 'react-router'
+
+import { useCanEdit, useMe } from '../../app/useMe'
+import { Button } from '../../components/Button'
+import { EmptyState } from '../../components/EmptyState'
+import { Notice } from '../../components/Notice'
+import { QueryFallback } from '../../components/QueryFallback'
+import { Table, type Column } from '../../components/Table'
+import { TextLink } from '../../components/TextLink'
+import type { Api } from '../../lib/api/client'
+import { failureMessage } from '../../lib/api/failureMessage'
+import { formatDateTime, formatNumber } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { usePageTitle } from '../../lib/usePageTitle'
+import { readFilters } from './filters'
+import { firstContact } from './firstContact'
+import { LeadFilterBar } from './LeadFilterBar'
+import { leadsQuery, type Lead } from './queries'
+
+const missing = (text: string) => <span className="text-karbon">{text}</span>
+
+const columns = (timeZone: string): Column<Lead>[] => [
+  {
+    header: t('leads.name'),
+    cell: (lead) => (
+      <Link
+        to={`/prospek/${lead.id}`}
+        className="rounded-nota inline-flex items-center wrap-anywhere underline underline-offset-2 hover:decoration-2 max-md:min-h-11"
+      >
+        {lead.contact_name}
+      </Link>
+    ),
+  },
+  { header: t('leads.created'), cell: (lead) => formatDateTime(lead.created_at, timeZone) },
+  { header: t('leads.source'), cell: ({ source }) => source.name },
+  {
+    header: t('leads.partner'),
+    cell: ({ partner }) => partner?.name ?? missing(t('leads.noPartner')),
+  },
+  { header: t('leads.stage'), cell: ({ stage }) => t(`stage.${stage}`) },
+  {
+    header: t('leads.firstContact'),
+    cell: (lead) =>
+      lead.first_contacted_at === null ? missing(firstContact(lead)) : firstContact(lead),
+  },
+  {
+    header: t('leads.value'),
+    numeric: true,
+    cell: (lead) =>
+      lead.value_idr === null ? missing(t('leads.unknown')) : formatNumber(lead.value_idr),
+  },
+]
+
+export function Leads({ api }: { api: Api }) {
+  usePageTitle(t('leads.title'))
+  const { organization } = useMe()
+  const canEdit = useCanEdit()
+  const [params] = useSearchParams()
+  const filters = readFilters(params)
+  const query = useInfiniteQuery(leadsQuery(api, filters))
+  const leads = query.data?.pages.flatMap((page) => page.items)
+
+  let content
+  if (leads === undefined) {
+    content = <QueryFallback query={query} loading={t('leads.loading')} />
+  } else if (leads.length === 0) {
+    content =
+      Object.keys(filters).length > 0 ? (
+        <EmptyState title={t('leads.noMatch')}>
+          <p>{t('leads.noMatchAdvice')}</p>
+        </EmptyState>
+      ) : (
+        <EmptyState title={t('leads.empty')}>
+          <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>
+          {canEdit && <TextLink to="/impor">{t('import.title')}</TextLink>}
+        </EmptyState>
+      )
+  } else {
+    content = (
+      <>
+        <Table
+          caption={t('leads.caption')}
+          columns={columns(organization.timezone)}
+          rows={leads}
+          rowKey={(lead) => lead.id}
+        />
+        <div className="flex flex-col items-start gap-3">
+          <p role="status">
+            {t(query.hasNextPage ? 'leads.shown' : 'leads.shownAll', {
+              count: formatNumber(leads.length),
+            })}
+          </p>
+          {query.isFetchNextPageError && (
+            <Notice tone="error">{failureMessage(query.error)}</Notice>
+          )}
+          {query.hasNextPage && (
+            <Button
+              variant="secondary"
+              busy={query.isFetchingNextPage}
+              onClick={() => void query.fetchNextPage()}
+            >
+              {t(query.isFetchingNextPage ? 'leads.loadingMore' : 'leads.more')}
+            </Button>
+          )}
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-title font-semibold">{t('leads.title')}</h1>
+        {canEdit && <TextLink to="/prospek/baru">{t('leads.add')}</TextLink>}
+      </div>
+      <LeadFilterBar api={api} />
+      {content}
+    </>
+  )
+}

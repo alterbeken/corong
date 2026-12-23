@@ -3,6 +3,9 @@ import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'reac
 
 import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
+import { LeadPage } from '../features/leads/LeadPage'
+import { Leads } from '../features/leads/Leads'
+import { NewLead } from '../features/leads/NewLead'
 import { Members } from '../features/members/Members'
 import { Overview } from '../features/overview/Overview'
 import { ReferenceData } from '../features/reference/ReferenceData'
@@ -57,6 +60,9 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
           element: <AppShell api={api} session={session} />,
           children: [
             { path: '/', element: <Overview /> },
+            { path: '/prospek', element: <Leads api={api} /> },
+            { path: '/prospek/baru', element: <NewLead api={api} /> },
+            { path: '/prospek/:leadId', element: <LeadPage api={api} /> },
             { path: '/sumber', element: <ReferenceData api={api} /> },
             { path: '/anggota', element: <Members api={api} /> },
           ],
