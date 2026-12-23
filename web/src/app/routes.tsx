@@ -1,0 +1,73 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
+
+import { SignIn } from '../features/auth/SignIn'
+import type { Api } from '../lib/api/client'
+import type { Session } from '../lib/api/session'
+import { Home } from './Home'
+import { Loading, LoadFailed, NotFound } from './StatusPages'
+import { meQuery } from './queries'
+import { returnPath, signInPath } from './returnPath'
+
+export interface Services {
+  api: Api
+  session: Session
+  queryClient: QueryClient
+}
+
+export function createRoutes({ api, session, queryClient }: Services): RouteObject[] {
+  async function requireSession({ request }: LoaderFunctionArgs) {
+    await session.start()
+    try {
+      if (session.current().status === 'signedIn') {
+        return await queryClient.query({ ...meQuery(api), staleTime: 'static' })
+      }
+    } catch (error) {
+      // The session can end between the two requests.
+      if (session.current().status !== 'signedOut') throw error
+    }
+    const state = session.current()
+    const { pathname, search } = new URL(request.url)
+    const left = state.status === 'signedOut' && state.reason === 'left'
+    return replace(signInPath(left ? '/' : pathname + search))
+  }
+
+  async function requireNoSession({ request }: LoaderFunctionArgs) {
+    await session.start()
+    if (session.current().status === 'signedIn') {
+      return replace(returnPath(new URL(request.url).searchParams))
+    }
+    return null
+  }
+
+  return [
+    {
+      element: <Outlet />,
+      HydrateFallback: Loading,
+      ErrorBoundary: LoadFailed,
+      children: [
+        {
+          path: '/',
+          loader: requireSession,
+          element: <Home />,
+        },
+        {
+          loader: requireNoSession,
+          children: [{ path: '/masuk', element: <SignIn /> }],
+        },
+        // DEV is false at build time, which drops the import from the bundle.
+        ...(import.meta.env.DEV
+          ? [
+              {
+                path: '/styleguide',
+                lazy: async () => ({
+                  Component: (await import('../features/styleguide/Styleguide')).default,
+                }),
+              },
+            ]
+          : []),
+        { path: '*', element: <NotFound /> },
+      ],
+    },
+  ]
+}

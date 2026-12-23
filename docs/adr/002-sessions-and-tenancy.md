@@ -29,7 +29,15 @@ issues a new one. If a used token comes back, two parties have a copy and I
 cannot tell which one is the thief, so the session is revoked for both. Other
 sessions of the same user keep working. There is no grace period: a client that
 loses the response to a refresh has to sign in again. Browser tabs share the
-cookie, so the web app has to let one tab refresh at a time.
+cookie, so in the web app every call that reads or replaces it (refresh, sign-in,
+registration, sign-out) holds a Web Lock. The tabs take turns, and each one sends
+the cookie the previous one received.
+
+**A tab notices when the session changed elsewhere.** The web app reads the
+session ID from the access token. If a refresh returns a different session,
+another tab signed in, maybe as someone else. The tab then drops everything it
+had loaded and does not repeat the request that led to the refresh, because that
+request belonged to the previous person.
 
 **Signing in ends the session the browser had before.** The new cookie overwrites
 the old one, so the old token would never be presented again. If someone had

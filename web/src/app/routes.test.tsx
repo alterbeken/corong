@@ -1,0 +1,101 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { t } from '../lib/i18n'
+import { FakeApi, owner, password } from '../test/fakeApi'
+import { renderApp } from '../test/renderApp'
+import { apiUrl, server } from '../test/server'
+
+const credentials = { email: owner.user.email, password }
+
+let fake: FakeApi
+
+beforeEach(() => {
+  fake = new FakeApi()
+  server.use(...fake.handlers)
+})
+
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
+
+describe('routes', () => {
+  it('sends a visitor without a session to the sign-in page', async () => {
+    const { address } = renderApp('/')
+
+    await heading(t('signIn.title'))
+    expect(address()).toBe('/masuk')
+  })
+
+  it('opens the app for someone who signed in earlier', async () => {
+    fake.signedInBefore()
+    renderApp('/')
+
+    await heading(owner.organization.name)
+  })
+
+  it('goes back to the requested page after signing in', async () => {
+    const { address, session } = renderApp('/?sumber=iklan')
+    await heading(t('signIn.title'))
+    expect(address()).toBe('/masuk?ke=%2F%3Fsumber%3Diklan')
+
+    await act(() => session.signIn(credentials))
+
+    await heading(owner.organization.name)
+    expect(address()).toBe('/?sumber=iklan')
+  })
+
+  it('keeps signed-in people away from the sign-in page', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/masuk?ke=//example.com')
+
+    await heading(owner.organization.name)
+    expect(address()).toBe('/')
+  })
+
+  it('shows the other person after another tab changed the session', async () => {
+    fake.signedInBefore()
+    const { api } = renderApp('/')
+    await heading(owner.organization.name)
+
+    fake.signedInBefore({
+      ...owner,
+      organization: { ...owner.organization, name: 'Bilyar Sudirman' },
+    })
+    await act(() => api.GET('/api/v1/me'))
+
+    await heading('Bilyar Sudirman')
+  })
+
+  it('returns to the sign-in page when the session ends', async () => {
+    fake.signedInBefore()
+    const { address, api } = renderApp('/?sumber=iklan')
+    await heading(owner.organization.name)
+
+    fake.revokeSessions()
+    await act(() => api.GET('/api/v1/me'))
+
+    await heading(t('signIn.title'))
+    expect(address()).toBe('/masuk?ke=%2F%3Fsumber%3Diklan')
+  })
+
+  it('offers another try when the server cannot be reached', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(apiUrl('/api/v1/auth/refresh'), () => HttpResponse.error(), { once: true }),
+    )
+    renderApp('/')
+
+    await heading(t('loadFailed.title'))
+    fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
+    await heading(owner.organization.name)
+  })
+
+  it('says when a page does not exist', async () => {
+    renderApp('/tidak-ada')
+
+    await heading(t('notFound.title'))
+    await waitFor(() => {
+      expect(document.title).toContain(t('notFound.title'))
+    })
+  })
+})
