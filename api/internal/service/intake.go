@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -140,21 +141,36 @@ func (in *intake) build(d domain.LeadDraft, source domain.SourceID, partner *dom
 // insertLeads writes the leads with their events and reports which ones are
 // new. The others have an external_id that was already there. Call it inside a
 // transaction.
+//
+// Leads go in by external_id. A lead waits for any open transaction that adds
+// the same one, so two batches in different orders would wait for each other.
 func insertLeads(ctx context.Context, q *queries.Queries, leads []newLead) ([]bool, error) {
+	order := make([]int, len(leads))
+	for i := range order {
+		order[i] = i
+	}
+	externalID := func(i int) string {
+		if id := leads[i].row.ExternalID; id != nil {
+			return *id
+		}
+		return ""
+	}
+	// Stable, so the first of two leads with the same ID is the one that stays.
+	slices.SortStableFunc(order, func(a, b int) int { return strings.Compare(externalID(a), externalID(b)) })
+
 	created := make([]bool, len(leads))
-	for start := 0; start < len(leads); start += insertBatch {
-		chunk := leads[start:min(start+insertBatch, len(leads))]
+	for chunk := range slices.Chunk(order, insertBatch) {
 		rows := make([]queries.InsertLeadsParams, len(chunk))
-		for i, lead := range chunk {
-			rows[i] = lead.row
+		for i, position := range chunk {
+			rows[i] = leads[position].row
 		}
 		var events []queries.InsertLeadEventsParams
 		var failed error
 		q.InsertLeads(ctx, rows).QueryRow(func(i int, _ domain.LeadID, err error) {
 			switch {
 			case err == nil:
-				created[start+i] = true
-				events = append(events, chunk[i].events...)
+				created[chunk[i]] = true
+				events = append(events, leads[chunk[i]].events...)
 			case !errors.Is(err, pgx.ErrNoRows) && failed == nil:
 				failed = err
 			}
