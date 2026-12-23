@@ -15,7 +15,11 @@ interface Shot {
 }
 
 const shots: Shot[] = [
-  { name: 'styleguide', path: '/styleguide' },
+  {
+    name: 'styleguide',
+    path: '/styleguide',
+    prepare: (page) => page.getByRole('button', { name: 'Tampilkan konfirmasi' }).click(),
+  },
   { name: 'masuk', path: '/masuk' },
   {
     name: 'masuk-ditolak',
@@ -83,6 +87,7 @@ const answers: Record<string, unknown> = {
       slug: 'renovasi-rapi',
       plan: 'free',
       timezone: 'Asia/Jakarta',
+      store_contact_phones: true,
     },
   },
   '/api/v1/org/members': {

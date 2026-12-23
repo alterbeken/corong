@@ -3,6 +3,8 @@ import type { ComponentProps } from 'react'
 const variants = {
   primary: 'border-tinta bg-tinta text-kertas enabled:hover:bg-tinta/90',
   secondary: 'border-tinta text-tinta enabled:hover:bg-tinta/8',
+  // For what cannot be undone. The label has to say what it does.
+  danger: 'border-stempel bg-stempel text-kertas enabled:hover:bg-stempel/90',
 }
 
 const inactive = 'cursor-not-allowed border-dashed border-karbon text-karbon'

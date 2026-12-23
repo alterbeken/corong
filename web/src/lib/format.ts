@@ -35,6 +35,34 @@ export const formatCompactRupiah = (value: number) => withMinus(compactRupiahFor
 export const formatPercent = (ratio: number) => withMinus(percentFormat.format(ratio))
 export const formatSignedPercent = (ratio: number) => withMinus(signedPercentFormat.format(ratio))
 
+const durationFormats = (['minute', 'hour', 'day'] as const).map(
+  (unit) =>
+    new Intl.NumberFormat('id-ID', {
+      style: 'unit',
+      unit,
+      unitDisplay: 'long',
+      maximumFractionDigits: 0,
+    }),
+)
+
+// How long someone waited: minutes up to an hour, hours up to two days, then
+// days. Rounded down, so a shown hour has really passed.
+export function formatDuration(fromIso: string, toIso: string): string {
+  const minutes = Math.max(0, (Date.parse(toIso) - Date.parse(fromIso)) / 60_000)
+  const [value, format] =
+    minutes < 60
+      ? [minutes, durationFormats[0]]
+      : minutes < 2 * 24 * 60
+        ? [minutes / 60, durationFormats[1]]
+        : [minutes / 60 / 24, durationFormats[2]]
+  return format?.format(Math.floor(value)) ?? ''
+}
+
 // Takes the organization's timezone, so everyone in it reads the same date.
+export const formatDateTime = (isoTime: string, timeZone: string) =>
+  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
+    new Date(isoTime),
+  )
+
 export const formatDate = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
