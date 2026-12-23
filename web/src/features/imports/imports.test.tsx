@@ -101,6 +101,7 @@ describe('import', () => {
     renderApp('/impor')
     fireEvent.click(await screen.findByRole('button', { name: t('import.check') }))
     expect(await screen.findByText(t('file.required'))).toBeInTheDocument()
+    expect(screen.getByLabelText(t('import.file'))).toHaveFocus()
     expect(sent).toEqual([])
   })
 
@@ -131,6 +132,32 @@ describe('import', () => {
     await choose()
     click(t('import.check'))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('import.repeated'))
+  })
+
+  it('does not blame a file whose leads are all known', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(importsUrl, () =>
+        HttpResponse.json({ ...preview, ok_rows: 0, error_rows: 0, errors: [] }),
+      ),
+    )
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    expect(await screen.findByText(t('import.allKnown'))).toBeInTheDocument()
+  })
+
+  it('shows a failed import next to its button', async () => {
+    fake.signedInBefore()
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    server.use(http.post(importsUrl, () => problem(500)))
+    fireEvent.click(run)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(t('failure.server'))
+    expect(alert.parentElement).toBe(run.parentElement)
   })
 
   it('is not for viewers', async () => {

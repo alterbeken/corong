@@ -182,6 +182,8 @@ const id = {
   'import.column': 'Kolom',
   'import.problem': 'Masalah',
   'import.report': 'Unduh laporan masalah',
+  'import.allKnown': 'Semua prospek di berkas ini sudah ada, jadi tidak ada yang perlu diimpor.',
+  'import.result': 'Hasil impor',
   'import.done': 'Impor selesai',
   'import.loading': 'Memuat hasil impor…',
   'import.notFound': 'Impor tidak ditemukan',
