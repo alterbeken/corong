@@ -9,12 +9,11 @@ export default defineConfig({
   server: {
     // The browser only ever talks to its own origin. In dev Vite forwards
     // /api to the Go server; in prod the host does the same. That keeps the
-    // refresh cookie first-party (see docs/adr/001).
+    // refresh cookie first-party (see docs/adr/001). Paths are not rewritten,
+    // so the cookie path the API sets is the path the browser sees.
     proxy: {
-      '/api': {
-        target: apiTarget,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      },
+      '/api': apiTarget,
+      '/readyz': apiTarget,
     },
   },
   test: {

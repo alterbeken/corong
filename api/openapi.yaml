@@ -5,6 +5,9 @@ info:
   description: Lead funnel analytics for service businesses.
 servers:
   - url: http://localhost:8080
+# Every operation needs an access token unless it opts out with security: [].
+security:
+  - bearerAuth: []
 paths:
   /healthz:
     get:
@@ -12,6 +15,7 @@ paths:
       summary: Liveness check
       description: Returns 200 while the process is up. Does not touch the database.
       tags: [health]
+      security: []
       responses:
         "200":
           description: Process is running
@@ -25,6 +29,7 @@ paths:
       summary: Readiness check
       description: Returns 200 when the database answers a ping within 2 seconds.
       tags: [health]
+      security: []
       responses:
         "200":
           description: Ready to serve traffic
@@ -38,8 +43,341 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/Problem"
+  /api/v1/auth/register:
+    post:
+      operationId: register
+      summary: Create an account and its organization
+      description: |
+        Creates the organization, the user and the owner membership together,
+        then signs the user in. The refresh token is only sent as a cookie. If the
+        browser still had a session, that one is revoked.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          $ref: "#/components/responses/SignedIn"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      summary: Sign in
+      description: |
+        Opens the organization the user joined first. An unknown email and a
+        wrong password give the same answer. If the browser still had a session,
+        that one is revoked.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          $ref: "#/components/responses/SignedIn"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/auth/refresh:
+    post:
+      operationId: refresh
+      summary: Trade the refresh cookie for new tokens
+      description: |
+        Every refresh token works once. Using one a second time revokes the
+        whole session, because it means someone else has a copy. Refreshing
+        does not extend the session past 30 days from the login.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Client"
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "200":
+          $ref: "#/components/responses/SignedIn"
+        "401":
+          $ref: "#/components/responses/Problem"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Sign out
+      description: |
+        Revokes the session and clears the cookie. Access tokens of that session
+        stop working at once. Answers 204 without a valid cookie too.
+      tags: [auth]
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/Client"
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "204":
+          description: Signed out.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Clears corong_refresh.
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: The signed-in user, their role and organization
+      tags: [auth]
+      responses:
+        "200":
+          description: Who is signed in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Problem"
+  /api/v1/org:
+    get:
+      operationId: getOrganization
+      summary: The current organization
+      tags: [organization]
+      responses:
+        "200":
+          description: The organization of the current session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateOrganization
+      summary: Change the organization's name or timezone
+      description: Needs the admin or owner role. Fields left out stay as they are.
+      tags: [organization]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationUpdate"
+      responses:
+        "200":
+          description: The organization after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Organization"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/org/members:
+    get:
+      operationId: listMembers
+      summary: Everyone in the organization, oldest member first
+      description: Needs the admin or owner role, because it lists email addresses.
+      tags: [organization]
+      responses:
+        "200":
+          description: All members
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
 components:
+  parameters:
+    Client:
+      name: X-Corong-Client
+      in: header
+      required: true
+      description: |
+        Any value, the web app sends "web". Another site cannot add this header
+        without a CORS preflight, which the API never approves.
+      schema:
+        type: string
+        example: web
+    RefreshCookie:
+      name: corong_refresh
+      in: cookie
+      description: Set by register, login and refresh.
+      schema:
+        type: string
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    SignedIn:
+      description: Signed in. The cookie holds the refresh token.
+      headers:
+        Set-Cookie:
+          schema:
+            type: string
+          description: corong_refresh, HttpOnly, limited to /api/v1/auth.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/AccessToken"
+    Problem:
+      description: The request was refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
   schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, display_name, organization_name]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          example: sari@renovasirapi.id
+          x-oapi-codegen-extra-tags:
+            validate: required,max=254,email
+        password:
+          type: string
+          minLength: 10
+          maxLength: 200
+          example: kopi tubruk pagi
+          x-oapi-codegen-extra-tags:
+            validate: required
+        display_name:
+          type: string
+          maxLength: 120
+          example: Sari Wulandari
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=120
+        organization_name:
+          type: string
+          maxLength: 120
+          example: Renovasi Rapi
+          x-oapi-codegen-extra-tags:
+            validate: singleline,max=120
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          example: sari@renovasirapi.id
+          x-oapi-codegen-extra-tags:
+            validate: required,max=254,email
+        password:
+          type: string
+          example: kopi tubruk pagi
+          x-oapi-codegen-extra-tags:
+            validate: required,max=1000
+    Role:
+      type: string
+      enum: [owner, admin, viewer]
+    User:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          example: sari@renovasirapi.id
+        display_name:
+          type: string
+          example: Sari Wulandari
+    Organization:
+      type: object
+      required: [id, name, slug, plan, timezone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Renovasi Rapi
+        slug:
+          type: string
+          example: renovasi-rapi
+        plan:
+          type: string
+          enum: [free, pro]
+        timezone:
+          type: string
+          description: IANA name. Reports use it for day and week boundaries.
+          example: Asia/Jakarta
+    OrganizationUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          example: Renovasi Rapi Bandung
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=120
+        timezone:
+          type: string
+          description: IANA name
+          example: Asia/Makassar
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=64
+    Member:
+      type: object
+      required: [user, role, joined_at]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        role:
+          $ref: "#/components/schemas/Role"
+        joined_at:
+          type: string
+          format: date-time
+    MemberList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Member"
+    Me:
+      type: object
+      required: [user, role, organization]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        role:
+          $ref: "#/components/schemas/Role"
+        organization:
+          $ref: "#/components/schemas/Organization"
+    AccessToken:
+      type: object
+      required: [access_token, expires_in]
+      properties:
+        access_token:
+          type: string
+          description: Send as a bearer token. Keep it in memory only.
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+          example: 900
     HealthStatus:
       type: object
       required: [status]
@@ -63,3 +401,25 @@ components:
           type: string
         instance:
           type: string
+        request_id:
+          type: string
+          description: Same value as the X-Request-Id response header.
+        errors:
+          type: array
+          description: One entry per rejected field, on a 422.
+          items:
+            $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+          example: password
+        code:
+          type: string
+          description: Stable identifier, meant for translating the message.
+          example: too_short
+        message:
+          type: string
+          example: must be at least 10 characters

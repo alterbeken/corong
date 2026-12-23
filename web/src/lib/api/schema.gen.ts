@@ -44,10 +44,228 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an account and its organization
+         * @description Creates the organization, the user and the owner membership together,
+         *     then signs the user in. The refresh token is only sent as a cookie. If the
+         *     browser still had a session, that one is revoked.
+         */
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in
+         * @description Opens the organization the user joined first. An unknown email and a
+         *     wrong password give the same answer. If the browser still had a session,
+         *     that one is revoked.
+         */
+        post: operations["login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade the refresh cookie for new tokens
+         * @description Every refresh token works once. Using one a second time revokes the
+         *     whole session, because it means someone else has a copy. Refreshing
+         *     does not extend the session past 30 days from the login.
+         */
+        post: operations["refresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign out
+         * @description Revokes the session and clears the cookie. Access tokens of that session
+         *     stop working at once. Answers 204 without a valid cookie too.
+         */
+        post: operations["logout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in user, their role and organization */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The current organization */
+        get: operations["getOrganization"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the organization's name or timezone
+         * @description Needs the admin or owner role. Fields left out stay as they are.
+         */
+        patch: operations["updateOrganization"];
+        trace?: never;
+    };
+    "/api/v1/org/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everyone in the organization, oldest member first
+         * @description Needs the admin or owner role, because it lists email addresses.
+         */
+        get: operations["listMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        RegisterRequest: {
+            /** @example sari@renovasirapi.id */
+            email: string;
+            /** @example kopi tubruk pagi */
+            password: string;
+            /** @example Sari Wulandari */
+            display_name: string;
+            /** @example Renovasi Rapi */
+            organization_name: string;
+        };
+        LoginRequest: {
+            /** @example sari@renovasirapi.id */
+            email: string;
+            /** @example kopi tubruk pagi */
+            password: string;
+        };
+        /** @enum {string} */
+        Role: "owner" | "admin" | "viewer";
+        User: {
+            /** Format: uuid */
+            id: string;
+            /** @example sari@renovasirapi.id */
+            email: string;
+            /** @example Sari Wulandari */
+            display_name: string;
+        };
+        Organization: {
+            /** Format: uuid */
+            id: string;
+            /** @example Renovasi Rapi */
+            name: string;
+            /** @example renovasi-rapi */
+            slug: string;
+            /** @enum {string} */
+            plan: "free" | "pro";
+            /**
+             * @description IANA name. Reports use it for day and week boundaries.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+        };
+        OrganizationUpdate: {
+            /** @example Renovasi Rapi Bandung */
+            name?: string;
+            /**
+             * @description IANA name
+             * @example Asia/Makassar
+             */
+            timezone?: string;
+        };
+        Member: {
+            user: components["schemas"]["User"];
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            joined_at: string;
+        };
+        MemberList: {
+            items: components["schemas"]["Member"][];
+        };
+        Me: {
+            user: components["schemas"]["User"];
+            role: components["schemas"]["Role"];
+            organization: components["schemas"]["Organization"];
+        };
+        AccessToken: {
+            /** @description Send as a bearer token. Keep it in memory only. */
+            access_token: string;
+            /**
+             * @description Seconds until the access token expires.
+             * @example 900
+             */
+            expires_in: number;
+        };
         HealthStatus: {
             /** @enum {string} */
             status: "ok";
@@ -60,10 +278,54 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            /** @description Same value as the X-Request-Id response header. */
+            request_id?: string;
+            /** @description One entry per rejected field, on a 422. */
+            errors?: components["schemas"]["FieldError"][];
+        };
+        FieldError: {
+            /** @example password */
+            field: string;
+            /**
+             * @description Stable identifier, meant for translating the message.
+             * @example too_short
+             */
+            code: string;
+            /** @example must be at least 10 characters */
+            message: string;
         };
     };
-    responses: never;
-    parameters: never;
+    responses: {
+        /** @description Signed in. The cookie holds the refresh token. */
+        SignedIn: {
+            headers: {
+                /** @description corong_refresh, HttpOnly, limited to /api/v1/auth. */
+                "Set-Cookie"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AccessToken"];
+            };
+        };
+        /** @description The request was refused. */
+        Problem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+    };
+    parameters: {
+        /**
+         * @description Any value, the web app sends "web". Another site cannot add this header
+         *     without a CORS preflight, which the API never approves.
+         */
+        Client: string;
+        /** @description Set by register, login and refresh. */
+        RefreshCookie: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;
@@ -117,6 +379,191 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            201: components["responses"]["SignedIn"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["SignedIn"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    refresh: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Any value, the web app sends "web". Another site cannot add this header
+                 *     without a CORS preflight, which the API never approves.
+                 */
+                "X-Corong-Client": components["parameters"]["Client"];
+            };
+            path?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["SignedIn"];
+            401: components["responses"]["Problem"];
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Any value, the web app sends "web". Another site cannot add this header
+                 *     without a CORS preflight, which the API never approves.
+                 */
+                "X-Corong-Client": components["parameters"]["Client"];
+            };
+            path?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. */
+            204: {
+                headers: {
+                    /** @description Clears corong_refresh. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who is signed in */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    getOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organization of the current session */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    updateOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationUpdate"];
+            };
+        };
+        responses: {
+            /** @description The organization after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organization"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
         };
     };
 }
