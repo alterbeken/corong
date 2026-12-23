@@ -63,6 +63,8 @@ const id = {
   'filter.allStages': 'Semua tahap',
   'filter.allSources': 'Semua sumber',
   'filter.allPartners': 'Semua mitra',
+  'filter.optionsLoading': 'Memuat pilihan…',
+  'filter.optionsFailed': 'Pilihannya gagal dimuat. Muat ulang halaman ini.',
   'filter.from': 'Dari tanggal',
   'filter.to': 'Sampai tanggal',
   'filter.toBeforeFrom': 'Lebih awal dari tanggal mulai.',

@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
@@ -26,13 +27,19 @@ const columns = (timeZone: string): Column<Lead>[] => [
     cell: (lead) => (
       <Link
         to={`/prospek/${lead.id}`}
-        className="rounded-nota inline-flex items-center wrap-anywhere underline underline-offset-2 hover:decoration-2 max-md:min-h-11"
+        // The limit lets a very long word break without breaking normal names.
+        className="rounded-nota inline-flex items-center underline underline-offset-2 hover:decoration-2 max-md:min-h-11 max-sm:wrap-anywhere sm:max-w-60 sm:wrap-break-word"
       >
         {lead.contact_name}
       </Link>
     ),
   },
-  { header: t('leads.created'), cell: (lead) => formatDateTime(lead.created_at, timeZone) },
+  {
+    header: t('leads.created'),
+    cell: (lead) => (
+      <span className="tabular-nums">{formatDateTime(lead.created_at, timeZone)}</span>
+    ),
+  },
   { header: t('leads.source'), cell: ({ source }) => source.name },
   {
     header: t('leads.partner'),
@@ -60,22 +67,37 @@ export function Leads({ api }: { api: Api }) {
   const filters = readFilters(params)
   const query = useInfiniteQuery(leadsQuery(api, filters))
   const leads = query.data?.pages.flatMap((page) => page.items)
+  const filtered = Object.keys(filters).length > 0
+  const count = useRef<HTMLParagraphElement>(null)
+
+  const showMore = async () => {
+    const { hasNextPage, isError } = await query.fetchNextPage()
+    // The button is gone after the last page.
+    if (!hasNextPage && !isError) count.current?.focus()
+  }
+
+  let summary = ''
+  if (leads?.length === 0) summary = t(filtered ? 'leads.noMatch' : 'leads.empty')
+  else if (leads !== undefined) {
+    summary = t(query.hasNextPage ? 'leads.shown' : 'leads.shownAll', {
+      count: formatNumber(leads.length),
+    })
+  }
 
   let content
   if (leads === undefined) {
     content = <QueryFallback query={query} loading={t('leads.loading')} />
   } else if (leads.length === 0) {
-    content =
-      Object.keys(filters).length > 0 ? (
-        <EmptyState title={t('leads.noMatch')}>
-          <p>{t('leads.noMatchAdvice')}</p>
-        </EmptyState>
-      ) : (
-        <EmptyState title={t('leads.empty')}>
-          <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>
-          {canEdit && <TextLink to="/impor">{t('import.title')}</TextLink>}
-        </EmptyState>
-      )
+    content = filtered ? (
+      <EmptyState title={t('leads.noMatch')}>
+        <p>{t('leads.noMatchAdvice')}</p>
+      </EmptyState>
+    ) : (
+      <EmptyState title={t('leads.empty')}>
+        <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>
+        {canEdit && <TextLink to="/impor">{t('import.title')}</TextLink>}
+      </EmptyState>
+    )
   } else {
     content = (
       <>
@@ -86,10 +108,8 @@ export function Leads({ api }: { api: Api }) {
           rowKey={(lead) => lead.id}
         />
         <div className="flex flex-col items-start gap-3">
-          <p role="status">
-            {t(query.hasNextPage ? 'leads.shown' : 'leads.shownAll', {
-              count: formatNumber(leads.length),
-            })}
+          <p ref={count} tabIndex={-1}>
+            {summary}
           </p>
           {query.isFetchNextPageError && (
             <Notice tone="error">{failureMessage(query.error)}</Notice>
@@ -98,7 +118,7 @@ export function Leads({ api }: { api: Api }) {
             <Button
               variant="secondary"
               busy={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()}
+              onClick={() => void showMore()}
             >
               {t(query.isFetchingNextPage ? 'leads.loadingMore' : 'leads.more')}
             </Button>
@@ -115,6 +135,10 @@ export function Leads({ api }: { api: Api }) {
         {canEdit && <TextLink to="/prospek/baru">{t('leads.add')}</TextLink>}
       </div>
       <LeadFilterBar api={api} />
+      {/* Stays on the page, so screen readers notice when the text changes. */}
+      <p role="status" className="sr-only">
+        {summary}
+      </p>
       {content}
     </>
   )
