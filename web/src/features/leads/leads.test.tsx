@@ -89,6 +89,7 @@ describe('list of leads', () => {
       expect(address()).toBe('/prospek')
     })
     expect(screen.getByLabelText(t('filter.search'))).toHaveValue('')
+    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
   })
 
   it('does not search for two letters', async () => {
@@ -99,6 +100,7 @@ describe('list of leads', () => {
     fireEvent.submit(screen.getByRole('search'))
 
     expect(await screen.findByText(t('filter.searchShort'))).toBeInTheDocument()
+    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
     expect(address()).toBe('/prospek')
   })
 
@@ -117,16 +119,22 @@ describe('list of leads', () => {
     expect(screen.getByRole('rowheader', { name: rizal.contact_name })).toBeInTheDocument()
     expect(asked[1]?.get('cursor')).toBe('lanjut')
     expect(screen.queryByRole('button', { name: t('leads.more') })).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('2 prospek, semuanya ditampilkan.')
+    await waitFor(() => {
+      expect(document.activeElement).toHaveTextContent('2 prospek, semuanya ditampilkan.')
+    })
   })
 
   it('tells an empty organization from filters that match nothing', async () => {
     fake.signedInBefore()
     server.use(answerLeads({ items: [], next_cursor: null }))
     renderApp('/prospek')
-    expect(await screen.findByText(t('leads.empty'))).toBeInTheDocument()
+    await screen.findByText(t('leads.emptyAdvice'))
+    expect(screen.getByRole('status')).toHaveTextContent(t('leads.empty'))
 
     change(t('leads.stage'), 'won')
-    expect(await screen.findByText(t('leads.noMatch'))).toBeInTheDocument()
+    await screen.findByText(t('leads.noMatchAdvice'))
+    expect(screen.getByRole('status')).toHaveTextContent(t('leads.noMatch'))
   })
 
   it('can be asked for again after a failure', async () => {

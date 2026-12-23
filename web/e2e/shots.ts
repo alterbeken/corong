@@ -106,14 +106,14 @@ const shots: Shot[] = [
     path: '/prospek',
     signedIn: true,
     answers: { '/api/v1/leads': { items: [], next_cursor: null } },
-    prepare: (page) => page.getByText('Belum ada prospek.').waitFor(),
+    prepare: (page) => page.getByText('Impor berkas CSV, atau').waitFor(),
   },
   {
     name: 'prospek-tanpa-hasil',
     path: '/prospek?stage=won&from=2026-11-30&to=2026-11-01',
     signedIn: true,
     answers: { '/api/v1/leads': { items: [], next_cursor: null } },
-    prepare: (page) => page.getByText('Tidak ada prospek yang cocok.').waitFor(),
+    prepare: (page) => page.getByText('Kurangi saringannya').waitFor(),
   },
   {
     name: 'prospek-baru',
