@@ -21,14 +21,25 @@ Why each piece was picked is in [docs/adr/001-stack-and-layout.md](docs/adr/001-
 
 ## Running it
 
-Requirements: Go 1.27, Node 26, GNU make. On Windows, run make from Git Bash.
+Requirements: Docker with Compose, Go 1.27, Node 26, GNU make. On Windows, run
+make from Git Bash.
 
 ```sh
-make install   # Go modules and npm packages
-make test      # unit tests, API and web
-make lint      # golangci-lint, ESLint, tsc, Prettier
-make build     # api/bin/api and web/dist
-make           # list every target
+make dev       # Postgres, API and web in Docker, with live reload
+```
+
+Then open http://localhost:5173. The API is on port 8080 and Postgres on 5432,
+all bound to localhost. `make dev` applies the migrations first. Ctrl+C stops
+it, `make down` removes the containers and keeps the data.
+
+```sh
+make install            # Go modules and npm packages, for the targets below
+make test               # unit tests, API and web
+make test-integration   # Go tests that start their own Postgres in Docker
+make lint               # golangci-lint, ESLint, tsc, Prettier
+make build              # api/bin/api and web/dist
+make db-up              # only Postgres
+make                    # list every target
 ```
 
 To run the API against a Postgres you already have:

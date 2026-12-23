@@ -52,6 +52,16 @@ They are not in `api/go.mod`, so the API's dependency list only contains what
 the API itself uses. oapi-codegen is the exception: it is a `tool` in `go.mod`
 because `go generate` calls it from inside the module.
 
+**The dev stack syncs files instead of bind mounting them.** `make dev` runs
+Compose in watch mode, which copies changed files into the containers. File
+events do not cross a bind mount from Windows, so air and Vite would need
+polling to notice an edit.
+
+**Tests that need Postgres sit behind a build tag.** `make test` stays fast and
+works without Docker. `make test-integration` sets the `integration` tag and
+starts a throwaway Postgres with testcontainers, using the image from
+`docker-compose.yml`.
+
 **TypeScript 6 and ESLint 9 on the web side.** TypeScript 7 came out in July
 2026 and ESLint 10 in February 2026 (as of December 2026, according to npm).
 typescript-eslint supports TypeScript only up to 6.0, and type-aware lint rules
