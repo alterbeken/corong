@@ -14,14 +14,25 @@ const (
 	PermOrgRead     Permission = "org:read"
 	PermOrgUpdate   Permission = "org:update"
 	PermMembersRead Permission = "members:read"
+	// Sources and partners.
+	PermReferenceRead  Permission = "reference:read"
+	PermReferenceWrite Permission = "reference:write"
+	PermLeadsRead      Permission = "leads:read"
+	PermLeadsWrite     Permission = "leads:write"
+	PermLeadsDelete    Permission = "leads:delete"
+	PermImport         Permission = "leads:import"
+	// Full phone numbers. Everyone else gets them masked.
+	PermPhonesRead    Permission = "phones:read"
+	PermAPIKeysManage Permission = "api-keys:manage"
 )
 
 // Can is the role matrix from docs/authz.md. An unknown role can do nothing.
 func (r Role) Can(p Permission) bool {
 	switch p {
-	case PermOrgRead:
+	case PermOrgRead, PermReferenceRead, PermLeadsRead:
 		return r == RoleOwner || r == RoleAdmin || r == RoleViewer
-	case PermOrgUpdate, PermMembersRead:
+	case PermOrgUpdate, PermMembersRead, PermReferenceWrite, PermLeadsWrite, PermLeadsDelete,
+		PermImport, PermPhonesRead, PermAPIKeysManage:
 		return r == RoleOwner || r == RoleAdmin
 	}
 	return false
@@ -41,4 +52,11 @@ func (a Actor) Require(p Permission) error {
 		return ErrForbidden
 	}
 	return nil
+}
+
+// KeyActor is a machine that sent a valid API key. It can add leads to one
+// organization and nothing else, so it has no role.
+type KeyActor struct {
+	OrgID OrgID
+	KeyID APIKeyID
 }
