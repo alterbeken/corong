@@ -13,7 +13,7 @@ import type { Session } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
 import { zodResolver } from '../../lib/zodResolver'
 import { AuthLayout } from './AuthLayout'
-import { showFieldErrors } from './failures'
+import { showFieldErrors } from '../../lib/api/showFieldErrors'
 
 // Only what is missing. Whether the rest is right is for the API to say.
 const schema = z.object({
