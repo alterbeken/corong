@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import * as z from 'zod'
 
@@ -64,11 +64,21 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
       setAsking(undefined)
     },
   })
+  // The form may be gone by now, and the button that had the focus with it.
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (move.isSuccess) title.current?.focus()
+  }, [move.isSuccess])
   const conflict = move.error instanceof ApiError && move.error.status === 409
 
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-title font-semibold">{t('lead.move')}</h2>
+      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
+        {t('lead.move')}
+      </h2>
+      {move.isSuccess && (
+        <Notice>{t('lead.moved', { to: t(`stage.${move.data.lead.stage}`) })}</Notice>
+      )}
       {move.error !== null && (
         <Notice tone="error">
           {conflict ? t('lead.moveConflict') : failureMessage(move.error)}
