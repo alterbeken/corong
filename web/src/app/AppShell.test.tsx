@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 
@@ -10,6 +10,7 @@ import { apiUrl, server } from '../test/server'
 let fake: FakeApi
 
 beforeEach(() => {
+  localStorage.clear()
   fake = new FakeApi()
   server.use(...fake.handlers)
 })
@@ -114,6 +115,24 @@ describe('member list', () => {
     renderApp('/anggota')
 
     expect(await screen.findByText(t('members.forbidden'))).toBeInTheDocument()
+  })
+
+  it('disappears when the role no longer allows it', async () => {
+    fake.signedInBefore()
+    let role = 'admin'
+    server.use(
+      http.get(membersUrl, () =>
+        role === 'admin' ? HttpResponse.json({ items: members }) : problem(403),
+      ),
+    )
+    const { queryClient } = renderApp('/anggota')
+    await screen.findByRole('table')
+
+    role = 'viewer'
+    await act(() => queryClient.invalidateQueries({ queryKey: ['members'] }))
+
+    expect(await screen.findByText(t('members.forbidden'))).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
   it('can be loaded again after a failure', async () => {

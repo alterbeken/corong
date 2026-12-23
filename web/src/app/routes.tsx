@@ -23,7 +23,9 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     await session.start()
     try {
       if (session.current().status === 'signedIn') {
-        return await queryClient.query({ ...meQuery(api), staleTime: 'static' })
+        const sessionId = session.id()
+        const me = await queryClient.query({ ...meQuery(api), staleTime: 'static' })
+        return { me, sessionId }
       }
     } catch (error) {
       // The session can end between the two requests.

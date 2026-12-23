@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { NavLink, Outlet, ScrollRestoration, useLoaderData, useLocation } from 'react-router'
 
 import { Button } from '../components/Button'
@@ -8,7 +8,8 @@ import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
 import { meQuery } from './queries'
-import type { Me } from './useMe'
+import { Loading } from './StatusPages'
+import type { Me, ShellData } from './useMe'
 
 interface Destination {
   path: string
@@ -46,11 +47,24 @@ function SignOut({ session }: { session: Session }) {
   )
 }
 
-export function AppShell({ api, session }: { api: Api; session: Session }) {
-  const loaded = useLoaderData<Me>()
-  // Asked again when the window gets focus, so a tab left open notices a new
-  // role or a sign-out elsewhere.
-  const { data: me = loaded } = useQuery(meQuery(api))
+interface ShellProps {
+  api: Api
+  session: Session
+}
+
+export function AppShell({ api, session }: ShellProps) {
+  const { me, sessionId } = useLoaderData<ShellData>()
+  const currentId = useSyncExternalStore(session.subscribe, session.id)
+  // Until the loader has run again, everything on the page belongs to the
+  // previous session. A click on it would act for the new one.
+  if (sessionId !== currentId) return <Loading />
+  return <Shell api={api} session={session} loaded={me} />
+}
+
+function Shell({ api, session, loaded }: ShellProps & { loaded: Me }) {
+  // Always asked again when the window gets focus, so a tab left open notices
+  // a new role or a sign-out elsewhere.
+  const { data: me = loaded } = useQuery({ ...meQuery(api), refetchOnWindowFocus: 'always' })
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()

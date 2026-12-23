@@ -21,5 +21,5 @@ export function renderApp(path: string) {
     </QueryClientProvider>,
   )
   const address = () => router.state.location.pathname + router.state.location.search
-  return { api, session, router, address }
+  return { api, queryClient, address, session }
 }

@@ -10,6 +10,7 @@ import { apiUrl, server } from '../../test/server'
 let fake: FakeApi
 
 beforeEach(() => {
+  localStorage.clear()
   fake = new FakeApi()
   server.use(...fake.handlers)
 })

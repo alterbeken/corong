@@ -61,6 +61,8 @@ export function Register({ session }: { session: Session }) {
   return (
     <AuthLayout title={t('register.title')}>
       <form
+        // Keeps the password out of the address if the page ever submits by itself.
+        method="post"
         noValidate
         onSubmit={(event) => void handleSubmit(submit)(event)}
         className="flex flex-col gap-5"

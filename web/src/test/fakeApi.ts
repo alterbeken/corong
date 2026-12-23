@@ -41,6 +41,9 @@ interface FakeSession {
 export class FakeApi {
   me = owner
   refreshes = 0
+  // True once two calls that touch the cookie ran at the same time.
+  overlapped = false
+  private touchingCookie = 0
   authorized: string[] = []
   private cookie: string | undefined
   private issued = 0
@@ -73,8 +76,7 @@ export class FakeApi {
       this.refreshes += 1
       if (request.headers.get('X-Corong-Client') === null) return problem(400)
       const presented = this.refreshTokens.get(this.cookie ?? '')
-      // Long enough for a second tab to send the same cookie if nothing stops it.
-      await delay(20)
+      await this.touchCookie()
       const session = this.sessions.get(presented?.sid ?? '')
       if (presented === undefined || session === undefined || session.revoked) return problem(401)
       if (presented.used) {
@@ -87,12 +89,14 @@ export class FakeApi {
 
     http.post(apiUrl('/api/v1/auth/login'), async ({ request }) => {
       const body = (await request.json()) as Schemas['LoginRequest']
+      await this.touchCookie()
       if (body.email !== this.me.user.email || body.password !== password) return problem(401)
       return HttpResponse.json(this.open(this.me))
     }),
 
     http.post(apiUrl('/api/v1/auth/register'), async ({ request }) => {
       const body = (await request.json()) as Schemas['RegisterRequest']
+      await this.touchCookie()
       this.me = {
         role: 'owner',
         user: { ...owner.user, email: body.email, display_name: body.display_name },
@@ -101,7 +105,9 @@ export class FakeApi {
       return HttpResponse.json(this.open(this.me), { status: 201 })
     }),
 
-    http.post(apiUrl('/api/v1/auth/logout'), () => {
+    http.post(apiUrl('/api/v1/auth/logout'), async ({ request }) => {
+      if (request.headers.get('X-Corong-Client') === null) return problem(400)
+      await this.touchCookie()
       this.revokeCookieSession()
       this.cookie = undefined
       return new HttpResponse(null, { status: 204 })
@@ -114,6 +120,14 @@ export class FakeApi {
       return HttpResponse.json(session.me)
     }),
   ]
+
+  // Long enough for a second tab to get in between if nothing stops it.
+  private async touchCookie() {
+    this.touchingCookie += 1
+    this.overlapped ||= this.touchingCookie > 1
+    await delay(20)
+    this.touchingCookie -= 1
+  }
 
   private revokeCookieSession() {
     const session = this.sessions.get(this.refreshTokens.get(this.cookie ?? '')?.sid ?? '')

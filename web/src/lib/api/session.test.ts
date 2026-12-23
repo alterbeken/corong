@@ -16,6 +16,7 @@ const neighbour = {
 let fake: FakeApi
 
 beforeEach(() => {
+  localStorage.clear()
   fake = new FakeApi()
   server.use(...fake.handlers)
 })
@@ -58,6 +59,42 @@ describe('several tabs', () => {
 
     expect(tabs.map(({ session }) => session.current().status)).toEqual(tabs.map(() => 'signedIn'))
     expect(fake.refreshes).toBe(4)
+  })
+
+  it('take turns for every call that changes the cookie', async () => {
+    fake.signedInBefore()
+    const tabs = Array.from({ length: 4 }, createApi)
+    const [first, second, third, fourth] = tabs.map(({ session }) => session)
+    await Promise.all([
+      first?.start(),
+      second?.signIn(credentials),
+      third?.register({ ...credentials, display_name: 'Sari', organization_name: 'Rapi' }),
+      fourth?.signOut(),
+    ])
+
+    expect(fake.overlapped).toBe(false)
+  })
+
+  it('wait for the cookie a closed tab had asked for', async () => {
+    fake.signedInBefore()
+    const closedAt = Date.now()
+    localStorage.setItem('corong-session-sent-at', String(closedAt))
+    const { session } = createApi()
+    await session.start()
+
+    expect(session.current().status).toBe('signedIn')
+    expect(Date.now() - closedAt).toBeGreaterThanOrEqual(990)
+    expect(localStorage).toHaveLength(0)
+  })
+
+  it('leave a note for the others only when a request got no answer', async () => {
+    const { session } = createApi()
+    await expect(session.signIn({ ...credentials, password: 'salah sekali' })).rejects.toThrow()
+    expect(localStorage).toHaveLength(0)
+
+    server.use(http.post(apiUrl('/api/v1/auth/login'), () => HttpResponse.error()))
+    await expect(session.signIn(credentials)).rejects.toThrow()
+    expect(localStorage).toHaveLength(1)
   })
 
   it('are signed out by a sign-out in one of them', async () => {
@@ -141,6 +178,19 @@ describe('an expired access token', () => {
 })
 
 describe('signing in and out', () => {
+  it('does not turn a sign-out into an expired session', async () => {
+    fake.signedInBefore()
+    const { api, session } = createApi()
+    await session.start()
+    fake.expireAccessTokens()
+
+    const signedOut = session.signOut()
+    // Its refresh has to wait for the sign-out.
+    await Promise.all([signedOut, api.GET('/api/v1/me')])
+
+    expect(session.current()).toEqual({ status: 'signedOut', reason: 'left' })
+  })
+
   it('reports the new session once', async () => {
     const { session } = createApi()
     await session.start()

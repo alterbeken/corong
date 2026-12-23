@@ -16,6 +16,8 @@ export type SessionState =
 
 export interface Session {
   current: () => SessionState
+  // The session this page is signed in with, if any.
+  id: () => string | undefined
   // Finds out whether the browser has a session. Does nothing once that is known.
   start: () => Promise<void>
   signIn: (credentials: Schemas['LoginRequest']) => Promise<void>
@@ -29,6 +31,8 @@ export interface Session {
 }
 
 const lockName = 'corong-session'
+const sentAtKey = 'corong-session-sent-at'
+const cookieDelayMs = 1_000
 
 // The other tabs wait while one holds the lock, so it must not hang forever.
 const timeoutMs = 15_000
@@ -39,7 +43,29 @@ const clientHeader = { header: { 'X-Corong-Client': 'web' } }
 // presenting the same token looks like theft and ends the session. So every
 // call that reads or replaces the cookie waits for its turn across tabs.
 function inTurn(call: () => Promise<void>): Promise<void> {
-  return navigator.locks.request(lockName, call)
+  return navigator.locks.request(lockName, async () => {
+    await cookieOfClosedPage()
+    localStorage.setItem(sentAtKey, String(Date.now()))
+    try {
+      await call()
+    } catch (error) {
+      // Without an answer the note stays. A page that is going away sees its
+      // request fail too, although the API still handles it.
+      if (error instanceof ApiError) localStorage.removeItem(sentAtKey)
+      throw error
+    }
+    localStorage.removeItem(sentAtKey)
+  })
+}
+
+// A page that is closed or reloaded gives up its lock at once, but its request
+// goes on and the new cookie is still on its way. Nobody removes the note it
+// left, so the next one in turn sees it and waits for the cookie.
+async function cookieOfClosedPage() {
+  const age = Date.now() - Number(localStorage.getItem(sentAtKey) ?? 0)
+  if (age >= 0 && age < cookieDelayMs) {
+    await new Promise((resolve) => setTimeout(resolve, cookieDelayMs - age))
+  }
 }
 
 // The page needs the session ID to notice that another tab signed in as
@@ -65,14 +91,13 @@ export function createSession(authApi: Client<paths>): Session {
   const listeners = new Set<() => void>()
 
   const current = () => state
+  const id = () => (state.status === 'signedIn' ? state.id : undefined)
 
   function change(next: SessionState) {
-    const before = state
+    const idBefore = id()
+    const starting = state.status === 'starting'
     state = next
-    if (before.status === 'starting') return
-    const idBefore = before.status === 'signedIn' ? before.id : undefined
-    const idNow = next.status === 'signedIn' ? next.id : undefined
-    if (idBefore !== idNow)
+    if (!starting && idBefore !== id())
       listeners.forEach((listener) => {
         listener()
       })
@@ -112,6 +137,7 @@ export function createSession(authApi: Client<paths>): Session {
 
   return {
     current,
+    id,
     start,
 
     signIn: (credentials) =>
