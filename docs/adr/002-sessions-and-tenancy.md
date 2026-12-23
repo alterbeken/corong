@@ -88,9 +88,10 @@ For now a test looks for the forgotten filter. One person who belongs to two
 organizations calls every operation in `openapi.yaml` from each of them. The test
 fails if a response contains anything of the other organization, or if that
 organization's rows change. It only sees what an operation returns or writes for
-its test data. It does not cover IDs of another organization in a path or body,
-because no operation takes one yet, and it fails on the first ID parameter in a
-path or query until a case is added. IDs in a body have to be remembered by hand.
+its test data. For every ID an operation takes in its path, query or body, the
+test also sends the ID of the other organization, after the same call with the
+caller's own ID has worked. It reads from `openapi.yaml` which inputs are IDs, so
+an operation with a new one fails until a case is added.
 I plan to add row level security later as a second layer, not as a replacement.
 
 ## Consequences

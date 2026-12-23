@@ -6,10 +6,12 @@ responds. It is built for small service businesses in Indonesia that live on
 leads and bookings, such as renovation contractors, billiard halls, clinics and
 workshops.
 
-The project is in its first phase. The API can register an organization, sign
-people in, keep sessions, and read and change organization settings by role. The
-web app has the pages to register and sign in, and shows who belongs to the
-organization. Features arrive phase by phase.
+Features arrive phase by phase. So far an organization can register, sign in,
+keep a list of its lead sources and partners, and get leads in by form, by CSV
+import with a preview, or from another system through a signed HTTP endpoint.
+Leads can be filtered and searched, and each has a timeline of its stages. The
+funnel and the reports are next. API keys can only be managed through the API so
+far.
 
 ## Stack
 
@@ -20,8 +22,10 @@ organization. Features arrive phase by phase.
 
 Why each piece was picked is in [docs/adr/001-stack-and-layout.md](docs/adr/001-stack-and-layout.md).
 How sessions and tenant isolation work is in
-[docs/adr/002-sessions-and-tenancy.md](docs/adr/002-sessions-and-tenancy.md), and
-who may do what in [docs/authz.md](docs/authz.md).
+[docs/adr/002-sessions-and-tenancy.md](docs/adr/002-sessions-and-tenancy.md), how
+leads get in and why their history is kept as events in
+[docs/adr/003-leads-and-ingestion.md](docs/adr/003-leads-and-ingestion.md), and who
+may do what in [docs/authz.md](docs/authz.md).
 
 ## Running it
 
@@ -29,11 +33,15 @@ Requirements: Docker with Compose, Go 1.27, Node 26, GNU make. On Windows, run
 make from Git Bash.
 
 ```sh
-make dev       # Postgres, API and web in Docker, with live reload
+make demo      # everything in Docker, with two demo organizations and 50,000 leads
 ```
 
+Sign in with an account that `make demo` prints. `make dev` starts the same
+without demo data. What the demo data contains, and which findings are planted in
+it, is in [docs/seed-design.md](docs/seed-design.md).
+
 Then open http://localhost:5173. The API is on port 8080 and Postgres on 5432,
-all bound to localhost. `make dev` applies the migrations first. Ctrl+C stops
+all bound to localhost. Both apply the migrations first. Ctrl+C stops
 it, `make down` removes the containers and keeps the data.
 
 ```sh
@@ -44,6 +52,7 @@ make lint               # golangci-lint, ESLint, tsc, Prettier
 make gen                # query code, Go server and TS client (sqlc runs in Docker)
 make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
 make build              # api/bin/api and web/dist
+make seed               # the demo data alone; SEEDFLAGS=-scale=large for 1,000,000 leads
 make db-up              # only Postgres
 make                    # list every target
 ```
@@ -54,7 +63,7 @@ base components. It is left out of the production build.
 To run the API against a Postgres you already have:
 
 ```sh
-cp .env.example .env              # then set DATABASE_URL and JWT_SECRET
+cp .env.example .env              # then set DATABASE_URL and the two secrets
 export $(grep -v '^#' .env | xargs)
 make migrate
 cd api && go run ./cmd/api

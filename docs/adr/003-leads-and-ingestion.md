@@ -1,0 +1,64 @@
+# 003. Leads, events and ingestion
+
+Status: accepted, December 2026
+
+## Context
+
+Leads arrive from a form, from CSV files and from other systems that send them
+over HTTP. The funnel, the response times and the conversion rates all depend on
+when each lead reached each stage, so those times have to be right and stay
+right.
+
+## Decisions
+
+**Events are the source of truth.** `lead_events` gets one row per stage change
+and is never updated. `leads` repeats the current stage, the first contact and
+the closing time so that lists are fast. Both are written in one transaction, and
+the columns come from `domain.LeadState.Move`, the only place that knows the
+rules. An integration test works the columns out again from the events with SQL of
+its own and compares.
+
+**Stages only go forward.** A lead may skip stages, and won and lost are the end.
+Moving back would leave two times for one stage, and every report would have to
+pick one. The price is that a wrong click cannot be undone, so the web app asks
+first.
+
+**A CSV file has one time column per stage, not a stage column.** A stage without
+a time cannot become an event without making up the time.
+
+**Unknown source and partner names are errors.** Creating them on the fly would
+turn every typo into a new source, and the comparison between sources is the
+point of the product.
+
+**An import runs inside the request.** Up to 50,000 rows and 10 MB, in one
+transaction, with a dry run for the preview. A queue and a worker would need
+progress, retries and cleanup. They come with the worker for scheduled jobs.
+
+**Ingestion is all or nothing and safe to repeat.** A batch has up to 500 leads.
+The `Idempotency-Key` is stored in the same transaction as the leads, so a retry
+gets the first answer back and never adds a lead twice. Leads are inserted in
+the order of their `external_id`, otherwise two overlapping batches could wait
+for each other.
+
+**API keys are stored as a hash, signing secrets not at all.** A signing secret is
+derived from `DATA_SECRET` and the key, so a copy of the database is not enough
+to sign requests. The signature covers the time and the body. A key can be set to
+refuse unsigned requests.
+
+**Phone numbers are stored as a keyed hash.** That is enough to notice that two
+leads have the same contact. The number itself is kept only if the organization
+asks for it, and only for leads added after that.
+
+## Consequences
+
+- `DATA_SECRET` can never change without losing the link between old and new
+  phone numbers and breaking every signing secret.
+- Searching for part of a name reads the leads of the organization until a page
+  is full. With 600,000 leads in one organization, a search with few or no matches
+  took 0.7 to 3.9 seconds on my laptop. A trigram index would fix that and make
+  imports slower. I will decide when an organization gets near that size.
+- Every connection plans its queries anew (`plan_cache_mode`), because the plan
+  Postgres caches for lists with optional filters was up to a few thousand times
+  slower. That costs about a millisecond per query.
+- There is no rate limit on ingestion and imports yet, and stored idempotency
+  keys are never removed.
