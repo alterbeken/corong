@@ -84,6 +84,8 @@ func (h Auth) GetMe(ctx context.Context, _ oapi.GetMeRequestObject) (oapi.GetMeR
 			Slug:     p.OrgSlug,
 			Plan:     oapi.OrganizationPlan(p.OrgPlan),
 			Timezone: p.OrgTimezone,
+
+			StoreContactPhones: p.OrgStoreContactPhones,
 		},
 	}, nil
 }

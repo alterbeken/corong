@@ -72,9 +72,21 @@ func describe(f validator.FieldError) (code, message string) {
 	case "email":
 		return "invalid_email", "must be an email address"
 	case "min":
-		return "too_short", fmt.Sprintf("must be at least %s characters", f.Param())
+		switch f.Kind() {
+		case reflect.String:
+			return "too_short", fmt.Sprintf("must be at least %s characters", f.Param())
+		case reflect.Slice:
+			return "too_few", fmt.Sprintf("must have at least %s entries", f.Param())
+		}
+		return "out_of_range", "must be at least " + f.Param()
 	case "max":
-		return "too_long", fmt.Sprintf("must be at most %s characters", f.Param())
+		switch f.Kind() {
+		case reflect.String:
+			return "too_long", fmt.Sprintf("must be at most %s characters", f.Param())
+		case reflect.Slice:
+			return "too_many", fmt.Sprintf("must have at most %s entries", f.Param())
+		}
+		return "out_of_range", "must be at most " + f.Param()
 	}
 	return "invalid", "is not valid"
 }

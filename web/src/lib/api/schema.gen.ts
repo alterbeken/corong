@@ -189,6 +189,296 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/org/api-keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * API keys of the organization, newest first
+         * @description Needs the admin or owner role. Revoked keys stay in the list.
+         */
+        get: operations["listApiKeys"];
+        put?: never;
+        /**
+         * Create an API key for sending leads
+         * @description Needs the admin or owner role. The answer is the only time the key and its
+         *     signing secret are shown.
+         */
+        post: operations["createApiKey"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/api-keys/{api_key_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an API key
+         * @description Works at once. Needs the admin or owner role. Revoking a revoked key gives a 404.
+         */
+        delete: operations["revokeApiKey"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where leads come from, by name */
+        get: operations["listSources"];
+        put?: never;
+        /**
+         * Add a source
+         * @description Needs the admin or owner role. Names are unique, ignoring case.
+         */
+        post: operations["createSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sources/{source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a source or change its kind
+         * @description Needs the admin or owner role. Fields left out stay as they are.
+         */
+        patch: operations["updateSource"];
+        trace?: never;
+    };
+    "/api/v1/partners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Contractors, branches or staff who handle leads, by name */
+        get: operations["listPartners"];
+        put?: never;
+        /**
+         * Add a partner
+         * @description Needs the admin or owner role. Names are unique, ignoring case.
+         */
+        post: operations["createPartner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/partners/{partner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename a partner or switch it on or off
+         * @description Needs the admin or owner role. Fields left out stay as they are.
+         */
+        patch: operations["updatePartner"];
+        trace?: never;
+    };
+    "/api/v1/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One page of leads
+         * @description Ordered by when the lead came in. An ID of a source or partner that does not
+         *     exist gives an empty page.
+         */
+        get: operations["listLeads"];
+        put?: never;
+        /**
+         * Add a lead by hand
+         * @description Needs the admin or owner role. The lead starts in the stage new, with the current time.
+         */
+        post: operations["createLead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One lead and everything that happened to it */
+        get: operations["getLead"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete a lead and its events
+         * @description Needs the admin or owner role. Cannot be undone. The audit log keeps that it happened.
+         */
+        delete: operations["deleteLead"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a lead to another stage
+         * @description Needs the admin or owner role. A lead can skip stages and can be lost from any
+         *     of them. It cannot go back, and won or lost is final: that gives a 409.
+         */
+        post: operations["moveLead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ingest/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add leads from another system
+         * @description For machines. Takes an API key, not an access token. Either every lead in the
+         *     batch is accepted or none. Sources and partners are named and have to exist.
+         *     A lead whose external_id is already known is reported as a duplicate and
+         *     stays as it is.
+         *
+         *     Send a new Idempotency-Key for every batch and the same one when retrying it.
+         *     A retry gets the first answer again, with Idempotency-Replayed: true. The same
+         *     key with a different body gives a 409.
+         *
+         *     X-Corong-Signature is t=<unix seconds>,v1=<hex>, where v1 is the HMAC-SHA256
+         *     of "<t>.<body>" with the signing secret of the key. It is checked whenever it
+         *     is sent, and refused when t is more than 5 minutes off.
+         */
+        post: operations["ingestLeads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import leads from a CSV file
+         * @description Needs the admin or owner role. Rows that are fine are added, the others are
+         *     reported. The columns are those of /imports/template.csv, separated by commas
+         *     or semicolons, up to 10 MB and 50,000 rows. Times without an offset are in the
+         *     organization's timezone.
+         *
+         *     A file that added leads before gives a 409.
+         */
+        post: operations["createImport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/template.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An empty CSV file with the right columns
+         * @description Needs the admin or owner role.
+         */
+        get: operations["getImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The outcome of an import
+         * @description Needs the admin or owner role.
+         */
+        get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -233,6 +523,8 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            /** @description Whether phone numbers of leads are kept, or only a hash of them. */
+            store_contact_phones: boolean;
         };
         OrganizationUpdate: {
             /** @example Renovasi Rapi Bandung */
@@ -242,6 +534,8 @@ export interface components {
              * @example Asia/Makassar
              */
             timezone?: string;
+            /** @description Applies to leads added from now on. */
+            store_contact_phones?: boolean;
         };
         Member: {
             user: components["schemas"]["User"];
@@ -265,6 +559,263 @@ export interface components {
              * @example 900
              */
             expires_in: number;
+        };
+        /** @enum {string} */
+        Stage: "new" | "contacted" | "qualified" | "proposal" | "won" | "lost";
+        /** @enum {string} */
+        SourceKind: "website" | "whatsapp" | "referral" | "ads" | "other";
+        Source: {
+            /** Format: uuid */
+            id: string;
+            /** @example Iklan Instagram */
+            name: string;
+            kind: components["schemas"]["SourceKind"];
+        };
+        SourceList: {
+            items: components["schemas"]["Source"][];
+        };
+        SourceCreate: {
+            /** @example Iklan Instagram */
+            name: string;
+            kind: components["schemas"]["SourceKind"];
+        };
+        SourceUpdate: {
+            /** @example Iklan Instagram */
+            name?: string;
+            kind?: components["schemas"]["SourceKind"];
+        };
+        Partner: {
+            /** Format: uuid */
+            id: string;
+            /** @example Tukang Pak Darma */
+            name: string;
+            active: boolean;
+        };
+        PartnerList: {
+            items: components["schemas"]["Partner"][];
+        };
+        PartnerCreate: {
+            /** @example Tukang Pak Darma */
+            name: string;
+        };
+        PartnerUpdate: {
+            /** @example Tukang Pak Darma */
+            name?: string;
+            active?: boolean;
+        };
+        NamedRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        Lead: {
+            /** Format: uuid */
+            id: string;
+            /** @example WEB-2381 */
+            external_id: string | null;
+            /** @example Wahyu Prasetyo */
+            contact_name: string;
+            /**
+             * @description Digits with the country code, or masked for the viewer role.
+             * @example 6281234567890
+             */
+            contact_phone: string | null;
+            source: components["schemas"]["NamedRef"];
+            partner?: components["schemas"]["NamedRef"];
+            /**
+             * Format: int64
+             * @description Whole rupiah, null while it is not known.
+             * @example 1275000
+             */
+            value_idr: number | null;
+            stage: components["schemas"]["Stage"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            first_contacted_at: string | null;
+            /** Format: date-time */
+            closed_at: string | null;
+        };
+        LeadPage: {
+            items: components["schemas"]["Lead"][];
+            /** @description null on the last page. */
+            next_cursor: string | null;
+        };
+        LeadEvent: {
+            /** Format: int64 */
+            id: number;
+            stage_from?: components["schemas"]["Stage"];
+            stage_to: components["schemas"]["Stage"];
+            /** Format: date-time */
+            occurred_at: string;
+            /** @enum {string} */
+            actor_kind: "user" | "api_key" | "import";
+            /** @description Name of the person or API key, or of the imported file. */
+            actor_name: string;
+            /**
+             * Format: int64
+             * @description The value set with this move, if any.
+             */
+            value_idr: number | null;
+        };
+        LeadDetail: {
+            lead: components["schemas"]["Lead"];
+            events: components["schemas"]["LeadEvent"][];
+            /** @description Other leads in the organization with the same phone number. */
+            same_phone_leads: number;
+        };
+        LeadCreate: {
+            /** @example Wahyu Prasetyo */
+            contact_name: string;
+            /**
+             * @description Used to recognize the same contact. The number itself is only kept if
+             *     the organization has store_contact_phones on.
+             * @example 0812-3456-7890
+             */
+            contact_phone?: string;
+            /** Format: uuid */
+            source_id: string;
+            /** Format: uuid */
+            partner_id?: string;
+            /**
+             * Format: int64
+             * @description Whole rupiah. Leave it out while it is not known.
+             * @example 1275000
+             */
+            value_idr?: number;
+            /** @example WEB-2381 */
+            external_id?: string;
+        };
+        LeadMove: {
+            stage: components["schemas"]["Stage"];
+            /**
+             * Format: int64
+             * @description Whole rupiah. Leave it out while it is not known.
+             * @example 1275000
+             */
+            value_idr?: number;
+        };
+        IngestLead: {
+            /**
+             * @description ID of the lead in the other system. Without it, duplicates cannot be noticed.
+             * @example WEB-2381
+             */
+            external_id?: string;
+            /** @example Wahyu Prasetyo */
+            contact_name: string;
+            /**
+             * @description Used to recognize the same contact. The number itself is only kept if
+             *     the organization has store_contact_phones on.
+             * @example 0812-3456-7890
+             */
+            contact_phone?: string;
+            /**
+             * @description Name of an existing source, ignoring case.
+             * @example Website
+             */
+            source: string;
+            /**
+             * @description Name of an existing partner, ignoring case.
+             * @example Tukang Pak Darma
+             */
+            partner?: string;
+            /**
+             * Format: int64
+             * @example 1275000
+             */
+            value_idr?: number;
+            /**
+             * Format: date-time
+             * @description When the lead came in. Now, if left out.
+             */
+            created_at?: string;
+        };
+        IngestRequest: {
+            leads: components["schemas"]["IngestLead"][];
+        };
+        IngestResult: {
+            created: number;
+            duplicates: number;
+            /** @description In the order they were sent. */
+            leads: components["schemas"]["IngestedLead"][];
+        };
+        IngestedLead: {
+            /** @enum {string} */
+            status: "created" | "duplicate";
+            /**
+             * Format: uuid
+             * @description Only for a lead that was created.
+             */
+            id?: string;
+        };
+        ApiKey: {
+            /** Format: uuid */
+            id: string;
+            /** @example Formulir situs web */
+            name: string;
+            /**
+             * @description Start of the key, to tell keys apart.
+             * @example corong_k7f2mq9x
+             */
+            prefix: string;
+            require_signature: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        ApiKeyList: {
+            items: components["schemas"]["ApiKey"][];
+        };
+        ApiKeyCreate: {
+            /** @example Formulir situs web */
+            name: string;
+            /**
+             * @description Refuse requests without X-Corong-Signature.
+             * @default false
+             */
+            require_signature: boolean;
+        };
+        ApiKeyCreated: {
+            api_key: components["schemas"]["ApiKey"];
+            /** @description Send as a bearer token. It cannot be shown again. */
+            key: string;
+            /** @description Signs requests, see X-Corong-Signature. It cannot be shown again. */
+            signing_secret: string;
+        };
+        ImportJob: {
+            /**
+             * Format: uuid
+             * @description Missing in a preview.
+             */
+            id?: string;
+            /** @enum {string} */
+            status: "preview" | "completed";
+            filename: string;
+            total_rows: number;
+            ok_rows: number;
+            /** @description Rows whose external_id was already known. They were left out. */
+            duplicate_rows: number;
+            error_rows: number;
+            /** @description In the order of the file, 1,000 at most. */
+            errors: components["schemas"]["ImportError"][];
+            errors_truncated: boolean;
+            /**
+             * Format: date-time
+             * @description Missing in a preview.
+             */
+            created_at?: string;
+        };
+        ImportError: {
+            /** @description Line in the file, as a spreadsheet counts them. The header is 1. */
+            row: number;
+            /** @example contacted_at */
+            field: string;
+            /** @example invalid_time */
+            code: string;
+            message: string;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -325,6 +876,29 @@ export interface components {
         Client: string;
         /** @description Set by register, login and refresh. */
         RefreshCookie: string;
+        LeadId: string;
+        SourceId: string;
+        PartnerId: string;
+        ApiKeyId: string;
+        ImportId: string;
+        FilterSourceId: string;
+        FilterPartnerId: string;
+        Stage: components["schemas"]["Stage"];
+        /** @description First day to include, in the organization's timezone. */
+        FromDate: string;
+        /** @description Last day to include, in the organization's timezone. */
+        ToDate: string;
+        /** @description Part of a contact name or external ID, or a whole phone number. */
+        Search: string;
+        /** @description By created_at. A minus sign means newest first, which is the default. */
+        LeadSort: "-created_at" | "created_at";
+        Limit: number;
+        /** @description next_cursor of the previous page, with the same filters and sort. */
+        Cursor: string;
+        IdempotencyKey: string;
+        Signature: string;
+        /** @description Only check the file. */
+        DryRun: boolean;
     };
     requestBodies: never;
     headers: never;
@@ -564,6 +1138,503 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+        };
+    };
+    listApiKeys: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All keys, without the keys themselves */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    createApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApiKeyCreate"];
+            };
+        };
+        responses: {
+            /** @description The new key */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiKeyCreated"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    revokeApiKey: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                api_key_id: components["parameters"]["ApiKeyId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    listSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    createSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceCreate"];
+            };
+        };
+        responses: {
+            /** @description The new source */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    updateSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: components["parameters"]["SourceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourceUpdate"];
+            };
+        };
+        responses: {
+            /** @description The source after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listPartners: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All partners, inactive ones too */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+        };
+    };
+    createPartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerCreate"];
+            };
+        };
+        responses: {
+            /** @description The new partner */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Partner"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    updatePartner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                partner_id: components["parameters"]["PartnerId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PartnerUpdate"];
+            };
+        };
+        responses: {
+            /** @description The partner after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Partner"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    listLeads: {
+        parameters: {
+            query?: {
+                stage?: components["parameters"]["Stage"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description First day to include, in the organization's timezone. */
+                from?: components["parameters"]["FromDate"];
+                /** @description Last day to include, in the organization's timezone. */
+                to?: components["parameters"]["ToDate"];
+                /** @description Part of a contact name or external ID, or a whole phone number. */
+                q?: components["parameters"]["Search"];
+                /** @description By created_at. A minus sign means newest first, which is the default. */
+                sort?: components["parameters"]["LeadSort"];
+                limit?: components["parameters"]["Limit"];
+                /** @description next_cursor of the previous page, with the same filters and sort. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of leads */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadCreate"];
+            };
+        };
+        responses: {
+            /** @description The new lead */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lead with its events, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    deleteLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+        };
+    };
+    moveLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadMove"];
+            };
+        };
+        responses: {
+            /** @description The lead after the move */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    ingestLeads: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                "X-Corong-Signature"?: components["parameters"]["Signature"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IngestRequest"];
+            };
+        };
+        responses: {
+            /** @description The batch was accepted */
+            200: {
+                headers: {
+                    /** @description true when this answer was given before */
+                    "Idempotency-Replayed"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    createImport: {
+        parameters: {
+            query?: {
+                /** @description Only check the file. */
+                dry_run?: components["parameters"]["DryRun"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description With dry_run, what the import would do. Nothing is saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            /** @description The finished import */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            413: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The header line */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+        };
+    };
+    getImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The import */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportJob"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
         };
     };
 }
