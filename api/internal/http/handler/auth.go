@@ -29,6 +29,7 @@ func (h Auth) Register(ctx context.Context, req oapi.RegisterRequestObject) (oap
 		DisplayName:      req.Body.DisplayName,
 		OrganizationName: req.Body.OrganizationName,
 		UserAgent:        middleware.UserAgentFrom(ctx),
+		PreviousToken:    cookieValue(req.Params.CorongRefresh),
 	})
 	if err != nil {
 		return nil, err
@@ -37,7 +38,12 @@ func (h Auth) Register(ctx context.Context, req oapi.RegisterRequestObject) (oap
 }
 
 func (h Auth) Login(ctx context.Context, req oapi.LoginRequestObject) (oapi.LoginResponseObject, error) {
-	s, err := h.auth.Login(ctx, req.Body.Email, req.Body.Password, middleware.UserAgentFrom(ctx))
+	s, err := h.auth.Login(ctx, service.Credentials{
+		Email:         req.Body.Email,
+		Password:      req.Body.Password,
+		UserAgent:     middleware.UserAgentFrom(ctx),
+		PreviousToken: cookieValue(req.Params.CorongRefresh),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -56,10 +62,8 @@ func (h Auth) Refresh(ctx context.Context, req oapi.RefreshRequestObject) (oapi.
 }
 
 func (h Auth) Logout(ctx context.Context, req oapi.LogoutRequestObject) (oapi.LogoutResponseObject, error) {
-	if req.Params.CorongRefresh != nil {
-		if err := h.auth.Logout(ctx, *req.Params.CorongRefresh); err != nil {
-			return nil, err
-		}
+	if err := h.auth.Logout(ctx, cookieValue(req.Params.CorongRefresh)); err != nil {
+		return nil, err
 	}
 	// A negative MaxAge deletes the cookie.
 	cleared := newRefreshCookie("", -time.Second)
@@ -82,6 +86,13 @@ func (h Auth) GetMe(ctx context.Context, _ oapi.GetMeRequestObject) (oapi.GetMeR
 			Timezone: p.OrgTimezone,
 		},
 	}, nil
+}
+
+func cookieValue(v *string) string {
+	if v == nil {
+		return ""
+	}
+	return *v
 }
 
 func signedIn(s service.IssuedTokens) oapi.SignedInJSONResponse {

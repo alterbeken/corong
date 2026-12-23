@@ -58,6 +58,15 @@ type Registration struct {
 	DisplayName      string
 	OrganizationName string
 	UserAgent        string
+	// PreviousToken is the refresh token the browser still held, if any.
+	PreviousToken string
+}
+
+type Credentials struct {
+	Email         string
+	Password      string
+	UserAgent     string
+	PreviousToken string
 }
 
 type IssuedTokens struct {
@@ -100,6 +109,9 @@ func (s *Auth) Register(ctx context.Context, r Registration) (IssuedTokens, erro
 		if err != nil {
 			return fmt.Errorf("create membership: %w", err)
 		}
+		if err := endSession(ctx, q, r.PreviousToken, now); err != nil {
+			return err
+		}
 		issued, err = s.startSession(ctx, q, orgID, userID, r.UserAgent, now)
 		return err
 	})
@@ -126,8 +138,8 @@ func createOrganization(ctx context.Context, q *queries.Queries, id domain.OrgID
 	return errors.New("create organization: no free slug")
 }
 
-func (s *Auth) Login(ctx context.Context, email, password, userAgent string) (IssuedTokens, error) {
-	user, err := s.Store.GetUserByEmail(ctx, email)
+func (s *Auth) Login(ctx context.Context, c Credentials) (IssuedTokens, error) {
+	user, err := s.Store.GetUserByEmail(ctx, c.Email)
 	known := err == nil
 	if err != nil && !repo.IsNotFound(err) {
 		return IssuedTokens{}, fmt.Errorf("get user: %w", err)
@@ -137,7 +149,7 @@ func (s *Auth) Login(ctx context.Context, email, password, userAgent string) (Is
 	if known {
 		hash = user.PasswordHash
 	}
-	match, err := auth.VerifyPassword(hash, password)
+	match, err := auth.VerifyPassword(hash, c.Password)
 	if err != nil {
 		return IssuedTokens{}, fmt.Errorf("verify password: %w", err)
 	}
@@ -158,7 +170,10 @@ func (s *Auth) Login(ctx context.Context, email, password, userAgent string) (Is
 		if err := q.SetLastLogin(ctx, queries.SetLastLoginParams{ID: user.ID, LastLoginAt: now}); err != nil {
 			return fmt.Errorf("set last login: %w", err)
 		}
-		issued, err = s.startSession(ctx, q, member.OrgID, user.ID, userAgent, now)
+		if err := endSession(ctx, q, c.PreviousToken, now); err != nil {
+			return err
+		}
+		issued, err = s.startSession(ctx, q, member.OrgID, user.ID, c.UserAgent, now)
 		return err
 	})
 	return issued, err
@@ -256,15 +271,25 @@ func (s *Auth) Logout(ctx context.Context, token string) error {
 	defer cancel()
 
 	return s.Store.InTx(ctx, func(q *queries.Queries) error {
-		session, err := q.LockSessionByToken(ctx, auth.HashRefreshToken(token))
-		if repo.IsNotFound(err) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("lock session: %w", err)
-		}
-		return revoke(ctx, q, session, revokedByLogout, s.Now())
+		return endSession(ctx, q, token, s.Now())
 	})
+}
+
+// endSession signs out the browser that holds token. Signing in calls it too:
+// the new cookie replaces the old one, so nobody would ever present the old
+// token again, and a stolen copy of it would go unnoticed.
+func endSession(ctx context.Context, q *queries.Queries, token string, now time.Time) error {
+	if token == "" {
+		return nil
+	}
+	session, err := q.LockSessionByToken(ctx, auth.HashRefreshToken(token))
+	if repo.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("lock session: %w", err)
+	}
+	return revoke(ctx, q, session, revokedByLogout, now)
 }
 
 // detach keeps a closed tab from rolling back a revocation. Someone who signs

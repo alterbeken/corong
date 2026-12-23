@@ -56,7 +56,8 @@ export interface paths {
         /**
          * Create an account and its organization
          * @description Creates the organization, the user and the owner membership together,
-         *     then signs the user in. The refresh token is only sent as a cookie.
+         *     then signs the user in. The refresh token is only sent as a cookie. If the
+         *     browser still had a session, that one is revoked.
          */
         post: operations["register"];
         delete?: never;
@@ -77,7 +78,8 @@ export interface paths {
         /**
          * Sign in
          * @description Opens the organization the user joined first. An unknown email and a
-         *     wrong password give the same answer.
+         *     wrong password give the same answer. If the browser still had a session,
+         *     that one is revoked.
          */
         post: operations["login"];
         delete?: never;
@@ -384,7 +386,10 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
         };
         requestBody: {
             content: {
@@ -402,7 +407,10 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
-            cookie?: never;
+            cookie?: {
+                /** @description Set by register, login and refresh. */
+                corong_refresh?: components["parameters"]["RefreshCookie"];
+            };
         };
         requestBody: {
             content: {

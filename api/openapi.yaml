@@ -49,9 +49,12 @@ paths:
       summary: Create an account and its organization
       description: |
         Creates the organization, the user and the owner membership together,
-        then signs the user in. The refresh token is only sent as a cookie.
+        then signs the user in. The refresh token is only sent as a cookie. If the
+        browser still had a session, that one is revoked.
       tags: [auth]
       security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
       requestBody:
         required: true
         content:
@@ -71,9 +74,12 @@ paths:
       summary: Sign in
       description: |
         Opens the organization the user joined first. An unknown email and a
-        wrong password give the same answer.
+        wrong password give the same answer. If the browser still had a session,
+        that one is revoked.
       tags: [auth]
       security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
       requestBody:
         required: true
         content:
