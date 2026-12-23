@@ -1,7 +1,7 @@
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form'
 
-import { ApiError } from '../../lib/api/errors'
-import { t, type MessageKey } from '../../lib/i18n'
+import { ApiError } from './errors'
+import { t, type MessageKey } from '../i18n'
 
 // The codes the API gives for a rejected field.
 const fieldMessages: Partial<Record<string, MessageKey>> = {
@@ -10,6 +10,11 @@ const fieldMessages: Partial<Record<string, MessageKey>> = {
   too_short: 'field.passwordTooShort',
   too_long: 'field.tooLong',
   too_common: 'field.passwordTooCommon',
+  taken: 'field.taken',
+  invalid_phone: 'field.invalidPhone',
+  out_of_range: 'field.outOfRange',
+  unknown_source: 'field.pickOne',
+  unknown_partner: 'field.pickOne',
 }
 
 // Puts the API's objections next to their fields. Returns false if there was

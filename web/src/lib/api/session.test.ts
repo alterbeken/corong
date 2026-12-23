@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeApi, owner, password } from '../../test/fakeApi'
 import { apiUrl, server } from '../../test/server'
-import { createApi } from './client'
+import { createApi, type Api } from './client'
 import { ApiError } from './errors'
+import { sessionHeader, SessionChangedError } from './session'
 
 const credentials = { email: owner.user.email, password }
 
@@ -159,7 +160,10 @@ describe('an expired access token', () => {
     )
 
     fake.expireAccessTokens()
-    await api.PATCH('/api/v1/org', { body: { name: 'Renovasi Rapi Bandung' } })
+    await api.PATCH('/api/v1/org', {
+      headers: { [sessionHeader]: session.id() },
+      body: { name: 'Renovasi Rapi Bandung' },
+    })
 
     expect(names).toEqual([{ name: 'Renovasi Rapi Bandung' }])
   })
@@ -174,6 +178,91 @@ describe('an expired access token', () => {
 
     expect(response.status).toBe(401)
     expect(session.current()).toEqual({ status: 'signedOut', reason: 'expired' })
+  })
+})
+
+describe('a change from a page', () => {
+  // Counts what reaches the API, and in whose name it is accepted.
+  function watchChanges() {
+    const seen: { page: string | null; accepted: string | undefined }[] = []
+    server.use(
+      http.patch(apiUrl('/api/v1/org'), ({ request }) => {
+        const accepted = fake.sessionOf(request)?.me.user.email
+        seen.push({ page: request.headers.get(sessionHeader), accepted })
+        return accepted === undefined
+          ? new HttpResponse(null, { status: 401 })
+          : HttpResponse.json(owner.organization)
+      }),
+    )
+    return seen
+  }
+  const rename = (api: Api, page: string | undefined) =>
+    api.PATCH('/api/v1/org', {
+      headers: { [sessionHeader]: page },
+      body: { name: 'Renovasi Rapi Bandung' },
+    })
+
+  it('carries the session the page was loaded in', async () => {
+    fake.signedInBefore()
+    const seen = watchChanges()
+    const { api, session } = createApi()
+    await session.start()
+    await rename(api, session.id())
+
+    expect(seen).toEqual([{ page: session.id(), accepted: owner.user.email }])
+  })
+
+  it('is not sent once this tab has another session', async () => {
+    fake.signedInBefore()
+    const seen = watchChanges()
+    const { api, session } = createApi()
+    await session.start()
+    const page = session.id()
+    fake.me = neighbour
+    await session.signIn({ email: neighbour.user.email, password })
+
+    await expect(rename(api, page)).rejects.toBeInstanceOf(SessionChangedError)
+    expect(seen).toEqual([])
+  })
+
+  it('is never accepted for the person who signed in from another tab', async () => {
+    fake.signedInBefore()
+    const seen = watchChanges()
+    const { api, session } = createApi()
+    await session.start()
+    const page = session.id()
+    fake.me = neighbour
+    await createApi().session.signIn({ email: neighbour.user.email, password })
+
+    const { response } = await rename(api, page)
+    expect(response.status).toBe(401)
+    expect(seen).toEqual([{ page, accepted: undefined }])
+    // By now the tab knows about the new session, so nothing leaves it.
+    await expect(rename(api, page)).rejects.toBeInstanceOf(SessionChangedError)
+    expect(seen).toHaveLength(1)
+  })
+
+  it('is not sent after a sign-out', async () => {
+    fake.signedInBefore()
+    const seen = watchChanges()
+    const { api, session } = createApi()
+    await session.start()
+    const page = session.id()
+    await session.signOut()
+
+    await expect(rename(api, page)).rejects.toBeInstanceOf(SessionChangedError)
+    expect(seen).toEqual([])
+  })
+
+  it('cannot forget to say which session it is for', async () => {
+    fake.signedInBefore()
+    const seen = watchChanges()
+    const { api } = createApi()
+
+    await expect(api.PATCH('/api/v1/org', { body: { name: 'Lain' } })).rejects.toThrow(
+      'does not say which session',
+    )
+    expect(seen).toEqual([])
   })
 })
 
