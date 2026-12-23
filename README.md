@@ -37,10 +37,14 @@ make install            # Go modules and npm packages, for the targets below
 make test               # unit tests, API and web
 make test-integration   # Go tests that start their own Postgres in Docker
 make lint               # golangci-lint, ESLint, tsc, Prettier
+make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
 make build              # api/bin/api and web/dist
 make db-up              # only Postgres
 make                    # list every target
 ```
+
+The dev server also has http://localhost:5173/styleguide with the colors, type and
+base components. It is left out of the production build.
 
 To run the API against a Postgres you already have:
 
