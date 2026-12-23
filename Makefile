@@ -87,7 +87,7 @@ test: ## Run Go and web unit tests
 
 .PHONY: test-integration
 test-integration: ## Run Go tests that start Postgres in Docker
-	cd api && go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
+	cd api && GOOSE_VERSION=$(GOOSE_VERSION) go test $(GOTESTFLAGS) -tags=integration -run Postgres ./...
 
 .PHONY: shots
 shots: ## Save screenshots of the web pages at three widths to web/.shots
