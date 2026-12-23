@@ -11,11 +11,14 @@ import (
 )
 
 type Organizations struct {
-	store *repo.Store
+	store     *repo.Store
+	timezones map[string]bool
 }
 
-func NewOrganizations(store *repo.Store) *Organizations {
-	return &Organizations{store: store}
+// NewOrganizations takes the timezones from Postgres, because it does the date
+// math. Go knows names that the Postgres image does not have, such as US/Pacific.
+func NewOrganizations(store *repo.Store, timezones map[string]bool) *Organizations {
+	return &Organizations{store: store, timezones: timezones}
 }
 
 func (s *Organizations) Get(ctx context.Context, actor domain.Actor) (queries.Organization, error) {
@@ -39,16 +42,8 @@ func (s *Organizations) Update(ctx context.Context, actor domain.Actor, c Organi
 	if err := actor.Require(domain.PermOrgUpdate); err != nil {
 		return queries.Organization{}, err
 	}
-	if c.Timezone != nil {
-		// Postgres is asked because it does the date math. Go knows names that
-		// the Postgres image does not have, such as US/Pacific.
-		known, err := s.store.TimezoneExists(ctx, *c.Timezone)
-		if err != nil {
-			return queries.Organization{}, fmt.Errorf("check timezone: %w", err)
-		}
-		if !known {
-			return queries.Organization{}, domain.Invalid("timezone", "unknown_timezone", "must be an IANA timezone such as Asia/Jakarta")
-		}
+	if c.Timezone != nil && !s.timezones[*c.Timezone] {
+		return queries.Organization{}, domain.Invalid("timezone", "unknown_timezone", "must be an IANA timezone such as Asia/Jakarta")
 	}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)

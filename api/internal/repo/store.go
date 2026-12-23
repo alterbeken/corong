@@ -4,6 +4,7 @@ package repo
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -28,11 +29,26 @@ func (s *Store) InTx(ctx context.Context, fn func(q *queries.Queries) error) err
 	})
 }
 
-// TimezoneExists is written by hand because sqlc does not know the system view.
-func (s *Store) TimezoneExists(ctx context.Context, name string) (bool, error) {
-	var exists bool
-	err := s.pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_timezone_names WHERE name = $1)", name).Scan(&exists)
-	return exists, err
+// Timezones returns the names Postgres can use in AT TIME ZONE. Three entries
+// are left out because they are not places: two depend on how the server is set
+// up, and Factory stands for "not configured". The view reads files on every
+// query, so call this once. It is written by hand because sqlc does not know
+// the view.
+func (s *Store) Timezones(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.pool.Query(ctx,
+		"SELECT name FROM pg_timezone_names WHERE name NOT IN ('localtime', 'posixrules', 'Factory')")
+	if err != nil {
+		return nil, fmt.Errorf("list timezones: %w", err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("list timezones: %w", err)
+	}
+	known := make(map[string]bool, len(names))
+	for _, name := range names {
+		known[name] = true
+	}
+	return known, nil
 }
 
 func IsNotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
