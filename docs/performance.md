@@ -122,8 +122,9 @@ same laptop with both indexes, each into a new and empty database:
 | All columns except `lost_at`, five events per lead | 12.2 | 11.9 | 12.3 |
 
 Nothing else was running, and I did not measure imports into a database that already has
-a million leads. `IMPORT_MAX_ROWS` changes the limit. Whoever raises it should measure
-again.
+a million leads. There it can still get close to 50 seconds: see the 8 to 40 seconds for
+adding 20,000 leads above. `IMPORT_MAX_ROWS` changes the limit. Whoever raises it should
+measure again.
 
 ## What I changed
 
