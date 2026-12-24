@@ -98,6 +98,11 @@ jobs:
           DATABASE_URL: postgres://corong:corong@localhost:5432/corong?sslmode=disable
       - run: docker compose up --build --detach --wait
       - run: make e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-traces
+          path: web/test-results
 
   generated:
     runs-on: ubuntu-latest
