@@ -1,0 +1,127 @@
+# How the reports count
+
+The reports are below `/api/v1/analytics`. The queries are in
+`api/db/queries/analytics.sql`, and the tests in
+`api/internal/http/handler/analytics_integration_test.go` check every number
+against 14 leads that can be counted by hand.
+
+## Which leads a report is about
+
+A report is about the leads that **came in** from `from` to `to`, both days
+included, as those leads are now. A lead that came in on 9 March and was won on
+2 April belongs to March, and so does its revenue. This is not the revenue of the
+deals closed in March.
+
+I count this way so that all numbers of a report are about the same leads: the
+funnel, the win rate and the revenue add up. The price is that a recent period
+looks worse than it will in the end, because many of its leads are still open.
+That also holds for the comparison with the previous period, whose leads have had
+more time.
+
+- Days, weeks and hours are those of the organization's timezone. Weeks start on
+  Monday.
+- `source_id` and `partner_id` narrow the report down. An ID from another
+  organization gives a report about no leads.
+- `compare=previous` adds the same numbers for as many days right before `from`.
+- A period has at most 731 days.
+- A rate is a fraction of 1. It is `null` when there is nothing to divide by,
+  because 0 would say that nothing succeeded.
+
+## The numbers
+
+| Number | What is counted | What is not |
+| --- | --- | --- |
+| Leads | Every lead that came in during the period | Deleted leads |
+| Contacted | Leads with a first contact, also if they were lost later | Leads lost without one |
+| Qualified | Leads that got to qualified or further, also if they were lost later | Leads lost before that |
+| Won, lost | Leads that are in that stage now | |
+| Win rate | Won / all leads | |
+| Closed win rate | Won / (won + lost) | Leads that are still open |
+| Revenue | The value of won leads | Won leads without a known value. `won_without_value` says how many there are |
+| Median time to contact | Contacted leads | Leads nobody has contacted |
+
+### Why there are two win rates
+
+The plain win rate counts every open lead as not won. Two weeks into a month most
+leads are still open, so it is low however well things go, and it keeps rising
+for weeks after the period is over.
+
+The closed win rate only looks at leads that have an outcome, so open leads do
+not pull it down. It has a weakness of its own: if leads are lost faster than
+they are won, or the other way round, the first outcomes of a new period are not
+typical for the rest. It is `null` until the first lead is won or lost.
+
+The overview and the breakdown have both. When they are far apart, many leads are
+still open.
+
+### Time to contact
+
+This is the time from when the lead came in to the first stage after new, other
+than lost. It is the same as "Kontak pertama" on the lead pages. Skipping to a
+later stage counts as contact, because nobody qualifies or wins a lead without
+talking to them. Losing one does not.
+
+A lead nobody contacted has no time to contact. It is left out of the median and
+the p90 instead of counting as zero or as a very long wait. A partner who answers
+three leads quickly and ignores thirty therefore has a good median, so the
+response time report has `not_contacted` next to it. Median and p90 are
+interpolated: between 30 and 120 minutes the median is 75.
+
+## The reports
+
+**Funnel.** `reached` counts the leads that got at least that far. The leads that
+got no further are either lost (`lost_here`) or still in that stage
+(`open_here`), so `reached` minus those two is `reached` of the next stage.
+
+**Timeseries.** One number of the overview per day, week or month. Every bucket
+of the period is there, also without leads. The first and last one are cut to the
+period, so a first week that starts on a Thursday is shorter and lower.
+
+**Breakdown.** The main numbers of the overview per source or partner. Sources and partners without
+leads in the period are left out. Leads without a partner are one item with a
+`null` id. `share` is the part of the leads in the report, after the filters.
+
+**Response time.** Leads grouped by their time to contact: up to 5 minutes, 15
+minutes, 1 hour, 4 hours, 24 hours, and longer. A lead that waited exactly 4
+hours is in the group that starts at 4 hours. A higher win rate among quick
+answers does not prove that being quick is the reason.
+
+**Heatmap.** Leads by weekday and hour of arrival, always 168 cells. When the
+clocks go back, one hour happens twice and both are counted in the same cell.
+
+**Cohorts.** The leads of one week, and how many were won within 7, 14 and 30
+days. A day is 24 hours counted from when each lead came in. `count` is the
+number so far. `share` stays `null` until the last moment of the week is that many
+days ago, because a young week would look worse than it is.
+
+## A known gap
+
+Where the clocks go back at midnight, 0:00 happens twice that day, and the
+reports start the day at the second one. A period that begins or ends on such a
+day misses an hour of leads or has one too many. In the time series and the cohorts
+the first of the two hours counts for the day before. The filter on the list of
+leads starts the day at the second one too.
+
+I went through every timezone in the Postgres image (tzdata 2026f) from 2020 to
+2037. From 2024 on this happens only in the Azores and in Havana, on at most one
+day a year. In the years before there are a few more, such as Amman and Gaza until
+2021 and Scoresbysund until 2023. Governments change these rules, sometimes at
+short notice: in that data Cuba does not turn its clocks back in 2026. Indonesia
+does not change its clocks, so it never happens there.
+
+## Two decisions behind the queries
+
+**A skipped stage counts as passed.** A lead that goes from contacted straight to
+won is counted under qualified and proposal too. Otherwise the funnel could get
+wider further down, and a team that does not record every step would seem to lose
+people at stages it never uses. The price is that the funnel cannot show how
+often a stage is skipped. For a lost lead the stage it was lost from counts, and
+that is only in its last event.
+
+**Time to contact and cohorts read the columns on `leads`, not `lead_events`.**
+The events are the source of truth, but `first_contacted_at` and `closed_at`
+repeat what they say and are written in the same transaction. Reading them saves
+joining several rows per lead. It is only right as long as the two cannot
+disagree, and `TestPostgresLeadColumnsFollowEvents` checks that: it works the
+columns out again from the events, for leads added by hand, by API and by import.
+Without that test I would read the events.

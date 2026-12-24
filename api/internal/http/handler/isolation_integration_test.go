@@ -34,13 +34,16 @@ type tenantRequest struct {
 	body  any
 	// Set for the operations that take an API key instead of an access token.
 	key string
-	// The answer when an ID belongs to another organization.
+	// The answer when an ID belongs to another organization. If that is a 200, no
+	// lead may be in it, and leads says how many there are.
 	foreign int
+	leads   func(answer map[string]any) float64
 }
 
 // tenantRequests has every tenant operation that takes an ID, a body or an API
 // key. The test reads from openapi.yaml which inputs are IDs, and fails for an
-// operation that is missing here or does not fill in one of them.
+// operation that is missing here or does not fill in one of them. An operation
+// with more than one query has an entry for each, with a word after its name.
 var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"UpdateOrganization": func(own fixtures) tenantRequest {
 		return tenantRequest{body: map[string]any{"name": "Nama Baru " + own.slug, "timezone": "Asia/Jayapura"}}
@@ -65,7 +68,10 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	},
 	// A filter that matches nothing is an empty page, not an error.
 	"ListLeads": func(own fixtures) tenantRequest {
-		return tenantRequest{query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK}
+		return tenantRequest{
+			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
+			leads: func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
+		}
 	},
 	"CreateLead": func(own fixtures) tenantRequest {
 		return tenantRequest{foreign: http.StatusUnprocessableEntity, body: map[string]any{
@@ -102,6 +108,66 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetImport": func(own fixtures) tenantRequest {
 		return tenantRequest{path: map[string]string{"import_id": own.imported}, foreign: http.StatusNotFound}
 	},
+	"GetOverview": func(own fixtures) tenantRequest {
+		return reportRequest(own, func(current map[string]any) float64 { return current["leads"].(float64) })
+	},
+	"GetFunnel": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("stages", "reached"))
+	},
+	"GetTimeseries": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("buckets", "value"), "granularity", "day", "metric", "leads")
+	},
+	"GetTimeseries median": func(own fixtures) tenantRequest {
+		return reportRequest(own, bucketsWithValue, "granularity", "day", "metric", "median_seconds_to_contact")
+	},
+	"GetBreakdown": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("items", "leads"), "by", "source")
+	},
+	"GetBreakdown partner": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("items", "leads"), "by", "partner")
+	},
+	"GetResponseTime": func(own fixtures) tenantRequest {
+		return reportRequest(own, func(current map[string]any) float64 { return current["leads"].(float64) })
+	},
+	"GetHeatmap": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("cells", "leads"))
+	},
+	"GetCohorts": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("cohorts", "leads"))
+	},
+}
+
+// reportRequest filters a report by both IDs, over a period that has the leads
+// of every fixture.
+func reportRequest(own fixtures, leads func(current map[string]any) float64, params ...string) tenantRequest {
+	query := map[string]string{"source_id": own.source, "partner_id": own.partner, "from": "2026-01-01", "to": "2026-03-31"}
+	for i := 0; i < len(params); i += 2 {
+		query[params[i]] = params[i+1]
+	}
+	return tenantRequest{query: query, foreign: http.StatusOK, leads: func(answer map[string]any) float64 {
+		return leads(answer["current"].(map[string]any))
+	}}
+}
+
+// total adds up one field of every item in a list.
+func total(list, field string) func(map[string]any) float64 {
+	return func(current map[string]any) float64 {
+		sum := 0.0
+		for _, item := range current[list].([]any) {
+			sum += item.(map[string]any)[field].(float64)
+		}
+		return sum
+	}
+}
+
+func bucketsWithValue(current map[string]any) float64 {
+	found := 0.0
+	for _, bucket := range current["buckets"].([]any) {
+		if bucket.(map[string]any)["value"] != nil {
+			found++
+		}
+	}
+	return found
 }
 
 type tenant struct {
@@ -123,6 +189,8 @@ func (a *testAPI) newFixtures(own tenant) fixtures {
 	f.lead = a.newLead(own.access, f.source, map[string]any{
 		"contact_name": "Prospek " + mark, "partner_id": f.partner, "external_id": mark, "contact_phone": "0812-3456-7890",
 	})
+	// Contacted, or reports about the time to contact would have nothing to show.
+	a.must(http.StatusCreated, a.post(leadsPath+"/"+f.lead+"/events", own.access, map[string]any{"stage": "contacted"}))
 	f.key = a.newKey(own.access, false)
 	report := a.must(http.StatusCreated, a.post(importsPath, own.access, csvFile{
 		mark + ".csv", "created_at,contact_name,source\n2026-01-05,Impor " + mark + ",Website\n",
@@ -159,45 +227,63 @@ func TestPostgresTenantIsolation(t *testing.T) {
 				if public {
 					return
 				}
-				newRequest, listed := tenantRequests[op.OperationID]
+				requests := requestsFor(op.OperationID)
 				ids := idInputs(item, op)
-				if !listed {
+				if len(requests) == 0 {
 					require.Empty(t, ids, "add this operation to tenantRequests")
 					require.Nil(t, op.RequestBody, "add this operation to tenantRequests")
-					newRequest = func(fixtures) tenantRequest { return tenantRequest{} }
+					requests[op.OperationID] = func(fixtures) tenantRequest { return tenantRequest{} }
 				}
 
-				for i, own := range tenants {
-					other := tenants[1-i]
-					t.Run("as "+own.slug, func(t *testing.T) {
-						request := newRequest(a.newFixtures(own))
-						anonymous := a.send(method, path, request, "")
-						assert.Equal(t, http.StatusUnauthorized, anonymous.Code, "without a token")
+				for name, newRequest := range requests {
+					t.Run(name, func(t *testing.T) { a.checkIsolation(t, tenants, method, path, ids, newRequest) })
+				}
+			})
+		}
+	}
+}
 
-						a.newFixtures(other)
-						rec := a.sendAs(t, own, other, method, path, request)
-						assert.Less(t, rec.Code, 300, "the call has to work, or it proves nothing: %s", rec.Body)
-					})
-					for _, id := range ids {
-						t.Run(id.String()+" of "+other.slug, func(t *testing.T) {
-							theirs := newRequest(a.newFixtures(other))
-							mixed := id.replace(t, newRequest(a.newFixtures(own)), theirs)
+// requestsFor finds the entries of one operation in tenantRequests.
+func requestsFor(operation string) map[string]func(own fixtures) tenantRequest {
+	found := map[string]func(own fixtures) tenantRequest{}
+	for name, newRequest := range tenantRequests {
+		if id, _, _ := strings.Cut(name, " "); id == operation {
+			found[name] = newRequest
+		}
+	}
+	return found
+}
 
-							ownBefore := a.tenantRows(own.id)
-							rec := a.sendAs(t, own, other, method, path, mixed)
-							assert.Equal(t, mixed.foreign, rec.Code, rec.Body)
-							assert.Equal(t, ownBefore, a.tenantRows(own.id), "rows of the caller's organization changed")
-							if mixed.foreign == http.StatusOK {
-								assert.Empty(t, decode(t, rec)["items"])
-							}
+func (a *testAPI) checkIsolation(t *testing.T, tenants []tenant, method, path string, ids []idInput, newRequest func(own fixtures) tenantRequest) {
+	t.Helper()
+	for i, own := range tenants {
+		other := tenants[1-i]
+		t.Run("as "+own.slug, func(t *testing.T) {
+			request := newRequest(a.newFixtures(own))
+			anonymous := a.send(method, path, request, "")
+			assert.Equal(t, http.StatusUnauthorized, anonymous.Code, "without a token")
 
-							control := a.send(method, path, theirs, other.access)
-							assert.Less(t, control.Code, 300, "the ID has to work for its own organization: %s", control.Body)
-							if mixed.foreign == http.StatusOK {
-								assert.NotEmpty(t, decode(t, control)["items"], "the ID has to match something for its own organization")
-							}
-						})
-					}
+			a.newFixtures(other)
+			rec := a.sendAs(t, own, other, method, path, request)
+			assert.Less(t, rec.Code, 300, "the call has to work, or it proves nothing: %s", rec.Body)
+		})
+		for _, id := range ids {
+			t.Run(id.String()+" of "+other.slug, func(t *testing.T) {
+				theirs := newRequest(a.newFixtures(other))
+				mixed := id.replace(t, newRequest(a.newFixtures(own)), theirs)
+
+				ownBefore := a.tenantRows(own.id)
+				rec := a.sendAs(t, own, other, method, path, mixed)
+				require.Equal(t, mixed.foreign, rec.Code, rec.Body)
+				assert.Equal(t, ownBefore, a.tenantRows(own.id), "rows of the caller's organization changed")
+				if mixed.foreign == http.StatusOK {
+					assert.Zero(t, mixed.leads(decode(t, rec)))
+				}
+
+				control := a.send(method, path, theirs, other.access)
+				assert.Less(t, control.Code, 300, "the ID has to work for its own organization: %s", control.Body)
+				if mixed.foreign == http.StatusOK {
+					assert.Positive(t, mixed.leads(decode(t, control)), "the ID has to match something for its own organization")
 				}
 			})
 		}
@@ -259,7 +345,12 @@ func (id idInput) replace(t *testing.T, own, theirs tenantRequest) tenantRequest
 	case openapi3.ParameterInQuery:
 		require.Contains(t, own.query, id.name)
 		// Alone, so that only this filter can hide the rows.
-		own.query = map[string]string{id.name: theirs.query[id.name]}
+		for name := range own.query {
+			if strings.HasSuffix(name, "_id") {
+				delete(own.query, name)
+			}
+		}
+		own.query[id.name] = theirs.query[id.name]
 	case "body":
 		body, ok := own.body.(map[string]any)
 		require.True(t, ok)

@@ -404,8 +404,10 @@ export interface paths {
          *     key with a different body gives a 409.
          *
          *     X-Corong-Signature is t=<unix seconds>,v1=<hex>, where v1 is the HMAC-SHA256
-         *     of "<t>.<body>" with the signing secret of the key. It is checked whenever it
-         *     is sent, and refused when t is more than 5 minutes off.
+         *     of three parts joined by line breaks (\n): t, the Idempotency-Key and the body
+         *     exactly as sent. The secret is the signing secret of the API key. The header
+         *     is checked whenever it is sent, and refused when t is more than 5 minutes
+         *     off, so a later retry needs a new signature for the same Idempotency-Key.
          */
         post: operations["ingestLeads"];
         delete?: never;
@@ -427,10 +429,13 @@ export interface paths {
          * Import leads from a CSV file
          * @description Needs the admin or owner role. Rows that are fine are added, the others are
          *     reported. The columns are those of /imports/template.csv, separated by commas
-         *     or semicolons, up to 10 MB and 50,000 rows. Times without an offset are in the
-         *     organization's timezone.
+         *     or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
+         *     number of rows. Times without an offset are in the organization's timezone.
          *
          *     A file that added leads before gives a 409.
+         *
+         *     Two imports can run at a time, previews included, for all organizations
+         *     together. Another one gives a 503 with Retry-After, and nothing was saved.
          */
         post: operations["createImport"];
         delete?: never;
@@ -471,6 +476,155 @@ export interface paths {
          * @description Needs the admin or owner role.
          */
         get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The key numbers of a period
+         * @description About the leads that came in during the period, as they are now. Rates are
+         *     fractions of 1, and null when there is nothing to divide by.
+         *
+         *     docs/analytics.md in the repository says how every number is counted.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far leads got, and where they stopped
+         * @description Counts how far each lead got. A lead that skipped a stage counts as having
+         *     passed it, and a lost lead counts up to the stage it was lost from.
+         */
+        get: operations["getFunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One number, day by day, week by week or month by month
+         * @description No bucket is left out. Weeks start on Monday, and the first and last bucket are
+         *     cut to the period. A bucket without leads has the value 0 for leads and
+         *     revenue_idr, and null for the others.
+         */
+        get: operations["getTimeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The key numbers per source or per partner
+         * @description Most leads first. A source or partner without leads in the period is left out.
+         *     By partner, the leads without one are an item with a null id and name.
+         */
+        get: operations["getBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/response-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How soon leads are contacted, and whether it matters
+         * @description Groups leads by the time until the first contact. Leads that were never
+         *     contacted are in not_contacted and in no bucket.
+         */
+        get: operations["getResponseTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * When leads come in
+         * @description Leads per weekday and hour in the organization's timezone. Always 168 cells,
+         *     Monday 0:00 first.
+         */
+        get: operations["getHeatmap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/cohorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many leads of each week were won within 7, 14 and 30 days
+         * @description Weeks start on Monday, and the first and last one are cut to the period.
+         */
+        get: operations["getCohorts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -817,6 +971,423 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @enum {string} */
+        Comparison: "previous";
+        OverviewReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Overview"];
+            previous?: components["schemas"]["Overview"];
+        };
+        Overview: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @example 8
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @example 6
+             */
+            contacted: number;
+            /**
+             * Format: int64
+             * @description Leads that got at least this far, also if they were lost later.
+             * @example 5
+             */
+            qualified: number;
+            /**
+             * Format: int64
+             * @example 3
+             */
+            won: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            lost: number;
+            /**
+             * Format: double
+             * @description contacted / leads
+             * @example 0.75
+             */
+            contacted_rate: number | null;
+            /**
+             * Format: double
+             * @description qualified / leads
+             * @example 0.625
+             */
+            qualified_rate: number | null;
+            /**
+             * Format: double
+             * @description won / leads. Leads that are still open count as not won.
+             * @example 0.375
+             */
+            win_rate: number | null;
+            /**
+             * Format: double
+             * @description won / (won + lost). Leaves out the leads that are still open.
+             * @example 0.6
+             */
+            closed_win_rate: number | null;
+            /**
+             * Format: int64
+             * @description The value of the won leads, whole rupiah.
+             * @example 3000000
+             */
+            revenue_idr: number;
+            /**
+             * Format: int64
+             * @description Won leads whose value is not known. They add nothing to revenue_idr.
+             * @example 1
+             */
+            won_without_value: number;
+            /**
+             * Format: double
+             * @description Of the leads that were contacted, null if none was.
+             * @example 4500
+             */
+            median_seconds_to_contact: number | null;
+        };
+        FunnelReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Funnel"];
+            previous?: components["schemas"]["Funnel"];
+        };
+        Funnel: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            lost: number;
+            stages: components["schemas"]["FunnelStage"][];
+        };
+        FunnelStage: {
+            /** @enum {string} */
+            stage: "new" | "contacted" | "qualified" | "proposal" | "won";
+            /**
+             * Format: int64
+             * @description Leads that got at least this far.
+             * @example 6
+             */
+            reached: number;
+            /**
+             * Format: double
+             * @description reached / reached of the stage before. Null for the first stage.
+             * @example 0.75
+             */
+            from_previous: number | null;
+            /**
+             * Format: double
+             * @description reached / all leads of the period
+             * @example 0.75
+             */
+            from_first: number | null;
+            /**
+             * Format: int64
+             * @description Leads that were lost and got no further than this.
+             * @example 0
+             */
+            lost_here: number;
+            /**
+             * Format: int64
+             * @description Leads that are in this stage now. Always 0 for won.
+             * @example 1
+             */
+            open_here: number;
+        };
+        TimeseriesReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Timeseries"];
+            previous?: components["schemas"]["Timeseries"];
+        };
+        Timeseries: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            buckets: components["schemas"]["TimeseriesBucket"][];
+        };
+        TimeseriesBucket: {
+            /** Format: date */
+            start: string;
+            /**
+             * Format: date
+             * @description Last day of the bucket.
+             */
+            end: string;
+            /**
+             * Format: double
+             * @example 5
+             */
+            value: number | null;
+        };
+        BreakdownReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Breakdown"];
+            previous?: components["schemas"]["Breakdown"];
+        };
+        Breakdown: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            items: components["schemas"]["BreakdownItem"][];
+        };
+        BreakdownItem: {
+            /** Format: uuid */
+            id: string | null;
+            /** @example WhatsApp */
+            name: string | null;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            leads: number;
+            /**
+             * Format: double
+             * @description Part of the leads in this report.
+             * @example 0.625
+             */
+            share: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            won: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            lost: number;
+            /**
+             * Format: double
+             * @description won / leads. Leads that are still open count as not won.
+             * @example 0.4
+             */
+            win_rate: number | null;
+            /**
+             * Format: double
+             * @description won / (won + lost), null while nothing is closed.
+             * @example 0.5
+             */
+            closed_win_rate: number | null;
+            /**
+             * Format: int64
+             * @example 1000000
+             */
+            revenue_idr: number;
+            /**
+             * Format: double
+             * @example 1500
+             */
+            median_seconds_to_contact: number | null;
+        };
+        ResponseTimeReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["ResponseTime"];
+            previous?: components["schemas"]["ResponseTime"];
+        };
+        ResponseTime: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @example 8
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            not_contacted: number;
+            /**
+             * Format: double
+             * @description Half of the contacted leads waited at most this long.
+             * @example 4500
+             */
+            median_seconds: number | null;
+            /**
+             * Format: double
+             * @description Nine out of ten contacted leads waited at most this long.
+             * @example 61200
+             */
+            p90_seconds: number | null;
+            buckets: components["schemas"]["ResponseTimeBucket"][];
+        };
+        ResponseTimeBucket: {
+            /**
+             * Format: int64
+             * @example 900
+             */
+            from_seconds: number;
+            /**
+             * Format: int64
+             * @description Not in the bucket itself. Null for the last one.
+             * @example 3600
+             */
+            to_seconds: number | null;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @example 1
+             */
+            won: number;
+            /**
+             * Format: double
+             * @example 0.5
+             */
+            win_rate: number | null;
+        };
+        HeatmapReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Heatmap"];
+            previous?: components["schemas"]["Heatmap"];
+        };
+        Heatmap: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            cells: components["schemas"]["HeatmapCell"][];
+        };
+        HeatmapCell: {
+            /**
+             * Format: int32
+             * @description 1 is Monday.
+             */
+            weekday: number;
+            /** Format: int32 */
+            hour: number;
+            /** Format: int64 */
+            leads: number;
+        };
+        CohortsReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Cohorts"];
+            previous?: components["schemas"]["Cohorts"];
+        };
+        Cohorts: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            cohorts: components["schemas"]["Cohort"][];
+        };
+        Cohort: {
+            /** Format: date */
+            start: string;
+            /**
+             * Format: date
+             * @description Last day of the week.
+             */
+            end: string;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            leads: number;
+            won_7d: components["schemas"]["WonWithin"];
+            won_14d: components["schemas"]["WonWithin"];
+            won_30d: components["schemas"]["WonWithin"];
+        };
+        WonWithin: {
+            /**
+             * Format: int64
+             * @description Won so far.
+             * @example 1
+             */
+            count: number;
+            /**
+             * Format: double
+             * @description count / leads. Null until every lead of the week has had this many days.
+             * @example 0.2
+             */
+            share: number | null;
+        };
         HealthStatus: {
             /** @enum {string} */
             status: "ok";
@@ -867,8 +1438,25 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description Too much is running already. Nothing was changed. */
+        Busy: {
+            headers: {
+                /** @description Seconds to wait before trying again. */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
     };
     parameters: {
+        /** @description First day of the period, in the organization's timezone. */
+        PeriodFrom: string;
+        /** @description Last day of the period. At most 731 days together. */
+        PeriodTo: string;
+        /** @description previous adds the same numbers for as many days right before from. */
+        Compare: components["schemas"]["Comparison"];
         /**
          * @description Any value, the web app sends "web". Another site cannot add this header
          *     without a CORS preflight, which the API never approves.
@@ -1594,6 +2182,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            503: components["responses"]["Busy"];
         };
     };
     getImportTemplate: {
@@ -1641,6 +2230,243 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getFunnel: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getTimeseries: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                granularity: "day" | "week" | "month";
+                /** @description A number of the overview, counted the same way. */
+                metric: "leads" | "contacted_rate" | "qualified_rate" | "win_rate" | "revenue_idr" | "median_seconds_to_contact";
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeseriesReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getBreakdown: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                by: "source" | "partner";
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakdownReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getResponseTime: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseTimeReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getHeatmap: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeatmapReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getCohorts: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                /** @description week is the only one so far, and the default. */
+                cohort?: "week";
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CohortsReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
 }

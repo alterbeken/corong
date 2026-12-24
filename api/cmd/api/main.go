@@ -68,7 +68,10 @@ func run() error {
 		Reference: service.NewReference(store, time.Now, platform.NewID),
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
-		Imports:   service.NewImports(leads),
+		Imports: service.NewImports(service.ImportsConfig{
+			LeadsConfig: leads, MaxRows: cfg.ImportMaxRows, Timeout: service.ImportTimeout,
+		}),
+		Analytics: service.NewAnalytics(store, time.Now),
 	})
 	if err != nil {
 		return err

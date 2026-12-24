@@ -549,8 +549,10 @@ paths:
         key with a different body gives a 409.
         
         X-Corong-Signature is t=<unix seconds>,v1=<hex>, where v1 is the HMAC-SHA256
-        of "<t>.<body>" with the signing secret of the key. It is checked whenever it
-        is sent, and refused when t is more than 5 minutes off.
+        of three parts joined by line breaks (\n): t, the Idempotency-Key and the body
+        exactly as sent. The secret is the signing secret of the API key. The header
+        is checked whenever it is sent, and refused when t is more than 5 minutes
+        off, so a later retry needs a new signature for the same Idempotency-Key.
       tags: [ingestion]
       security:
         - apiKey: []
@@ -592,10 +594,13 @@ paths:
       description: |
         Needs the admin or owner role. Rows that are fine are added, the others are
         reported. The columns are those of /imports/template.csv, separated by commas
-        or semicolons, up to 10 MB and 50,000 rows. Times without an offset are in the
-        organization's timezone.
+        or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
+        number of rows. Times without an offset are in the organization's timezone.
         
         A file that added leads before gives a 409.
+        
+        Two imports can run at a time, previews included, for all organizations
+        together. Another one gives a 503 with Retry-After, and nothing was saved.
       tags: [imports]
       parameters:
         - $ref: "#/components/parameters/DryRun"
@@ -635,6 +640,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/v1/imports/template.csv:
     get:
       operationId: getImportTemplate
@@ -675,8 +682,260 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+  /api/v1/analytics/overview:
+    get:
+      operationId: getOverview
+      summary: The key numbers of a period
+      description: |
+        About the leads that came in during the period, as they are now. Rates are
+        fractions of 1, and null when there is nothing to divide by.
+        
+        docs/analytics.md in the repository says how every number is counted.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OverviewReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/analytics/funnel:
+    get:
+      operationId: getFunnel
+      summary: How far leads got, and where they stopped
+      description: |
+        Counts how far each lead got. A lead that skipped a stage counts as having
+        passed it, and a lost lead counts up to the stage it was lost from.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FunnelReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/analytics/timeseries:
+    get:
+      operationId: getTimeseries
+      summary: One number, day by day, week by week or month by month
+      description: |
+        No bucket is left out. Weeks start on Monday, and the first and last bucket are
+        cut to the period. A bucket without leads has the value 0 for leads and
+        revenue_idr, and null for the others.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - name: granularity
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [day, week, month]
+        - name: metric
+          in: query
+          required: true
+          description: A number of the overview, counted the same way.
+          schema:
+            type: string
+            enum: [leads, contacted_rate, qualified_rate, win_rate, revenue_idr, median_seconds_to_contact]
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeseriesReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/analytics/breakdown:
+    get:
+      operationId: getBreakdown
+      summary: The key numbers per source or per partner
+      description: |
+        Most leads first. A source or partner without leads in the period is left out.
+        By partner, the leads without one are an item with a null id and name.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - name: by
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [source, partner]
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BreakdownReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/analytics/response-time:
+    get:
+      operationId: getResponseTime
+      summary: How soon leads are contacted, and whether it matters
+      description: |
+        Groups leads by the time until the first contact. Leads that were never
+        contacted are in not_contacted and in no bucket.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTimeReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/analytics/heatmap:
+    get:
+      operationId: getHeatmap
+      summary: When leads come in
+      description: |
+        Leads per weekday and hour in the organization's timezone. Always 168 cells,
+        Monday 0:00 first.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeatmapReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+  /api/v1/analytics/cohorts:
+    get:
+      operationId: getCohorts
+      summary: How many leads of each week were won within 7, 14 and 30 days
+      description: |
+        Weeks start on Monday, and the first and last one are cut to the period.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - name: cohort
+          in: query
+          description: week is the only one so far, and the default.
+          schema:
+            type: string
+            enum: [week]
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CohortsReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
+    PeriodFrom:
+      name: from
+      in: query
+      required: true
+      description: First day of the period, in the organization's timezone.
+      schema:
+        type: string
+        format: date
+    PeriodTo:
+      name: to
+      in: query
+      required: true
+      description: Last day of the period. At most 731 days together.
+      schema:
+        type: string
+        format: date
+    Compare:
+      name: compare
+      in: query
+      description: previous adds the same numbers for as many days right before from.
+      schema:
+        $ref: "#/components/schemas/Comparison"
     Client:
       name: X-Corong-Client
       in: header
@@ -842,6 +1101,17 @@ components:
             $ref: "#/components/schemas/AccessToken"
     Problem:
       description: The request was refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Busy:
+      description: Too much is running already. Nothing was changed.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before trying again.
       content:
         application/problem+json:
           schema:
@@ -1416,6 +1686,471 @@ components:
           example: invalid_time
         message:
           type: string
+    Comparison:
+      type: string
+      enum: [previous]
+    OverviewReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Overview"
+        previous:
+          $ref: "#/components/schemas/Overview"
+    Overview:
+      type: object
+      required: [from, to, leads, contacted, qualified, won, lost, contacted_rate, qualified_rate, win_rate, closed_win_rate, revenue_idr, won_without_value, median_seconds_to_contact]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        leads:
+          type: integer
+          format: int64
+          example: 8
+        contacted:
+          type: integer
+          format: int64
+          example: 6
+        qualified:
+          type: integer
+          format: int64
+          description: Leads that got at least this far, also if they were lost later.
+          example: 5
+        won:
+          type: integer
+          format: int64
+          example: 3
+        lost:
+          type: integer
+          format: int64
+          example: 2
+        contacted_rate:
+          type: number
+          format: double
+          nullable: true
+          description: contacted / leads
+          example: 0.75
+        qualified_rate:
+          type: number
+          format: double
+          nullable: true
+          description: qualified / leads
+          example: 0.625
+        win_rate:
+          type: number
+          format: double
+          nullable: true
+          description: won / leads. Leads that are still open count as not won.
+          example: 0.375
+        closed_win_rate:
+          type: number
+          format: double
+          nullable: true
+          description: won / (won + lost). Leaves out the leads that are still open.
+          example: 0.6
+        revenue_idr:
+          type: integer
+          format: int64
+          description: The value of the won leads, whole rupiah.
+          example: 3000000
+        won_without_value:
+          type: integer
+          format: int64
+          description: Won leads whose value is not known. They add nothing to revenue_idr.
+          example: 1
+        median_seconds_to_contact:
+          type: number
+          format: double
+          nullable: true
+          description: Of the leads that were contacted, null if none was.
+          example: 4500
+    FunnelReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Funnel"
+        previous:
+          $ref: "#/components/schemas/Funnel"
+    Funnel:
+      type: object
+      required: [from, to, lost, stages]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        lost:
+          type: integer
+          format: int64
+          example: 2
+        stages:
+          type: array
+          items:
+            $ref: "#/components/schemas/FunnelStage"
+          minItems: 5
+          maxItems: 5
+    FunnelStage:
+      type: object
+      required: [stage, reached, from_previous, from_first, lost_here, open_here]
+      properties:
+        stage:
+          type: string
+          enum: [new, contacted, qualified, proposal, won]
+        reached:
+          type: integer
+          format: int64
+          description: Leads that got at least this far.
+          example: 6
+        from_previous:
+          type: number
+          format: double
+          nullable: true
+          description: reached / reached of the stage before. Null for the first stage.
+          example: 0.75
+        from_first:
+          type: number
+          format: double
+          nullable: true
+          description: reached / all leads of the period
+          example: 0.75
+        lost_here:
+          type: integer
+          format: int64
+          description: Leads that were lost and got no further than this.
+          example: 0
+        open_here:
+          type: integer
+          format: int64
+          description: Leads that are in this stage now. Always 0 for won.
+          example: 1
+    TimeseriesReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Timeseries"
+        previous:
+          $ref: "#/components/schemas/Timeseries"
+    Timeseries:
+      type: object
+      required: [from, to, buckets]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeseriesBucket"
+    TimeseriesBucket:
+      type: object
+      required: [start, end, value]
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+          description: Last day of the bucket.
+        value:
+          type: number
+          format: double
+          nullable: true
+          example: 5
+    BreakdownReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Breakdown"
+        previous:
+          $ref: "#/components/schemas/Breakdown"
+    Breakdown:
+      type: object
+      required: [from, to, items]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/BreakdownItem"
+    BreakdownItem:
+      type: object
+      required: [id, name, leads, share, won, lost, win_rate, closed_win_rate, revenue_idr, median_seconds_to_contact]
+      properties:
+        id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          nullable: true
+          example: WhatsApp
+        leads:
+          type: integer
+          format: int64
+          example: 5
+        share:
+          type: number
+          format: double
+          description: Part of the leads in this report.
+          example: 0.625
+        won:
+          type: integer
+          format: int64
+          example: 2
+        lost:
+          type: integer
+          format: int64
+          example: 2
+        win_rate:
+          type: number
+          format: double
+          nullable: true
+          description: won / leads. Leads that are still open count as not won.
+          example: 0.4
+        closed_win_rate:
+          type: number
+          format: double
+          nullable: true
+          description: won / (won + lost), null while nothing is closed.
+          example: 0.5
+        revenue_idr:
+          type: integer
+          format: int64
+          example: 1000000
+        median_seconds_to_contact:
+          type: number
+          format: double
+          nullable: true
+          example: 1500
+    ResponseTimeReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/ResponseTime"
+        previous:
+          $ref: "#/components/schemas/ResponseTime"
+    ResponseTime:
+      type: object
+      required: [from, to, leads, not_contacted, median_seconds, p90_seconds, buckets]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        leads:
+          type: integer
+          format: int64
+          example: 8
+        not_contacted:
+          type: integer
+          format: int64
+          example: 2
+        median_seconds:
+          type: number
+          format: double
+          nullable: true
+          description: Half of the contacted leads waited at most this long.
+          example: 4500
+        p90_seconds:
+          type: number
+          format: double
+          nullable: true
+          description: Nine out of ten contacted leads waited at most this long.
+          example: 61200
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResponseTimeBucket"
+    ResponseTimeBucket:
+      type: object
+      required: [from_seconds, to_seconds, leads, won, win_rate]
+      properties:
+        from_seconds:
+          type: integer
+          format: int64
+          example: 900
+        to_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          description: Not in the bucket itself. Null for the last one.
+          example: 3600
+        leads:
+          type: integer
+          format: int64
+          example: 2
+        won:
+          type: integer
+          format: int64
+          example: 1
+        win_rate:
+          type: number
+          format: double
+          nullable: true
+          example: 0.5
+    HeatmapReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Heatmap"
+        previous:
+          $ref: "#/components/schemas/Heatmap"
+    Heatmap:
+      type: object
+      required: [from, to, cells]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        cells:
+          type: array
+          items:
+            $ref: "#/components/schemas/HeatmapCell"
+          minItems: 168
+          maxItems: 168
+    HeatmapCell:
+      type: object
+      required: [weekday, hour, leads]
+      properties:
+        weekday:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 7
+          description: 1 is Monday.
+        hour:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 23
+        leads:
+          type: integer
+          format: int64
+    CohortsReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Cohorts"
+        previous:
+          $ref: "#/components/schemas/Cohorts"
+    Cohorts:
+      type: object
+      required: [from, to, cohorts]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        cohorts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Cohort"
+    Cohort:
+      type: object
+      required: [start, end, leads, won_7d, won_14d, won_30d]
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+          description: Last day of the week.
+        leads:
+          type: integer
+          format: int64
+          example: 5
+        won_7d:
+          $ref: "#/components/schemas/WonWithin"
+        won_14d:
+          $ref: "#/components/schemas/WonWithin"
+        won_30d:
+          $ref: "#/components/schemas/WonWithin"
+    WonWithin:
+      type: object
+      required: [count, share]
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: Won so far.
+          example: 1
+        share:
+          type: number
+          format: double
+          nullable: true
+          description: count / leads. Null until every lead of the week has had this many days.
+          example: 0.2
     HealthStatus:
       type: object
       required: [status]

@@ -13,6 +13,7 @@ import (
 
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/http/problem"
+	"github.com/alterbeken/corong/api/internal/ingest"
 )
 
 // SessionHeader names the session a page was loaded in, on requests that change
@@ -24,7 +25,7 @@ type Authenticator interface {
 }
 
 type KeyAuthenticator interface {
-	AuthenticateKey(ctx context.Context, key, signature string, body []byte) (domain.KeyActor, error)
+	AuthenticateKey(ctx context.Context, key string, req ingest.SignedRequest) (domain.KeyActor, error)
 }
 
 type (
@@ -110,13 +111,16 @@ func sessionContext(sessions Authenticator, _ KeyAuthenticator, r *http.Request,
 }
 
 // keyContext reads the body first, because the signature covers its exact bytes.
+// The generated code has already refused a request with two Idempotency-Keys.
 func keyContext(_ Authenticator, keys KeyAuthenticator, r *http.Request, token string) (context.Context, error) {
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return nil, err
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	actor, err := keys.AuthenticateKey(r.Context(), token, r.Header.Get("X-Corong-Signature"), body)
+	actor, err := keys.AuthenticateKey(r.Context(), token, ingest.SignedRequest{
+		Header: r.Header.Get("X-Corong-Signature"), IdempotencyKey: r.Header.Get("Idempotency-Key"), Body: body,
+	})
 	if err != nil {
 		return nil, err
 	}

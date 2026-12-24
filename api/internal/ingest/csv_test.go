@@ -11,6 +11,8 @@ import (
 	"github.com/alterbeken/corong/api/internal/domain"
 )
 
+const testMaxRows = 3
+
 var jakarta = time.FixedZone("WIB", 7*60*60)
 
 func TestParseCSV(t *testing.T) {
@@ -18,7 +20,7 @@ func TestParseCSV(t *testing.T) {
 		"\"Sukmawati; Ni Luh\";23/12/2026 14:05;Referral;Rp 1.275.000;2026-12-23 15:00;2026-12-24T10:00:00+08:00;tidak dibaca\r\n" +
 		";;;;;;\r\n" +
 		"Rizal Hutagalung;2026-12-23;Iklan\r\n"
-	rows, err := ParseCSV([]byte(file), jakarta)
+	rows, err := ParseCSV([]byte(file), jakarta, testMaxRows)
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
 
@@ -39,7 +41,7 @@ func TestParseCSVRowErrors(t *testing.T) {
 	const file = "created_at,contact_name,source,value_idr,contacted_at\n" +
 		"12/23/2026,Wahyu,Iklan,\"1.275,50\",kemarin\n" +
 		",Wahyu,Iklan,1.5,\n"
-	rows, err := ParseCSV([]byte(file), jakarta)
+	rows, err := ParseCSV([]byte(file), jakarta, testMaxRows)
 	require.NoError(t, err)
 
 	var got []string
@@ -64,16 +66,42 @@ func TestParseCSVRefusesTheFile(t *testing.T) {
 		{"a spreadsheet file", "PK\x03\x04", "created_at missing_column"},
 		{"column twice", "created_at,contact_name,source,source\n", "source duplicate_column"},
 		{"only separators", strings.Repeat(",", MaxFileBytes), "file invalid_csv"},
-		{"too many rows", header + strings.Repeat("2026-12-23,Wahyu,Iklan\n", MaxRows+1), "file too_many_rows"},
+		{"separators around quoted line breaks", strings.Repeat(strings.Repeat(",", 900)+"\"\n\"", 2), "file invalid_csv"},
+		{"too many rows", header + strings.Repeat("2026-12-23,Wahyu,Iklan\n", testMaxRows+1), "file too_many_rows"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := ParseCSV([]byte(tt.content), jakarta)
+			_, err := ParseCSV([]byte(tt.content), jakarta, testMaxRows)
 			var invalid *domain.ValidationError
 			require.ErrorAs(t, err, &invalid)
 			assert.Equal(t, tt.want, invalid.Fields[0].Field+" "+invalid.Fields[0].Code)
 		})
 	}
+}
+
+func TestParseCSVCountsRowsUpToTheLimit(t *testing.T) {
+	full := "created_at,contact_name,source\n" + strings.Repeat("2026-12-23,Wahyu,Iklan\n", testMaxRows)
+	rows, err := ParseCSV([]byte(full+",,\n"), jakarta, testMaxRows)
+	require.NoError(t, err, "empty lines do not count")
+	assert.Len(t, rows, testMaxRows)
+
+	_, err = ParseCSV([]byte(full+"2026-12-23,Wahyu,Iklan\n"), jakarta, testMaxRows)
+	var invalid *domain.ValidationError
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, "must have at most 3 rows", invalid.Fields[0].Message)
+}
+
+func TestParseCSVReportsAColumnOnce(t *testing.T) {
+	_, err := ParseCSV([]byte("created_at,contact_name"+strings.Repeat(",source", 900)+"\n"), jakarta, testMaxRows)
+	var invalid *domain.ValidationError
+	require.ErrorAs(t, err, &invalid)
+	assert.Len(t, invalid.Fields, 1)
+}
+
+func TestParseCSVAllowsSeparatorsInText(t *testing.T) {
+	rows, err := ParseCSV([]byte("created_at,contact_name,source\n2026-12-23,\""+strings.Repeat(",", 2*maxSeparators)+"\n\",Iklan\n"), jakarta, testMaxRows)
+	require.NoError(t, err)
+	assert.Equal(t, "Iklan", rows[0].Draft.Source)
 }
 
 func TestParseRupiah(t *testing.T) {
