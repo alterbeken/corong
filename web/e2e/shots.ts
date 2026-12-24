@@ -1,6 +1,7 @@
 // Saves full-page screenshots to web/.shots and fails if a page is wider than
 // the screen, throws, or falls back to a system font. The API is played by this
-// script, so no database is needed.
+// script, so no database is needed. With names after it, only pages whose name
+// starts with one of them: npm run shots -- ringkasan corong
 import { chromium, type Page } from '@playwright/test'
 import { createServer } from 'vite'
 
@@ -8,8 +9,9 @@ interface Shot {
   name: string
   path: string
   signedIn?: boolean
-  // An API path that answers 500.
+  // API paths that start like this answer 500, or do not answer at all.
   broken?: string
+  pending?: string
   // Answers that differ from the usual ones.
   answers?: Record<string, unknown>
   // Brings the page into the state to show.
@@ -17,6 +19,87 @@ interface Shot {
 }
 
 const table = (page: Page) => page.getByRole('table').first().waitFor()
+
+const chart = (page: Page) => page.locator('.recharts-line-curve').first().waitFor()
+
+// The day the pages are looked at, noon in Jakarta.
+const now = '2026-11-30T05:00:00Z'
+const adsId = '0197a1c0-0000-7000-8000-0000000000a2'
+
+const november = { from: '2026-11-01', to: '2026-11-30' }
+const october = { from: '2026-10-02', to: '2026-10-31' }
+
+const funnel = (period: typeof november, reached: number[], lost: number[]) => ({
+  ...period,
+  lost: lost.reduce((sum, one) => sum + one, 0),
+  stages: ['new', 'contacted', 'qualified', 'proposal', 'won'].map((stage, index) => {
+    const here = reached[index] ?? 0
+    const before = reached[index - 1]
+    return {
+      stage,
+      reached: here,
+      from_previous: before ? here / before : null,
+      from_first: reached[0] ? here / reached[0] : null,
+      lost_here: lost[index] ?? 0,
+      open_here: stage === 'won' ? 0 : here - (reached[index + 1] ?? 0) - (lost[index] ?? 0),
+    }
+  }),
+})
+
+const overview = {
+  leads: 347,
+  contacted: 268,
+  qualified: 151,
+  won: 64,
+  lost: 125,
+  contacted_rate: 268 / 347,
+  qualified_rate: 151 / 347,
+  win_rate: 64 / 347,
+  closed_win_rate: 64 / 189,
+  revenue_idr: 186_412_500,
+  won_without_value: 3,
+  median_seconds_to_contact: 47 * 60,
+}
+
+const days = (first: string, values: (number | null)[]) =>
+  values.map((value, index) => {
+    const day = new Date(Date.parse(first) + index * 86_400_000).toISOString().slice(0, 10)
+    return { start: day, end: day, value }
+  })
+
+const zeros = Array.from({ length: 30 }, () => 0)
+
+const nothingYet = {
+  '/api/v1/analytics/overview': {
+    timezone: 'Asia/Jakarta',
+    current: {
+      ...november,
+      leads: 0,
+      contacted: 0,
+      qualified: 0,
+      won: 0,
+      lost: 0,
+      contacted_rate: null,
+      qualified_rate: null,
+      win_rate: null,
+      closed_win_rate: null,
+      revenue_idr: 0,
+      won_without_value: 0,
+      median_seconds_to_contact: null,
+    },
+    previous: { ...overview, ...october },
+  },
+  '/api/v1/analytics/funnel': {
+    timezone: 'Asia/Jakarta',
+    current: funnel(november, [0, 0, 0, 0, 0], []),
+    previous: funnel(october, [0, 0, 0, 0, 0], []),
+  },
+  '/api/v1/analytics/timeseries': {
+    timezone: 'Asia/Jakarta',
+    current: { ...november, buckets: days(november.from, zeros) },
+    previous: { ...october, buckets: days(october.from, zeros) },
+  },
+}
 
 const lead = {
   id: '0197a1c0-0000-7000-8000-0000000000c1',
@@ -77,7 +160,72 @@ const shots: Shot[] = [
   },
   { name: 'tidak-ada', path: '/tidak-ada' },
   { name: 'tidak-ada-di-dalam', path: '/tidak-ada', signedIn: true },
-  { name: 'ringkasan', path: '/', signedIn: true },
+  { name: 'ringkasan', path: '/', signedIn: true, prepare: chart },
+  {
+    name: 'ringkasan-tabel',
+    path: `/?metric=revenue_idr&source_id=${adsId}`,
+    signedIn: true,
+    prepare: async (page) => {
+      await chart(page)
+      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await page.getByRole('table', { name: 'Nilai menang per hari' }).waitFor()
+    },
+  },
+  {
+    name: 'ringkasan-tanggal',
+    path: '/?from=2026-09-14&to=2026-11-02',
+    signedIn: true,
+    prepare: async (page) => {
+      await chart(page)
+      await page.getByLabel('Sampai tanggal').fill('2026-09-01')
+      await page.getByRole('button', { name: 'Terapkan' }).click()
+      await page.getByText('Lebih awal dari tanggal mulai.').waitFor()
+    },
+  },
+  { name: 'ringkasan-memuat', path: '/', signedIn: true, pending: '/api/v1/analytics' },
+  {
+    name: 'ringkasan-kosong',
+    path: '/',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Belum ada angka untuk').waitFor(),
+  },
+  {
+    name: 'ringkasan-gagal',
+    path: '/',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').nth(2).waitFor(),
+  },
+  {
+    name: 'corong',
+    path: '/corong',
+    signedIn: true,
+    prepare: (page) => page.getByText('persentase terbesar').waitFor(),
+  },
+  {
+    name: 'corong-tabel',
+    path: '/corong',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await table(page)
+    },
+  },
+  {
+    name: 'corong-kosong',
+    path: '/corong',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'corong-gagal',
+    path: '/corong',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').waitFor(),
+  },
   {
     name: 'menu',
     path: '/',
@@ -113,7 +261,7 @@ const shots: Shot[] = [
     path: '/prospek?stage=won&from=2026-11-30&to=2026-11-01',
     signedIn: true,
     answers: { '/api/v1/leads': { items: [], next_cursor: null } },
-    prepare: (page) => page.getByText('Kurangi saringannya').waitFor(),
+    prepare: (page) => page.getByText('Kurangi filternya').waitFor(),
   },
   {
     name: 'prospek-baru',
@@ -161,6 +309,49 @@ const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulan
 const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
 
 const answers: Record<string, unknown> = {
+  '/api/v1/analytics/overview': {
+    timezone: 'Asia/Jakarta',
+    current: { ...november, ...overview },
+    previous: {
+      ...october,
+      ...overview,
+      leads: 312,
+      contacted_rate: 251 / 312,
+      qualified_rate: 149 / 312,
+      win_rate: 71 / 312,
+      closed_win_rate: 71 / 219,
+      revenue_idr: 171_938_000,
+      median_seconds_to_contact: 38 * 60,
+    },
+  },
+  '/api/v1/analytics/funnel': {
+    timezone: 'Asia/Jakarta',
+    current: funnel(november, [347, 268, 151, 102, 64], [12, 71, 23, 19]),
+    previous: funnel(october, [312, 251, 149, 108, 71], [9, 80, 31, 28]),
+  },
+  '/api/v1/analytics/timeseries': {
+    timezone: 'Asia/Jakarta',
+    current: {
+      ...november,
+      buckets: days(
+        november.from,
+        [
+          11, 17, 13, 8, 14, 23, 19, 9, 12, 7, 10, 15, 21, 18, 6, 9, 13, 11, 8, 12, 20, 16, 7, 10,
+          9, 11, 14, 17, 12, 5,
+        ],
+      ),
+    },
+    previous: {
+      ...october,
+      buckets: days(
+        october.from,
+        [
+          9, 12, 14, 11, 10, 16, 18, 8, 7, 9, 12, 10, 15, 17, 11, 6, 8, 9, 13, 10, 14, 12, 9, 7, 8,
+          10, 11, 9, 8, 10,
+        ],
+      ),
+    },
+  },
   '/api/v1/leads': {
     items: [
       lead,
@@ -224,7 +415,7 @@ const answers: Record<string, unknown> = {
   '/api/v1/sources': {
     items: [
       { id: 'a1', name: 'Formulir situs', kind: 'website' },
-      { id: 'a2', name: 'Iklan Instagram', kind: 'ads' },
+      { id: adsId, name: 'Iklan Instagram', kind: 'ads' },
       { id: 'a3', name: 'Rekomendasi pelanggan', kind: 'referral' },
       { id: 'a4', name: 'WhatsApp', kind: 'whatsapp' },
     ],
@@ -267,10 +458,13 @@ const answers: Record<string, unknown> = {
   },
 }
 
-async function playApi(page: Page, { signedIn = false, broken, answers: own }: Shot) {
+async function playApi(page: Page, { signedIn = false, broken, pending, answers: own }: Shot) {
   await page.route('**/api/v1/**', (route) => {
     const { pathname } = new URL(route.request().url())
-    if (pathname === broken) return route.fulfill({ status: 500, body: '' })
+    if (pending !== undefined && pathname.startsWith(pending)) return undefined
+    if (broken !== undefined && pathname.startsWith(broken)) {
+      return route.fulfill({ status: 500, body: '' })
+    }
     const answer = own?.[pathname] ?? answers[pathname]
     return signedIn && answer !== undefined
       ? route.fulfill({ json: answer })
@@ -294,6 +488,7 @@ async function take(shot: Shot, width: number) {
   const name = `${shot.name}-${String(width)}`
   const page = await browser.newPage({ viewport: { width, height: 900 } })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
+  await page.clock.setFixedTime(now)
   await playApi(page, shot)
 
   await page.goto(new URL(shot.path, origin).href)
@@ -315,9 +510,17 @@ async function take(shot: Shot, width: number) {
 }
 
 try {
-  for (const shot of shots) {
-    await Promise.all(widths.map((width) => take(shot, width)))
+  const names = process.argv.slice(2)
+  const queue = shots.filter(
+    ({ name }) => names.length === 0 || names.some((start) => name.startsWith(start)),
+  )
+  const work = async () => {
+    for (let shot = queue.shift(); shot !== undefined; shot = queue.shift()) {
+      const current = shot
+      await Promise.all(widths.map((width) => take(current, width)))
+    }
   }
+  await Promise.all([work(), work(), work()])
 } finally {
   await browser.close()
   await server.close()

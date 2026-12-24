@@ -59,7 +59,7 @@ export function Members({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-title font-semibold">{t('members.title')}</h1>
+      <h1 className="text-total font-bold">{t('members.title')}</h1>
       {content}
     </>
   )

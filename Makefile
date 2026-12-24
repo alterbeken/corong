@@ -114,6 +114,12 @@ shots: ## Save screenshots of the web pages at three widths to web/.shots
 	cd web && npx playwright install --only-shell chromium
 	cd web && npm run shots
 
+# Adds an organization of its own to the database behind the stack.
+.PHONY: e2e
+e2e: ## Run the browser tests against a running stack (make dev, or E2E_BASE_URL)
+	cd web && npx playwright install --only-shell chromium
+	cd web && npm run e2e
+
 .PHONY: lint
 lint: lint-api lint-web ## Lint and typecheck both sides, check formatting
 

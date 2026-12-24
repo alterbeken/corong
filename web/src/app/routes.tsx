@@ -3,6 +3,7 @@ import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'reac
 
 import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
+import { FunnelPage } from '../features/funnel/FunnelPage'
 import { ImportPage } from '../features/imports/ImportPage'
 import { NewImport } from '../features/imports/NewImport'
 import { LeadPage } from '../features/leads/LeadPage'
@@ -71,7 +72,8 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
           loader: requireSession,
           element: <AppShell api={api} session={session} />,
           children: [
-            { path: '/', element: <Overview /> },
+            { path: '/', element: <Overview api={api} /> },
+            { path: '/corong', element: <FunnelPage api={api} /> },
             { path: '/prospek', element: <Leads api={api} /> },
             { path: '/prospek/baru', element: <NewLead api={api} /> },
             { path: '/prospek/:leadId', element: <LeadPage api={api} /> },

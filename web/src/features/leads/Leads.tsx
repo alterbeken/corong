@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { ButtonLink } from '../../components/ButtonLink'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
 import { QueryFallback } from '../../components/QueryFallback'
@@ -21,6 +22,17 @@ import { leadsQuery, type Lead } from './queries'
 
 const missing = (text: string) => <span className="text-karbon">{text}</span>
 
+// Breaks between date and time only, so it takes two lines at most.
+function CreatedAt({ time }: { time: string }) {
+  const [date, clock] = time.split(', ')
+  return (
+    <span className="tabular-nums">
+      <span className="whitespace-nowrap">{date},</span>{' '}
+      <span className="whitespace-nowrap">{clock}</span>
+    </span>
+  )
+}
+
 const columns = (timeZone: string): Column<Lead>[] => [
   {
     header: t('leads.name'),
@@ -36,9 +48,7 @@ const columns = (timeZone: string): Column<Lead>[] => [
   },
   {
     header: t('leads.created'),
-    cell: (lead) => (
-      <span className="tabular-nums">{formatDateTime(lead.created_at, timeZone)}</span>
-    ),
+    cell: (lead) => <CreatedAt time={formatDateTime(lead.created_at, timeZone)} />,
   },
   { header: t('leads.source'), cell: ({ source }) => source.name },
   {
@@ -131,8 +141,8 @@ export function Leads({ api }: { api: Api }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-title font-semibold">{t('leads.title')}</h1>
-        {canEdit && <TextLink to="/prospek/baru">{t('leads.add')}</TextLink>}
+        <h1 className="text-total font-bold">{t('leads.title')}</h1>
+        {canEdit && <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>}
       </div>
       <LeadFilterBar api={api} />
       {/* Stays on the page, so screen readers notice when the text changes. */}

@@ -1,12 +1,15 @@
 import { useState, type ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
+import { ButtonLink } from '../../components/ButtonLink'
 import { Change } from '../../components/Change'
+import { ChartPanel } from '../../components/ChartPanel'
 import { Confirm } from '../../components/Confirm'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList } from '../../components/FactList'
 import { FileField } from '../../components/FileField'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
+import { LineChart, type Point } from '../../components/LineChart'
 import { Notice } from '../../components/Notice'
 import { PasswordField } from '../../components/PasswordField'
 import { SelectField } from '../../components/SelectField'
@@ -22,6 +25,8 @@ import {
   formatSignedNumber,
   formatSignedPercent,
 } from '../../lib/format'
+import { FunnelBars } from '../reports/FunnelBars'
+import type { Funnel } from '../reports/queries'
 import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../../styles/contrast'
 
 // This page never ships, so its text stays out of the i18n catalog.
@@ -180,7 +185,7 @@ const funnelLines: FunnelLine[] = [
     share: formatPercent(117 / 268),
   },
   {
-    name: 'Belum menang, penurunan terbesar',
+    name: 'Belum menang, persentase terbesar',
     count: formatSignedNumber(-87),
     share: formatPercent(87 / 151),
   },
@@ -189,7 +194,7 @@ const funnelLines: FunnelLine[] = [
 const funnelColumns: Column<FunnelLine>[] = [
   { header: 'Tahap', cell: (line) => line.name },
   { header: 'Jumlah', numeric: true, cell: (line) => line.count },
-  { header: 'Dari tahap sebelumnya', numeric: true, cell: (line) => line.share },
+  { header: 'Berhenti dari tahap sebelumnya', numeric: true, cell: (line) => line.share },
 ]
 
 interface Lead {
@@ -231,6 +236,102 @@ const leadColumns: Column<Lead>[] = [
   { header: 'Tahap', cell: (lead) => lead.stage },
   { header: 'Nilai (Rp)', numeric: true, cell: (lead) => formatNumber(lead.value) },
 ]
+
+const weekly: [string, number, number][] = [
+  ['2 Nov', 11, 9],
+  ['3 Nov', 17, 12],
+  ['4 Nov', 13, 14],
+  ['5 Nov', 8, 11],
+  ['6 Nov', 14, 10],
+  ['7 Nov', 23, 16],
+  ['8 Nov', 19, 18],
+]
+
+const trend: Point[] = weekly.map(([label, value, previous], index) => ({
+  label,
+  title: `${label} 2026`,
+  value,
+  previousLabel: `${String(26 + index)} Okt`,
+  previousTitle: `${String(26 + index)} Okt 2026`,
+  previous,
+}))
+
+const trendColumns: Column<Point>[] = [
+  { header: 'Tanggal', cell: ({ title }) => title },
+  { header: 'Periode ini', numeric: true, cell: ({ value }) => formatNumber(value ?? 0) },
+  { header: 'Sebelumnya', numeric: true, cell: ({ previous }) => formatNumber(previous ?? 0) },
+]
+
+const funnelOf = (from: string, to: string, reached: number[], lost: number[]): Funnel => ({
+  from,
+  to,
+  lost: lost.reduce((sum, one) => sum + one, 0),
+  stages: (['new', 'contacted', 'qualified', 'proposal', 'won'] as const).map((stage, index) => {
+    const here = reached[index] ?? 0
+    const before = reached[index - 1]
+    return {
+      stage,
+      reached: here,
+      from_previous: before === undefined ? null : here / before,
+      from_first: here / (reached[0] ?? 1),
+      lost_here: lost[index] ?? 0,
+      open_here: stage === 'won' ? 0 : here - (reached[index + 1] ?? 0) - (lost[index] ?? 0),
+    }
+  }),
+})
+
+const november = funnelOf('2026-11-01', '2026-11-30', [347, 268, 151, 102, 64], [12, 71, 23, 19])
+const october = funnelOf('2026-10-01', '2026-10-31', [312, 251, 149, 108, 71], [9, 80, 31, 28])
+
+const settled = { error: null, errorUpdateCount: 0, isFetching: false, refetch: () => undefined }
+
+function StyleguideCharts() {
+  const chart = (points: Point[]) => (
+    <LineChart
+      title="Prospek masuk per hari"
+      points={points}
+      current="2 – 8 Nov 2026"
+      previous="26 Okt – 1 Nov 2026"
+      axis={{ unit: 1, whole: true, format: formatNumber }}
+      format={formatNumber}
+    />
+  )
+  const panel = {
+    loading: 'Memuat angka per waktu…',
+    empty: (points: Point[]) =>
+      points.length === 0 ? (
+        <EmptyState title="Belum ada angka untuk grafik ini.">
+          <p>Pilih periode lain, atau kurangi filternya.</p>
+        </EmptyState>
+      ) : undefined,
+    chart,
+    table: (points: Point[]) => (
+      <Table
+        caption="Prospek masuk per hari"
+        columns={trendColumns}
+        rows={points}
+        rowKey={({ title }) => title}
+        narrow="table"
+      />
+    ),
+  }
+  return (
+    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+      <ChartPanel {...panel} title="Prospek masuk per hari" query={{ ...settled, data: trend }} />
+      <ChartPanel {...panel} title="Keadaan kosong" query={{ ...settled, data: [] }} />
+      <ChartPanel
+        {...panel}
+        title="Sedang memuat"
+        query={{ ...settled, data: undefined, isFetching: true }}
+      />
+      <ChartPanel
+        {...panel}
+        title="Gagal dimuat"
+        query={{ ...settled, data: undefined, error: new Error(), errorUpdateCount: 1 }}
+      />
+    </div>
+  )
+}
 
 // Behind a button, because it would take the focus when the page opens.
 function StyleguideConfirm() {
@@ -313,6 +414,7 @@ export default function Styleguide() {
           <Button variant="danger">Hapus prospek</Button>
           <Button disabled>Impor 214 prospek</Button>
           <Button busy>Sedang masuk…</Button>
+          <ButtonLink to="/styleguide">Tautan utama</ButtonLink>
         </div>
         <p>
           Tautan di dalam kalimat:{' '}
@@ -347,7 +449,24 @@ export default function Styleguide() {
             <Change value={formatSignedPercent(0)} direction="same" /> dari Oktober
           </KpiTile>
           <KpiTile label="Median kontak pertama" value="47 menit" />
+          <KpiTile label="Menang dari yang selesai" value="–">
+            <p className="text-karbon">sebelumnya tidak ada</p>
+          </KpiTile>
         </KpiStrip>
+      </Section>
+
+      <Section title="Grafik">
+        <p className="max-w-prose">
+          Periode ini garis biru penuh, periode sebelumnya abu-abu putus-putus. Hanya puncaknya yang
+          diberi angka. Setiap grafik bisa dibaca sebagai tabel dan punya keadaan memuat, kosong,
+          dan gagal. Dengan keyboard, tanda panah kiri dan kanan berpindah titik.
+        </p>
+        <StyleguideCharts />
+        <p className="max-w-prose">
+          Corong ditulis sebagai pengurangan: di antara dua tahap ada yang berhenti, dan merah muda
+          hanya untuk hasilnya.
+        </p>
+        <FunnelBars current={november} previous={october} />
       </Section>
 
       <Section title="Fakta dan riwayat">
@@ -449,7 +568,7 @@ export default function Styleguide() {
             result={{
               name: 'Menang',
               count: formatNumber(64),
-              share: formatPercent(64 / 151),
+              share: '',
             }}
             narrow="table"
           />

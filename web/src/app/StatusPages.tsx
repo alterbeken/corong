@@ -23,7 +23,7 @@ export function LoadFailed() {
 
   return (
     <main className={pageLayout}>
-      <h1 className="text-title font-semibold">{t('loadFailed.title')}</h1>
+      <h1 className="text-total font-bold">{t('loadFailed.title')}</h1>
       <p className="max-w-prose">{t(refused ? 'failure.server' : 'loadFailed.advice')}</p>
       <Button busy={state === 'loading'} onClick={() => void revalidate()}>
         {t('action.retry')}
@@ -38,7 +38,7 @@ export function NotFound() {
 
   return (
     <>
-      <h1 className="text-title font-semibold">{t('notFound.title')}</h1>
+      <h1 className="text-total font-bold">{t('notFound.title')}</h1>
       <p className="max-w-prose">{t('notFound.advice')}</p>
       <div>
         <TextLink to="/">{t('notFound.home')}</TextLink>

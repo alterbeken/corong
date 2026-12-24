@@ -3,12 +3,16 @@ import { describe, expect, it } from 'vitest'
 import {
   formatCompactRupiah,
   formatDateTime,
+  formatDays,
   formatDuration,
   formatNumber,
   formatPercent,
+  formatPoints,
   formatRupiah,
+  formatShortPercent,
   formatSignedNumber,
   formatSignedPercent,
+  formatWait,
 } from './format'
 
 // Intl puts a no-break space after Rp and before jt, so an amount never wraps.
@@ -24,6 +28,11 @@ describe('Indonesian number formats', () => {
     [847_300, `Rp${nbsp}847,3${nbsp}rb`],
     [186_412_500, `Rp${nbsp}186,4${nbsp}jt`],
     [2_370_000_000, `Rp${nbsp}2,4${nbsp}M`],
+    [12_340_000_000_000, `Rp${nbsp}12,3${nbsp}T`],
+    [0, `Rp${nbsp}0`],
+    // Rounds up into the next word, not to 1.000 of the smaller one.
+    [999_960, `Rp${nbsp}1${nbsp}jt`],
+    [999_960_000, `Rp${nbsp}1${nbsp}M`],
   ])('shortens %d for charts', (value, expected) => {
     expect(formatCompactRupiah(value)).toBe(expected)
   })
@@ -55,5 +64,37 @@ describe('Indonesian number formats', () => {
     expect(formatSignedPercent(0)).toBe('0,0%')
     expect(formatSignedNumber(9)).toBe('+9')
     expect(formatSignedNumber(-117)).toBe('\u2212117')
+  })
+
+  it.each([
+    [0, '0 menit'],
+    [89, '1 menit'],
+    [119 * 60, '119 menit'],
+    // 119.5 minutes would be shown as 120.
+    [7_170, '2 jam'],
+    [120 * 60, '2 jam'],
+    [12_400, '3,4 jam'],
+    [48 * 3600, '2 hari'],
+    [-9 * 60, '\u22129 menit'],
+    [60 * 3600, '2,5 hari'],
+    [-36 * 3600, '\u221236 jam'],
+  ])('writes a typical wait of %d seconds as %s', (seconds, expected) => {
+    expect(formatWait(seconds)).toBe(expected)
+  })
+
+  it('writes the difference of two percentages in points', () => {
+    expect(formatPoints(0.184 - 0.162)).toBe('+2,2 poin')
+    expect(formatPoints(-0.05)).toBe('\u22125,0 poin')
+    expect(formatPoints(0)).toBe('0,0 poin')
+    expect(formatShortPercent(0.2)).toBe('20%')
+    expect(formatShortPercent(0.025)).toBe('2,5%')
+  })
+
+  it('writes a period without repeating the month or year', () => {
+    // Intl puts thin spaces around the dash, or none.
+    const plain = (text: string) => text.replace(/\s*\u2013\s*/, ' - ')
+    expect(plain(formatDays('2026-11-25', '2026-12-24'))).toBe('25 Nov - 24 Des 2026')
+    expect(plain(formatDays('2025-12-25', '2026-12-24'))).toBe('25 Des 2025 - 24 Des 2026')
+    expect(formatDays('2026-11-03', '2026-11-03')).toBe('3 Nov 2026')
   })
 })
