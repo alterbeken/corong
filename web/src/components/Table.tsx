@@ -69,9 +69,7 @@ export function Table<Row>({
 
   return (
     <table {...role('table')} className={`w-full border-collapse ${cards ? 'max-sm:block' : ''}`}>
-      <caption
-        className={`px-1.5 pb-2 text-left font-semibold sm:px-3 ${cards ? 'max-sm:block' : ''}`}
-      >
+      <caption className={`pb-2 text-left font-semibold ${cards ? 'max-sm:block' : ''}`}>
         {caption}
       </caption>
       <thead {...role('rowgroup')} className={cards ? 'max-sm:sr-only' : ''}>

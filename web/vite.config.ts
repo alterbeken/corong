@@ -20,5 +20,7 @@ export default defineConfig({
     // CSS imports are empty in tests by default. The contrast test reads this one.
     css: { include: [/tokens\.css/] },
     clearMocks: true,
+    // Longer than findBy and waitFor may take, see setup.ts.
+    testTimeout: 15_000,
   },
 })

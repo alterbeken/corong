@@ -7,6 +7,7 @@ import { Notice } from '../components/Notice'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
+import { reportSearch } from '../features/reports/filters'
 import { meQuery } from './queries'
 import { pageLayout } from './pageLayout'
 import { Loading } from './StatusPages'
@@ -17,10 +18,13 @@ interface Destination {
   label: MessageKey
   // Hides pages the API would refuse, see docs/authz.md. The API still decides.
   roles?: Me['role'][]
+  // Reports share their filters.
+  report?: boolean
 }
 
 const destinations: Destination[] = [
-  { path: '/', label: 'overview.title' },
+  { path: '/', label: 'overview.title', report: true },
+  { path: '/corong', label: 'funnel.title', report: true },
   { path: '/prospek', label: 'leads.title' },
   { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
   { path: '/sumber', label: 'reference.title' },
@@ -87,7 +91,8 @@ function Shell({
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
 
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
+  const onReport = destinations.some(({ path, report }) => report === true && path === pathname)
   const content = useRef<HTMLElement>(null)
   const shownPath = useRef(pathname)
   useEffect(() => {
@@ -134,10 +139,13 @@ function Shell({
             <ul className="flex flex-col gap-1">
               {destinations
                 .filter(({ roles }) => roles?.includes(me.role) ?? true)
-                .map(({ path, label }) => (
+                .map(({ path, label, report }) => (
                   <li key={path}>
                     <NavLink
-                      to={path}
+                      to={{
+                        pathname: path,
+                        search: report === true && onReport ? reportSearch(search) : '',
+                      }}
                       end={path === '/'}
                       onClick={() => {
                         setMenuOpen(false)

@@ -8,7 +8,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, children }: EmptyStateProps) {
   return (
-    <div className="flex max-w-prose flex-col items-start gap-2 border-y border-karbon py-4">
+    <div className="flex max-w-prose flex-col items-start gap-2">
       <p className="font-semibold">{title}</p>
       {children}
     </div>

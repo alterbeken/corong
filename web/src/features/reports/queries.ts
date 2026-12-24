@@ -1,0 +1,57 @@
+import { queryOptions } from '@tanstack/react-query'
+
+import type { Api } from '../../lib/api/client'
+import { unwrap } from '../../lib/api/errors'
+import type { components } from '../../lib/api/schema.gen'
+import { granularityOf, type ReportFilters } from './filters'
+import type { Metric } from './metrics'
+
+export type OverviewReport = components['schemas']['OverviewReport']
+export type Overview = components['schemas']['Overview']
+export type Funnel = components['schemas']['Funnel']
+export type FunnelReport = components['schemas']['FunnelReport']
+export type TimeseriesReport = components['schemas']['TimeseriesReport']
+
+// The keys start with leads, so a changed lead also refreshes the reports.
+export const overviewQuery = (api: Api, filters: ReportFilters) =>
+  queryOptions({
+    queryKey: ['leads', 'overview', filters],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/overview', {
+          params: { query: { ...filters, compare: 'previous' } },
+          signal,
+        }),
+      ),
+  })
+
+export const funnelQuery = (api: Api, filters: ReportFilters) =>
+  queryOptions({
+    queryKey: ['leads', 'funnel', filters],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/funnel', {
+          params: { query: { ...filters, compare: 'previous' } },
+          signal,
+        }),
+      ),
+  })
+
+export const timeseriesQuery = (api: Api, filters: ReportFilters, metric: Metric) =>
+  queryOptions({
+    queryKey: ['leads', 'timeseries', filters, metric],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/timeseries', {
+          params: {
+            query: {
+              ...filters,
+              metric,
+              granularity: granularityOf(filters),
+              compare: 'previous',
+            },
+          },
+          signal,
+        }),
+      ),
+  })

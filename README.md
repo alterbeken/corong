@@ -10,15 +10,17 @@ Features arrive phase by phase. So far an organization can register, sign in,
 keep a list of its lead sources and partners, and get leads in by form, by CSV
 import with a preview, or from another system through a signed HTTP endpoint.
 Leads can be filtered and searched, and each has a timeline of its stages. The
-funnel and the reports are next. API keys can only be managed through the API so
-far.
+overview and the funnel show the last 30 days next to the 30 before them, for all
+leads or for one source or partner. Response time, sources and partners side by
+side, arrival times and cohorts can be asked for through the API and do not have a
+page yet. API keys can only be managed through the API so far.
 
 ## Stack
 
 - API: Go, chi, pgx, sqlc, PostgreSQL 18. Contract in `api/openapi.yaml`, server
   interface generated with oapi-codegen.
 - Web: React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query,
-  react-hook-form with zod. API types generated from the same OpenAPI file.
+  react-hook-form with zod, Recharts. API types generated from the same OpenAPI file.
 
 Why each piece was picked is in [docs/adr/001-stack-and-layout.md](docs/adr/001-stack-and-layout.md).
 How sessions and tenant isolation work is in
@@ -53,14 +55,15 @@ make test-integration   # Go tests that start their own Postgres in Docker
 make lint               # golangci-lint, ESLint, tsc, Prettier
 make gen                # query code, Go server and TS client (sqlc runs in Docker)
 make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
+make e2e                # browser test against a running stack, such as make dev
 make build              # api/bin/api and web/dist
 make seed               # the demo data alone; SEEDFLAGS=-scale=large for 1,000,000 leads
 make db-up              # only Postgres
 make                    # list every target
 ```
 
-The dev server also has http://localhost:5173/styleguide with the colors, type and
-base components. It is left out of the production build.
+The dev server also has http://localhost:5173/styleguide with the colors, type,
+base components and charts. It is left out of the production build.
 
 To run the API against a Postgres you already have:
 

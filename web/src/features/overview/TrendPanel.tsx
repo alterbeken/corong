@@ -1,0 +1,138 @@
+import { useQuery } from '@tanstack/react-query'
+
+import { ChartPanel } from '../../components/ChartPanel'
+import { EmptyState } from '../../components/EmptyState'
+import { lineChartCode } from '../../components/lineChartCode'
+import type { Point } from '../../components/LineChart'
+import { QueryFallback } from '../../components/QueryFallback'
+import { SelectField } from '../../components/SelectField'
+import { Table, type Column } from '../../components/Table'
+import type { Api } from '../../lib/api/client'
+import { formatDays, formatDecimal, formatNumber } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { withFilter } from '../leads/filters'
+import { granularityOf } from '../reports/filters'
+import { axisOf, formats, kinds, metrics, readMetric, type Metric } from '../reports/metrics'
+import { timeseriesQuery, type TimeseriesReport } from '../reports/queries'
+import { pointsOf } from '../reports/series'
+import { useReportFilters } from '../reports/useReportFilters'
+
+function tableColumns(
+  metric: Metric,
+  granularity: 'day' | 'month',
+  highest: number,
+): Column<Point>[] {
+  // The year of a day is in the period above. A month that is cut short needs
+  // its dates.
+  const when = (day: string, title: string) =>
+    granularity === 'day' ? (
+      <span className="whitespace-nowrap">{day || '\u2013'}</span>
+    ) : (
+      title || '\u2013'
+    )
+  const kind = kinds[metric]
+  const axis = axisOf(kind, highest)
+  const write = (value: number | null) => {
+    if (value === null) return '\u2013'
+    if (kind === 'rupiah') return formatNumber(value)
+    return kind === 'wait' ? formatDecimal(value / axis.unit) : formats[kind](value)
+  }
+  const unitName = kind === 'rupiah' ? 'Rp' : axis.name
+  const unit = unitName === undefined ? '' : ` (${unitName})`
+  return [
+    { header: t('trend.day'), cell: ({ label, title }) => when(label, title) },
+    { header: t('trend.current') + unit, numeric: true, cell: ({ value }) => write(value) },
+    {
+      header: t('trend.previousDay'),
+      cell: ({ previousLabel, previousTitle }) => when(previousLabel, previousTitle),
+    },
+    { header: t('trend.previous') + unit, numeric: true, cell: ({ previous }) => write(previous) },
+  ]
+}
+
+const highestOf = (points: Point[]) =>
+  Math.max(...points.flatMap(({ value, previous }) => [value ?? 0, previous ?? 0]))
+
+// A rate of 0% is an answer. No leads and no revenue are not worth a chart.
+const nothing = ({ current, previous }: TimeseriesReport, metric: Metric) => {
+  const sum = kinds[metric] === 'count' || kinds[metric] === 'rupiah'
+  return [...current.buckets, ...(previous?.buckets ?? [])].every(
+    ({ value }) => value === null || (sum && value === 0),
+  )
+}
+
+export function TrendPanel({ api }: { api: Api }) {
+  const { filters, params, setParams, today } = useReportFilters()
+  const metric = readMetric(params)
+  const granularity = granularityOf(filters)
+  const query = useQuery(timeseriesQuery(api, filters, metric))
+  // Asked for here and not where it is drawn, so it loads next to the numbers.
+  const code = useQuery(lineChartCode)
+  const name = t(`metric.${metric}`)
+  const title = t(granularity === 'day' ? 'trend.perDay' : 'trend.perMonth', { metric: name })
+
+  const chart = (report: TimeseriesReport) => {
+    if (code.data === undefined) return <QueryFallback query={code} loading={t('chart.loading')} />
+    const { LineChart } = code.data
+    const { current, previous = current } = report
+    const points = pointsOf(report, granularity)
+    return (
+      <>
+        <LineChart
+          title={title}
+          points={points}
+          current={formatDays(current.from, current.to)}
+          previous={formatDays(previous.from, previous.to)}
+          axis={axisOf(kinds[metric], highestOf(points))}
+          format={formats[kinds[metric]]}
+        />
+        {granularity === 'month' ? (
+          <p className="text-label text-karbon">{t('trend.partMonths')}</p>
+        ) : (
+          filters.to === today && <p className="text-label text-karbon">{t('trend.partDay')}</p>
+        )}
+      </>
+    )
+  }
+
+  return (
+    <ChartPanel
+      title={title}
+      controls={
+        <div className="w-60">
+          <SelectField
+            label={t('trend.metric')}
+            options={metrics.map((one) => ({ value: one, label: t(`metric.${one}`) }))}
+            value={metric}
+            onChange={({ target }) => {
+              const chosen = target.value === 'leads' ? '' : target.value
+              setParams((current) => withFilter(current, 'metric', chosen), { replace: true })
+            }}
+          />
+        </div>
+      }
+      query={query}
+      loading={t('trend.loading')}
+      empty={(report) =>
+        nothing(report, metric) ? (
+          <EmptyState title={t('trend.empty')}>
+            <p>{t('trend.emptyAdvice')}</p>
+          </EmptyState>
+        ) : undefined
+      }
+      chart={chart}
+      table={(report) => {
+        const points = pointsOf(report, granularity)
+        return (
+          <Table
+            caption={title}
+            columns={tableColumns(metric, granularity, highestOf(points))}
+            rows={points}
+            rowKey={({ title: day, previousTitle }) => day + previousTitle}
+            narrow="table"
+          />
+        )
+      }}
+    />
+  )
+}

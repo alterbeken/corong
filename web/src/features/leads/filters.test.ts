@@ -23,6 +23,7 @@ describe('filters in the address', () => {
     'source_id=1',
     'partner_id=darma',
     'from=2026-02-31',
+    'from=0002-11-03',
     'to=30/11/2026',
     'q=ab',
     'q=%20%20a%20%20',
@@ -35,6 +36,20 @@ describe('filters in the address', () => {
     expect(readFilters(new URLSearchParams('from=2026-11-30&to=2026-11-01'))).toEqual({
       from: '2026-11-30',
     })
+  })
+
+  it('may start and end on the same day', () => {
+    expect(readFilters(new URLSearchParams('from=2028-02-29&to=2028-02-29'))).toEqual({
+      from: '2028-02-29',
+      to: '2028-02-29',
+    })
+  })
+
+  it('use the first of a repeated parameter, and replace all of them', () => {
+    const params = new URLSearchParams('stage=won&q=rizal&stage=lost')
+    expect(readFilters(params)).toEqual({ stage: 'won', q: 'rizal' })
+    expect(withFilter(params, 'stage', 'new').toString()).toBe('stage=new&q=rizal')
+    expect(withFilter(params, 'stage', '').toString()).toBe('q=rizal')
   })
 
   it('change one at a time', () => {

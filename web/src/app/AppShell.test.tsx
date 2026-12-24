@@ -44,6 +44,7 @@ describe('app shell', () => {
     expect(header.getByText(t('role.owner'))).toBeInTheDocument()
     expect(linkNames()).toEqual([
       t('overview.title'),
+      t('funnel.title'),
       t('leads.title'),
       t('import.title'),
       t('reference.title'),
@@ -59,7 +60,12 @@ describe('app shell', () => {
     renderApp('/')
     await heading(t('overview.title'))
 
-    expect(linkNames()).toEqual([t('overview.title'), t('leads.title'), t('reference.title')])
+    expect(linkNames()).toEqual([
+      t('overview.title'),
+      t('funnel.title'),
+      t('leads.title'),
+      t('reference.title'),
+    ])
   })
 
   it('closes the menu and moves focus to the new page', async () => {

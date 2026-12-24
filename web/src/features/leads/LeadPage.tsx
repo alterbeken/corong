@@ -68,7 +68,7 @@ export function LeadPage({ api }: { api: Api }) {
   return (
     <>
       <div className="flex flex-col items-start gap-2">
-        <h1 className="text-title font-semibold wrap-anywhere">{title}</h1>
+        <h1 className="text-total font-bold wrap-anywhere">{title}</h1>
         <TextLink to="/prospek">{t('lead.back')}</TextLink>
       </div>
       {gone && (
