@@ -106,9 +106,8 @@ days ago, because a young week would look worse than it is.
 - The leads of the previous period have had more time to be won. In a recent period
   the win rate, the qualified rate and the revenue are therefore nearly always lower,
   also when nothing got worse. Until 30 days after the last day of the period, changes
-  of a percentage are therefore shown without a color and not called better or worse, in
-  both directions. Counts, revenue and times keep theirs. A red revenue in a recent
-  period can therefore still only mean that its leads are open.
+  of a percentage or of the revenue are therefore shown without a color and not called
+  better or worse, in both directions. Counts and times keep theirs.
 - The chart has a point per day up to 92 days, and per month above that. The first
   and last month are cut to the period.
 - A period ends today at the latest. Days to come would count as days without leads.
@@ -120,11 +119,71 @@ days ago, because a young week would look worse than it is.
   filters every report by it. The table of sources ignores the source filter and the
   table of partners the partner filter, because a single row compares with nothing. They
   do follow each other's filter.
+- The page about arrival times has a cell per weekday and hour with the number in it. The
+  shade is a quarter of the busiest cell each. A period of 30 days has five of two weekdays
+  and four of the others, so the busiest day is the one with the highest average, not the
+  highest count. Weekdays that are not in the period have a dash. A period that ends today
+  counts today only for the hours that have begun: the average of a weekday is the sum of
+  the averages of its hours. The hour that is going on counts as a whole one. While an hour
+  of a weekday has not been in the period at all, that weekday has no average. The busiest
+  hour goes by the count. Below 30 leads no day or hour is called the busiest.
+- The cohort page leaves a share empty while the week is too young, and writes the day it
+  will be there. A dash means that no leads came in that week. The figures at the top add
+  up the leads of all weeks that are old enough. Each of those leads had the same number of
+  days, so unlike the win rate of the overview they can be compared with the previous
+  period right away, and their changes do have a color. In the last 30 days no week
+  is 30 days old yet, so that column needs a longer period.
 - The order of each table is in the address too: `sort_source=-win_rate` is the highest
   win rate first. Rows without a value are last in both directions.
 - "Persentase terbesar" in the funnel is the step that loses the largest share of the
   leads that got there, not the largest number. By number the first steps would win
   nearly every time.
+
+## Differences that stand out
+
+The overview names up to three differences in the win rate. The rules are in
+`web/src/features/insights/rules.ts` and tested next to it. They work on the breakdown and
+the response time report, so the API has nothing extra for them.
+
+Three questions are asked, each of the leads of the chosen period:
+
+1. Is there a source whose leads are won more or less often than those of all other
+   sources together?
+2. The same for partners. Leads without a partner count as others, but are not named.
+3. Are leads with a first contact within an hour won more or less often than those
+   contacted later? Leads nobody contacted are in neither group.
+
+A group is compared with the others and not with the average, because a large group is
+most of the average itself. A difference is only named if all of this is true:
+
+| Rule | Why |
+| --- | --- |
+| At least 50 leads in both groups | Two of five is 40%, and says nothing |
+| At least 5 wins and 5 leads that were not won would be expected in both groups if they were alike | Below that the next rule does not hold |
+| The gap is at least three standard errors | Two groups that are alike get this far apart in about 3 of 1,000 cases |
+| The gap is at least a fifth of the other group's rate | With 100,000 leads 40% and 41% are surely different, but nobody would act on it |
+
+The standard error is that of two shares with a common rate:
+`sqrt(p * (1 - p) * (1/n1 + 1/n2))`, where `p` is the win rate of both groups together. An
+example: 10 of 100 against 30 of 100 gives p = 20% and a standard error of 5.7 points.
+The gap of 20 points is 3.5 of them, so it is named. 20 of 100 against 36 of 100 is 2.5,
+so it is not.
+
+Each question gives at most one answer, the one with the widest gap in points. A source far
+below the others pushes them all above it, and naming those as well would say the same
+thing again. The widest gap comes first. When the page is filtered by a source, the
+first question is left out, and the second with a partner.
+
+What the rules cannot do:
+
+- They do not say why. The sentences give two percentages and never a cause. Leads from ads
+  may be won less often because of the ads, or because people click on them who only wanted
+  a price. The note below them says so.
+- Open leads count as not won. If one group came in later than the other, for example because
+  a campaign has just started, it looks worse than it will in the end.
+- With 20 sources there are more chances for a coincidence than with three.
+- There is no rule for the time to contact of a partner. The breakdown gives a median, but
+  not how many leads it is made of, so a small number could not be ruled out.
 
 ## A known gap
 

@@ -1,6 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { NavLink, Outlet, ScrollRestoration, useLoaderData, useLocation } from 'react-router'
+import {
+  NavigationType,
+  NavLink,
+  Outlet,
+  ScrollRestoration,
+  useLoaderData,
+  useLocation,
+  useNavigationType,
+} from 'react-router'
 
 import { Button } from '../components/Button'
 import { Notice } from '../components/Notice'
@@ -27,6 +35,8 @@ const destinations: Destination[] = [
   { path: '/corong', label: 'funnel.title', report: true },
   { path: '/kecepatan', label: 'speed.title', report: true },
   { path: '/perbandingan', label: 'comparison.title', report: true },
+  { path: '/waktu', label: 'timing.title', report: true },
+  { path: '/kohort', label: 'cohorts.title', report: true },
   { path: '/prospek', label: 'leads.title' },
   { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
   { path: '/sumber', label: 'reference.title' },
@@ -34,6 +44,13 @@ const destinations: Destination[] = [
 ]
 
 const contentId = 'isi'
+
+// The title says which page this is. Screen readers read out what gets the focus.
+function focusTitle(content: HTMLElement | null) {
+  const title = content?.querySelector('h1')
+  if (title) title.tabIndex = -1
+  ;(title ?? content)?.focus({ preventScroll: true })
+}
 
 function SignOut({ session }: { session: Session }) {
   const [progress, setProgress] = useState<'idle' | 'busy' | 'failed'>('idle')
@@ -92,16 +109,20 @@ function Shell({
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
+  const menuButton = useRef<HTMLButtonElement>(null)
 
   const { pathname, search } = useLocation()
   const onReport = destinations.some(({ path, report }) => report === true && path === pathname)
   const content = useRef<HTMLElement>(null)
-  const shownPath = useRef(pathname)
+  // On the first page of a visit the focus stays at the top. After that a new shell means
+  // that a link led here from outside of it, such as from an address that does not exist.
+  const arrived = useNavigationType() !== NavigationType.Pop
+  const shownPath = useRef(arrived ? undefined : pathname)
   useEffect(() => {
     if (shownPath.current === pathname) return
     shownPath.current = pathname
-    // Otherwise a screen reader stays on the link and says nothing.
-    content.current?.focus({ preventScroll: true })
+    // By now the code of the page has arrived and its title is there.
+    focusTitle(content.current)
   }, [pathname])
 
   return (
@@ -122,6 +143,7 @@ function Shell({
           </div>
           <div className="shrink-0 lg:hidden">
             <Button
+              ref={menuButton}
               variant="secondary"
               aria-expanded={menuOpen}
               aria-controls={menuId}
@@ -152,8 +174,11 @@ function Shell({
                       onClick={() => {
                         if (!menuOpen) return
                         setMenuOpen(false)
-                        // The link disappears with the menu.
-                        content.current?.focus({ preventScroll: true })
+                        // The link disappears with the menu. The focus waits on the
+                        // button until the page is there: going to the content now
+                        // would read out the page that is about to go.
+                        if (path === pathname) focusTitle(content.current)
+                        else menuButton.current?.focus({ preventScroll: true })
                       }}
                       // Dashed while the code of the page is on its way, like a busy button.
                       className={({ isPending }) =>

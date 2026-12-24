@@ -57,7 +57,8 @@ const shownSeconds = (current: number, previous: number) =>
   (Math.round(current / 60) - Math.round(previous / 60)) * 60
 
 // Undefined when the previous value gives nothing to compare with. In a young
-// period many leads are still open, so its rates change but are not judged.
+// period many leads are still open, so its rates and its revenue change but are
+// not judged.
 export function difference(
   kind: Kind,
   current: number | null,
@@ -83,7 +84,7 @@ export function difference(
   }
   // What looks like no change is not called better or worse.
   if (text.replace(/^[+\u2212]/, '') === unchanged) return { text: unchanged, direction: 'same' }
-  if (young && kind === 'rate') return { text }
+  if (young && (kind === 'rate' || kind === 'rupiah')) return { text }
   const up = current > previous
   // Waiting is the one number where less is better.
   return { text, direction: up === (kind !== 'wait') ? 'better' : 'worse' }

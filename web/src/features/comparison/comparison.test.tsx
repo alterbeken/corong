@@ -78,7 +78,7 @@ describe('comparison page', () => {
       '141+18,5% membaik',
       '22,0%\u22124,9 poin',
       '44,9%\u22122,9 poin',
-      '39.525.000\u22123,1% memburuk',
+      '39.525.000\u22123,1%',
       '47 menit0 menit',
     ])
     const fresh = within(await section('source')).getByRole('row', { name: /Formulir situs/ })

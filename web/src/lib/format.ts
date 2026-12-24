@@ -84,6 +84,9 @@ const signedPoints = new Intl.NumberFormat('id-ID', {
 // 0.0875 is 8.8, the number formatPercent writes. Taken from Intl, because
 // rounding 0.0875 * 1000 here can come out one lower.
 export const percentShown = (ratio: number) => parseFloat(readablePercent.format(ratio))
+// Always with a decimal, for numbers that are compared with each other.
+export const formatAverage = (value: number) =>
+  value.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 export const formatDecimal = (value: number) => withMinus(oneDecimal.format(value))
 // For axes: 20% reads better than 20,0%, and a line at 0,25 must not say 0,3.
 export const formatAxisDecimal = (value: number) => withMinus(axisDecimal.format(value))
@@ -109,6 +112,18 @@ const shortDay = calendar({ day: 'numeric', month: 'short' })
 const monthOnly = calendar({ month: 'short', year: 'numeric' })
 
 export const formatShortDay = (day: string) => shortDay.format(new Date(day))
+export const formatShortDays = (from: string, to: string) =>
+  shortDay.formatRange(new Date(from), new Date(to))
 export const formatMonth = (day: string) => monthOnly.format(new Date(day))
+
+// The API counts weekdays from Monday, 1. The first of January 2024 was one.
+const weekdayNames = { long: calendar({ weekday: 'long' }), short: calendar({ weekday: 'short' }) }
+export const formatWeekday = (weekday: number, length: 'long' | 'short') =>
+  weekdayNames[length].format(Date.UTC(2024, 0, weekday))
+export const formatHour = (hour: number) => `${String(hour).padStart(2, '0')}.00`
+
+const list = new Intl.ListFormat('id-ID')
+export const formatList = (items: string[]) => list.format(items)
+
 export const formatDays = (from: string, to: string) =>
   fullDay.formatRange(new Date(from), new Date(to))

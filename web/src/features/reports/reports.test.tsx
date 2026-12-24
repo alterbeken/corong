@@ -57,6 +57,7 @@ beforeEach(() => {
       current: responseTimeNow,
       previous: responseTimeBefore,
     }),
+    answer('breakdown', { timezone, current: { ...november, items: [] } }),
     answer('timeseries', {
       timezone,
       current: daily(november, [11, 17, null]),
@@ -116,6 +117,17 @@ describe('overview', () => {
     expect(screen.getByText(t('report.openNote'))).toBeInTheDocument()
   })
 
+  it.each([
+    ['/', '\u22126,8% dari Rp'],
+    ['/?from=2024-06-03&to=2024-06-30', '\u22126,8% memburuk dari Rp'],
+  ])('judges the revenue only once the period ended over a month ago: %s', async (path, change) => {
+    // 186.4 million is 6.8% less than 200 million.
+    const previous = { ...overviewBefore, revenue_idr: 200_000_000 }
+    server.use(answer('overview', { timezone, current: overviewNow, previous }))
+    renderApp(path)
+    expect(await figure(t('metric.revenue_idr'))).toContain(change)
+  })
+
   it('has no rates for a period without leads', async () => {
     server.use(answer('overview', { timezone, current: emptyOverview, previous: overviewBefore }))
     renderApp('/')
@@ -151,7 +163,7 @@ describe('overview', () => {
     })
     const started: string[] = []
     server.use(
-      ...['overview', 'funnel', 'timeseries'].map((name) =>
+      ...['overview', 'funnel', 'timeseries', 'breakdown', 'response-time'].map((name) =>
         http.get(report(name), async () => {
           started.push(name)
           await held
@@ -161,11 +173,19 @@ describe('overview', () => {
     )
     renderApp('/')
     await waitFor(() => {
-      expect([...started].sort()).toEqual(['funnel', 'overview', 'timeseries'])
+      expect([...started].sort()).toEqual([
+        'breakdown',
+        'breakdown',
+        'funnel',
+        'overview',
+        'response-time',
+        'timeseries',
+      ])
     })
     expect(screen.getByText(t('overview.loading'))).toBeInTheDocument()
     expect(screen.getByText(t('trend.loading'))).toBeInTheDocument()
     expect(screen.getByText(t('funnel.loading'))).toBeInTheDocument()
+    expect(screen.getByText(t('insights.loading'))).toBeInTheDocument()
     release?.()
   })
 
@@ -360,8 +380,9 @@ describe('report filters', () => {
     await screen.findByText(/persentase terbesar/)
     click(t('filter.clear'))
     await arrivesAt(address, '/corong')
+    // The page is drawn a moment after the address changes.
+    await screen.findByRole('button', { name: '30 hari', pressed: true })
     expect(screen.getByRole('button', { name: '7 hari' })).toHaveFocus()
-    expect(screen.getByRole('button', { name: '30 hari', pressed: true })).toBeInTheDocument()
   })
 
   it('use the day it is for the organization', async () => {

@@ -25,9 +25,12 @@ import {
   formatSignedNumber,
   formatSignedPercent,
 } from '../../lib/format'
+import { CohortGrid } from '../cohorts/CohortGrid'
 import { FunnelBars } from '../reports/FunnelBars'
-import type { Funnel, ResponseTime } from '../reports/queries'
+import type { Cohort, Funnel, ResponseTime } from '../reports/queries'
 import { SpeedBars } from '../speed/SpeedBars'
+import { ArrivalGrid } from '../timing/ArrivalGrid'
+import { arrivalsOf } from '../timing/arrivals'
 import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../../styles/contrast'
 
 // This page never ships, so its text stays out of the i18n catalog.
@@ -317,6 +320,30 @@ const waitedBefore: [number, number][] = [
   [13, 1],
 ]
 
+const arrived = arrivalsOf({
+  from: november.from,
+  to: november.to,
+  cells: [6, 4, 3, 4, 5, 9, 7].flatMap((busy, day) =>
+    Array.from({ length: 24 }, (_, hour) => ({
+      weekday: day + 1,
+      hour,
+      leads: hour < 7 ? 0 : Math.round((busy * (hour % 12)) / 7),
+    })),
+  ),
+})
+
+const week = (start: string, end: string, leads: number, won: number, old: boolean): Cohort => {
+  const within = (count: number, ready: boolean) => ({ count, share: ready ? count / leads : null })
+  return {
+    start,
+    end,
+    leads,
+    won_7d: within(won, true),
+    won_14d: within(won * 2, true),
+    won_30d: within(won * 3, old),
+  }
+}
+
 const settled = { error: null, errorUpdateCount: 0, isFetching: false, refetch: () => undefined }
 
 function StyleguideCharts() {
@@ -541,6 +568,20 @@ export default function Styleguide() {
         <SpeedBars
           current={waited(november, 79, waitedNow)}
           previous={waited(october, 61, waitedBefore)}
+        />
+        <p className="max-w-prose">
+          Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
+        </p>
+        <ArrivalGrid arrivals={arrived} />
+        <p className="max-w-prose">
+          Yang belum bisa diukur memakai garis putus-putus dan tanggal terisinya, bukan 0%.
+        </p>
+        <CohortGrid
+          weeks={[
+            week('2026-11-02', '2026-11-08', 91, 6, true),
+            week('2026-11-09', '2026-11-15', 87, 4, false),
+          ]}
+          weekLabel={({ start }) => (start === '2026-11-02' ? '2–8 Nov' : '9–15 Nov')}
         />
       </Section>
 

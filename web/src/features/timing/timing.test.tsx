@@ -1,0 +1,190 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { delay, http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { todayIn } from '../../lib/calendar'
+import { t } from '../../lib/i18n'
+import { FakeApi, owner, problem } from '../../test/fakeApi'
+import { darma, instagram } from '../../test/leads'
+import { renderApp } from '../../test/renderApp'
+import { heatmapOf, october } from '../../test/reports'
+import { apiUrl, server } from '../../test/server'
+import { lastDays } from '../reports/filters'
+
+const timezone = 'Asia/Jakarta'
+const url = apiUrl('/api/v1/analytics/heatmap')
+const current = heatmapOf([
+  [1, 9, 20],
+  [2, 9, 8],
+  [2, 19, 10],
+])
+const previous = heatmapOf([[7, 21, 40]], october)
+
+let asked: Record<string, string>[]
+const answer = (body: object) =>
+  http.get(url, ({ request }) => {
+    asked.push(Object.fromEntries(new URL(request.url).searchParams))
+    return HttpResponse.json(body)
+  })
+
+beforeEach(() => {
+  localStorage.clear()
+  asked = []
+  const fake = new FakeApi()
+  fake.signedInBefore()
+  server.use(
+    ...fake.handlers,
+    http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: [instagram] })),
+    http.get(apiUrl('/api/v1/partners'), () => HttpResponse.json({ items: [darma] })),
+    answer({ timezone, current, previous }),
+  )
+})
+
+const figure = async (label: string) => {
+  const term = await screen.findByText(label, { selector: 'dt' })
+  return term.parentElement?.textContent
+}
+const cells = (row: HTMLElement) => [...row.children].map((cell) => cell.textContent)
+const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) })
+
+describe('page about arrival times', () => {
+  it('names the busiest day and hour, and those of the previous period', async () => {
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestDay'))).toBe(
+      'Hari paling ramaiSelasarata-rata 4,5 prospek seharisebelumnya Minggu',
+    )
+    expect(await figure(t('timing.busiestHour'))).toBe(
+      'Jam paling ramai09.0073,7% dari semua prospeksebelumnya 21.00',
+    )
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk38\u22125,0% memburuk dari 40')
+    expect(asked).toEqual([{ ...lastDays(30, todayIn(timezone)), compare: 'previous' }])
+  })
+
+  it('writes the number in every cell, with the average of a day below', async () => {
+    renderApp('/waktu')
+    await figure(t('timing.busiestDay'))
+    expect(cells(row('09.00'))).toEqual(['09.00', '20', '8', '0', '0', '0', '0', '0', '28'])
+    expect(cells(row(t('timing.perDay')))).toEqual([
+      'Rata-rata sehari',
+      ...['4,0', '4,5', '0,0', '0,0', '0,0', '0,0', '0,0', ''],
+    ])
+    expect(screen.getByRole('columnheader', { name: 'Senin' })).toBeInTheDocument()
+    expect(screen.getByText(/Tidak semua hari muncul sama banyak/)).toBeInTheDocument()
+  })
+
+  it('has the same numbers as a table, next to the previous period', async () => {
+    renderApp('/waktu?from=2026-11-01&to=2026-11-30')
+    await figure(t('timing.busiestDay'))
+    fireEvent.click(screen.getByRole('button', { name: t('chart.asTable') }))
+    const table = within(screen.getByRole('table'))
+    expect(table.getAllByRole('row')).toHaveLength(27)
+    expect(cells(row('09.00'))).toEqual(['09.00', '28', '20', '8', '0', '0', '0', '0', '0', '0'])
+    expect(cells(row(t('timing.all')))).toEqual([
+      'Semua',
+      ...['38', '20', '18', '0', '0', '0', '0', '0', '40'],
+    ])
+  })
+
+  it('does not count weekdays that are not in the period as quiet', async () => {
+    const day = { from: '2026-11-04', to: '2026-11-04' }
+    server.use(answer({ timezone, current: heatmapOf([[3, 9, 2]], day) }))
+    renderApp('/waktu?from=2026-11-04&to=2026-11-04')
+    expect(await figure(t('timing.busiestDay'))).toBe(
+      'Hari paling ramai\u2013perlu minimal 30 prospek',
+    )
+    expect(cells(row('09.00')).slice(0, 5)).toEqual(['09.00', '\u2013', '\u2013', '2', '\u2013'])
+  })
+
+  it('leaves the hours of today that are still to come open', async () => {
+    // Wednesday 4 November, 10.30 in Jakarta.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T03:30:00Z') })
+    try {
+      const period = { from: '2026-10-29', to: '2026-11-04' }
+      server.use(
+        answer({
+          timezone,
+          current: heatmapOf(
+            [
+              [3, 9, 5],
+              [4, 9, 30],
+            ],
+            period,
+          ),
+        }),
+      )
+      renderApp('/waktu?from=2026-10-29&to=2026-11-04')
+      expect(await figure(t('timing.busiestDay'))).toContain('Kamisrata-rata 30,0 prospek')
+      expect(cells(row('10.00')).slice(3, 5)).toEqual(['0', '0'])
+      expect(cells(row('11.00')).slice(3, 5)).toEqual(['\u2013', '0'])
+      expect(cells(row(t('timing.perDay'))).slice(3, 5)).toEqual(['\u2013', '30,0'])
+      expect(screen.getByText(/Hari ini belum selesai/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('names both days when their averages are equal', async () => {
+    // 20 on five Mondays, 16 on four Tuesdays.
+    const tie = heatmapOf([
+      [1, 9, 20],
+      [2, 14, 16],
+    ])
+    server.use(answer({ timezone, current: tie, previous }))
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestDay'))).toBe(
+      'Hari paling ramaiSenin dan Selasarata-rata 4,0 prospek seharisebelumnya Minggu',
+    )
+  })
+
+  it('has a key without empty steps for a single lead', async () => {
+    server.use(
+      answer({ timezone, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),
+    )
+    renderApp('/waktu')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk1sebelumnya 0')
+    const key = within(screen.getByRole('list', { name: t('timing.key') }))
+    expect(key.getAllByRole('listitem').map((step) => step.textContent)).toEqual(['0', '1'])
+    // One lead on four or five Sundays.
+    expect(cells(row('23.00'))).toEqual(['23.00', '0', '0', '0', '0', '0', '0', '1', '1'])
+  })
+
+  it('says what to do when no leads came in', async () => {
+    server.use(answer({ timezone, current: heatmapOf([]), previous }))
+    renderApp('/waktu')
+    expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('chart.asTable') })).toBeDisabled()
+    expect(screen.queryByText(t('timing.busiestDay'))).not.toBeInTheDocument()
+  })
+
+  it('asks for the last 30 days of the organization, not of Jakarta', async () => {
+    // 1 December in Jayapura, still 30 November in Jakarta.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
+    try {
+      const fake = new FakeApi()
+      fake.signedInBefore({
+        ...owner,
+        organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
+      })
+      server.use(...fake.handlers)
+      renderApp('/waktu')
+      await waitFor(() => {
+        expect(asked).toEqual([{ from: '2026-11-02', to: '2026-12-01', compare: 'previous' }])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails and recovers', async () => {
+    server.use(http.get(url, () => problem(422), { once: true }))
+    renderApp('/waktu')
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    expect(screen.queryByText(t('report.loaded'))).not.toBeInTheDocument()
+    // A real answer takes a moment. One that is there before the page has shown
+    // that it is loading leaves nothing to announce.
+    server.use(http.get(url, () => delay(50)))
+    fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
+    expect(await figure(t('metric.leads'))).toContain('38')
+    expect(await screen.findByText(t('report.loaded'))).toHaveRole('status')
+  })
+})

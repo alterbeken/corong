@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
-const password = 'kopi tubruk pagi'
+export const password = 'kopi tubruk pagi'
 
 // Days ago at 10:00 in Jakarta, which is the timezone of a new organization.
 function daysAgo(days: number): string {
@@ -18,7 +18,8 @@ const instagram = ['won', 'contacted', 'contacted lost', 'new']
 
 const stages = ['new', 'contacted', 'qualified', 'proposal', 'won']
 
-function csv(): string {
+// Twelve leads. Eleven came in during the last 30 days, three of those were won.
+export function csv(): string {
   const row = (source: string, outcome: string, arrived: number, index: number) => {
     const [stage = '', lost] = outcome.split(' ')
     // Every stage takes a day.
@@ -71,8 +72,9 @@ export async function addOrganization(request: APIRequestContext): Promise<strin
   return email
 }
 
-export async function signIn(page: Page, email: string) {
-  await page.goto('/masuk')
+// The origin is only needed outside the test runner, which knows it.
+export async function signIn(page: Page, email: string, origin = '') {
+  await page.goto(`${origin}/masuk`)
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Kata sandi', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Masuk' }).click()
