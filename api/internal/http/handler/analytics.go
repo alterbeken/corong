@@ -154,4 +154,31 @@ func breakdownBody(from, to openapi_types.Date, items []service.BreakdownItem) o
 	return body
 }
 
+func (h Analytics) GetResponseTime(ctx context.Context, req oapi.GetResponseTimeRequestObject) (oapi.GetResponseTimeResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	report, err := h.analytics.ResponseTime(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, responseTimeBody)
+	return oapi.GetResponseTime200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func responseTimeBody(from, to openapi_types.Date, times service.ResponseTimes) oapi.ResponseTime {
+	body := oapi.ResponseTime{
+		From: from, To: to, Leads: times.Leads, NotContacted: times.NotContacted,
+		MedianSeconds: times.Median, P90Seconds: times.P90, Buckets: make([]oapi.ResponseTimeBucket, len(times.Buckets)),
+	}
+	for i, b := range times.Buckets {
+		body.Buckets[i] = oapi.ResponseTimeBucket{
+			FromSeconds: b.FromSeconds, ToSeconds: b.ToSeconds, Leads: b.Leads, Won: b.Won, WinRate: domain.Ratio(b.Won, b.Leads),
+		}
+	}
+	return body
+}
+
 func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }

@@ -20,6 +20,7 @@ var reports = []string{
 	"funnel?",
 	"timeseries?granularity=week&metric=leads&",
 	"breakdown?by=source&",
+	"response-time?",
 }
 
 // Twelve leads in Jakarta time. The period of most tests is 9 to 22 March 2026,
@@ -352,4 +353,40 @@ func TestPostgresBreakdown(t *testing.T) {
 	assert.Empty(t, items(a.report("breakdown?by=source&from=2026-03-13&to=2026-03-13")["current"]))
 
 	assert.Equal(t, []string{"by unknown_by"}, a.fieldCodes(a.get(analyticsPath+"breakdown?by=city&"+march, a.access)))
+}
+
+func TestPostgresResponseTime(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	bucket := func(from float64, to any, leads, won float64, rate any) any {
+		return fields{"from_seconds": from, "to_seconds": to, "leads": leads, "won": won, "win_rate": rate}
+	}
+
+	report := a.report("response-time?" + comparison)
+	// Minutes 10, 20, 30, 120, 240, 1800. The p90 is at position 0.9 x 5 = 4.5,
+	// halfway between 240 and 1800: 1020 minutes, 61200 seconds. L4 waited exactly
+	// 4 hours, which starts the next bucket. L5 and L7 were never contacted.
+	assert.Equal(t, fields{
+		"from": "2026-03-09", "to": "2026-03-22", "leads": 8.0, "not_contacted": 2.0,
+		"median_seconds": 4500.0, "p90_seconds": 61200.0,
+		"buckets": []any{
+			bucket(0, 300.0, 0, 0, nil),
+			bucket(300, 900.0, 1, 1, 1.0/1),
+			bucket(900, 3600.0, 2, 1, 1.0/2),
+			bucket(3600, 14400.0, 1, 1, 1.0/1),
+			bucket(14400, 86400.0, 1, 0, 0.0/1),
+			bucket(86400, nil, 1, 0, 0.0/1),
+		},
+	}, report["current"])
+
+	// Minutes 5, 60, 180. The p90 is at position 0.9 x 2 = 1.8: 60 + 0.8 x 120 =
+	// 156 minutes, 9360 seconds.
+	previous := report["previous"].(fields)
+	assert.Equal(t, []any{4.0, 1.0, 3600.0}, []any{previous["leads"], previous["not_contacted"], previous["median_seconds"]})
+	assert.InDelta(t, 9360, previous["p90_seconds"], 1e-6)
+	assert.Equal(t, []any{0.0, 1.0, 0.0, 2.0, 0.0, 0.0}, column(previous["buckets"], "leads"))
+
+	empty := a.report("response-time?from=2026-03-13&to=2026-03-13")["current"].(fields)
+	assert.Equal(t, []any{0.0, 0.0, nil, nil}, []any{empty["leads"], empty["not_contacted"], empty["median_seconds"], empty["p90_seconds"]})
+	assert.Len(t, empty["buckets"], 6)
 }

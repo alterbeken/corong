@@ -440,6 +440,94 @@ func (q *Queries) Overview(ctx context.Context, arg OverviewParams) ([]OverviewR
 	return items, nil
 }
 
+const responseTime = `-- name: ResponseTime :many
+WITH waits AS (
+    SELECT l.created_at >= $1::timestamptz AS is_current,
+           l.current_stage = 'won' AS won,
+           extract(epoch FROM l.first_contacted_at - l.created_at)::float8 AS wait
+    FROM leads l
+    WHERE l.org_id = $2 AND l.created_at >= $3 AND l.created_at < $4
+      AND ($5::uuid IS NULL OR l.source_id = $5)
+      AND ($6::uuid IS NULL OR l.partner_id = $6)
+), sorted AS (
+    SELECT is_current, won, wait, COALESCE(width_bucket(wait, $7::float8[]), 0) AS bucket
+    FROM waits
+)
+SELECT is_current::bool AS is_current,
+       (grouping(bucket) = 1)::bool AS is_total,
+       COALESCE(bucket, 0)::int AS bucket,
+       count(*) AS leads,
+       count(wait) AS contacted,
+       count(*) FILTER (WHERE won) AS won,
+       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY wait), 0)::float8 AS median_wait,
+       COALESCE(percentile_cont(0.9) WITHIN GROUP (ORDER BY wait), 0)::float8 AS p90_wait
+FROM sorted
+GROUP BY GROUPING SETS ((is_current, bucket), (is_current))
+ORDER BY is_current DESC, is_total, bucket
+`
+
+type ResponseTimeParams struct {
+	CurrentFrom time.Time
+	OrgID       domain.OrgID
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+	Starts      []float64
+}
+
+type ResponseTimeRow struct {
+	IsCurrent  bool
+	IsTotal    bool
+	Bucket     int32
+	Leads      int64
+	Contacted  int64
+	Won        int64
+	MedianWait float64
+	P90Wait    float64
+}
+
+// Do leads that are contacted sooner win more often? Buckets are numbered from 1
+// and start at the times in starts. Bucket 0 has the leads nobody contacted. The
+// row without a bucket is for the whole period, with the median and p90,
+// which mean nothing where contacted is 0.
+func (q *Queries) ResponseTime(ctx context.Context, arg ResponseTimeParams) ([]ResponseTimeRow, error) {
+	rows, err := q.db.Query(ctx, responseTime,
+		arg.CurrentFrom,
+		arg.OrgID,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+		arg.Starts,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ResponseTimeRow{}
+	for rows.Next() {
+		var i ResponseTimeRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.IsTotal,
+			&i.Bucket,
+			&i.Leads,
+			&i.Contacted,
+			&i.Won,
+			&i.MedianWait,
+			&i.P90Wait,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const timeseriesCounts = `-- name: TimeseriesCounts :many
 WITH periods AS (
     SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
