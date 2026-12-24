@@ -162,3 +162,12 @@ requests, after with 10:
 | cohorts | 30 days | no filter | 28 / 29 | 14 / 21 |
 | cohorts | 90 days | no filter | 96 / 141 | 78 / 94 |
 | cohorts | 18 months | no filter | 565 / 658 | 118 / 167 |
+
+**8. Funnel: count first, then add the stages.** The query joined every lead to the list
+of stages and counted afterwards. It now counts per stage first, which Postgres does
+in parallel, and joins a handful of rows. With `EXPLAIN (ANALYZE, BUFFERS)`, old and
+new taking turns, three times each, median in ms:
+
+| Query | 30 days | 90 days | 18 months |
+| --- | --- | --- | --- |
+| Funnel | 150 → 97 | 335 → 133 | 671 → 391 |

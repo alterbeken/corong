@@ -58,7 +58,8 @@ LEFT JOIN counted c ON c.is_current = p.is_current;
 -- How many leads reached each stage, and where did the others stop? A lead that
 -- skipped a stage counts as having passed it. Every lead stops at one stage: it
 -- was lost there, or it is still there. Whoever got further also reached the
--- stages before, so reached adds up from the last stage to the first.
+-- stages before, so reached adds up from the last stage to the first. The leads
+-- are counted before the stages are joined, because that can run in parallel.
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false
 ), stages AS (
@@ -70,16 +71,18 @@ WITH periods AS (
 ), furthest AS (
     SELECT l.created_at >= @current_from::timestamptz AS is_current,
            l.current_stage = 'lost' AS lost,
-           COALESCE(e.stage_from, l.current_stage) AS stage
+           COALESCE(e.stage_from, l.current_stage) AS stage,
+           count(*) AS leads
     FROM leads l
     LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
     WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
       AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
       AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2, 3
 ), stopped AS (
     SELECT p.is_current, s.position, s.stage,
-           count(f.stage) AS leads,
-           count(*) FILTER (WHERE f.lost) AS lost
+           COALESCE(sum(f.leads), 0) AS leads,
+           COALESCE(sum(f.leads) FILTER (WHERE f.lost), 0) AS lost
     FROM periods p
     CROSS JOIN stages s
     LEFT JOIN furthest f ON f.is_current = p.is_current AND f.stage = s.stage
