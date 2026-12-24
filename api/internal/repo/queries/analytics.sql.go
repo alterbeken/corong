@@ -260,3 +260,198 @@ func (q *Queries) Overview(ctx context.Context, arg OverviewParams) ([]OverviewR
 	}
 	return items, nil
 }
+
+const timeseriesCounts = `-- name: TimeseriesCounts :many
+WITH periods AS (
+    SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
+    UNION ALL
+    SELECT false AS is_current, $4::date AS first_day, $2::date - 1 AS last_day
+    WHERE $4::date < $2::date
+), counted AS (
+    SELECT l.created_at >= $5::timestamptz AS is_current,
+           date_trunc($1::text, l.created_at AT TIME ZONE $6::text)::date AS bucket,
+           count(*) AS leads,
+           count(l.first_contacted_at) AS contacted,
+           count(*) FILTER (WHERE COALESCE(e.stage_from, l.current_stage) IN ('qualified', 'proposal', 'won')) AS qualified,
+           count(*) FILTER (WHERE l.current_stage = 'won') AS won,
+           sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr
+    FROM leads l
+    LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+    WHERE l.org_id = $7 AND l.created_at >= $8 AND l.created_at < $9
+      AND ($10::uuid IS NULL OR l.source_id = $10)
+      AND ($11::uuid IS NULL OR l.partner_id = $11)
+    GROUP BY 1, 2
+)
+SELECT p.is_current::bool AS is_current,
+       greatest(starts::date, p.first_day)::date AS first_day,
+       least((starts + ('1 ' || $1::text)::interval)::date - 1, p.last_day)::date AS last_day,
+       COALESCE(c.leads, 0)::bigint AS leads,
+       COALESCE(c.contacted, 0)::bigint AS contacted,
+       COALESCE(c.qualified, 0)::bigint AS qualified,
+       COALESCE(c.won, 0)::bigint AS won,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr
+FROM periods p
+CROSS JOIN LATERAL generate_series(
+    date_trunc($1::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || $1::text)::interval
+) AS starts
+LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
+ORDER BY p.is_current DESC, starts
+`
+
+type TimeseriesCountsParams struct {
+	Granularity string
+	FromDate    time.Time
+	ToDate      time.Time
+	FirstDay    time.Time
+	CurrentFrom time.Time
+	Timezone    string
+	OrgID       domain.OrgID
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+}
+
+type TimeseriesCountsRow struct {
+	IsCurrent  bool
+	FirstDay   time.Time
+	LastDay    time.Time
+	Leads      int64
+	Contacted  int64
+	Qualified  int64
+	Won        int64
+	RevenueIdr int64
+}
+
+// How do the numbers move from day to day, week to week or month to month? Days
+// are those of the organization, weeks start on Monday, and a bucket without
+// leads is there with zeros. The first and last bucket are cut to the period.
+func (q *Queries) TimeseriesCounts(ctx context.Context, arg TimeseriesCountsParams) ([]TimeseriesCountsRow, error) {
+	rows, err := q.db.Query(ctx, timeseriesCounts,
+		arg.Granularity,
+		arg.FromDate,
+		arg.ToDate,
+		arg.FirstDay,
+		arg.CurrentFrom,
+		arg.Timezone,
+		arg.OrgID,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TimeseriesCountsRow{}
+	for rows.Next() {
+		var i TimeseriesCountsRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.FirstDay,
+			&i.LastDay,
+			&i.Leads,
+			&i.Contacted,
+			&i.Qualified,
+			&i.Won,
+			&i.RevenueIdr,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const timeseriesWait = `-- name: TimeseriesWait :many
+WITH periods AS (
+    SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
+    UNION ALL
+    SELECT false AS is_current, $4::date AS first_day, $2::date - 1 AS last_day
+    WHERE $4::date < $2::date
+), counted AS (
+    SELECT l.created_at >= $5::timestamptz AS is_current,
+           date_trunc($1::text, l.created_at AT TIME ZONE $6::text)::date AS bucket,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+    FROM leads l
+    WHERE l.org_id = $7 AND l.created_at >= $8 AND l.created_at < $9
+      AND ($10::uuid IS NULL OR l.source_id = $10)
+      AND ($11::uuid IS NULL OR l.partner_id = $11)
+    GROUP BY 1, 2
+)
+SELECT p.is_current::bool AS is_current,
+       greatest(starts::date, p.first_day)::date AS first_day,
+       least((starts + ('1 ' || $1::text)::interval)::date - 1, p.last_day)::date AS last_day,
+       c.median_wait
+FROM periods p
+CROSS JOIN LATERAL generate_series(
+    date_trunc($1::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || $1::text)::interval
+) AS starts
+LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
+ORDER BY p.is_current DESC, starts
+`
+
+type TimeseriesWaitParams struct {
+	Granularity string
+	FromDate    time.Time
+	ToDate      time.Time
+	FirstDay    time.Time
+	CurrentFrom time.Time
+	Timezone    string
+	OrgID       domain.OrgID
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+}
+
+type TimeseriesWaitRow struct {
+	IsCurrent  bool
+	FirstDay   time.Time
+	LastDay    time.Time
+	MedianWait *float64
+}
+
+// Does the first contact come sooner or later than before? The median per
+// bucket, null where nobody was contacted. Separate from TimeseriesCounts
+// because a median has to sort the leads.
+func (q *Queries) TimeseriesWait(ctx context.Context, arg TimeseriesWaitParams) ([]TimeseriesWaitRow, error) {
+	rows, err := q.db.Query(ctx, timeseriesWait,
+		arg.Granularity,
+		arg.FromDate,
+		arg.ToDate,
+		arg.FirstDay,
+		arg.CurrentFrom,
+		arg.Timezone,
+		arg.OrgID,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []TimeseriesWaitRow{}
+	for rows.Next() {
+		var i TimeseriesWaitRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.FirstDay,
+			&i.LastDay,
+			&i.MedianWait,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -92,4 +92,32 @@ func funnelBody(from, to openapi_types.Date, rows []queries.FunnelRow) oapi.Funn
 	return body
 }
 
+func (h Analytics) GetTimeseries(ctx context.Context, req oapi.GetTimeseriesRequestObject) (oapi.GetTimeseriesResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	if !p.Granularity.Valid() {
+		return nil, unknownValue("granularity", "day", "week", "month")
+	}
+	if !p.Metric.Valid() {
+		return nil, unknownValue("metric", "leads", "contacted_rate", "qualified_rate", "win_rate", "revenue_idr", "median_seconds_to_contact")
+	}
+	report, err := h.analytics.Timeseries(ctx, middleware.ActorFrom(ctx), filter, string(p.Granularity), service.Metric(p.Metric))
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, timeseriesBody)
+	return oapi.GetTimeseries200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func timeseriesBody(from, to openapi_types.Date, buckets []service.Bucket) oapi.Timeseries {
+	body := oapi.Timeseries{From: from, To: to, Buckets: make([]oapi.TimeseriesBucket, len(buckets))}
+	for i, b := range buckets {
+		body.Buckets[i] = oapi.TimeseriesBucket{Start: date(b.First), End: date(b.Last), Value: b.Value}
+	}
+	return body
+}
+
 func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }

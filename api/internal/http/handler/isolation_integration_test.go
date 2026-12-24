@@ -114,6 +114,12 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetFunnel": func(own fixtures) tenantRequest {
 		return reportRequest(own, total("stages", "reached"))
 	},
+	"GetTimeseries": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("buckets", "value"), "granularity", "day", "metric", "leads")
+	},
+	"GetTimeseries median": func(own fixtures) tenantRequest {
+		return reportRequest(own, bucketsWithValue, "granularity", "day", "metric", "median_seconds_to_contact")
+	},
 }
 
 // reportRequest filters a report by both IDs, over a period that has the leads
@@ -137,6 +143,16 @@ func total(list, field string) func(map[string]any) float64 {
 		}
 		return sum
 	}
+}
+
+func bucketsWithValue(current map[string]any) float64 {
+	found := 0.0
+	for _, bucket := range current["buckets"].([]any) {
+		if bucket.(map[string]any)["value"] != nil {
+			found++
+		}
+	}
+	return found
 }
 
 type tenant struct {

@@ -742,6 +742,49 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+  /api/v1/analytics/timeseries:
+    get:
+      operationId: getTimeseries
+      summary: One number, day by day, week by week or month by month
+      description: |
+        No bucket is left out. Weeks start on Monday, and the first and last bucket are
+        cut to the period. A bucket without leads has the value 0 for leads and
+        revenue_idr, and null for the others.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - name: granularity
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [day, week, month]
+        - name: metric
+          in: query
+          required: true
+          description: A number of the overview, counted the same way.
+          schema:
+            type: string
+            enum: [leads, contacted_rate, qualified_rate, win_rate, revenue_idr, median_seconds_to_contact]
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TimeseriesReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     PeriodFrom:
@@ -1672,6 +1715,50 @@ components:
           format: int64
           description: Leads that are in this stage now. Always 0 for won.
           example: 1
+    TimeseriesReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Timeseries"
+        previous:
+          $ref: "#/components/schemas/Timeseries"
+    Timeseries:
+      type: object
+      required: [from, to, buckets]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimeseriesBucket"
+    TimeseriesBucket:
+      type: object
+      required: [start, end, value]
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+          description: Last day of the bucket.
+        value:
+          type: number
+          format: double
+          nullable: true
+          example: 5
     HealthStatus:
       type: object
       required: [status]
