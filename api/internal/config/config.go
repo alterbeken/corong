@@ -52,11 +52,17 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
-		Env:      Env(get("APP_ENV", string(EnvDev))),
+		Env:      Env(get("APP_ENV", "")),
 		HTTPAddr: get("HTTP_ADDR", ":8080"),
 	}
 
-	if cfg.Env != EnvDev && cfg.Env != EnvProd {
+	// No default: a deployment that forgot it would run as dev and accept the
+	// public secrets.
+	switch cfg.Env {
+	case EnvDev, EnvProd:
+	case "":
+		problems = append(problems, fmt.Sprintf("APP_ENV: required, %q or %q", EnvDev, EnvProd))
+	default:
 		problems = append(problems, fmt.Sprintf("APP_ENV: must be %q or %q, got %q", EnvDev, EnvProd, cfg.Env))
 	}
 
@@ -79,8 +85,8 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, key+": required")
 		case n < minSecretLen:
 			problems = append(problems, fmt.Sprintf("%s: must be at least %d bytes, got %d", key, minSecretLen, n))
-		case cfg.Env == EnvProd && value == local:
-			problems = append(problems, key+": must not be the value from docker-compose.yml in prod")
+		case cfg.Env != EnvDev && value == local:
+			problems = append(problems, key+": must not be the value from docker-compose.yml outside dev")
 		}
 		return []byte(value)
 	}
