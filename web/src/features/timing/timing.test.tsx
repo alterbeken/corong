@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { todayIn } from '../../lib/calendar'
@@ -180,6 +180,9 @@ describe('page about arrival times', () => {
     renderApp('/waktu')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     expect(screen.queryByText(t('report.loaded'))).not.toBeInTheDocument()
+    // A real answer takes a moment. One that is there before the page has shown
+    // that it is loading leaves nothing to announce.
+    server.use(http.get(url, () => delay(50)))
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
     expect(await figure(t('metric.leads'))).toContain('38')
     expect(await screen.findByText(t('report.loaded'))).toHaveRole('status')
