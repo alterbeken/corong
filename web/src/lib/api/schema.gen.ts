@@ -571,6 +571,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/response-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How soon leads are contacted, and whether it matters
+         * @description Groups leads by the time until the first contact. Leads that were never
+         *     contacted are in not_contacted and in no bucket.
+         */
+        get: operations["getResponseTime"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1167,6 +1188,78 @@ export interface components {
              * @example 1500
              */
             median_seconds_to_contact: number | null;
+        };
+        ResponseTimeReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["ResponseTime"];
+            previous?: components["schemas"]["ResponseTime"];
+        };
+        ResponseTime: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @example 8
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            not_contacted: number;
+            /**
+             * Format: double
+             * @description Half of the contacted leads waited at most this long.
+             * @example 4500
+             */
+            median_seconds: number | null;
+            /**
+             * Format: double
+             * @description Nine out of ten contacted leads waited at most this long.
+             * @example 61200
+             */
+            p90_seconds: number | null;
+            buckets: components["schemas"]["ResponseTimeBucket"][];
+        };
+        ResponseTimeBucket: {
+            /**
+             * Format: int64
+             * @example 900
+             */
+            from_seconds: number;
+            /**
+             * Format: int64
+             * @description Not in the bucket itself. Null for the last one.
+             * @example 3600
+             */
+            to_seconds: number | null;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @example 1
+             */
+            won: number;
+            /**
+             * Format: double
+             * @example 0.5
+             */
+            win_rate: number | null;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -2140,6 +2233,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BreakdownReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getResponseTime: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResponseTimeReport"];
                 };
             };
             400: components["responses"]["Problem"];

@@ -274,3 +274,57 @@ func ifAny(contacted int64, seconds float64) *float64 {
 	}
 	return &seconds
 }
+
+// The seconds at which each bucket of the response times starts. The last one
+// has no end.
+var responseStarts = []float64{0, 5 * 60, 15 * 60, 60 * 60, 4 * 60 * 60, 24 * 60 * 60}
+
+type ResponseTimes struct {
+	Leads, NotContacted int64
+	Median, P90         *float64
+	Buckets             []ResponseBucket
+}
+
+type ResponseBucket struct {
+	FromSeconds int64
+	// ToSeconds is nil for the last bucket. The end itself is in the next one.
+	ToSeconds  *int64
+	Leads, Won int64
+}
+
+func (s *Analytics) ResponseTime(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[ResponseTimes], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[ResponseTimes]{}, err
+	}
+	rows, err := s.store.ResponseTime(ctx, queries.ResponseTimeParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+		Starts: responseStarts,
+	})
+	if err != nil {
+		return Report[ResponseTimes]{}, fmt.Errorf("response time: %w", err)
+	}
+	return split(w, rows, func(r queries.ResponseTimeRow) bool { return r.IsCurrent }, responseTimes), nil
+}
+
+// responseTimes also fills in the buckets without leads, which the query leaves
+// out.
+func responseTimes(rows []queries.ResponseTimeRow) ResponseTimes {
+	times := ResponseTimes{Buckets: make([]ResponseBucket, len(responseStarts))}
+	for i, start := range responseStarts {
+		times.Buckets[i].FromSeconds = int64(start)
+		if i > 0 {
+			times.Buckets[i-1].ToSeconds = new(int64(start))
+		}
+	}
+	for _, r := range rows {
+		switch {
+		case r.IsTotal:
+			times.Leads, times.NotContacted = r.Leads, r.Leads-r.Contacted
+			times.Median, times.P90 = ifAny(r.Contacted, r.MedianWait), ifAny(r.Contacted, r.P90Wait)
+		case r.Bucket > 0:
+			times.Buckets[r.Bucket-1].Leads, times.Buckets[r.Bucket-1].Won = r.Leads, r.Won
+		}
+	}
+	return times
+}

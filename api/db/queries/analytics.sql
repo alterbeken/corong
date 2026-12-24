@@ -225,3 +225,32 @@ SELECT c.is_current::bool AS is_current, c.partner_id, p.name,
 FROM counted c
 LEFT JOIN partners p ON p.org_id = @org_id AND p.id = c.partner_id
 ORDER BY c.is_current DESC, c.leads DESC, p.name;
+
+-- name: ResponseTime :many
+-- Do leads that are contacted sooner win more often? Buckets are numbered from 1
+-- and start at the times in starts. Bucket 0 has the leads nobody contacted. The
+-- row without a bucket is for the whole period, with the median and p90,
+-- which mean nothing where contacted is 0.
+WITH waits AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current,
+           l.current_stage = 'won' AS won,
+           extract(epoch FROM l.first_contacted_at - l.created_at)::float8 AS wait
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+), sorted AS (
+    SELECT is_current, won, wait, COALESCE(width_bucket(wait, @starts::float8[]), 0) AS bucket
+    FROM waits
+)
+SELECT is_current::bool AS is_current,
+       (grouping(bucket) = 1)::bool AS is_total,
+       COALESCE(bucket, 0)::int AS bucket,
+       count(*) AS leads,
+       count(wait) AS contacted,
+       count(*) FILTER (WHERE won) AS won,
+       COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY wait), 0)::float8 AS median_wait,
+       COALESCE(percentile_cont(0.9) WITHIN GROUP (ORDER BY wait), 0)::float8 AS p90_wait
+FROM sorted
+GROUP BY GROUPING SETS ((is_current, bucket), (is_current))
+ORDER BY is_current DESC, is_total, bucket;

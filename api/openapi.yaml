@@ -820,6 +820,35 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+  /api/v1/analytics/response-time:
+    get:
+      operationId: getResponseTime
+      summary: How soon leads are contacted, and whether it matters
+      description: |
+        Groups leads by the time until the first contact. Leads that were never
+        contacted are in not_contacted and in no bucket.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResponseTimeReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     PeriodFrom:
@@ -1872,6 +1901,81 @@ components:
           format: double
           nullable: true
           example: 1500
+    ResponseTimeReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/ResponseTime"
+        previous:
+          $ref: "#/components/schemas/ResponseTime"
+    ResponseTime:
+      type: object
+      required: [from, to, leads, not_contacted, median_seconds, p90_seconds, buckets]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        leads:
+          type: integer
+          format: int64
+          example: 8
+        not_contacted:
+          type: integer
+          format: int64
+          example: 2
+        median_seconds:
+          type: number
+          format: double
+          nullable: true
+          description: Half of the contacted leads waited at most this long.
+          example: 4500
+        p90_seconds:
+          type: number
+          format: double
+          nullable: true
+          description: Nine out of ten contacted leads waited at most this long.
+          example: 61200
+        buckets:
+          type: array
+          items:
+            $ref: "#/components/schemas/ResponseTimeBucket"
+    ResponseTimeBucket:
+      type: object
+      required: [from_seconds, to_seconds, leads, won, win_rate]
+      properties:
+        from_seconds:
+          type: integer
+          format: int64
+          example: 900
+        to_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          description: Not in the bucket itself. Null for the last one.
+          example: 3600
+        leads:
+          type: integer
+          format: int64
+          example: 2
+        won:
+          type: integer
+          format: int64
+          example: 1
+        win_rate:
+          type: number
+          format: double
+          nullable: true
+          example: 0.5
     HealthStatus:
       type: object
       required: [status]
