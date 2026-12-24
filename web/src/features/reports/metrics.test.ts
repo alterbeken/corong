@@ -56,6 +56,12 @@ describe('difference with the previous period', () => {
     expect(difference('wait', 2700, 2730)).toEqual({ text: '\u22121 menit', direction: 'better' })
   })
 
+  it('sees no change between two waits that are written the same', () => {
+    expect([formatWait(7615), formatWait(7505)]).toEqual(['2,1 jam', '2,1 jam'])
+    expect(difference('wait', 7615, 7505)).toEqual({ text: '0 menit', direction: 'same' })
+    expect(difference('wait', 7800, 7505)?.direction).toBe('worse')
+  })
+
   it('needs two numbers, and no share of nothing', () => {
     expect(difference('rate', null, 0.2)).toBeUndefined()
     expect(difference('wait', 60, null)).toBeUndefined()
