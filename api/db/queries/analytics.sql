@@ -168,3 +168,60 @@ CROSS JOIN LATERAL generate_series(
 ) AS starts
 LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
 ORDER BY p.is_current DESC, starts;
+
+-- name: BreakdownBySource :many
+-- Which source brings the leads, and which one brings the customers? Sources
+-- without a lead in the period are left out. median_wait means nothing where
+-- contacted is 0.
+WITH counted AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current, l.source_id,
+           count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won') AS won,
+           count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
+           sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(l.first_contacted_at) AS contacted,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2
+)
+SELECT c.is_current::bool AS is_current, s.id, s.name,
+       c.leads,
+       (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
+       c.won, c.lost,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
+       c.contacted,
+       COALESCE(c.median_wait, 0)::float8 AS median_wait
+FROM counted c
+JOIN sources s ON s.org_id = @org_id AND s.id = c.source_id
+ORDER BY c.is_current DESC, c.leads DESC, s.name;
+
+-- name: BreakdownByPartner :many
+-- Which partner turns leads into customers, and who is slow to answer? The same
+-- as BreakdownBySource, but leads without a partner get a row of their own.
+WITH counted AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current, l.partner_id,
+           count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won') AS won,
+           count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
+           sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(l.first_contacted_at) AS contacted,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2
+)
+SELECT c.is_current::bool AS is_current, c.partner_id, p.name,
+       c.leads,
+       (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
+       c.won, c.lost,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
+       c.contacted,
+       COALESCE(c.median_wait, 0)::float8 AS median_wait
+FROM counted c
+LEFT JOIN partners p ON p.org_id = @org_id AND p.id = c.partner_id
+ORDER BY c.is_current DESC, c.leads DESC, p.name;

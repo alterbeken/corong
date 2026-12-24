@@ -19,6 +19,7 @@ var reports = []string{
 	"overview?",
 	"funnel?",
 	"timeseries?granularity=week&metric=leads&",
+	"breakdown?by=source&",
 }
 
 // Twelve leads in Jakarta time. The period of most tests is 9 to 22 March 2026,
@@ -308,4 +309,47 @@ func TestPostgresTimeseries(t *testing.T) {
 
 	assert.Equal(t, []string{"granularity unknown_granularity"}, a.fieldCodes(a.get(analyticsPath+"timeseries?granularity=hour&metric=leads&"+march, a.access)))
 	assert.Equal(t, []string{"metric unknown_metric"}, a.fieldCodes(a.get(analyticsPath+"timeseries?granularity=day&metric=cost&"+march, a.access)))
+}
+
+func TestPostgresBreakdown(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	item := func(id, name any, leads, share, won, lost, revenue float64, winRate, closedWinRate, median any) any {
+		return fields{
+			"id": id, "name": name, "leads": leads, "share": share, "won": won, "lost": lost, "revenue_idr": revenue,
+			"win_rate": winRate, "closed_win_rate": closedWinRate, "median_seconds_to_contact": median,
+		}
+	}
+	items := func(section any) any { return section.(fields)["items"] }
+
+	report := a.report("breakdown?by=source&" + comparison)
+	assert.Equal(t, []any{
+		// L1 L2 L5 L6 L8. Won L1 L6, lost L2 L5. Minutes 10, 20, 30, 1800: 25.
+		item(a.sources["WhatsApp"], "WhatsApp", 5, 5.0/8, 2, 2, 1_000_000, 2.0/5, 2.0/4, 1500.0),
+		// L3 L4 L7. Won L3, none lost. Minutes 120 and 240: 180.
+		item(a.sources["Iklan"], "Iklan", 3, 3.0/8, 1, 0, 2_000_000, 1.0/3, 1.0/1, 10800.0),
+	}, items(report["current"]))
+	assert.Equal(t, []any{
+		// As many leads each, so by name. P3 P4 are open: nothing to divide by.
+		item(a.sources["Iklan"], "Iklan", 2, 2.0/4, 0, 0, 0, 0.0/2, nil, 10800.0),
+		// P1 won, P2 lost. Minutes 5 and 60: 32.5.
+		item(a.sources["WhatsApp"], "WhatsApp", 2, 2.0/4, 1, 1, 500_000, 1.0/2, 1.0/2, 1950.0),
+	}, items(report["previous"]))
+
+	assert.Equal(t, []any{
+		// L2 L4 L8, lost L2. Minutes 30, 240, 1800.
+		item(a.partner["Cimahi"], "Cimahi", 3, 3.0/8, 0, 1, 0, 0.0/3, 0.0/1, 14400.0),
+		// L1 L3 L6, all won. Minutes 10, 20, 120.
+		item(a.partner["Dago"], "Dago", 3, 3.0/8, 3, 0, 3_000_000, 3.0/3, 3.0/3, 1200.0),
+		// L5 L7, lost L5. Nobody was contacted.
+		item(nil, nil, 2, 2.0/8, 0, 1, 0, 0.0/2, 0.0/1, nil),
+	}, items(a.report("breakdown?by=partner&" + march)["current"]))
+
+	// Shares are of the leads that pass the filter: L3 with Dago, L4 with Cimahi
+	// and L7 with nobody.
+	filtered := items(a.report("breakdown?by=partner&" + march + "&source_id=" + a.sources["Iklan"])["current"])
+	assert.Equal(t, []any{1.0 / 3, 1.0 / 3, 1.0 / 3}, column(filtered, "share"))
+	assert.Empty(t, items(a.report("breakdown?by=source&from=2026-03-13&to=2026-03-13")["current"]))
+
+	assert.Equal(t, []string{"by unknown_by"}, a.fieldCodes(a.get(analyticsPath+"breakdown?by=city&"+march, a.access)))
 }

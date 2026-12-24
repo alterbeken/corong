@@ -120,4 +120,38 @@ func timeseriesBody(from, to openapi_types.Date, buckets []service.Bucket) oapi.
 	return body
 }
 
+func (h Analytics) GetBreakdown(ctx context.Context, req oapi.GetBreakdownRequestObject) (oapi.GetBreakdownResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	breakdown := h.analytics.BySource
+	switch p.By {
+	case oapi.GetBreakdownParamsBySource:
+	case oapi.GetBreakdownParamsByPartner:
+		breakdown = h.analytics.ByPartner
+	default:
+		return nil, unknownValue("by", "source", "partner")
+	}
+	report, err := breakdown(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, breakdownBody)
+	return oapi.GetBreakdown200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func breakdownBody(from, to openapi_types.Date, items []service.BreakdownItem) oapi.Breakdown {
+	body := oapi.Breakdown{From: from, To: to, Items: make([]oapi.BreakdownItem, len(items))}
+	for i, item := range items {
+		body.Items[i] = oapi.BreakdownItem{
+			Id: item.ID, Name: item.Name, Leads: item.Leads, Share: item.Share, Won: item.Won, Lost: item.Lost,
+			WinRate: domain.Ratio(item.Won, item.Leads), ClosedWinRate: domain.Ratio(item.Won, item.Won+item.Lost),
+			RevenueIdr: item.RevenueIDR, MedianSecondsToContact: item.MedianWait,
+		}
+	}
+	return body
+}
+
 func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }
