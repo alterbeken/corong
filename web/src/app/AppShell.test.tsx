@@ -72,7 +72,7 @@ describe('app shell', () => {
     ])
   })
 
-  it('closes the menu and moves focus to the new page', async () => {
+  it('closes the menu and moves focus to the title once the new page is there', async () => {
     fake.signedInBefore()
     server.use(http.get(membersUrl, () => HttpResponse.json({ items: members })))
     renderApp('/')
@@ -83,10 +83,12 @@ describe('app shell', () => {
     fireEvent.click(menu)
     expect(menu).toHaveAttribute('aria-expanded', 'true')
     fireEvent.click(within(nav()).getByRole('link', { name: t('members.title') }))
+    expect(menu).toHaveFocus()
 
-    await heading(t('members.title'))
+    const title = await heading(t('members.title'))
     expect(menu).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.getByRole('main')).toHaveFocus()
+    expect(title).toHaveFocus()
+    expect(document.title).toContain(t('members.title'))
   })
 
   it('moves focus out of the menu when the page is already open', async () => {
@@ -98,7 +100,7 @@ describe('app shell', () => {
     link.focus()
     fireEvent.click(link)
 
-    expect(screen.getByRole('main')).toHaveFocus()
+    expect(await heading(t('overview.title'))).toHaveFocus()
   })
 
   it('goes to a plain sign-in page after signing out', async () => {
