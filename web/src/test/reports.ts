@@ -94,6 +94,22 @@ export const responseTimeBefore = {
   median_seconds: 38 * 60,
 }
 
+// Leads per weekday, Monday 1, and hour. What is not named has none.
+export const heatmapOf = (
+  leads: [weekday: number, hour: number, leads: number][],
+  period = november,
+): Schemas['Heatmap'] => {
+  const counts = new Map(leads.map(([weekday, hour, count]) => [weekday * 24 + hour, count]))
+  return {
+    ...period,
+    cells: Array.from({ length: 168 }, (_, index) => ({
+      weekday: Math.floor(index / 24) + 1,
+      hour: index % 24,
+      leads: counts.get(24 + index) ?? 0,
+    })),
+  }
+}
+
 type Item = Schemas['BreakdownItem']
 
 export const breakdownItem = (

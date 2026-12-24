@@ -49,11 +49,23 @@ export function contrastRatio(a: string, b: string): number {
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
+function colorOf(theme: Theme, name: string): string {
+  const color = colors[theme].get(name)
+  if (color === undefined) throw new Error(`tokens.css has no ${theme} value for ${name}`)
+  return color
+}
+
+// tinta on a background with that many percent of it mixed into kertas.
+export function tintRatio(theme: Theme, percent: number): number {
+  const [ink, paper] = [colorOf(theme, 'tinta'), colorOf(theme, 'kertas')]
+  const mixed = [1, 3, 5].map((start) => {
+    const [a, b] = [ink, paper].map((hex) => parseInt(hex.slice(start, start + 2), 16))
+    const value = Math.round(((a ?? 0) * percent + (b ?? 0) * (100 - percent)) / 100)
+    return value.toString(16).padStart(2, '0')
+  })
+  return contrastRatio(ink, `#${mixed.join('')}`)
+}
+
 export function pairRatio(theme: Theme, pair: ColorPair): number {
-  const text = colors[theme].get(pair.text)
-  const background = colors[theme].get(pair.background)
-  if (text === undefined || background === undefined) {
-    throw new Error(`tokens.css has no ${theme} value for ${pair.text} or ${pair.background}`)
-  }
-  return contrastRatio(text, background)
+  return contrastRatio(colorOf(theme, pair.text), colorOf(theme, pair.background))
 }

@@ -28,6 +28,8 @@ import {
 import { FunnelBars } from '../reports/FunnelBars'
 import type { Funnel, ResponseTime } from '../reports/queries'
 import { SpeedBars } from '../speed/SpeedBars'
+import { ArrivalGrid } from '../timing/ArrivalGrid'
+import { arrivalsOf } from '../timing/arrivals'
 import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../../styles/contrast'
 
 // This page never ships, so its text stays out of the i18n catalog.
@@ -317,6 +319,18 @@ const waitedBefore: [number, number][] = [
   [13, 1],
 ]
 
+const arrived = arrivalsOf({
+  from: november.from,
+  to: november.to,
+  cells: [6, 4, 3, 4, 5, 9, 7].flatMap((busy, day) =>
+    Array.from({ length: 24 }, (_, hour) => ({
+      weekday: day + 1,
+      hour,
+      leads: hour < 7 ? 0 : Math.round((busy * (hour % 12)) / 7),
+    })),
+  ),
+})
+
 const settled = { error: null, errorUpdateCount: 0, isFetching: false, refetch: () => undefined }
 
 function StyleguideCharts() {
@@ -542,6 +556,10 @@ export default function Styleguide() {
           current={waited(november, 79, waitedNow)}
           previous={waited(october, 61, waitedBefore)}
         />
+        <p className="max-w-prose">
+          Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
+        </p>
+        <ArrivalGrid arrivals={arrived} />
       </Section>
 
       <Section title="Fakta dan riwayat">

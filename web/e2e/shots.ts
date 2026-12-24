@@ -134,6 +134,20 @@ const breakdown = {
   },
 }
 
+// Quiet at night, busy after work, and busier towards the weekend.
+const heatmap = (period: typeof november, days: number[]) => ({
+  ...period,
+  cells: days.flatMap((day, index) =>
+    [1, 0, 0, 0, 0, 1, 2, 4, 7, 10, 10, 9, 7, 8, 8, 8, 8, 8, 9, 13, 15, 12, 7, 3].map(
+      (often, hour) => ({
+        weekday: index + 1,
+        hour,
+        leads: Math.round((often * day * (3 + ((index + 2 * hour) % 3))) / 24),
+      }),
+    ),
+  ),
+})
+
 const breakdownReport = ({ current, previous }: typeof breakdown.source) => ({
   timezone: 'Asia/Jakarta',
   current: { ...november, items: current },
@@ -177,6 +191,11 @@ const nothingYet = {
     timezone: 'Asia/Jakarta',
     current: responseTime(november, [], [], 0, null, null),
     previous: responseTime(october, [], [], 0, null, null),
+  },
+  '/api/v1/analytics/heatmap': {
+    timezone: 'Asia/Jakarta',
+    current: heatmap(november, [0, 0, 0, 0, 0, 0, 0]),
+    previous: heatmap(october, [0, 0, 0, 0, 0, 0, 0]),
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport({ current: [], previous: [] }),
@@ -370,6 +389,37 @@ const shots: Shot[] = [
     prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
   },
   {
+    name: 'waktu',
+    path: '/waktu',
+    signedIn: true,
+    prepare: (page) => page.getByText('Hari paling ramai').waitFor(),
+  },
+  {
+    name: 'waktu-tabel',
+    path: '/waktu',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByText('Hari paling ramai').waitFor()
+      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await page.getByRole('button', { name: 'Lihat sebagai grafik' }).waitFor()
+    },
+  },
+  { name: 'waktu-memuat', path: '/waktu', signedIn: true, pending: '/api/v1/analytics' },
+  {
+    name: 'waktu-kosong',
+    path: '/waktu',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'waktu-gagal',
+    path: '/waktu',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').waitFor(),
+  },
+  {
     name: 'menu',
     path: '/',
     signedIn: true,
@@ -513,6 +563,11 @@ const answers: Record<string, unknown> = {
         ],
       ),
     },
+  },
+  '/api/v1/analytics/heatmap': {
+    timezone: 'Asia/Jakarta',
+    current: heatmap(november, [2.5, 1.8, 1.6, 1.7, 1.5, 1.4, 2.1]),
+    previous: heatmap(october, [1.6, 1.5, 1.4, 1.9, 1.9, 1.3, 1.2]),
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
