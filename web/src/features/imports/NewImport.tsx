@@ -172,6 +172,16 @@ function ImportForm({ api }: { api: Api }) {
           </Button>
         </div>
       </form>
+      {preview === undefined && (
+        <div className="max-w-4xl">
+          <Table
+            caption={t('import.columns')}
+            columns={guide}
+            rows={fileColumns}
+            rowKey={({ name }) => name}
+          />
+        </div>
+      )}
       {preview !== undefined && file !== undefined && (
         <section className="flex flex-col gap-5">
           <div role="status">
@@ -210,20 +220,12 @@ export function NewImport({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-title font-semibold">{t('import.title')}</h1>
+      <h1 className="text-total font-bold">{t('import.title')}</h1>
       {canEdit ? (
         <>
           <p className="max-w-prose">{t('import.intro')}</p>
+          <TemplateButton api={api} />
           <ImportForm api={api} />
-          <section className="flex max-w-4xl flex-col items-start gap-4">
-            <Table
-              caption={t('import.columns')}
-              columns={guide}
-              rows={fileColumns}
-              rowKey={({ name }) => name}
-            />
-            <TemplateButton api={api} />
-          </section>
         </>
       ) : (
         <Notice>{t('import.forbidden')}</Notice>

@@ -23,6 +23,7 @@ describe('filters in the address', () => {
     'source_id=1',
     'partner_id=darma',
     'from=2026-02-31',
+    'from=0002-11-03',
     'to=30/11/2026',
     'q=ab',
     'q=%20%20a%20%20',

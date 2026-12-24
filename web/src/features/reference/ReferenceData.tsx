@@ -146,7 +146,7 @@ export function ReferenceData({ api }: { api: Api }) {
   return (
     <>
       <div className="flex flex-col gap-2">
-        <h1 className="text-title font-semibold">{t('reference.title')}</h1>
+        <h1 className="text-total font-bold">{t('reference.title')}</h1>
         <p className="max-w-prose">{t('reference.intro')}</p>
       </div>
       {sources.data === undefined || partners.data === undefined ? (

@@ -73,6 +73,7 @@ describe('import', () => {
     click(t('import.check'))
 
     expect(await screen.findByText(t('import.previewNote'))).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: t('import.columns') })).not.toBeInTheDocument()
     expect(screen.getByText(t('problem.unknown_source'))).toBeInTheDocument()
     const page = session.id()
     expect(sent).toEqual([{ dryRun: 'true', page }])
