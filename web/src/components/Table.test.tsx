@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { fireEvent, render, screen, within } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 
 import { Table } from './Table'
 
@@ -62,5 +62,35 @@ describe('Table', () => {
     )
 
     expect(screen.getAllByRole('row').at(-1)).toHaveTextContent('Menang64')
+  })
+
+  it('picks a row by its button or anywhere else in it, once per click', () => {
+    const onPick = vi.fn()
+    const rows = [
+      { name: 'WhatsApp', count: '141' },
+      { name: 'Tanpa mitra', count: '128' },
+    ]
+    render(
+      <Table
+        caption="Prospek"
+        columns={columns}
+        rows={rows}
+        rowKey={(line) => line.name}
+        pick={{
+          isPicked: ({ name }) => name === 'WhatsApp',
+          canPick: ({ name }) => name !== 'Tanpa mitra',
+          onPick,
+        }}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp', pressed: true }))
+    expect(onPick).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('cell', { name: '141' }))
+    expect(onPick).toHaveBeenCalledTimes(2)
+    expect(onPick).toHaveBeenLastCalledWith(rows[0])
+
+    fireEvent.click(screen.getByRole('cell', { name: '128' }))
+    expect(onPick).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('button', { name: 'Tanpa mitra' })).not.toBeInTheDocument()
   })
 })

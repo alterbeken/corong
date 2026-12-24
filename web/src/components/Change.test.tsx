@@ -12,4 +12,8 @@ it('says in words whether the change is good, not only in color', () => {
 
   rerender(<Change value="0,0%" direction="same" />)
   expect(container).toHaveTextContent(/^0,0%$/)
+
+  rerender(<Change value={'\u22124,4 poin'} />)
+  expect(container).toHaveTextContent(/^\u22124,4 poin$/)
+  expect(container.querySelector('[class]')).toBeNull()
 })

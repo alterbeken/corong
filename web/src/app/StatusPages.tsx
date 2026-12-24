@@ -5,6 +5,7 @@ import { TextLink } from '../components/TextLink'
 import { ApiError } from '../lib/api/errors'
 import { t } from '../lib/i18n'
 import { usePageTitle } from '../lib/usePageTitle'
+import { PageCodeError } from './page'
 import { pageLayout } from './pageLayout'
 
 export function Loading() {
@@ -19,13 +20,22 @@ export function LoadFailed() {
   usePageTitle(t('loadFailed.title'))
   const { revalidate, state } = useRevalidator()
   // Anything else may be the connection or a fault in the app itself.
-  const refused = useRouteError() instanceof ApiError
+  const error = useRouteError()
+  const refused = error instanceof ApiError
 
   return (
     <main className={pageLayout}>
       <h1 className="text-total font-bold">{t('loadFailed.title')}</h1>
       <p className="max-w-prose">{t(refused ? 'failure.server' : 'loadFailed.advice')}</p>
-      <Button busy={state === 'loading'} onClick={() => void revalidate()}>
+      <Button
+        busy={state === 'loading'}
+        onClick={() => {
+          // After a deploy the old files are gone. Only a new index.html knows
+          // the names of the new ones.
+          if (error instanceof PageCodeError) window.location.reload()
+          else void revalidate()
+        }}
+      >
         {t('action.retry')}
       </Button>
     </main>

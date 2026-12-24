@@ -7,7 +7,17 @@ import { t } from '../../lib/i18n'
 import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, rizalDetail, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
-import { daily, funnelOf, november, october, overviewBefore, overviewNow } from '../../test/reports'
+import {
+  daily,
+  funnelOf,
+  november,
+  october,
+  overviewBefore,
+  overviewNow,
+  responseTimeBefore,
+  responseTimeNow,
+  responseTimeOf,
+} from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 import { lastDays } from './filters'
 
@@ -41,6 +51,11 @@ beforeEach(() => {
       timezone,
       current: funnelOf([347, 268, 151, 102, 64], [12, 71, 23, 19]),
       previous: funnelOf([312, 251, 149, 108, 71], [9, 80, 31, 28], october),
+    }),
+    answer('response-time', {
+      timezone,
+      current: responseTimeNow,
+      previous: responseTimeBefore,
     }),
     answer('timeseries', {
       timezone,
@@ -83,13 +98,22 @@ describe('overview', () => {
   it('shows every figure next to the previous period', async () => {
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347+11,2% membaik dari 312')
+    // The last 30 days: too early to say whether a rate got worse.
     expect(await figure(t('metric.win_rate'))).toBe(
-      'Menang18,4%\u22124,4 poin memburuk dari 22,8%64 dari 347',
+      'Menang18,4%\u22124,4 poin dari 22,8%64 dari 347',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama47 menit+9 menit memburuk dari 38 menit',
     )
     expect(await figure(t('metric.revenue_idr'))).toContain('3 yang menang belum diisi nilainya')
+  })
+
+  it('judges the rates of a period that ended over a month ago', async () => {
+    renderApp('/?from=2024-06-03&to=2024-06-30')
+    expect(await figure(t('metric.win_rate'))).toBe(
+      'Menang18,4%\u22124,4 poin memburuk dari 22,8%64 dari 347',
+    )
+    expect(screen.getByText(t('report.openNote'))).toBeInTheDocument()
   })
 
   it('has no rates for a period without leads', async () => {
@@ -384,5 +408,56 @@ describe('funnel page', () => {
       '149',
       '59,4%',
     ])
+  })
+})
+
+describe('speed page', () => {
+  it('counts the leads nobody contacted, next to how long the others waited', async () => {
+    renderApp('/kecepatan')
+    expect(await figure(t('speed.notContacted'))).toBe(
+      'Belum dihubungi7922,8% dari semua prospeksebelumnya 61 (19,6%)',
+    )
+    expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
+      'Median kontak pertama47 menit+9 menit memburuk dari 38 menit',
+    )
+    const groups = screen.getAllByRole('listitem').map((item) => item.textContent)
+    expect(groups).toContain('5\u201315 menit42 (12,1%)33,3% menang')
+    expect(groups.at(-1)).toBe('Belum dihubungi79 (22,8%)')
+    expect(queryOf('response-time')).toEqual({ ...usual, compare: 'previous' })
+  })
+
+  it('has the same numbers as a table', async () => {
+    renderApp('/kecepatan')
+    await figure(t('speed.notContacted'))
+    click(t('chart.asTable'))
+    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    const cells = rows.map((row) => [...row.children].map((cell) => cell.textContent))
+    expect(cells).toHaveLength(7)
+    expect(cells[1]).toEqual(['5\u201315 menit', '42', '12,1%', '14', '33,3%', '47', '36,2%'])
+    expect(cells[6]).toEqual(['Belum dihubungi', '79', '22,8%', '0', '\u2013', '61', '\u2013'])
+  })
+
+  it('has no times when nobody was contacted, but still says how many are waiting', async () => {
+    const waiting = { ...responseTimeOf([], [], 6), median_seconds: null, p90_seconds: null }
+    server.use(answer('response-time', { timezone, current: waiting }))
+    renderApp('/kecepatan')
+    expect(await figure(t('speed.notContacted'))).toContain('6100,0% dari semua prospek')
+    expect(await figure(t('speed.p90'))).toBe('90% kontak pertama dalam\u2013')
+  })
+
+  it('says what to do when no leads came in', async () => {
+    const nothing = { ...responseTimeOf([], [], 0), median_seconds: null, p90_seconds: null }
+    server.use(answer('response-time', { timezone, current: nothing, previous: nothing }))
+    renderApp('/kecepatan')
+    expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
+    expect(screen.queryByText(t('speed.p90'))).not.toBeInTheDocument()
+  })
+
+  it('fails and recovers', async () => {
+    server.use(http.get(report('response-time'), () => problem(422), { once: true }))
+    renderApp('/kecepatan')
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    click(t('action.retry'))
+    expect(await figure(t('metric.leads'))).toContain('347')
   })
 })

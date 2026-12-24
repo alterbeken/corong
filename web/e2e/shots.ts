@@ -61,6 +61,85 @@ const overview = {
   median_seconds_to_contact: 47 * 60,
 }
 
+const waits = [0, 300, 900, 3600, 14_400, 86_400]
+
+const responseTime = (
+  period: typeof november,
+  leads: number[],
+  won: number[],
+  missing: number,
+  median: number | null,
+  p90: number | null,
+) => ({
+  ...period,
+  leads: leads.reduce((sum, one) => sum + one, missing),
+  not_contacted: missing,
+  median_seconds: median,
+  p90_seconds: p90,
+  buckets: waits.map((from, index) => ({
+    from_seconds: from,
+    to_seconds: waits[index + 1] ?? null,
+    leads: leads[index] ?? 0,
+    won: won[index] ?? 0,
+    win_rate: leads[index] ? (won[index] ?? 0) / leads[index] : null,
+  })),
+})
+
+const row = (
+  id: string | null,
+  name: string | null,
+  leads: number,
+  won: number,
+  lost: number,
+  revenue: number,
+  median: number | null,
+) => ({
+  id,
+  name,
+  leads,
+  share: leads / 347,
+  won,
+  lost,
+  win_rate: won / leads,
+  closed_win_rate: won + lost === 0 ? null : won / (won + lost),
+  revenue_idr: revenue,
+  median_seconds_to_contact: median,
+})
+
+const breakdown = {
+  source: {
+    current: [
+      row('a4', 'WhatsApp', 141, 31, 38, 84_275_000, 1_380),
+      row(adsId, 'Iklan Instagram', 118, 9, 61, 21_640_500, 9_720),
+      row('a3', 'Rekomendasi pelanggan', 57, 22, 11, 74_909_000, 2_460),
+      row('a1', 'Formulir situs', 31, 2, 15, 5_588_000, 71_400),
+    ],
+    previous: [
+      row(adsId, 'Iklan Instagram', 127, 14, 66, 30_115_000, 7_980),
+      row('a4', 'WhatsApp', 119, 32, 35, 79_350_000, 1_500),
+      row('a3', 'Rekomendasi pelanggan', 66, 25, 14, 62_473_000, 2_460),
+    ],
+  },
+  partner: {
+    current: [
+      row('b1', 'Tukang Pak Darma', 163, 37, 49, 98_120_000, 1_740),
+      row(null, null, 128, 13, 58, 33_792_500, 11_220),
+      row('b2', 'Bangun Selaras Interior Nusantara', 56, 14, 18, 54_500_000, null),
+    ],
+    previous: [
+      row('b1', 'Tukang Pak Darma', 149, 39, 44, 91_438_000, 1_980),
+      row(null, null, 104, 15, 47, 28_000_000, 8_040),
+      row('b2', 'Bangun Selaras Interior Nusantara', 59, 17, 24, 52_500_000, 3_300),
+    ],
+  },
+}
+
+const breakdownReport = ({ current, previous }: typeof breakdown.source) => ({
+  timezone: 'Asia/Jakarta',
+  current: { ...november, items: current },
+  previous: { ...october, items: previous },
+})
+
 const days = (first: string, values: (number | null)[]) =>
   values.map((value, index) => {
     const day = new Date(Date.parse(first) + index * 86_400_000).toISOString().slice(0, 10)
@@ -94,6 +173,13 @@ const nothingYet = {
     current: funnel(november, [0, 0, 0, 0, 0], []),
     previous: funnel(october, [0, 0, 0, 0, 0], []),
   },
+  '/api/v1/analytics/response-time': {
+    timezone: 'Asia/Jakarta',
+    current: responseTime(november, [], [], 0, null, null),
+    previous: responseTime(october, [], [], 0, null, null),
+  },
+  '/api/v1/analytics/breakdown?by=source': breakdownReport({ current: [], previous: [] }),
+  '/api/v1/analytics/breakdown?by=partner': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/timeseries': {
     timezone: 'Asia/Jakarta',
     current: { ...november, buckets: days(november.from, zeros) },
@@ -227,6 +313,63 @@ const shots: Shot[] = [
     prepare: (page) => page.getByRole('alert').waitFor(),
   },
   {
+    name: 'kecepatan',
+    path: '/kecepatan',
+    signedIn: true,
+    prepare: (page) => page.getByText('90% kontak').waitFor(),
+  },
+  {
+    name: 'kecepatan-tabel',
+    path: '/kecepatan',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await table(page)
+    },
+  },
+  { name: 'kecepatan-memuat', path: '/kecepatan', signedIn: true, pending: '/api/v1/analytics' },
+  {
+    name: 'kecepatan-kosong',
+    path: '/kecepatan',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'kecepatan-gagal',
+    path: '/kecepatan',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').waitFor(),
+  },
+  { name: 'perbandingan', path: '/perbandingan', signedIn: true, prepare: table },
+  {
+    name: 'perbandingan-terpilih',
+    path: `/perbandingan?source_id=${adsId}&sort_source=-win_rate`,
+    signedIn: true,
+    prepare: table,
+  },
+  {
+    name: 'perbandingan-memuat',
+    path: '/perbandingan',
+    signedIn: true,
+    pending: '/api/v1/analytics',
+  },
+  {
+    name: 'perbandingan-kosong',
+    path: '/perbandingan',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'perbandingan-gagal',
+    path: '/perbandingan',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
+  },
+  {
     name: 'menu',
     path: '/',
     signedIn: true,
@@ -329,6 +472,25 @@ const answers: Record<string, unknown> = {
     current: funnel(november, [347, 268, 151, 102, 64], [12, 71, 23, 19]),
     previous: funnel(october, [312, 251, 149, 108, 71], [9, 80, 31, 28]),
   },
+  '/api/v1/analytics/response-time': {
+    timezone: 'Asia/Jakarta',
+    current: responseTime(
+      november,
+      [31, 42, 71, 63, 44, 17],
+      [12, 14, 19, 12, 6, 1],
+      79,
+      2820,
+      68_400,
+    ),
+    previous: responseTime(
+      october,
+      [38, 47, 66, 52, 35, 13],
+      [15, 17, 20, 12, 6, 1],
+      61,
+      2280,
+      57_600,
+    ),
+  },
   '/api/v1/analytics/timeseries': {
     timezone: 'Asia/Jakarta',
     current: {
@@ -352,6 +514,8 @@ const answers: Record<string, unknown> = {
       ),
     },
   },
+  '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
+  '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
   '/api/v1/leads': {
     items: [
       lead,
@@ -460,12 +624,14 @@ const answers: Record<string, unknown> = {
 
 async function playApi(page: Page, { signedIn = false, broken, pending, answers: own }: Shot) {
   await page.route('**/api/v1/**', (route) => {
-    const { pathname } = new URL(route.request().url())
+    const { pathname, searchParams } = new URL(route.request().url())
+    const by = searchParams.get('by')
+    const operation = by === null ? pathname : `${pathname}?by=${by}`
     if (pending !== undefined && pathname.startsWith(pending)) return undefined
     if (broken !== undefined && pathname.startsWith(broken)) {
       return route.fulfill({ status: 500, body: '' })
     }
-    const answer = own?.[pathname] ?? answers[pathname]
+    const answer = own?.[operation] ?? answers[operation]
     return signedIn && answer !== undefined
       ? route.fulfill({ json: answer })
       : route.fulfill({

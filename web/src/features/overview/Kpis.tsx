@@ -1,8 +1,8 @@
-import { Change } from '../../components/Change'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { formatNumber } from '../../lib/format'
 import { t, type MessageKey } from '../../lib/i18n'
-import { difference, formats, type Kind } from '../reports/metrics'
+import { Comparison } from '../reports/Comparison'
+import { formats, type Kind } from '../reports/metrics'
 import type { Overview, OverviewReport } from '../reports/queries'
 
 interface Figure {
@@ -56,24 +56,12 @@ const figures: Figure[] = [
   },
 ]
 
-function Comparison({ figure, report }: { figure: Figure; report: OverviewReport }) {
-  if (report.previous === undefined) return null
-  const { kind, value } = figure
-  const before = value(report.previous)
-  if (before === null) return <p className="text-karbon">{t('kpi.nothingBefore')}</p>
-  const change = difference(kind, value(report.current), before)
-  const from = formats[kind](before)
-  if (change === undefined) {
-    return <p className="text-karbon">{t('kpi.before', { value: from })}</p>
-  }
-  return (
-    <p>
-      <Change value={change.text} direction={change.direction} /> {t('kpi.from', { value: from })}
-    </p>
-  )
+interface KpisProps {
+  report: OverviewReport
+  young: boolean
 }
 
-export function Kpis({ report }: { report: OverviewReport }) {
+export function Kpis({ report, young }: KpisProps) {
   return (
     <KpiStrip>
       {figures.map((figure) => {
@@ -85,7 +73,14 @@ export function Kpis({ report }: { report: OverviewReport }) {
             label={t(figure.label)}
             value={value === null ? '\u2013' : formats[figure.kind](value)}
           >
-            <Comparison figure={figure} report={report} />
+            {report.previous !== undefined && (
+              <Comparison
+                kind={figure.kind}
+                value={value}
+                before={figure.value(report.previous)}
+                young={young}
+              />
+            )}
             {note !== undefined && <p className="text-karbon">{note}</p>}
           </KpiTile>
         )

@@ -5,7 +5,7 @@ import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { reportSearch } from '../reports/filters'
+import { isYoung, reportSearch } from '../reports/filters'
 import { FunnelSummary } from '../reports/FunnelSummary'
 import { NoLeads } from '../reports/NoLeads'
 import { funnelQuery, overviewQuery } from '../reports/queries'
@@ -16,8 +16,9 @@ import { TrendPanel } from './TrendPanel'
 
 export function Overview({ api }: { api: Api }) {
   usePageTitle(t('overview.title'))
-  const { filters, params } = useReportFilters()
+  const { filters, params, today } = useReportFilters()
   const overview = useQuery(overviewQuery(api, filters))
+  const young = isYoung(filters, today)
   const funnel = useQuery(funnelQuery(api, filters))
 
   return (
@@ -33,8 +34,10 @@ export function Overview({ api }: { api: Api }) {
           <QueryFallback query={overview} loading={t('overview.loading')} />
         ) : (
           <>
-            <Kpis report={overview.data} />
-            <p className="max-w-prose text-label text-karbon">{t('overview.openNote')}</p>
+            <Kpis report={overview.data} young={young} />
+            <p className="max-w-prose text-label text-karbon">
+              {t(young ? 'report.youngNote' : 'report.openNote')}
+            </p>
           </>
         )}
       </section>
