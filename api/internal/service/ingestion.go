@@ -82,7 +82,7 @@ func (s *Ingestion) RevokeKey(ctx context.Context, actor domain.Actor, id domain
 
 // AuthenticateKey turns an API key into a KeyActor. A signature is checked
 // whenever there is one, even if the key does not ask for it.
-func (s *Ingestion) AuthenticateKey(ctx context.Context, key, signature string, body []byte) (domain.KeyActor, error) {
+func (s *Ingestion) AuthenticateKey(ctx context.Context, key string, req ingest.SignedRequest) (domain.KeyActor, error) {
 	prefix, ok := auth.APIKeyPrefix(key)
 	if !ok {
 		return domain.KeyActor{}, domain.ErrUnauthenticated
@@ -98,8 +98,8 @@ func (s *Ingestion) AuthenticateKey(ctx context.Context, key, signature string, 
 		return domain.KeyActor{}, domain.ErrUnauthenticated
 	}
 	now := s.Now()
-	if signature != "" || stored.RequireSignature {
-		if err := ingest.VerifySignature(signature, s.Secret.SigningSecret(stored.ID), body, now); err != nil {
+	if req.Header != "" || stored.RequireSignature {
+		if err := ingest.VerifySignature(req, s.Secret.SigningSecret(stored.ID), now); err != nil {
 			return domain.KeyActor{}, err
 		}
 	}

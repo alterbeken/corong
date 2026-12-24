@@ -549,8 +549,10 @@ paths:
         key with a different body gives a 409.
         
         X-Corong-Signature is t=<unix seconds>,v1=<hex>, where v1 is the HMAC-SHA256
-        of "<t>.<body>" with the signing secret of the key. It is checked whenever it
-        is sent, and refused when t is more than 5 minutes off.
+        of three parts joined by line breaks (\n): t, the Idempotency-Key and the body
+        exactly as sent. The secret is the signing secret of the API key. The header
+        is checked whenever it is sent, and refused when t is more than 5 minutes
+        off, so a later retry needs a new signature for the same Idempotency-Key.
       tags: [ingestion]
       security:
         - apiKey: []

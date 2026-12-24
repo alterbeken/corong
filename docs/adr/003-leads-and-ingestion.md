@@ -42,8 +42,10 @@ for each other.
 
 **API keys are stored as a hash, signing secrets not at all.** A signing secret is
 derived from `DATA_SECRET` and the key, so a copy of the database is not enough
-to sign requests. The signature covers the time and the body. A key can be set to
-refuse unsigned requests.
+to sign requests. The signature covers the time, the `Idempotency-Key` and the
+body. Without the key in it, someone who saw a signed request could send the same
+leads again under another key for five minutes. A key can be set to refuse
+unsigned requests.
 
 **Phone numbers are stored as a keyed hash.** That is enough to notice that two
 leads have the same contact. The number itself is kept only if the organization
