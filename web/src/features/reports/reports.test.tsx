@@ -1,0 +1,277 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { todayIn } from '../../lib/calendar'
+import { t } from '../../lib/i18n'
+import { FakeApi, owner, problem } from '../../test/fakeApi'
+import { darma, instagram, rizal, whatsapp } from '../../test/leads'
+import { renderApp } from '../../test/renderApp'
+import { daily, funnelOf, november, october, overviewBefore, overviewNow } from '../../test/reports'
+import { apiUrl, server } from '../../test/server'
+import { lastDays } from './filters'
+
+const timezone = 'Asia/Jakarta'
+const report = (name: string) => apiUrl(`/api/v1/analytics/${name}`)
+const today = todayIn(timezone)
+const usual = lastDays(30, today)
+
+let asked: { name: string; query: Record<string, string> }[]
+
+const answer = (name: string, body: unknown) =>
+  http.get(report(name), ({ request }) => {
+    asked.push({ name, query: Object.fromEntries(new URL(request.url).searchParams) })
+    return HttpResponse.json(body as object)
+  })
+
+beforeEach(() => {
+  localStorage.clear()
+  asked = []
+  const fake = new FakeApi()
+  fake.signedInBefore()
+  server.use(
+    ...fake.handlers,
+    http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: [instagram, whatsapp] })),
+    http.get(apiUrl('/api/v1/partners'), () => HttpResponse.json({ items: [darma] })),
+    http.get(apiUrl('/api/v1/leads'), () =>
+      HttpResponse.json({ items: [rizal], next_cursor: null }),
+    ),
+    answer('overview', { timezone, current: overviewNow, previous: overviewBefore }),
+    answer('funnel', {
+      timezone,
+      current: funnelOf([347, 268, 151, 102, 64], [12, 71, 23, 19]),
+      previous: funnelOf([312, 251, 149, 108, 71], [9, 80, 31, 28], october),
+    }),
+    answer('timeseries', {
+      timezone,
+      current: daily(november, [11, 17, null]),
+      previous: daily(october, [9, 12, 14]),
+    }),
+  )
+})
+
+const queryOf = (name: string) => asked.filter((one) => one.name === name).at(-1)?.query
+const click = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+const figure = async (label: string) => {
+  const term = await screen.findByText(label, { selector: 'dt' })
+  return term.parentElement?.textContent
+}
+const arrivesAt = (address: () => string, expected: string) =>
+  waitFor(() => {
+    expect(address()).toBe(expected)
+  })
+
+describe('overview', () => {
+  it('shows every figure next to the previous period', async () => {
+    renderApp('/')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk347+11,2% membaik dari 312')
+    expect(await figure(t('metric.win_rate'))).toBe(
+      'Menang18,4%\u22124,3 poin memburuk dari 22,8%64 dari 347',
+    )
+    expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
+      'Median kontak pertama47 menit+9 menit memburuk dari 38 menit',
+    )
+    expect(await figure(t('metric.revenue_idr'))).toContain('3 yang menang belum diisi nilainya')
+  })
+
+  it('asks every report for the last 30 days at once', async () => {
+    renderApp('/')
+    await figure(t('metric.leads'))
+    await screen.findByRole('table', { name: t('funnel.caption') })
+    const period = { ...usual, compare: 'previous' }
+    expect(queryOf('overview')).toEqual(period)
+    expect(queryOf('funnel')).toEqual(period)
+    expect(queryOf('timeseries')).toEqual({ ...period, metric: 'leads', granularity: 'day' })
+  })
+
+  it('does not wait for one report before it asks for the next', async () => {
+    let release: (() => void) | undefined
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started: string[] = []
+    server.use(
+      ...['overview', 'funnel', 'timeseries'].map((name) =>
+        http.get(report(name), async () => {
+          started.push(name)
+          await held
+          return problem(500)
+        }),
+      ),
+    )
+    renderApp('/')
+    await waitFor(() => {
+      expect([...started].sort()).toEqual(['funnel', 'overview', 'timeseries'])
+    })
+    expect(screen.getByText(t('overview.loading'))).toBeInTheDocument()
+    expect(screen.getByText(t('trend.loading'))).toBeInTheDocument()
+    expect(screen.getByText(t('funnel.loading'))).toBeInTheDocument()
+    release?.()
+  })
+
+  it('shows the chart as a table, and gaps as gaps', async () => {
+    renderApp('/')
+    await figure(t('metric.leads'))
+    const button = await screen.findByRole('button', { name: t('chart.asTable') })
+    await waitFor(() => {
+      expect(button).not.toHaveAttribute('aria-disabled')
+    })
+    fireEvent.click(button)
+
+    const table = screen.getByRole('table', { name: 'Prospek masuk per hari' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows.map((row) => [...row.children].map((cell) => cell.textContent))).toEqual([
+      ['1 Nov', '11', '2 Okt', '9'],
+      ['2 Nov', '17', '3 Okt', '12'],
+      ['3 Nov', '\u2013', '4 Okt', '14'],
+    ])
+    expect(button).toHaveTextContent(t('chart.asChart'))
+  })
+
+  it('changes the number in the chart and remembers it in the address', async () => {
+    const { address } = renderApp('/')
+    fireEvent.change(await screen.findByLabelText(t('trend.metric')), {
+      target: { value: 'win_rate' },
+    })
+    await screen.findByRole('heading', { name: 'Menang per hari' })
+    await waitFor(() => {
+      expect(queryOf('timeseries')?.metric).toBe('win_rate')
+    })
+    await arrivesAt(address, '/?metric=win_rate')
+  })
+
+  it('fails and recovers one report at a time', async () => {
+    server.use(http.get(report('funnel'), () => problem(422), { once: true }))
+    renderApp('/')
+    await figure(t('metric.leads'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    click(t('action.retry'))
+    expect(await screen.findByRole('table', { name: t('funnel.caption') })).toBeInTheDocument()
+  })
+
+  it('says what to do when no leads came in', async () => {
+    const nothing = funnelOf([0, 0, 0, 0, 0], [])
+    server.use(
+      answer('funnel', { timezone, current: nothing, previous: nothing }),
+      answer('timeseries', { timezone, current: daily(november, [0, 0]) }),
+    )
+    renderApp('/')
+    expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
+    expect(await screen.findByText(t('trend.empty'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('chart.asTable') })).toBeDisabled()
+  })
+})
+
+describe('report filters', () => {
+  it('go to the address, to every request and to the next report', async () => {
+    const { address } = renderApp('/')
+    await screen.findByRole('option', { name: whatsapp.name })
+    fireEvent.change(screen.getByLabelText(t('leads.source')), { target: { value: whatsapp.id } })
+    await screen.findByRole('button', { name: t('filter.clear') })
+    click('7 hari')
+    const week = lastDays(7, today)
+    const search = `?source_id=${whatsapp.id}&from=${week.from}&to=${week.to}`
+    await arrivesAt(address, `/${search}`)
+    await screen.findByRole('button', { name: '7 hari', pressed: true })
+    await waitFor(() => {
+      expect(queryOf('overview')).toEqual({
+        ...week,
+        source_id: whatsapp.id,
+        compare: 'previous',
+      })
+    })
+
+    fireEvent.click(screen.getByRole('link', { name: t('funnel.title') }))
+    await screen.findByRole('heading', { level: 1, name: t('funnel.title') })
+    expect(new URL(address(), 'http://x').searchParams.get('source_id')).toBe(whatsapp.id)
+    expect(new URL(address(), 'http://x').searchParams.get('from')).toBe(week.from)
+
+    fireEvent.click(screen.getByRole('link', { name: t('report.openLeads') }))
+    await screen.findByRole('heading', { level: 1, name: t('leads.title') })
+    expect(address()).toBe(`/prospek?from=${week.from}&to=${week.to}&source_id=${whatsapp.id}`)
+  })
+
+  it('wait for the button before they ask for other dates', async () => {
+    const { address } = renderApp('/corong')
+    await screen.findByText(/penurunan terbesar/)
+    expect(asked).toHaveLength(1)
+    click(t('period.custom'))
+    const from = screen.getByLabelText(t('filter.from'))
+    const to = screen.getByLabelText(t('filter.to'))
+    fireEvent.change(from, { target: { value: '2024-06-03' } })
+    fireEvent.change(to, { target: { value: '2026-11-30' } })
+    expect(asked).toHaveLength(1)
+
+    click(t('period.apply'))
+    expect(screen.getByText(t('period.tooLong'))).toBeInTheDocument()
+    expect(address()).toBe('/corong')
+
+    fireEvent.change(to, { target: { value: '2024-06-01' } })
+    click(t('period.apply'))
+    expect(screen.getByText(t('filter.toBeforeFrom'))).toBeInTheDocument()
+
+    fireEvent.change(to, { target: { value: '2024-09-30' } })
+    click(t('period.apply'))
+    await arrivesAt(address, '/corong?from=2024-06-03&to=2024-09-30')
+    await waitFor(() => {
+      expect(queryOf('funnel')).toMatchObject({ from: '2024-06-03', to: '2024-09-30' })
+    })
+  })
+
+  it('can all be cleared, without losing the focus', async () => {
+    const { address } = renderApp(`/corong?from=2024-06-03&to=2024-09-30&source_id=${whatsapp.id}`)
+    await screen.findByText(/penurunan terbesar/)
+    click(t('filter.clear'))
+    await arrivesAt(address, '/corong')
+    expect(screen.getByRole('button', { name: '7 hari' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: '30 hari', pressed: true })).toBeInTheDocument()
+  })
+
+  it('use the day it is for the organization', async () => {
+    // 1 December in Jayapura, still 30 November in Jakarta.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
+    try {
+      const fake = new FakeApi()
+      fake.signedInBefore({
+        ...owner,
+        organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
+      })
+      server.use(...fake.handlers)
+      renderApp('/corong')
+      await waitFor(() => {
+        expect(queryOf('funnel')).toMatchObject({ from: '2026-11-02', to: '2026-12-01' })
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('funnel page', () => {
+  it('says how many stopped between the stages, and why', async () => {
+    renderApp('/corong')
+    const text = await screen.findByText(/penurunan terbesar/)
+    expect(text.closest('p')).toHaveTextContent(
+      '\u2212117 Belum memenuhi syarat, penurunan terbesar (43,7%): 71 tidak jadi, 46 masih berjalan',
+    )
+  })
+
+  it('has the same numbers as a table', async () => {
+    renderApp('/corong')
+    await screen.findByText(/penurunan terbesar/)
+    click(t('chart.asTable'))
+    const row = screen.getByRole('rowheader', { name: t('stage.qualified') }).closest('tr')
+    expect([...(row?.children ?? [])].map((cell) => cell.textContent)).toEqual([
+      'Memenuhi syarat',
+      '151',
+      '56,3%',
+      '43,5%',
+      '23',
+      '26',
+      '149',
+      '59,4%',
+    ])
+  })
+})
