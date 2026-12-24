@@ -126,8 +126,7 @@ days ago, because a young week would look worse than it is.
   counts today only for the hours that have begun: the average of a weekday is the sum of
   the averages of its hours. The hour that is going on counts as a whole one. While an hour
   of a weekday has not been in the period at all, that weekday has no average. The busiest
-  hour goes by the count. Below 30 leads no day or
-  hour is called the busiest.
+  hour goes by the count. Below 30 leads no day or hour is called the busiest.
 - The cohort page leaves a share empty while the week is too young, and writes the day it
   will be there. A dash means that no leads came in that week. The figures at the top add
   up the leads of all weeks that are old enough. Each of those leads had the same number of
