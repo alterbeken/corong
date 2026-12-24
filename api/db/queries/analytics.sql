@@ -257,19 +257,26 @@ ORDER BY is_current DESC, is_total, bucket;
 
 -- name: Heatmap :many
 -- On which weekdays and at what hours do leads come in, on the clock of the
--- organization? Always 168 rows per period, Monday is 1.
+-- organization? Always 168 rows per period, Monday is 1. The leads are counted
+-- per quarter of an hour first, because working out the local time of every
+-- single lead is slow. Since 2000 every timezone has been a whole number of
+-- quarters away from UTC.
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false
+), quarters AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current,
+           date_bin('15 minutes', l.created_at, 'epoch'::timestamptz) AS starts_at,
+           count(*) AS leads
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2
 ), counted AS (
     SELECT is_current, extract(isodow FROM local_time)::int AS weekday, extract(hour FROM local_time)::int AS hour,
-           count(*) AS leads
+           sum(leads) AS leads
     FROM (
-        SELECT l.created_at >= @current_from::timestamptz AS is_current,
-               l.created_at AT TIME ZONE @timezone::text AS local_time
-        FROM leads l
-        WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
-          AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
-          AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+        SELECT is_current, leads, starts_at AT TIME ZONE @timezone::text AS local_time FROM quarters
     ) arrivals
     GROUP BY 1, 2, 3
 )
