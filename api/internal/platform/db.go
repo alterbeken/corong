@@ -41,6 +41,11 @@ func Configure(cfg *pgxpool.Config) {
 	// after a few runs. Planning each time takes about a millisecond.
 	cfg.ConnConfig.RuntimeParams["plan_cache_mode"] = "force_custom_plan"
 
+	// Postgres compiles queries it expects to be expensive, and it overestimates
+	// the reports. Compiling some of them takes longer than running them, see
+	// docs/performance.md.
+	cfg.ConnConfig.RuntimeParams["jit"] = "off"
+
 	// pgx would return times in the timezone of the server.
 	cfg.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		conn.TypeMap().RegisterType(&pgtype.Type{

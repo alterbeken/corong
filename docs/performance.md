@@ -123,3 +123,17 @@ Before with 10 to 50 requests, after with 10:
 | response-time | 90 days | no filter | 164 / 312 | 121 / 182 |
 | cohorts | 30 days | no filter | 66 / 154 | 28 / 29 |
 | cohorts | 90 days | no filter | 149 / 475 | 96 / 141 |
+
+**6. No JIT.** Postgres compiles a query when it expects a lot of work, and it
+expects far too much from reports: it thinks 18 months in weeks are 600,000 groups
+instead of 78. The connections of the API now turn this off. By itself that changes
+little: with `EXPLAIN`, taking turns, the queries as they were gave the same times
+with and without it, give or take the noise. But the next step needs it. Median in
+ms for the queries of step 7:
+
+| Query | Period | JIT on | JIT off |
+| --- | --- | --- | --- |
+| Numbers over time | 30 days | 320 | 53 |
+| Numbers over time | 18 months | 694 | 221 |
+| Cohorts | 30 days | 202 | 35 |
+| Cohorts | 18 months | 329 | 151 |
