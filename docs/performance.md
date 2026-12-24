@@ -93,3 +93,33 @@ there almost every lost lead is needed anyway, and those numbers vary a lot:
 | timeseries-qualified | 30 days | no filter | 388 / 565 | 125 / 258 |
 | timeseries-qualified | 90 days | no filter | 625 / 762 | 917 / 1583 |
 | timeseries-qualified | 18 months | no filter | 1955 / 2382 | 1516 / 6736 |
+
+**5. The columns of the reports in the index.** `leads_created_idx` found the leads of
+a period, but each one was then fetched from the table. The index now also has the
+source, the partner, the stage, the two times and the value, so the table is not read
+at all. It replaces the old index: 126 MB instead of 73 MB, and it makes nothing else
+redundant. It only works for pages that autovacuum has visited, so right after a large
+import the reports are slower for a while.
+
+Before with 10 to 50 requests, after with 10:
+
+| Report | Period | Filter | Before | After |
+| --- | --- | --- | --- | --- |
+| overview | 30 days | no filter | 113 / 274 | 96 / 261 |
+| overview | 90 days | no filter | 372 / 467 | 216 / 326 |
+| funnel | 30 days | no filter | 106 / 167 | 57 / 107 |
+| funnel | 90 days | no filter | 204 / 352 | 191 / 469 |
+| timeseries-leads | 30 days | no filter | 57 / 161 | 83 / 121 |
+| timeseries-leads | 90 days | no filter | 147 / 236 | 119 / 192 |
+| timeseries-qualified | 30 days | no filter | 125 / 258 | 93 / 150 |
+| timeseries-qualified | 90 days | no filter | 917 / 1583 | 269 / 430 |
+| timeseries-wait | 30 days | no filter | 60 / 90 | 32 / 52 |
+| timeseries-wait | 90 days | no filter | 186 / 247 | 160 / 259 |
+| breakdown-source | 30 days | no filter | 47 / 89 | 24 / 37 |
+| breakdown-source | 90 days | no filter | 138 / 166 | 98 / 140 |
+| breakdown-partner | 30 days | no filter | 48 / 122 | 24 / 27 |
+| breakdown-partner | 90 days | no filter | 222 / 462 | 98 / 154 |
+| response-time | 30 days | no filter | 57 / 98 | 30 / 40 |
+| response-time | 90 days | no filter | 164 / 312 | 121 / 182 |
+| cohorts | 30 days | no filter | 66 / 154 | 28 / 29 |
+| cohorts | 90 days | no filter | 149 / 475 | 96 / 141 |
