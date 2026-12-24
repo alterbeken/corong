@@ -85,6 +85,61 @@ const responseTime = (
   })),
 })
 
+const row = (
+  id: string | null,
+  name: string | null,
+  leads: number,
+  won: number,
+  lost: number,
+  revenue: number,
+  median: number | null,
+) => ({
+  id,
+  name,
+  leads,
+  share: leads / 347,
+  won,
+  lost,
+  win_rate: won / leads,
+  closed_win_rate: won + lost === 0 ? null : won / (won + lost),
+  revenue_idr: revenue,
+  median_seconds_to_contact: median,
+})
+
+const breakdown = {
+  source: {
+    current: [
+      row('a4', 'WhatsApp', 141, 31, 38, 84_275_000, 1_380),
+      row(adsId, 'Iklan Instagram', 118, 9, 61, 21_640_500, 9_720),
+      row('a3', 'Rekomendasi pelanggan', 57, 22, 11, 74_909_000, 2_460),
+      row('a1', 'Formulir situs', 31, 2, 15, 5_588_000, 71_400),
+    ],
+    previous: [
+      row(adsId, 'Iklan Instagram', 127, 14, 66, 30_115_000, 7_980),
+      row('a4', 'WhatsApp', 119, 32, 35, 79_350_000, 1_500),
+      row('a3', 'Rekomendasi pelanggan', 66, 25, 14, 62_473_000, 2_460),
+    ],
+  },
+  partner: {
+    current: [
+      row('b1', 'Tukang Pak Darma', 163, 37, 49, 98_120_000, 1_740),
+      row(null, null, 128, 13, 58, 33_792_500, 11_220),
+      row('b2', 'Bangun Selaras Interior Nusantara', 56, 14, 18, 54_500_000, null),
+    ],
+    previous: [
+      row('b1', 'Tukang Pak Darma', 149, 39, 44, 91_438_000, 1_980),
+      row(null, null, 104, 15, 47, 28_000_000, 8_040),
+      row('b2', 'Bangun Selaras Interior Nusantara', 59, 17, 24, 52_500_000, 3_300),
+    ],
+  },
+}
+
+const breakdownReport = ({ current, previous }: typeof breakdown.source) => ({
+  timezone: 'Asia/Jakarta',
+  current: { ...november, items: current },
+  previous: { ...october, items: previous },
+})
+
 const days = (first: string, values: (number | null)[]) =>
   values.map((value, index) => {
     const day = new Date(Date.parse(first) + index * 86_400_000).toISOString().slice(0, 10)
@@ -123,6 +178,8 @@ const nothingYet = {
     current: responseTime(november, [], [], 0, null, null),
     previous: responseTime(october, [], [], 0, null, null),
   },
+  '/api/v1/analytics/breakdown?by=source': breakdownReport({ current: [], previous: [] }),
+  '/api/v1/analytics/breakdown?by=partner': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/timeseries': {
     timezone: 'Asia/Jakarta',
     current: { ...november, buckets: days(november.from, zeros) },
@@ -285,6 +342,33 @@ const shots: Shot[] = [
     broken: '/api/v1/analytics',
     prepare: (page) => page.getByRole('alert').waitFor(),
   },
+  { name: 'perbandingan', path: '/perbandingan', signedIn: true, prepare: table },
+  {
+    name: 'perbandingan-terpilih',
+    path: `/perbandingan?source_id=${adsId}&sort_source=-win_rate`,
+    signedIn: true,
+    prepare: table,
+  },
+  {
+    name: 'perbandingan-memuat',
+    path: '/perbandingan',
+    signedIn: true,
+    pending: '/api/v1/analytics',
+  },
+  {
+    name: 'perbandingan-kosong',
+    path: '/perbandingan',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'perbandingan-gagal',
+    path: '/perbandingan',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
+  },
   {
     name: 'menu',
     path: '/',
@@ -430,6 +514,8 @@ const answers: Record<string, unknown> = {
       ),
     },
   },
+  '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
+  '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
   '/api/v1/leads': {
     items: [
       lead,
@@ -538,12 +624,14 @@ const answers: Record<string, unknown> = {
 
 async function playApi(page: Page, { signedIn = false, broken, pending, answers: own }: Shot) {
   await page.route('**/api/v1/**', (route) => {
-    const { pathname } = new URL(route.request().url())
+    const { pathname, searchParams } = new URL(route.request().url())
+    const by = searchParams.get('by')
+    const operation = by === null ? pathname : `${pathname}?by=${by}`
     if (pending !== undefined && pathname.startsWith(pending)) return undefined
     if (broken !== undefined && pathname.startsWith(broken)) {
       return route.fulfill({ status: 500, body: '' })
     }
-    const answer = own?.[pathname] ?? answers[pathname]
+    const answer = own?.[operation] ?? answers[operation]
     return signedIn && answer !== undefined
       ? route.fulfill({ json: answer })
       : route.fulfill({

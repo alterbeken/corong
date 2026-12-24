@@ -6,6 +6,8 @@ import type { components } from '../../lib/api/schema.gen'
 import { granularityOf, type ReportFilters } from './filters'
 import type { Metric } from './metrics'
 
+export type BreakdownItem = components['schemas']['BreakdownItem']
+export type BreakdownReport = components['schemas']['BreakdownReport']
 export type OverviewReport = components['schemas']['OverviewReport']
 export type Overview = components['schemas']['Overview']
 export type Funnel = components['schemas']['Funnel']
@@ -34,6 +36,18 @@ export const funnelQuery = (api: Api, filters: ReportFilters) =>
       unwrap(
         await api.GET('/api/v1/analytics/funnel', {
           params: { query: { ...filters, compare: 'previous' } },
+          signal,
+        }),
+      ),
+  })
+
+export const breakdownQuery = (api: Api, filters: ReportFilters, by: 'source' | 'partner') =>
+  queryOptions({
+    queryKey: ['leads', 'breakdown', filters, by],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/breakdown', {
+          params: { query: { ...filters, by, compare: 'previous' } },
           signal,
         }),
       ),
