@@ -12,8 +12,10 @@ import with a preview, or from another system through a signed HTTP endpoint.
 Leads can be filtered and searched, and each has a timeline of its stages. The
 reports show the last 30 days next to the 30 before them, for all leads or for one
 source or partner: the main figures, the funnel, how long leads wait for a first
-contact, and sources and partners side by side. Arrival times and cohorts can be
-asked for through the API and do not have a page yet. API keys can only be managed through the API so far.
+contact, sources and partners side by side, at which hours leads come in, and how many
+of each week are won within 7, 14 and 30 days. The overview also names the differences
+between sources, partners and response times that are far larger than chance. API keys can
+only be managed through the API so far.
 
 ## Stack
 
@@ -56,6 +58,7 @@ make lint               # golangci-lint, ESLint, tsc, Prettier
 make gen                # query code, Go server and TS client (sqlc runs in Docker)
 make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
 make e2e                # browser tests, also for accessibility, against a running stack (make dev)
+make lighthouse         # Lighthouse scores of a production build, see docs/performance.md
 make build              # api/bin/api and web/dist
 make seed               # the demo data alone; SEEDFLAGS=-scale=large for 1,000,000 leads
 make db-up              # only Postgres
