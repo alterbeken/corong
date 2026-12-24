@@ -1,21 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 
-import { Register } from '../features/auth/Register'
-import { SignIn } from '../features/auth/SignIn'
-import { FunnelPage } from '../features/funnel/FunnelPage'
-import { ImportPage } from '../features/imports/ImportPage'
-import { NewImport } from '../features/imports/NewImport'
-import { LeadPage } from '../features/leads/LeadPage'
-import { Leads } from '../features/leads/Leads'
-import { NewLead } from '../features/leads/NewLead'
-import { Members } from '../features/members/Members'
-import { Overview } from '../features/overview/Overview'
-import { ReferenceData } from '../features/reference/ReferenceData'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
+import { page } from './page'
 import { meQuery } from './queries'
 import { returnPath, signInPath } from './returnPath'
 
@@ -72,22 +62,88 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
           loader: requireSession,
           element: <AppShell api={api} session={session} />,
           children: [
-            { path: '/', element: <Overview api={api} /> },
-            { path: '/corong', element: <FunnelPage api={api} /> },
-            { path: '/prospek', element: <Leads api={api} /> },
-            { path: '/prospek/baru', element: <NewLead api={api} /> },
-            { path: '/prospek/:leadId', element: <LeadPage api={api} /> },
-            { path: '/sumber', element: <ReferenceData api={api} /> },
-            { path: '/impor', element: <NewImport api={api} /> },
-            { path: '/impor/:importId', element: <ImportPage api={api} /> },
-            { path: '/anggota', element: <Members api={api} /> },
+            {
+              path: '/',
+              lazy: page(async () => {
+                const { Overview } = await import('../features/overview/Overview')
+                return <Overview api={api} />
+              }),
+            },
+            {
+              path: '/corong',
+              lazy: page(async () => {
+                const { FunnelPage } = await import('../features/funnel/FunnelPage')
+                return <FunnelPage api={api} />
+              }),
+            },
+            {
+              path: '/prospek',
+              lazy: page(async () => {
+                const { Leads } = await import('../features/leads/Leads')
+                return <Leads api={api} />
+              }),
+            },
+            {
+              path: '/prospek/baru',
+              lazy: page(async () => {
+                const { NewLead } = await import('../features/leads/NewLead')
+                return <NewLead api={api} />
+              }),
+            },
+            {
+              path: '/prospek/:leadId',
+              lazy: page(async () => {
+                const { LeadPage } = await import('../features/leads/LeadPage')
+                return <LeadPage api={api} />
+              }),
+            },
+            {
+              path: '/sumber',
+              lazy: page(async () => {
+                const { ReferenceData } = await import('../features/reference/ReferenceData')
+                return <ReferenceData api={api} />
+              }),
+            },
+            {
+              path: '/impor',
+              lazy: page(async () => {
+                const { NewImport } = await import('../features/imports/NewImport')
+                return <NewImport api={api} />
+              }),
+            },
+            {
+              path: '/impor/:importId',
+              lazy: page(async () => {
+                const { ImportPage } = await import('../features/imports/ImportPage')
+                return <ImportPage api={api} />
+              }),
+            },
+            {
+              path: '/anggota',
+              lazy: page(async () => {
+                const { Members } = await import('../features/members/Members')
+                return <Members api={api} />
+              }),
+            },
           ],
         },
         {
           loader: requireNoSession,
           children: [
-            { path: '/masuk', element: <SignIn session={session} /> },
-            { path: '/daftar', element: <Register session={session} /> },
+            {
+              path: '/masuk',
+              lazy: page(async () => {
+                const { SignIn } = await import('../features/auth/SignIn')
+                return <SignIn session={session} />
+              }),
+            },
+            {
+              path: '/daftar',
+              lazy: page(async () => {
+                const { Register } = await import('../features/auth/Register')
+                return <Register session={session} />
+              }),
+            },
           ],
         },
         // DEV is false at build time, which drops the import from the bundle.
