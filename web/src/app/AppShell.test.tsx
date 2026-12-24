@@ -107,6 +107,15 @@ describe('app shell', () => {
     expect(await heading(t('overview.title'))).toHaveFocus()
   })
 
+  it('moves focus to the title of a page opened from an address that does not exist', async () => {
+    fake.signedInBefore()
+    renderApp('/tidak-ada')
+    const link = await screen.findByRole('link', { name: t('leads.title') })
+    expect(document.body).toHaveFocus()
+    fireEvent.click(link)
+    expect(await heading(t('leads.title'))).toHaveFocus()
+  })
+
   it('goes to a plain sign-in page after signing out', async () => {
     fake.signedInBefore()
     server.use(http.get(membersUrl, () => HttpResponse.json({ items: members })))

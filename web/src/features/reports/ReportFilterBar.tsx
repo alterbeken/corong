@@ -1,3 +1,4 @@
+import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 
 import { Button } from '../../components/Button'
@@ -97,6 +98,29 @@ function PeriodForm({ id, period, today, onApply }: PeriodFormProps) {
   )
 }
 
+// For screen readers. The words about loading go away without a sound when the numbers
+// are there. Only for numbers that were not there before, not when they are refreshed.
+function LoadedNote() {
+  const reports = { queryKey: ['leads'], type: 'active' } as const
+  const loading =
+    useIsFetching({
+      ...reports,
+      predicate: ({ state }) => state.status === 'pending',
+    }) > 0
+  const [hasLoaded, setHasLoaded] = useState(false)
+  if (loading && !hasLoaded) setHasLoaded(true)
+  // A failure says so itself.
+  const failed = useQueryClient()
+    .getQueryCache()
+    .findAll(reports)
+    .some(({ state }) => state.status === 'error')
+  return (
+    <p role="status" className="sr-only">
+      {hasLoaded && !loading && !failed && t('report.loaded')}
+    </p>
+  )
+}
+
 const presetLabel = (days: number) =>
   days === 365 ? t('period.year') : t('period.days', { count: days })
 
@@ -185,6 +209,7 @@ export function ReportFilterBar({ api }: { api: Api }) {
             previous: formatDays(previous.from, previous.to),
           })}
         </p>
+        <LoadedNote />
         <TextLink to={leadsPath(filters)}>{t('report.openLeads')}</TextLink>
       </div>
     </div>

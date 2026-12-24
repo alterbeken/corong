@@ -122,7 +122,11 @@ days ago, because a young week would look worse than it is.
 - The page about arrival times has a cell per weekday and hour with the number in it. The
   shade is a quarter of the busiest cell each. A period of 30 days has five of two weekdays
   and four of the others, so the busiest day is the one with the highest average, not the
-  highest count. Weekdays that are not in the period have a dash. Below 30 leads no day or
+  highest count. Weekdays that are not in the period have a dash. A period that ends today
+  counts today only for the hours that have begun: the average of a weekday is the sum of
+  the averages of its hours. The hour that is going on counts as a whole one. While an hour
+  of a weekday has not been in the period at all, that weekday has no average. The busiest
+  hour goes by the count. Below 30 leads no day or
   hour is called the busiest.
 - The cohort page leaves a share empty while the week is too young, and writes the day it
   will be there. A dash means that no leads came in that week. The figures at the top add

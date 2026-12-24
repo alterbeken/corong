@@ -11,6 +11,21 @@ describe('won within a number of days', () => {
     expect(wonWithin(week, 30)).toEqual({ state: 'young', count: 6, ready: '2026-12-09' })
   })
 
+  it.each([
+    // A week of one day, cut by the end of the period: its leads came in until
+    // midnight after the 30th.
+    ['2026-11-30', '2026-11-30', 7, '2026-12-08'],
+    ['2026-12-21', '2026-12-27', 14, '2027-01-11'],
+    // February 2028 has 29 days.
+    ['2028-01-24', '2028-01-30', 30, '2028-03-01'],
+  ] as const)('of the week %s to %s, %d days are over on %s', (start, end, span, ready) => {
+    expect(wonWithin(cohort(start, end, 1, [0, 0, 0], 0), span)).toEqual({
+      state: 'young',
+      count: 0,
+      ready,
+    })
+  })
+
   it('is 0% when nobody was won, which is not the same as too young', () => {
     expect(wonWithin(cohort('2026-11-02', '2026-11-08', 40, [0, 0, 0]), 7)).toEqual({
       state: 'old',

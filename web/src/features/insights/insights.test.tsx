@@ -83,6 +83,32 @@ describe('insights on the overview', () => {
     )
   })
 
+  it('only compare waits when the page is about one source and one partner', async () => {
+    renderApp(`/?source_id=${whatsapp.id}&partner_id=${darma.id}`)
+    await screen.findByRole('region', { name: t('insights.title') })
+    expect(await lines()).toEqual([expect.stringContaining('dalam 1 jam')])
+    expect(asked).toEqual([])
+  })
+
+  it('leave out the partners when the page is about one of them', async () => {
+    renderApp(`/?partner_id=${darma.id}`)
+    await screen.findByRole('region', { name: t('insights.title') })
+    expect(await lines()).toHaveLength(2)
+    expect(asked).toEqual(['source'])
+  })
+
+  it('do not explain their rules when no leads came in', async () => {
+    items = { source: [], partner: [] }
+    server.use(
+      http.get(apiUrl('/api/v1/analytics/response-time'), () =>
+        HttpResponse.json({ timezone, current: responseTimeOf([], [], 0) }),
+      ),
+    )
+    renderApp('/')
+    expect(await screen.findByText(t('insights.none'))).toBeInTheDocument()
+    expect(screen.queryByText(t('insights.empty'))).not.toBeInTheDocument()
+  })
+
   it('say so when nothing stands out', async () => {
     items = { source: [breakdownItem(whatsapp, 20, 9, 3)], partner: [] }
     server.use(
@@ -102,8 +128,12 @@ describe('insights on the overview', () => {
     await waitFor(() => {
       expect(asked).toHaveLength(1)
     })
-    fireEvent.click(card().getByRole('button', { name: t('action.retry') }))
+    const retry = card().getByRole('button', { name: t('action.retry') })
+    retry.focus()
+    fireEvent.click(retry)
     expect(await lines()).toHaveLength(2)
+    // The button is gone, and with it would be the focus.
+    expect(screen.getByRole('heading', { name: t('insights.title') })).toHaveFocus()
     expect(asked).toHaveLength(2)
   })
 })

@@ -117,6 +117,17 @@ describe('overview', () => {
     expect(screen.getByText(t('report.openNote'))).toBeInTheDocument()
   })
 
+  it.each([
+    ['/', '\u22126,8% dari Rp'],
+    ['/?from=2024-06-03&to=2024-06-30', '\u22126,8% memburuk dari Rp'],
+  ])('judges the revenue only once the period ended over a month ago: %s', async (path, change) => {
+    // 186.4 million is 6.8% less than 200 million.
+    const previous = { ...overviewBefore, revenue_idr: 200_000_000 }
+    server.use(answer('overview', { timezone, current: overviewNow, previous }))
+    renderApp(path)
+    expect(await figure(t('metric.revenue_idr'))).toContain(change)
+  })
+
   it('has no rates for a period without leads', async () => {
     server.use(answer('overview', { timezone, current: emptyOverview, previous: overviewBefore }))
     renderApp('/')
