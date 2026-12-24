@@ -328,3 +328,19 @@ func responseTimes(rows []queries.ResponseTimeRow) ResponseTimes {
 	}
 	return times
 }
+
+func (s *Analytics) Heatmap(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]queries.HeatmapRow], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]queries.HeatmapRow]{}, err
+	}
+	rows, err := s.store.Heatmap(ctx, queries.HeatmapParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+		Timezone: w.Timezone,
+	})
+	if err != nil {
+		return Report[[]queries.HeatmapRow]{}, fmt.Errorf("heatmap: %w", err)
+	}
+	return split(w, rows, func(r queries.HeatmapRow) bool { return r.IsCurrent },
+		func(period []queries.HeatmapRow) []queries.HeatmapRow { return period }), nil
+}

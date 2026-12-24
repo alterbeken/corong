@@ -181,4 +181,26 @@ func responseTimeBody(from, to openapi_types.Date, times service.ResponseTimes) 
 	return body
 }
 
+func (h Analytics) GetHeatmap(ctx context.Context, req oapi.GetHeatmapRequestObject) (oapi.GetHeatmapResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	report, err := h.analytics.Heatmap(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, heatmapBody)
+	return oapi.GetHeatmap200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func heatmapBody(from, to openapi_types.Date, rows []queries.HeatmapRow) oapi.Heatmap {
+	body := oapi.Heatmap{From: from, To: to, Cells: make([]oapi.HeatmapCell, len(rows))}
+	for i, r := range rows {
+		body.Cells[i] = oapi.HeatmapCell{Weekday: r.Weekday, Hour: r.Hour, Leads: r.Leads}
+	}
+	return body
+}
+
 func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }
