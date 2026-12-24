@@ -84,6 +84,13 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
+              path: '/perbandingan',
+              lazy: page(async () => {
+                const { ComparisonPage } = await import('../features/comparison/ComparisonPage')
+                return <ComparisonPage api={api} />
+              }),
+            },
+            {
               path: '/prospek',
               lazy: page(async () => {
                 const { Leads } = await import('../features/leads/Leads')

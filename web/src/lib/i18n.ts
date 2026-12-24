@@ -345,6 +345,22 @@ const id = {
   'speed.from': '{from} {unit} atau lebih',
   'speed.note':
     'Persentase menang dihitung dari prospek di kelompok yang sama, dan yang masih berjalan dihitung belum menang. Kalau yang cepat dihubungi lebih sering menang, belum tentu karena cepatnya. Yang belum dihubungi termasuk yang tidak jadi tanpa pernah dihubungi.',
+  'comparison.title': 'Perbandingan',
+  'comparison.intro':
+    'Klik satu baris untuk memfilter semua laporan dengan sumber atau mitra itu. Klik lagi untuk melepasnya.',
+  'comparison.caption': 'Hasil per {what}, dengan perubahan dari periode sebelumnya',
+  'comparison.source': 'sumber',
+  'comparison.partner': 'mitra',
+  'comparison.loadingSources': 'Memuat perbandingan sumber…',
+  'comparison.loadingPartners': 'Memuat perbandingan mitra…',
+  'comparison.revenue': 'Nilai menang (Rp)',
+  'comparison.sort': 'Urutkan',
+  'comparison.fromA': '{column}, dari A',
+  'comparison.fromZ': '{column}, dari Z',
+  'comparison.highest': '{column}, tertinggi dulu',
+  'comparison.lowest': '{column}, terendah dulu',
+  'comparison.note':
+    'Yang tidak punya prospek di periode ini tidak muncul. Tabel sumber tetap menampilkan semua sumber walaupun satu sudah dipilih, begitu juga tabel mitra.',
   'role.owner': 'Pemilik',
   'role.admin': 'Admin',
   'role.viewer': 'Hanya lihat',

@@ -93,3 +93,25 @@ export const responseTimeBefore = {
   ...responseTimeOf([38, 47, 66, 52, 35, 13], [15, 17, 20, 12, 6, 1], 61, october),
   median_seconds: 38 * 60,
 }
+
+type Item = Schemas['BreakdownItem']
+
+export const breakdownItem = (
+  { id, name }: { id: string | null; name: string | null },
+  leads: number,
+  won: number,
+  lost: number,
+  more: Partial<Item> = {},
+): Item => ({
+  id,
+  name,
+  leads,
+  share: 0.5,
+  won,
+  lost,
+  win_rate: ratio(won, leads),
+  closed_win_rate: ratio(won, won + lost),
+  revenue_idr: won * 1_275_000,
+  median_seconds_to_contact: 47 * 60,
+  ...more,
+})
