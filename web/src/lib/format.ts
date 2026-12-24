@@ -68,16 +68,26 @@ export const formatDate = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
 
 const oneDecimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
-const wholePercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 })
+const axisDecimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 })
+const axisPercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 3 })
+const readablePercent = new Intl.NumberFormat('en-US', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+  useGrouping: false,
+})
 const signedPoints = new Intl.NumberFormat('id-ID', {
   minimumFractionDigits: 1,
   maximumFractionDigits: 1,
   signDisplay: 'exceptZero',
 })
 
+// 0.0875 is 8.8, the number formatPercent writes. Taken from Intl, because
+// rounding 0.0875 * 1000 here can come out one lower.
+export const percentShown = (ratio: number) => parseFloat(readablePercent.format(ratio))
 export const formatDecimal = (value: number) => withMinus(oneDecimal.format(value))
-// For axes, where 20% reads better than 20,0%.
-export const formatShortPercent = (ratio: number) => withMinus(wholePercent.format(ratio))
+// For axes: 20% reads better than 20,0%, and a line at 0,25 must not say 0,3.
+export const formatAxisDecimal = (value: number) => withMinus(axisDecimal.format(value))
+export const formatShortPercent = (ratio: number) => withMinus(axisPercent.format(ratio))
 // The difference between two percentages: from 16,2% to 18,4% is +2,2 poin.
 export const formatPoints = (ratio: number) => `${withMinus(signedPoints.format(ratio * 100))} poin`
 

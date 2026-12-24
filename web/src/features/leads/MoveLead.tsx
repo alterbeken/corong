@@ -51,13 +51,17 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
     onSuccess: async (detail) => {
       queryClient.setQueryData(leadQuery(api, lead.id).queryKey, detail)
       reset()
-      await queryClient.invalidateQueries({ queryKey: ['leads', 'list'] })
+      // Lists and reports. The answer already was the new detail.
+      await queryClient.invalidateQueries({
+        queryKey: ['leads'],
+        predicate: ({ queryKey }) => queryKey[1] !== 'detail',
+      })
     },
     onError: async (error) => {
       // Someone else moved or deleted it. What the page shows is out of date.
       if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
         reset()
-        await queryClient.invalidateQueries({ queryKey: leadQuery(api, lead.id).queryKey })
+        await queryClient.invalidateQueries({ queryKey: ['leads'] })
       }
     },
     onSettled: () => {

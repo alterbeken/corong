@@ -108,7 +108,8 @@ days ago, because a young week would look worse than it is.
   also when nothing got worse. The overview says so below the numbers.
 - The chart has a point per day up to 92 days, and per month above that. The first
   and last month are cut to the period.
-- "Penurunan terbesar" in the funnel is the step that loses the largest share of the
+- A period ends today at the latest. Days to come would count as days without leads.
+- "Persentase terbesar" in the funnel is the step that loses the largest share of the
   leads that got there, not the largest number. By number the first steps would win
   nearly every time.
 

@@ -55,14 +55,21 @@ export function FunnelPage({ api }: { api: Api }) {
         loading={t('funnel.loading')}
         empty={({ current }) => (current.stages[0]?.reached === 0 ? <NoLeads /> : undefined)}
         chart={({ current, previous }) => <FunnelBars current={current} previous={previous} />}
-        table={({ current, previous }) => (
-          <Table
-            caption={t('funnel.tableCaption')}
-            columns={columns}
-            rows={current.stages.map((now, index) => ({ now, before: previous?.stages[index] }))}
-            rowKey={({ now }) => now.stage}
-          />
-        )}
+        table={({ current, previous }) => {
+          const rows = current.stages.map((now, index) => ({
+            now,
+            before: previous?.stages[index],
+          }))
+          return (
+            <Table
+              caption={t('funnel.tableCaption')}
+              columns={columns}
+              rows={rows.slice(0, -1)}
+              rowKey={({ now }) => now.stage}
+              result={rows.at(-1)}
+            />
+          )
+        }}
       />
     </>
   )

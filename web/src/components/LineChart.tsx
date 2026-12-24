@@ -25,6 +25,7 @@ export interface Axis {
   // The axis counts in this many of the values' unit, for example 60 for
   // minutes when the values are seconds.
   unit: number
+  name?: string
   whole?: boolean
   format: (value: number) => string
 }
@@ -150,6 +151,7 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
           tickLine={false}
           tickMargin={8}
           stroke="var(--color-karbon)"
+          interval="equidistantPreserveStart"
           minTickGap={24}
         />
         <YAxis

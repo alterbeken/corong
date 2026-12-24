@@ -26,7 +26,8 @@ export function Overview({ api }: { api: Api }) {
       <ReportFilterBar api={api} />
       <section
         aria-label={t('overview.figures')}
-        className="flex min-h-28 flex-col items-start gap-3 *:w-full"
+        // About as high as the figures, so the page does not jump when they arrive.
+        className={`flex flex-col items-start gap-3 *:w-full ${overview.errorUpdateCount === 0 ? 'min-h-120 md:min-h-72' : ''}`}
       >
         {overview.data === undefined ? (
           <QueryFallback query={overview} loading={t('overview.loading')} />

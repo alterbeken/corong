@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addDays, daysFromTo, todayIn } from './calendar'
+import { addDays, daysFromTo, isDay, todayIn } from './calendar'
 
 describe('calendar days', () => {
   it('go over the end of a month, a year and a leap day', () => {
@@ -21,5 +21,32 @@ describe('calendar days', () => {
     expect(todayIn('Asia/Jakarta', now)).toBe('2026-11-03')
     expect(todayIn('Pacific/Honolulu', now)).toBe('2026-11-03')
     expect(todayIn('Asia/Jakarta', new Date('2026-12-31T17:00:00Z'))).toBe('2027-01-01')
+  })
+
+  it('finds today on both sides of UTC at the end of a year and on a leap day', () => {
+    expect(todayIn('Pacific/Kiritimati', new Date('2027-12-31T10:00:00Z'))).toBe('2028-01-01')
+    expect(todayIn('Pacific/Kiritimati', new Date('2027-12-31T09:59:59Z'))).toBe('2027-12-31')
+    expect(todayIn('Pacific/Honolulu', new Date('2028-03-01T09:59:59Z'))).toBe('2028-02-29')
+    expect(todayIn('Pacific/Honolulu', new Date('2028-03-01T10:00:00Z'))).toBe('2028-03-01')
+  })
+
+  it.each(['2000-01-01', '2028-02-29', '2026-12-31'])('takes %s', (text) => {
+    expect(isDay(text)).toBe(true)
+  })
+
+  it.each([
+    '',
+    '1999-12-31',
+    '2026-02-29',
+    // Divisible by 4, but not a leap year.
+    '2100-02-29',
+    '2026-11-31',
+    '2026-00-10',
+    '2026-13-01',
+    '2026-1-3',
+    ' 2026-11-03',
+    '2026-11-03T00:00:00Z',
+  ])('does not take "%s" for a day', (text) => {
+    expect(isDay(text)).toBe(false)
   })
 })
