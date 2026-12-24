@@ -98,7 +98,8 @@ The rest of the time goes into counting 600,000 leads and sorting their waiting 
 A table with the numbers per day would avoid the counting, but not for medians, which
 cannot be added up. It would also have to be right again whenever a lead moves on. I
 left that out: it is a decision about how the product keeps its numbers, and only an
-organization with several hundred thousand leads needs it.
+organization with several hundred thousand leads needs it. Until then the dashboard will
+show 30 days by default, and a long period will be something people choose themselves.
 
 I also tried more `work_mem` (16 and 32 MB instead of 4). The medians did not get
 faster, and the overview failed with "No space left on device", because parallel
@@ -106,10 +107,23 @@ workers then need more shared memory than the 64 MB Docker gives a container.
 
 What the two indexes cost when leads are added I could not tell. Adding 20,000 leads
 took between 8 and 40 seconds with and without the first one, and I did not try it with
-the second. The test that imports the largest allowed file, 50,000 rows, took 35 to 43
-seconds before both indexes and 31 to 61 with them. Imports stop after 50 seconds, so on
-a busy laptop the largest file can fail, and that is probably why the test failed once.
-It was already close before.
+the second.
+
+## How long the largest import takes
+
+An import stops after 50 seconds. With 50,000 rows, the limit at first, it took 35 to 43
+seconds before both indexes and 31 to 61 with them, and once it failed, probably because
+of the time. The limit is now 20,000 rows. Three imports of that size, in seconds, on the
+same laptop with both indexes, each into a new and empty database:
+
+| File | 1 | 2 | 3 |
+| --- | --- | --- | --- |
+| Only the required columns, one event per lead | 4.6 | 5.8 | 5.9 |
+| All columns except `lost_at`, five events per lead | 12.2 | 11.9 | 12.3 |
+
+Nothing else was running, and I did not measure imports into a database that already has
+a million leads. `IMPORT_MAX_ROWS` changes the limit. Whoever raises it should measure
+again.
 
 ## What I changed
 
