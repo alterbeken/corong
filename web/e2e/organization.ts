@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
-const password = 'kopi tubruk pagi'
+export const password = 'kopi tubruk pagi'
 
 // Days ago at 10:00 in Jakarta, which is the timezone of a new organization.
 function daysAgo(days: number): string {
@@ -18,7 +18,8 @@ const instagram = ['won', 'contacted', 'contacted lost', 'new']
 
 const stages = ['new', 'contacted', 'qualified', 'proposal', 'won']
 
-function csv(): string {
+// Twelve leads. Eleven came in during the last 30 days, three of those were won.
+export function csv(): string {
   const row = (source: string, outcome: string, arrived: number, index: number) => {
     const [stage = '', lost] = outcome.split(' ')
     // Every stage takes a day.
