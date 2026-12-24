@@ -21,7 +21,7 @@ WITH counted AS (
            count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
            count(l.first_contacted_at) AS contacted,
-           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
     WHERE l.org_id = $1 AND l.created_at >= $3 AND l.created_at < $4
       AND ($5::uuid IS NULL OR l.source_id = $5)
@@ -110,7 +110,7 @@ WITH counted AS (
            count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
            count(l.first_contacted_at) AS contacted,
-           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
     WHERE l.org_id = $1 AND l.created_at >= $3 AND l.created_at < $4
       AND ($5::uuid IS NULL OR l.source_id = $5)
@@ -537,7 +537,7 @@ WITH periods AS (
 ), picked AS (
     SELECT l.created_at >= $1::timestamptz AS is_current, l.current_stage, l.value_idr,
            COALESCE(e.stage_from, l.current_stage) AS furthest,
-           extract(epoch FROM l.first_contacted_at - l.created_at)::float8 AS wait
+           date_part('epoch', l.first_contacted_at - l.created_at) AS wait
     FROM leads l
     LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
     WHERE l.org_id = $2 AND l.created_at >= $3 AND l.created_at < $4
@@ -634,7 +634,7 @@ const responseTime = `-- name: ResponseTime :many
 WITH waits AS (
     SELECT l.created_at >= $1::timestamptz AS is_current,
            l.current_stage = 'won' AS won,
-           extract(epoch FROM l.first_contacted_at - l.created_at)::float8 AS wait
+           date_part('epoch', l.first_contacted_at - l.created_at) AS wait
     FROM leads l
     WHERE l.org_id = $2 AND l.created_at >= $3 AND l.created_at < $4
       AND ($5::uuid IS NULL OR l.source_id = $5)
@@ -837,7 +837,7 @@ WITH periods AS (
 ), counted AS (
     SELECT l.created_at >= $5::timestamptz AS is_current,
            date_trunc($1::text, l.created_at AT TIME ZONE $6::text)::date AS bucket,
-           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
     WHERE l.org_id = $7 AND l.created_at >= $8 AND l.created_at < $9
       AND ($10::uuid IS NULL OR l.source_id = $10)

@@ -58,3 +58,17 @@ Before with 50 requests, after with 10:
 | timeseries-leads | 90 days | compared | 921 / 1397 | 374 / 658 |
 | timeseries-leads | 18 months | no filter | 2215 / 7082 | 993 / 1648 |
 | timeseries-leads | 18 months | compared | 2051 / 2837 | 1257 / 2345 |
+
+**3. Waiting times: `date_part` instead of `extract`.** `extract(epoch FROM ...)` gives
+a `numeric`, which is slow to make and was turned into a `float8` right away.
+`date_part` gives the `float8` directly. The gain is small, so I compared the two
+queries with `EXPLAIN (ANALYZE, BUFFERS)`, taking turns, five times each. Median in ms:
+
+| Query | 30 days | 90 days | 18 months |
+| --- | --- | --- | --- |
+| Median over time | 214 → 173 | 214 → 191 | 1215 → 989 |
+| By source | 139 → 125 | 178 → 145 | 751 → 674 |
+| By partner | 127 → 124 | 158 → 130 | 762 → 586 |
+| Response time | 103 → 66 | 184 → 154 | 970 → 791 |
+
+The overview uses it too.
