@@ -93,6 +93,10 @@ export const leadsPath = ({ from, to, source_id, partner_id }: ReportFilters): s
   return `/prospek?${params.toString()}`
 }
 
+// Most leads have an outcome after a month. The day the period ends does not
+// count, because leads came in until midnight.
+export const isYoung = ({ to }: Period, today: string) => addDays(to, 30) >= today
+
 // Months from about a quarter on, because hundreds of days are only noise.
 export const granularityOf = ({ from, to }: Period): 'day' | 'month' =>
   daysFromTo(from, to) <= 92 ? 'day' : 'month'

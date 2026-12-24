@@ -64,3 +64,54 @@ export const daily = (
     return { start: day, end: day, value }
   }),
 })
+
+const waits = [0, 300, 900, 3600, 14_400, 86_400]
+
+// leads and won per group of waiting time, from below 5 minutes to over a day.
+export const responseTimeOf = (
+  leads: number[],
+  won: number[],
+  not_contacted: number,
+  period = november,
+): Schemas['ResponseTime'] => ({
+  ...period,
+  leads: leads.reduce((sum, one) => sum + one, not_contacted),
+  not_contacted,
+  median_seconds: 47 * 60,
+  p90_seconds: 19 * 3600,
+  buckets: waits.map((from_seconds, index) => ({
+    from_seconds,
+    to_seconds: waits[index + 1] ?? null,
+    leads: leads[index] ?? 0,
+    won: won[index] ?? 0,
+    win_rate: ratio(won[index] ?? 0, leads[index]),
+  })),
+})
+
+export const responseTimeNow = responseTimeOf([31, 42, 71, 63, 44, 17], [12, 14, 19, 12, 6, 1], 79)
+export const responseTimeBefore = {
+  ...responseTimeOf([38, 47, 66, 52, 35, 13], [15, 17, 20, 12, 6, 1], 61, october),
+  median_seconds: 38 * 60,
+}
+
+type Item = Schemas['BreakdownItem']
+
+export const breakdownItem = (
+  { id, name }: { id: string | null; name: string | null },
+  leads: number,
+  won: number,
+  lost: number,
+  more: Partial<Item> = {},
+): Item => ({
+  id,
+  name,
+  leads,
+  share: 0.5,
+  won,
+  lost,
+  win_rate: ratio(won, leads),
+  closed_win_rate: ratio(won, won + lost),
+  revenue_idr: won * 1_275_000,
+  median_seconds_to_contact: 47 * 60,
+  ...more,
+})

@@ -45,6 +45,8 @@ describe('app shell', () => {
     expect(linkNames()).toEqual([
       t('overview.title'),
       t('funnel.title'),
+      t('speed.title'),
+      t('comparison.title'),
       t('leads.title'),
       t('import.title'),
       t('reference.title'),
@@ -63,6 +65,8 @@ describe('app shell', () => {
     expect(linkNames()).toEqual([
       t('overview.title'),
       t('funnel.title'),
+      t('speed.title'),
+      t('comparison.title'),
       t('leads.title'),
       t('reference.title'),
     ])

@@ -8,6 +8,13 @@ import { createQueryClient } from '../app/queries'
 import { createRoutes } from '../app/routes'
 import { createApi } from '../lib/api/client'
 
+// Pages and the chart load on demand. Here they are loaded up front, so the first
+// test of a file does not have to wait for them.
+import.meta.glob(
+  ['../components/LineChart.tsx', '../features/**/*.tsx', '!**/*.test.tsx', '!**/styleguide/**'],
+  { eager: true },
+)
+
 export function renderApp(path: string) {
   const { api, session } = createApi()
   const queryClient = createQueryClient()

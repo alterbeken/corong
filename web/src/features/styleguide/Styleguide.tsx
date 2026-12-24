@@ -26,7 +26,8 @@ import {
   formatSignedPercent,
 } from '../../lib/format'
 import { FunnelBars } from '../reports/FunnelBars'
-import type { Funnel } from '../reports/queries'
+import type { Funnel, ResponseTime } from '../reports/queries'
+import { SpeedBars } from '../speed/SpeedBars'
 import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../../styles/contrast'
 
 // This page never ships, so its text stays out of the i18n catalog.
@@ -283,6 +284,39 @@ const funnelOf = (from: string, to: string, reached: number[], lost: number[]): 
 const november = funnelOf('2026-11-01', '2026-11-30', [347, 268, 151, 102, 64], [12, 71, 23, 19])
 const october = funnelOf('2026-10-01', '2026-10-31', [312, 251, 149, 108, 71], [9, 80, 31, 28])
 
+const waits = [0, 300, 900, 3600, 14_400, 86_400]
+const waited = (period: Funnel, missing: number, groups: [number, number][]): ResponseTime => ({
+  from: period.from,
+  to: period.to,
+  leads: groups.reduce((sum, [count]) => sum + count, missing),
+  not_contacted: missing,
+  median_seconds: null,
+  p90_seconds: null,
+  buckets: groups.map(([count, won], index) => ({
+    from_seconds: waits[index] ?? 0,
+    to_seconds: waits[index + 1] ?? null,
+    leads: count,
+    won,
+    win_rate: won / count,
+  })),
+})
+const waitedNow: [number, number][] = [
+  [31, 12],
+  [42, 14],
+  [71, 19],
+  [63, 12],
+  [44, 6],
+  [17, 1],
+]
+const waitedBefore: [number, number][] = [
+  [38, 15],
+  [47, 17],
+  [66, 20],
+  [52, 12],
+  [35, 6],
+  [13, 1],
+]
+
 const settled = { error: null, errorUpdateCount: 0, isFetching: false, refetch: () => undefined }
 
 function StyleguideCharts() {
@@ -330,6 +364,39 @@ function StyleguideCharts() {
         query={{ ...settled, data: undefined, error: new Error(), errorUpdateCount: 1 }}
       />
     </div>
+  )
+}
+
+function StyleguidePickTable() {
+  const [picked, setPicked] = useState('')
+  const [highestFirst, setHighestFirst] = useState(true)
+  const byValue = [...leads].sort((a, b) => (highestFirst ? b.value - a.value : a.value - b.value))
+  return (
+    <Table
+      caption="Prospek, bisa diurutkan dan dipilih"
+      columns={leadColumns.map((column) =>
+        column.numeric === true
+          ? {
+              ...column,
+              sort: {
+                direction: highestFirst ? ('desc' as const) : ('asc' as const),
+                toggle: () => {
+                  setHighestFirst(!highestFirst)
+                },
+              },
+            }
+          : column,
+      )}
+      rows={byValue}
+      rowKey={(lead) => lead.name}
+      pick={{
+        isPicked: ({ name }) => name === picked,
+        canPick: () => true,
+        onPick: ({ name }) => {
+          setPicked(name === picked ? '' : name)
+        },
+      }}
+    />
   )
 }
 
@@ -467,6 +534,14 @@ export default function Styleguide() {
           hanya untuk hasilnya.
         </p>
         <FunnelBars current={november} previous={october} />
+        <p className="max-w-prose">
+          Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
+          terjadi.
+        </p>
+        <SpeedBars
+          current={waited(november, 79, waitedNow)}
+          previous={waited(october, 61, waitedBefore)}
+        />
       </Section>
 
       <Section title="Fakta dan riwayat">
@@ -579,6 +654,11 @@ export default function Styleguide() {
           rows={leads}
           rowKey={(lead) => lead.name}
         />
+        <p className="max-w-prose">
+          Judul kolom yang bergaris bawah mengurutkan, segitiga menunjukkan arahnya. Klik di mana
+          saja pada baris untuk memilihnya. Dengan keyboard, namanya adalah tombol.
+        </p>
+        <StyleguidePickTable />
       </Section>
     </main>
   )

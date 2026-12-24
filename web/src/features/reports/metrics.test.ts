@@ -30,6 +30,14 @@ describe('difference with the previous period', () => {
     expect(difference('wait', 2700, 2710)).toEqual({ text: '0 menit', direction: 'same' })
   })
 
+  it('does not judge the rates of a young period, in either direction', () => {
+    expect(difference('rate', 0.184, 0.228, true)).toEqual({ text: '\u22124,4 poin' })
+    expect(difference('rate', 0.228, 0.184, true)).toEqual({ text: '+4,4 poin' })
+    expect(difference('rate', 0.184, 0.184, true)?.direction).toBe('same')
+    expect(difference('count', 12, 24, true)?.direction).toBe('worse')
+    expect(difference('wait', 60, 600, true)?.direction).toBe('better')
+  })
+
   it('is what a reader gets from the two figures on the page', () => {
     // Out of 16 or 80 leads many percentages end in exactly half a tenth.
     for (let whole = 1; whole <= 200; whole++) {
@@ -46,6 +54,12 @@ describe('difference with the previous period', () => {
     expect([formatWait(2730), formatWait(2700)]).toEqual(['46 menit', '45 menit'])
     expect(difference('wait', 2730, 2700)).toEqual({ text: '+1 menit', direction: 'worse' })
     expect(difference('wait', 2700, 2730)).toEqual({ text: '\u22121 menit', direction: 'better' })
+  })
+
+  it('sees no change between two waits that are written the same', () => {
+    expect([formatWait(7615), formatWait(7505)]).toEqual(['2,1 jam', '2,1 jam'])
+    expect(difference('wait', 7615, 7505)).toEqual({ text: '0 menit', direction: 'same' })
+    expect(difference('wait', 7800, 7505)?.direction).toBe('worse')
   })
 
   it('needs two numbers, and no share of nothing', () => {

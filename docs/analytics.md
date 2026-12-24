@@ -105,10 +105,23 @@ days ago, because a young week would look worse than it is.
   minutes, hours or days. A change that rounds to zero is not called better or worse.
 - The leads of the previous period have had more time to be won. In a recent period
   the win rate, the qualified rate and the revenue are therefore nearly always lower,
-  also when nothing got worse. The overview says so below the numbers.
+  also when nothing got worse. Until 30 days after the last day of the period, changes
+  of a percentage are therefore shown without a color and not called better or worse, in
+  both directions. Counts, revenue and times keep theirs. A red revenue in a recent
+  period can therefore still only mean that its leads are open.
 - The chart has a point per day up to 92 days, and per month above that. The first
   and last month are cut to the period.
 - A period ends today at the latest. Days to come would count as days without leads.
+- The speed page groups leads by how long they waited, with the win rate of each group
+  beside it. A group can be small: one won lead out of two is 50%, so the number of leads
+  is always there. Leads nobody contacted are a group of their own below the others.
+  They have no win rate, because a won lead counts as contacted.
+- The comparison page has a table of sources and one of partners. A click on a row
+  filters every report by it. The table of sources ignores the source filter and the
+  table of partners the partner filter, because a single row compares with nothing. They
+  do follow each other's filter.
+- The order of each table is in the address too: `sort_source=-win_rate` is the highest
+  win rate first. Rows without a value are last in both directions.
 - "Persentase terbesar" in the funnel is the step that loses the largest share of the
   leads that got there, not the largest number. By number the first steps would win
   nearly every time.
