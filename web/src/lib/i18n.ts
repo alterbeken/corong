@@ -255,6 +255,21 @@ const id = {
   'overview.title': 'Ringkasan',
   'overview.figures': 'Angka utama',
   'overview.loading': 'Memuat angka utama…',
+  'insights.title': 'Selisih yang menonjol',
+  'insights.loading': 'Memuat selisih yang menonjol…',
+  'insights.source': 'Dari prospek {name}, {rate} menang. Dari sumber lainnya, {rest}.',
+  'insights.partner':
+    'Dari prospek yang ditangani {name}, {rate} menang. Dari prospek lainnya, {rest}.',
+  'insights.wait':
+    'Dari prospek yang dihubungi dalam 1 jam, {rate} menang. Dari yang dihubungi setelahnya, {rest}.',
+  'insights.counts': '{group}, dibandingkan dengan {rest}',
+  'insights.openComparison': 'Buka perbandingan',
+  'insights.openSpeed': 'Buka kecepatan respons',
+  'insights.note':
+    'Ini hanya selisih persentase menang di periode ini, bukan penjelasan kenapa. Kelompok yang berbeda bisa berisi prospek yang berbeda pula, dan prospek yang masih berjalan dihitung belum menang.',
+  'insights.empty': 'Tidak ada selisih yang menonjol di periode ini.',
+  'insights.emptyAdvice':
+    'Selisih baru ditulis kalau kedua kelompok berisi minimal {count} prospek dan bedanya cukup besar untuk jumlah itu. Periode yang lebih panjang bisa membantu.',
   'report.openNote': 'Prospek yang masih berjalan dihitung belum menang.',
   'report.youngNote':
     'Prospek yang masih berjalan dihitung belum menang. Periode ini belum lewat 30 hari, jadi banyak prospeknya masih berjalan. Perubahan persentase dan nilai menang belum dinilai membaik atau memburuk.',

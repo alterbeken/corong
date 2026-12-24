@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest'
+
+import { breakdownItem, responseTimeOf } from '../../test/reports'
+import { insightsFrom, isMeaningful } from './rules'
+
+const group = (won: number, leads: number) => ({ won, leads })
+const item = (name: string | null, leads: number, won: number) =>
+  breakdownItem({ id: name, name }, leads, won, 0)
+const noWaits = responseTimeOf([], [], 0)
+
+describe('a meaningful difference', () => {
+  it('is far larger than chance and a fifth of the other rate', () => {
+    // 10% and 30% of 100: alike would be 20%, the standard error 5.7 points, the
+    // difference 3.5 of them.
+    expect(isMeaningful({ group: group(10, 100), rest: group(30, 100) })).toBe(true)
+    expect(isMeaningful({ group: group(30, 100), rest: group(10, 100) })).toBe(true)
+  })
+
+  it('has at least 50 leads on both sides', () => {
+    expect(isMeaningful({ group: group(0, 49), rest: group(500, 1000) })).toBe(false)
+    expect(isMeaningful({ group: group(0, 50), rest: group(500, 1000) })).toBe(true)
+    expect(isMeaningful({ group: group(500, 1000), rest: group(0, 49) })).toBe(false)
+  })
+
+  it('is at least three standard errors', () => {
+    // 20% and 36% of 100: alike 28%, standard error 6.35 points, 2.5 of them.
+    expect(isMeaningful({ group: group(20, 100), rest: group(36, 100) })).toBe(false)
+    // The same percentages of four times as many leads are 5 of them.
+    expect(isMeaningful({ group: group(80, 400), rest: group(144, 400) })).toBe(true)
+  })
+
+  it('is at least a fifth, however many leads there are', () => {
+    expect(isMeaningful({ group: group(42_000, 100_000), rest: group(50_000, 100_000) })).toBe(
+      false,
+    )
+    expect(isMeaningful({ group: group(39_000, 100_000), rest: group(50_000, 100_000) })).toBe(true)
+  })
+
+  it('needs five expected wins on both sides', () => {
+    // 5 of 1060 won. 60 leads would be expected to win a quarter of one.
+    expect(isMeaningful({ group: group(4, 60), rest: group(1, 1000) })).toBe(false)
+    // The same when nearly all of them are won.
+    expect(isMeaningful({ group: group(56, 60), rest: group(999, 1000) })).toBe(false)
+  })
+
+  it('is not there without leads or without wins', () => {
+    expect(isMeaningful({ group: group(0, 0), rest: group(0, 0) })).toBe(false)
+    expect(isMeaningful({ group: group(0, 500), rest: group(0, 500) })).toBe(false)
+  })
+})
+
+describe('insights from the reports', () => {
+  it('compare a source with all others together, and keep the widest gap', () => {
+    const sources = [item('WhatsApp', 400, 100), item('Iklan', 300, 15), item('Situs', 100, 24)]
+    // Ads 5% and the others 124 of 500. WhatsApp would be 25% and 39 of 400.
+    expect(insightsFrom({ sources, responseTime: noWaits })).toEqual([
+      { about: 'source', name: 'Iklan', group: group(15, 300), rest: group(124, 500) },
+    ])
+  })
+
+  it('say it once when there are only two', () => {
+    const sources = [item('WhatsApp', 200, 60), item('Iklan', 100, 5)]
+    expect(insightsFrom({ sources, responseTime: noWaits }).map(({ name }) => name)).toEqual([
+      'WhatsApp',
+    ])
+  })
+
+  it('count leads without a partner, but do not name them', () => {
+    const partners = [item(null, 200, 10), item('Darma', 200, 60), item('Selaras', 60, 12)]
+    expect(insightsFrom({ partners, responseTime: noWaits })).toEqual([
+      { about: 'partner', name: 'Darma', group: group(60, 200), rest: group(22, 260) },
+    ])
+  })
+
+  it('compare a first contact within an hour with a later one', () => {
+    // 90 of 300 within an hour, 10 of 200 later. The 80 nobody contacted are in neither.
+    const responseTime = responseTimeOf([100, 100, 100, 100, 60, 40], [40, 30, 20, 8, 2, 0], 80)
+    expect(insightsFrom({ responseTime })).toEqual([
+      { about: 'wait', group: group(90, 300), rest: group(10, 200) },
+    ])
+  })
+
+  it('put the widest gap first', () => {
+    const sources = [item('WhatsApp', 400, 160), item('Iklan', 400, 20)]
+    const partners = [item('Darma', 400, 120), item('Selaras', 400, 60)]
+    const found = insightsFrom({ sources, partners, responseTime: noWaits })
+    expect(found.map(({ about }) => about)).toEqual(['source', 'partner'])
+  })
+
+  it('are nothing without a single other source, or without leads', () => {
+    const only = [item('WhatsApp', 400, 160)]
+    expect(insightsFrom({ sources: only, partners: [], responseTime: noWaits })).toEqual([])
+  })
+
+  it('find next to nothing when all groups are alike', () => {
+    // Every group wins one in five, apart from chance. A fixed sequence of numbers,
+    // so the test always sees the same periods.
+    let state = 20_261_224
+    const random = () => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+      return state / 2 ** 32
+    }
+    const won = (leads: number) =>
+      Array.from({ length: leads }, random).filter((one) => one < 0.2).length
+    let claims = 0
+    const periods = 1000
+    for (let period = 0; period < periods; period++) {
+      const items = () => [90, 70, 60, 55].map((leads, at) => item(String(at), leads, won(leads)))
+      claims += insightsFrom({
+        sources: items(),
+        partners: items(),
+        responseTime: responseTimeOf(
+          [60, 60, 60, 40, 30, 20],
+          [60, 60, 60, 40, 30, 20].map(won),
+          0,
+        ),
+      }).length
+    }
+    // Three standard errors are 0.3% per comparison, and there are nine.
+    expect(claims / periods).toBeLessThan(0.05)
+  })
+})
