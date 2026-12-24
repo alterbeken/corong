@@ -62,12 +62,7 @@ describe('cohort page', () => {
       ['1 Nov 10 prospek', '0,0%', '10,0%', '20,0%'],
       ['2\u20138 Nov 40 prospek', '10,0%', '15,0%', 'mulai 9 Des'],
       ['9\u201315 Nov 0 prospek', '\u2013', '\u2013', '\u2013'],
-      [
-        '23\u201329 Nov 30 prospek',
-        'mulai 7 Des',
-        'mulai 14 Des',
-        'mulai 30 Des',
-      ],
+      ['23\u201329 Nov 30 prospek', 'mulai 7 Des', 'mulai 14 Des', 'mulai 30 Des'],
     ])
     expect(asked).toEqual([{ ...lastDays(30, todayIn(timezone)), compare: 'previous' }])
   })
@@ -113,9 +108,7 @@ describe('cohort page', () => {
     renderApp('/kohort')
     await figure('Menang dalam 7 hari')
     fireEvent.click(screen.getByRole('button', { name: t('chart.asTable') }))
-    expect(rows()[1]).toEqual([
-      ...['2\u20138 Nov', '40', '4 (10,0%)', '6 (15,0%)', 'mulai 9 Des'],
-    ])
+    expect(rows()[1]).toEqual([...['2\u20138 Nov', '40', '4 (10,0%)', '6 (15,0%)', 'mulai 9 Des']])
   })
 
   it('writes the year when the period has two', async () => {
