@@ -30,9 +30,16 @@ a time cannot become an event without making up the time.
 turn every typo into a new source, and the comparison between sources is the
 point of the product.
 
-**An import runs inside the request.** Up to 50,000 rows and 10 MB, in one
-transaction, with a dry run for the preview. A queue and a worker would need
-progress, retries and cleanup. They come with the worker for scheduled jobs.
+**An import runs inside the request.** Up to 20,000 rows and 10 MB, in one
+transaction, with a dry run for the preview. `IMPORT_MAX_ROWS` changes the number of
+rows. It was 50,000 at first, but on a busy laptop that came too close to the 50
+seconds after which an import stops. A queue and a worker would need
+progress, retries and cleanup. They come with the worker for scheduled jobs. Each
+import holds a database connection until it is done, so two may run at a time in
+one API process and the next one gets a 503 with `Retry-After`. The limit is for
+all organizations together, because they share the connections. The price is that
+one organization can use both places. A place is taken only once the file has
+arrived, so a slow upload does not block others.
 
 **Ingestion is all or nothing and safe to repeat.** A batch has up to 500 leads.
 The `Idempotency-Key` is stored in the same transaction as the leads, so a retry
@@ -42,8 +49,10 @@ for each other.
 
 **API keys are stored as a hash, signing secrets not at all.** A signing secret is
 derived from `DATA_SECRET` and the key, so a copy of the database is not enough
-to sign requests. The signature covers the time and the body. A key can be set to
-refuse unsigned requests.
+to sign requests. The signature covers the time, the `Idempotency-Key` and the
+body. Without the key in it, someone who saw a signed request could send the same
+leads again under another key for five minutes. A key can be set to refuse
+unsigned requests.
 
 **Phone numbers are stored as a keyed hash.** That is enough to notice that two
 leads have the same contact. The number itself is kept only if the organization
@@ -60,5 +69,5 @@ asks for it, and only for leads added after that.
 - Every connection plans its queries anew (`plan_cache_mode`), because the plan
   Postgres caches for lists with optional filters was up to a few thousand times
   slower. That costs about a millisecond per query.
-- There is no rate limit on ingestion and imports yet, and stored idempotency
+- There is no rate limit on ingestion yet, and stored idempotency
   keys are never removed.

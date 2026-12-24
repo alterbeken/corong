@@ -29,6 +29,7 @@ type Deps struct {
 	Leads     *service.Leads
 	Ingestion *service.Ingestion
 	Imports   *service.Imports
+	Analytics *service.Analytics
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
@@ -40,6 +41,7 @@ type server struct {
 	Leads
 	Ingestion
 	Imports
+	Analytics
 }
 
 func NewRouter(d Deps) (http.Handler, error) {
@@ -68,6 +70,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 		Leads:        Leads{leads: d.Leads},
 		Ingestion:    Ingestion{ingestion: d.Ingestion},
 		Imports:      Imports{imports: d.Imports},
+		Analytics:    Analytics{analytics: d.Analytics},
 	}
 	validation := []oapi.StrictMiddlewareFunc{validateRequests(newValidator())}
 	strict := oapi.NewStrictHandlerWithOptions(server, validation, oapi.StrictHTTPServerOptions{

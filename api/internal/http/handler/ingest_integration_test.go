@@ -165,11 +165,15 @@ func TestPostgresIngestSignature(t *testing.T) {
 	}
 
 	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ""))
-	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(relaxed.secret, raw, a.now)), "another key's secret")
-	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, raw, a.now.Add(-6*time.Minute))), "expired")
-	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, []byte("{}"), a.now)), "another body")
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(relaxed.secret, "satu", raw, a.now)), "another key's secret")
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, "satu", raw, a.now.Add(-6*time.Minute))), "expired")
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, "satu", []byte("{}"), a.now)), "another body")
 	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
-	assert.Equal(t, http.StatusOK, send(strict, "satu", ingest.Sign(strict.secret, raw, a.now)))
+	signed := ingest.Sign(strict.secret, "satu", raw, a.now)
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "lain", signed), "another Idempotency-Key")
+	assert.Equal(t, http.StatusOK, send(strict, "satu", signed))
+	assert.Equal(t, http.StatusOK, send(strict, "satu", signed), "a retry is not refused")
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM leads"))
 
 	assert.Equal(t, http.StatusOK, send(relaxed, "dua", ""))
 	assert.Equal(t, http.StatusUnauthorized, send(relaxed, "tiga", "t=1,v1=00"), "a signature that is there has to be right")

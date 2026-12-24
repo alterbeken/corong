@@ -24,8 +24,10 @@ Why each piece was picked is in [docs/adr/001-stack-and-layout.md](docs/adr/001-
 How sessions and tenant isolation work is in
 [docs/adr/002-sessions-and-tenancy.md](docs/adr/002-sessions-and-tenancy.md), how
 leads get in and why their history is kept as events in
-[docs/adr/003-leads-and-ingestion.md](docs/adr/003-leads-and-ingestion.md), and who
-may do what in [docs/authz.md](docs/authz.md).
+[docs/adr/003-leads-and-ingestion.md](docs/adr/003-leads-and-ingestion.md), what
+the numbers in the reports mean in [docs/analytics.md](docs/analytics.md), how fast
+the reports are in [docs/performance.md](docs/performance.md), and who may do what in
+[docs/authz.md](docs/authz.md).
 
 ## Running it
 

@@ -22,6 +22,7 @@ func envFrom(m map[string]string) func(string) string {
 
 func TestLoadDefaults(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
+		"APP_ENV":      "dev",
 		"DATABASE_URL": "postgres://localhost:5432/corong",
 		"JWT_SECRET":   testSecret,
 		"DATA_SECRET":  testDataSecret,
@@ -30,6 +31,7 @@ func TestLoadDefaults(t *testing.T) {
 
 	assert.Equal(t, EnvDev, cfg.Env)
 	assert.Equal(t, ":8080", cfg.HTTPAddr)
+	assert.Equal(t, 20_000, cfg.ImportMaxRows)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	assert.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
 }
@@ -41,6 +43,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"DATABASE_URL":     "postgresql://db.internal/corong?sslmode=require",
 		"JWT_SECRET":       testSecret,
 		"DATA_SECRET":      testDataSecret,
+		"IMPORT_MAX_ROWS":  "5000",
 		"LOG_LEVEL":        "warn",
 		"SHUTDOWN_TIMEOUT": "30s",
 	}))
@@ -50,12 +53,13 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, "0.0.0.0:9000", cfg.HTTPAddr)
 	assert.Equal(t, []byte(testSecret), cfg.JWTSecret)
 	assert.Equal(t, []byte(testDataSecret), cfg.DataSecret)
+	assert.Equal(t, 5_000, cfg.ImportMaxRows)
 	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
 	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
 }
 
 func TestLoadRejects(t *testing.T) {
-	valid := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}
+	valid := map[string]string{"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}
 
 	tests := []struct {
 		name    string
@@ -69,8 +73,12 @@ func TestLoadRejects(t *testing.T) {
 		{"short secret", "JWT_SECRET", testSecret[1:], "JWT_SECRET: must be at least 32 bytes"},
 		{"missing data secret", "DATA_SECRET", "", "DATA_SECRET: required"},
 		{"one secret for both", "DATA_SECRET", testSecret, "DATA_SECRET: must not be the same as JWT_SECRET"},
+		{"missing env", "APP_ENV", "", "APP_ENV: required"},
+		{"blank env", "APP_ENV", " ", "APP_ENV: required"},
 		{"unknown env", "APP_ENV", "staging", `APP_ENV: must be "dev" or "prod"`},
 		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
+		{"import rows with a separator", "IMPORT_MAX_ROWS", "20.000", "IMPORT_MAX_ROWS: must be a whole number"},
+		{"no import rows", "IMPORT_MAX_ROWS", "0", "IMPORT_MAX_ROWS: must be a whole number above 0"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},
@@ -96,14 +104,19 @@ func TestLoadRefusesLocalSecretInProd(t *testing.T) {
 	require.Contains(t, string(compose), "JWT_SECRET: "+localJWTSecret+"\n", "docker-compose.yml and config.go have to agree")
 	require.Contains(t, string(compose), "DATA_SECRET: "+localDataSecret+"\n", "docker-compose.yml and config.go have to agree")
 
-	env := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret, "DATA_SECRET": localDataSecret}
+	env := map[string]string{"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret, "DATA_SECRET": localDataSecret}
 	_, err = Load(envFrom(env))
 	require.NoError(t, err, "the local stack runs as dev")
 
-	env["APP_ENV"] = "prod"
-	_, err = Load(envFrom(env))
-	assert.ErrorContains(t, err, "JWT_SECRET: must not be the value from docker-compose.yml")
-	assert.ErrorContains(t, err, "DATA_SECRET: must not be the value from docker-compose.yml")
+	swapped := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localDataSecret, "DATA_SECRET": localJWTSecret}
+	for _, secrets := range []map[string]string{env, swapped} {
+		for _, value := range []string{"prod", ""} {
+			secrets["APP_ENV"] = value
+			_, err = Load(envFrom(secrets))
+			assert.ErrorContains(t, err, "JWT_SECRET: must not be a value from docker-compose.yml", "APP_ENV=%q", value)
+			assert.ErrorContains(t, err, "DATA_SECRET: must not be a value from docker-compose.yml", "APP_ENV=%q", value)
+		}
+	}
 }
 
 func TestLoadReportsAllProblemsAtOnce(t *testing.T) {

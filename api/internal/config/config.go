@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,7 @@ type Config struct {
 	DatabaseURL     string
 	JWTSecret       []byte
 	DataSecret      []byte
+	ImportMaxRows   int
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 }
@@ -52,11 +54,17 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
-		Env:      Env(get("APP_ENV", string(EnvDev))),
+		Env:      Env(get("APP_ENV", "")),
 		HTTPAddr: get("HTTP_ADDR", ":8080"),
 	}
 
-	if cfg.Env != EnvDev && cfg.Env != EnvProd {
+	// No default: a deployment that forgot it would run as dev and accept the
+	// public secrets.
+	switch cfg.Env {
+	case EnvDev, EnvProd:
+	case "":
+		problems = append(problems, fmt.Sprintf("APP_ENV: required, %q or %q", EnvDev, EnvProd))
+	default:
 		problems = append(problems, fmt.Sprintf("APP_ENV: must be %q or %q, got %q", EnvDev, EnvProd, cfg.Env))
 	}
 
@@ -72,23 +80,29 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
 	}
 
-	secret := func(key, local string) []byte {
+	secret := func(key string) []byte {
 		value := get(key, "")
 		switch n := len(value); {
 		case n == 0:
 			problems = append(problems, key+": required")
 		case n < minSecretLen:
 			problems = append(problems, fmt.Sprintf("%s: must be at least %d bytes, got %d", key, minSecretLen, n))
-		case cfg.Env == EnvProd && value == local:
-			problems = append(problems, key+": must not be the value from docker-compose.yml in prod")
+		case cfg.Env != EnvDev && (value == localJWTSecret || value == localDataSecret):
+			problems = append(problems, key+": must not be a value from docker-compose.yml outside dev")
 		}
 		return []byte(value)
 	}
-	cfg.JWTSecret = secret("JWT_SECRET", localJWTSecret)
-	cfg.DataSecret = secret("DATA_SECRET", localDataSecret)
+	cfg.JWTSecret = secret("JWT_SECRET")
+	cfg.DataSecret = secret("DATA_SECRET")
 	if len(cfg.DataSecret) > 0 && string(cfg.DataSecret) == string(cfg.JWTSecret) {
 		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
+
+	rows, err := strconv.Atoi(get("IMPORT_MAX_ROWS", "20000"))
+	if err != nil || rows < 1 {
+		problems = append(problems, "IMPORT_MAX_ROWS: must be a whole number above 0, such as 20000")
+	}
+	cfg.ImportMaxRows = rows
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")
