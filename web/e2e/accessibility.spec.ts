@@ -1,0 +1,82 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+
+import { addOrganization, signIn } from './organization.ts'
+
+async function expectNoViolations(page: Page, state: string) {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  const serious = violations
+    .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+    .map(({ id, nodes }) => `${id}: ${nodes.map(({ target }) => target.join(' ')).join(', ')}`)
+  expect.soft(serious, `${state} at ${String(page.viewportSize()?.width)} px`).toEqual([])
+}
+
+const title = (page: Page, name: string) =>
+  expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible()
+
+const showTable = (page: Page) => page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+
+test.describe.configure({ mode: 'parallel' })
+
+// Opens a page and checks it once everything has arrived.
+async function check(page: Page, path: string, name: string) {
+  await page.goto(path)
+  await title(page, name)
+  await expect(page.getByText(/^Memuat/)).toHaveCount(0)
+  await expectNoViolations(page, path)
+}
+
+// On phones the tables are cards and the navigation is a menu.
+for (const width of [1280, 375]) {
+  test.describe(`at ${String(width)} px`, () => {
+    test.use({ viewport: { width, height: 900 } })
+
+    test('signed out, no page has a serious accessibility problem', async ({ page }) => {
+      for (const [path, name] of [
+        ['/masuk', 'Masuk'],
+        ['/daftar', 'Daftarkan usaha Anda'],
+      ] as const) {
+        await check(page, path, name)
+      }
+    })
+
+    test('no report has a serious accessibility problem', async ({ page, request }) => {
+      await signIn(page, await addOrganization(request))
+      await check(page, '/', 'Ringkasan')
+      await expect(page.locator('.recharts-line-curve').first()).toBeVisible()
+      await showTable(page)
+      await page.getByRole('button', { name: 'Pilih tanggal' }).click()
+      await expectNoViolations(page, 'overview as a table with the dates open')
+
+      for (const [path, name] of [
+        ['/corong', 'Corong prospek'],
+        ['/kecepatan', 'Kecepatan respons'],
+      ] as const) {
+        await check(page, path, name)
+        await showTable(page)
+        await expectNoViolations(page, `${path} as a table`)
+      }
+
+      await check(page, '/perbandingan', 'Perbandingan')
+      await page.getByRole('button', { name: 'WhatsApp', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'WhatsApp', pressed: true })).toBeVisible()
+      await expect(page.getByText(/^Memuat/)).toHaveCount(0)
+      await expectNoViolations(page, 'comparison with a picked row')
+    })
+
+    test('no page about leads or settings has a serious accessibility problem', async ({
+      page,
+      request,
+    }) => {
+      await signIn(page, await addOrganization(request))
+      await check(page, '/prospek', 'Prospek')
+      await page.getByRole('link', { name: 'Pelanggan WhatsApp 1', exact: true }).click()
+      await expect(page.getByRole('heading', { name: 'Riwayat' })).toBeVisible()
+      await expectNoViolations(page, 'a lead')
+      await check(page, '/prospek/baru', 'Tambah prospek')
+      await check(page, '/sumber', 'Sumber dan mitra')
+      await check(page, '/impor', 'Impor prospek')
+      await check(page, '/anggota', 'Anggota')
+    })
+  })
+}
