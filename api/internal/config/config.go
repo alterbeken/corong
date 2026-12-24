@@ -78,20 +78,20 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
 	}
 
-	secret := func(key, local string) []byte {
+	secret := func(key string) []byte {
 		value := get(key, "")
 		switch n := len(value); {
 		case n == 0:
 			problems = append(problems, key+": required")
 		case n < minSecretLen:
 			problems = append(problems, fmt.Sprintf("%s: must be at least %d bytes, got %d", key, minSecretLen, n))
-		case cfg.Env != EnvDev && value == local:
-			problems = append(problems, key+": must not be the value from docker-compose.yml outside dev")
+		case cfg.Env != EnvDev && (value == localJWTSecret || value == localDataSecret):
+			problems = append(problems, key+": must not be a value from docker-compose.yml outside dev")
 		}
 		return []byte(value)
 	}
-	cfg.JWTSecret = secret("JWT_SECRET", localJWTSecret)
-	cfg.DataSecret = secret("DATA_SECRET", localDataSecret)
+	cfg.JWTSecret = secret("JWT_SECRET")
+	cfg.DataSecret = secret("DATA_SECRET")
 	if len(cfg.DataSecret) > 0 && string(cfg.DataSecret) == string(cfg.JWTSecret) {
 		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
