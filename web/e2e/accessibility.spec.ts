@@ -26,6 +26,18 @@ async function check(page: Page, path: string, name: string) {
   await expectNoViolations(page, path)
 }
 
+// What a screen reader reads out after a tap on a link is what gets the focus.
+test('on phones a new page is named by the focus on its title', async ({ page, request }) => {
+  await page.setViewportSize({ width: 375, height: 900 })
+  await signIn(page, await addOrganization(request))
+  for (const name of ['Waktu masuk', 'Kohort mingguan', 'Prospek', 'Ringkasan']) {
+    await page.getByRole('button', { name: 'Buka menu' }).click()
+    await page.getByRole('link', { name, exact: true }).click()
+    await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeFocused()
+    await expect(page).toHaveTitle(`${name} | Corong`)
+  }
+})
+
 // On phones the tables are cards and the navigation is a menu.
 for (const width of [1280, 375]) {
   test.describe(`at ${String(width)} px`, () => {
@@ -51,6 +63,8 @@ for (const width of [1280, 375]) {
       for (const [path, name] of [
         ['/corong', 'Corong prospek'],
         ['/kecepatan', 'Kecepatan respons'],
+        ['/waktu', 'Waktu masuk'],
+        ['/kohort', 'Kohort mingguan'],
       ] as const) {
         await check(page, path, name)
         await showTable(page)
