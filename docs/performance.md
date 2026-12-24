@@ -137,3 +137,28 @@ ms for the queries of step 7:
 | Numbers over time | 18 months | 694 | 221 |
 | Cohorts | 30 days | 202 | 35 |
 | Cohorts | 18 months | 329 | 151 |
+
+**7. Time series and cohorts: one stretch of the index per bucket.** They used to work
+out the local day of every lead and group by it. Now they work out when each day,
+week or month starts and ends, and read exactly that part of the index. The medians
+also gain because they sort many small groups that fit in memory instead of one large
+one.
+
+The answers are the same except where midnight happens twice, see "A known gap" in
+[analytics.md](analytics.md). Before is the last measurement I had, with 10 to 50
+requests, after with 10:
+
+| Report | Period | Filter | Before | After |
+| --- | --- | --- | --- | --- |
+| timeseries-leads | 30 days | no filter | 83 / 121 | 18 / 26 |
+| timeseries-leads | 90 days | no filter | 119 / 192 | 41 / 78 |
+| timeseries-leads | 18 months | no filter | 993 / 1648 | 188 / 326 |
+| timeseries-qualified | 30 days | no filter | 93 / 150 | 61 / 156 |
+| timeseries-qualified | 90 days | no filter | 269 / 430 | 207 / 342 |
+| timeseries-qualified | 18 months | no filter | 1516 / 6736 | 980 / 1132 |
+| timeseries-wait | 30 days | no filter | 32 / 52 | 22 / 41 |
+| timeseries-wait | 90 days | no filter | 160 / 259 | 44 / 51 |
+| timeseries-wait | 18 months | no filter | 1044 / 1167 | 196 / 257 |
+| cohorts | 30 days | no filter | 28 / 29 | 14 / 21 |
+| cohorts | 90 days | no filter | 96 / 141 | 78 / 94 |
+| cohorts | 18 months | no filter | 565 / 658 | 118 / 167 |

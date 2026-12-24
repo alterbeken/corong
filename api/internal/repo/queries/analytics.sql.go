@@ -194,24 +194,12 @@ func (q *Queries) BreakdownBySource(ctx context.Context, arg BreakdownBySourcePa
 
 const cohorts = `-- name: Cohorts :many
 WITH periods AS (
-    SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
+    SELECT true AS is_current, $5::date AS first_day, $6::date AS last_day
     UNION ALL
-    SELECT false AS is_current, $4::date AS first_day, $2::date - 1 AS last_day
-    WHERE $4::date < $2::date
-), counted AS (
-    SELECT l.created_at >= $5::timestamptz AS is_current,
-           date_trunc('week', l.created_at AT TIME ZONE $1::text)::date AS week,
-           count(*) AS leads,
-           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '168 hours') AS won_7d,
-           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '336 hours') AS won_14d,
-           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '720 hours') AS won_30d
-    FROM leads l
-    WHERE l.org_id = $6 AND l.created_at >= $7 AND l.created_at < $8
-      AND ($9::uuid IS NULL OR l.source_id = $9)
-      AND ($10::uuid IS NULL OR l.partner_id = $10)
-    GROUP BY 1, 2
+    SELECT false AS is_current, $7::date AS first_day, $5::date - 1 AS last_day
+    WHERE $7::date < $5::date
 ), weeks AS (
-    SELECT p.is_current, starts::date AS week,
+    SELECT p.is_current,
            greatest(starts::date, p.first_day) AS first_day,
            least(starts::date + 6, p.last_day) AS last_day
     FROM periods p
@@ -221,26 +209,31 @@ SELECT w.is_current::bool AS is_current,
        w.first_day::date AS first_day,
        w.last_day::date AS last_day,
        ((w.last_day + 1)::timestamp AT TIME ZONE $1::text)::timestamptz AS ends_at,
-       COALESCE(c.leads, 0)::bigint AS leads,
-       COALESCE(c.won_7d, 0)::bigint AS won_7d,
-       COALESCE(c.won_14d, 0)::bigint AS won_14d,
-       COALESCE(c.won_30d, 0)::bigint AS won_30d
+       c.leads, c.won_7d, c.won_14d, c.won_30d
 FROM weeks w
-LEFT JOIN counted c ON c.is_current = w.is_current AND c.week = w.week
-ORDER BY w.is_current DESC, w.week
+CROSS JOIN LATERAL (
+    SELECT count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '168 hours') AS won_7d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '336 hours') AS won_14d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '720 hours') AS won_30d
+    FROM leads l
+    WHERE l.org_id = $2
+      AND l.created_at >= w.first_day::timestamp AT TIME ZONE $1::text
+      AND l.created_at < (w.last_day + 1)::timestamp AT TIME ZONE $1::text
+      AND ($3::uuid IS NULL OR l.source_id = $3)
+      AND ($4::uuid IS NULL OR l.partner_id = $4)
+) c
+ORDER BY w.is_current DESC, w.first_day
 `
 
 type CohortsParams struct {
-	Timezone    string
-	FromDate    time.Time
-	ToDate      time.Time
-	FirstDay    time.Time
-	CurrentFrom time.Time
-	OrgID       domain.OrgID
-	ScanFrom    time.Time
-	ScanTo      time.Time
-	SourceID    *uuid.UUID
-	PartnerID   *uuid.UUID
+	Timezone  string
+	OrgID     domain.OrgID
+	SourceID  *uuid.UUID
+	PartnerID *uuid.UUID
+	FromDate  time.Time
+	ToDate    time.Time
+	FirstDay  time.Time
 }
 
 type CohortsRow struct {
@@ -257,19 +250,17 @@ type CohortsRow struct {
 // Of the leads that came in during one week, how many were won within 7, 14 and
 // 30 days? Days are 24 hours on each lead's own clock. ends_at is when the
 // week is over: until 7, 14 or 30 days after that, the count can still
-// grow. Weeks start on Monday and are cut to the period.
+// grow. Weeks start on Monday and are cut to the period. Every week reads its own
+// stretch of the index, as in TimeseriesCounts.
 func (q *Queries) Cohorts(ctx context.Context, arg CohortsParams) ([]CohortsRow, error) {
 	rows, err := q.db.Query(ctx, cohorts,
 		arg.Timezone,
+		arg.OrgID,
+		arg.SourceID,
+		arg.PartnerID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.FirstDay,
-		arg.CurrentFrom,
-		arg.OrgID,
-		arg.ScanFrom,
-		arg.ScanTo,
-		arg.SourceID,
-		arg.PartnerID,
 	)
 	if err != nil {
 		return nil, err
@@ -720,54 +711,50 @@ func (q *Queries) ResponseTime(ctx context.Context, arg ResponseTimeParams) ([]R
 
 const timeseriesCounts = `-- name: TimeseriesCounts :many
 WITH periods AS (
-    SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
+    SELECT true AS is_current, $6::date AS first_day, $7::date AS last_day
     UNION ALL
-    SELECT false AS is_current, $4::date AS first_day, $2::date - 1 AS last_day
-    WHERE $4::date < $2::date
-), counted AS (
-    SELECT l.created_at >= $5::timestamptz AS is_current,
-           date_trunc($1::text, l.created_at AT TIME ZONE $6::text)::date AS bucket,
-           count(*) AS leads,
+    SELECT false AS is_current, $8::date AS first_day, $6::date - 1 AS last_day
+    WHERE $8::date < $6::date
+), buckets AS (
+    SELECT p.is_current,
+           greatest(starts::date, p.first_day) AS first_day,
+           least((starts + ('1 ' || $9::text)::interval)::date - 1, p.last_day) AS last_day
+    FROM periods p
+    CROSS JOIN LATERAL generate_series(
+        date_trunc($9::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || $9::text)::interval
+    ) AS starts
+)
+SELECT b.is_current::bool AS is_current, b.first_day::date AS first_day, b.last_day::date AS last_day,
+       c.leads, c.contacted, c.qualified, c.won,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr
+FROM buckets b
+CROSS JOIN LATERAL (
+    SELECT count(*) AS leads,
            count(l.first_contacted_at) AS contacted,
            count(*) FILTER (WHERE COALESCE(e.stage_from, l.current_stage) IN ('qualified', 'proposal', 'won')) AS qualified,
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr
     FROM leads l
-    LEFT JOIN lead_events e ON $7::boolean AND e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
-    WHERE l.org_id = $8 AND l.created_at >= $9 AND l.created_at < $10
-      AND ($11::uuid IS NULL OR l.source_id = $11)
-      AND ($12::uuid IS NULL OR l.partner_id = $12)
-    GROUP BY 1, 2
-)
-SELECT p.is_current::bool AS is_current,
-       greatest(starts::date, p.first_day)::date AS first_day,
-       least((starts + ('1 ' || $1::text)::interval)::date - 1, p.last_day)::date AS last_day,
-       COALESCE(c.leads, 0)::bigint AS leads,
-       COALESCE(c.contacted, 0)::bigint AS contacted,
-       COALESCE(c.qualified, 0)::bigint AS qualified,
-       COALESCE(c.won, 0)::bigint AS won,
-       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr
-FROM periods p
-CROSS JOIN LATERAL generate_series(
-    date_trunc($1::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || $1::text)::interval
-) AS starts
-LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
-ORDER BY p.is_current DESC, starts
+    LEFT JOIN lead_events e ON $1::boolean AND e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+    WHERE l.org_id = $2
+      AND l.created_at >= b.first_day::timestamp AT TIME ZONE $3::text
+      AND l.created_at < (b.last_day + 1)::timestamp AT TIME ZONE $3::text
+      AND ($4::uuid IS NULL OR l.source_id = $4)
+      AND ($5::uuid IS NULL OR l.partner_id = $5)
+) c
+ORDER BY b.is_current DESC, b.first_day
 `
 
 type TimeseriesCountsParams struct {
-	Granularity   string
+	WithQualified bool
+	OrgID         domain.OrgID
+	Timezone      string
+	SourceID      *uuid.UUID
+	PartnerID     *uuid.UUID
 	FromDate      time.Time
 	ToDate        time.Time
 	FirstDay      time.Time
-	CurrentFrom   time.Time
-	Timezone      string
-	WithQualified bool
-	OrgID         domain.OrgID
-	ScanFrom      time.Time
-	ScanTo        time.Time
-	SourceID      *uuid.UUID
-	PartnerID     *uuid.UUID
+	Granularity   string
 }
 
 type TimeseriesCountsRow struct {
@@ -784,22 +771,20 @@ type TimeseriesCountsRow struct {
 // How do the numbers move from day to day, week to week or month to month? Days
 // are those of the organization, weeks start on Monday, and a bucket without
 // leads is there with zeros. The first and last bucket are cut to the period.
-// qualified only means something with with_qualified, because reading the events
-// takes longer than all the rest.
+// Every bucket reads its own stretch of the index, which is much faster than
+// working out the local day of each lead and grouping by it. qualified only means
+// something with with_qualified, because it has to read the events.
 func (q *Queries) TimeseriesCounts(ctx context.Context, arg TimeseriesCountsParams) ([]TimeseriesCountsRow, error) {
 	rows, err := q.db.Query(ctx, timeseriesCounts,
-		arg.Granularity,
+		arg.WithQualified,
+		arg.OrgID,
+		arg.Timezone,
+		arg.SourceID,
+		arg.PartnerID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.FirstDay,
-		arg.CurrentFrom,
-		arg.Timezone,
-		arg.WithQualified,
-		arg.OrgID,
-		arg.ScanFrom,
-		arg.ScanTo,
-		arg.SourceID,
-		arg.PartnerID,
+		arg.Granularity,
 	)
 	if err != nil {
 		return nil, err
@@ -830,69 +815,68 @@ func (q *Queries) TimeseriesCounts(ctx context.Context, arg TimeseriesCountsPara
 
 const timeseriesWait = `-- name: TimeseriesWait :many
 WITH periods AS (
-    SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
+    SELECT true AS is_current, $5::date AS first_day, $6::date AS last_day
     UNION ALL
-    SELECT false AS is_current, $4::date AS first_day, $2::date - 1 AS last_day
-    WHERE $4::date < $2::date
-), counted AS (
-    SELECT l.created_at >= $5::timestamptz AS is_current,
-           date_trunc($1::text, l.created_at AT TIME ZONE $6::text)::date AS bucket,
+    SELECT false AS is_current, $7::date AS first_day, $5::date - 1 AS last_day
+    WHERE $7::date < $5::date
+), buckets AS (
+    SELECT p.is_current,
+           greatest(starts::date, p.first_day) AS first_day,
+           least((starts + ('1 ' || $8::text)::interval)::date - 1, p.last_day) AS last_day
+    FROM periods p
+    CROSS JOIN LATERAL generate_series(
+        date_trunc($8::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || $8::text)::interval
+    ) AS starts
+)
+SELECT b.is_current::bool AS is_current, b.first_day::date AS first_day, b.last_day::date AS last_day,
+       c.contacted,
+       COALESCE(c.median_wait, 0)::float8 AS median_wait
+FROM buckets b
+CROSS JOIN LATERAL (
+    SELECT count(l.first_contacted_at) AS contacted,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
-    WHERE l.org_id = $7 AND l.created_at >= $8 AND l.created_at < $9
-      AND ($10::uuid IS NULL OR l.source_id = $10)
-      AND ($11::uuid IS NULL OR l.partner_id = $11)
-    GROUP BY 1, 2
-)
-SELECT p.is_current::bool AS is_current,
-       greatest(starts::date, p.first_day)::date AS first_day,
-       least((starts + ('1 ' || $1::text)::interval)::date - 1, p.last_day)::date AS last_day,
-       c.median_wait
-FROM periods p
-CROSS JOIN LATERAL generate_series(
-    date_trunc($1::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || $1::text)::interval
-) AS starts
-LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
-ORDER BY p.is_current DESC, starts
+    WHERE l.org_id = $1
+      AND l.created_at >= b.first_day::timestamp AT TIME ZONE $2::text
+      AND l.created_at < (b.last_day + 1)::timestamp AT TIME ZONE $2::text
+      AND ($3::uuid IS NULL OR l.source_id = $3)
+      AND ($4::uuid IS NULL OR l.partner_id = $4)
+) c
+ORDER BY b.is_current DESC, b.first_day
 `
 
 type TimeseriesWaitParams struct {
-	Granularity string
+	OrgID       domain.OrgID
+	Timezone    string
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
 	FromDate    time.Time
 	ToDate      time.Time
 	FirstDay    time.Time
-	CurrentFrom time.Time
-	Timezone    string
-	OrgID       domain.OrgID
-	ScanFrom    time.Time
-	ScanTo      time.Time
-	SourceID    *uuid.UUID
-	PartnerID   *uuid.UUID
+	Granularity string
 }
 
 type TimeseriesWaitRow struct {
 	IsCurrent  bool
 	FirstDay   time.Time
 	LastDay    time.Time
-	MedianWait *float64
+	Contacted  int64
+	MedianWait float64
 }
 
 // Does the first contact come sooner or later than before? The median per
-// bucket, null where nobody was contacted. Separate from TimeseriesCounts
-// because a median has to sort the leads.
+// bucket, which means nothing where contacted is 0. Separate from
+// TimeseriesCounts because a median has to sort the leads.
 func (q *Queries) TimeseriesWait(ctx context.Context, arg TimeseriesWaitParams) ([]TimeseriesWaitRow, error) {
 	rows, err := q.db.Query(ctx, timeseriesWait,
-		arg.Granularity,
+		arg.OrgID,
+		arg.Timezone,
+		arg.SourceID,
+		arg.PartnerID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.FirstDay,
-		arg.CurrentFrom,
-		arg.Timezone,
-		arg.OrgID,
-		arg.ScanFrom,
-		arg.ScanTo,
-		arg.SourceID,
-		arg.PartnerID,
+		arg.Granularity,
 	)
 	if err != nil {
 		return nil, err
@@ -905,6 +889,7 @@ func (q *Queries) TimeseriesWait(ctx context.Context, arg TimeseriesWaitParams) 
 			&i.IsCurrent,
 			&i.FirstDay,
 			&i.LastDay,
+			&i.Contacted,
 			&i.MedianWait,
 		); err != nil {
 			return nil, err

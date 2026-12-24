@@ -104,72 +104,76 @@ ORDER BY is_current DESC, position;
 -- How do the numbers move from day to day, week to week or month to month? Days
 -- are those of the organization, weeks start on Monday, and a bucket without
 -- leads is there with zeros. The first and last bucket are cut to the period.
--- qualified only means something with with_qualified, because reading the events
--- takes longer than all the rest.
+-- Every bucket reads its own stretch of the index, which is much faster than
+-- working out the local day of each lead and grouping by it. qualified only means
+-- something with with_qualified, because it has to read the events.
 WITH periods AS (
     SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
     UNION ALL
     SELECT false AS is_current, sqlc.arg(first_day)::date AS first_day, sqlc.arg(from_date)::date - 1 AS last_day
     WHERE sqlc.arg(first_day)::date < sqlc.arg(from_date)::date
-), counted AS (
-    SELECT l.created_at >= @current_from::timestamptz AS is_current,
-           date_trunc(@granularity::text, l.created_at AT TIME ZONE @timezone::text)::date AS bucket,
-           count(*) AS leads,
+), buckets AS (
+    SELECT p.is_current,
+           greatest(starts::date, p.first_day) AS first_day,
+           least((starts + ('1 ' || @granularity::text)::interval)::date - 1, p.last_day) AS last_day
+    FROM periods p
+    CROSS JOIN LATERAL generate_series(
+        date_trunc(@granularity::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || @granularity::text)::interval
+    ) AS starts
+)
+SELECT b.is_current::bool AS is_current, b.first_day::date AS first_day, b.last_day::date AS last_day,
+       c.leads, c.contacted, c.qualified, c.won,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr
+FROM buckets b
+CROSS JOIN LATERAL (
+    SELECT count(*) AS leads,
            count(l.first_contacted_at) AS contacted,
            count(*) FILTER (WHERE COALESCE(e.stage_from, l.current_stage) IN ('qualified', 'proposal', 'won')) AS qualified,
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr
     FROM leads l
     LEFT JOIN lead_events e ON @with_qualified::boolean AND e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
-    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+    WHERE l.org_id = @org_id
+      AND l.created_at >= b.first_day::timestamp AT TIME ZONE @timezone::text
+      AND l.created_at < (b.last_day + 1)::timestamp AT TIME ZONE @timezone::text
       AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
       AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
-    GROUP BY 1, 2
-)
-SELECT p.is_current::bool AS is_current,
-       greatest(starts::date, p.first_day)::date AS first_day,
-       least((starts + ('1 ' || @granularity::text)::interval)::date - 1, p.last_day)::date AS last_day,
-       COALESCE(c.leads, 0)::bigint AS leads,
-       COALESCE(c.contacted, 0)::bigint AS contacted,
-       COALESCE(c.qualified, 0)::bigint AS qualified,
-       COALESCE(c.won, 0)::bigint AS won,
-       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr
-FROM periods p
-CROSS JOIN LATERAL generate_series(
-    date_trunc(@granularity::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || @granularity::text)::interval
-) AS starts
-LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
-ORDER BY p.is_current DESC, starts;
+) c
+ORDER BY b.is_current DESC, b.first_day;
 
 -- name: TimeseriesWait :many
 -- Does the first contact come sooner or later than before? The median per
--- bucket, null where nobody was contacted. Separate from TimeseriesCounts
--- because a median has to sort the leads.
+-- bucket, which means nothing where contacted is 0. Separate from
+-- TimeseriesCounts because a median has to sort the leads.
 WITH periods AS (
     SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
     UNION ALL
     SELECT false AS is_current, sqlc.arg(first_day)::date AS first_day, sqlc.arg(from_date)::date - 1 AS last_day
     WHERE sqlc.arg(first_day)::date < sqlc.arg(from_date)::date
-), counted AS (
-    SELECT l.created_at >= @current_from::timestamptz AS is_current,
-           date_trunc(@granularity::text, l.created_at AT TIME ZONE @timezone::text)::date AS bucket,
+), buckets AS (
+    SELECT p.is_current,
+           greatest(starts::date, p.first_day) AS first_day,
+           least((starts + ('1 ' || @granularity::text)::interval)::date - 1, p.last_day) AS last_day
+    FROM periods p
+    CROSS JOIN LATERAL generate_series(
+        date_trunc(@granularity::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || @granularity::text)::interval
+    ) AS starts
+)
+SELECT b.is_current::bool AS is_current, b.first_day::date AS first_day, b.last_day::date AS last_day,
+       c.contacted,
+       COALESCE(c.median_wait, 0)::float8 AS median_wait
+FROM buckets b
+CROSS JOIN LATERAL (
+    SELECT count(l.first_contacted_at) AS contacted,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
-    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+    WHERE l.org_id = @org_id
+      AND l.created_at >= b.first_day::timestamp AT TIME ZONE @timezone::text
+      AND l.created_at < (b.last_day + 1)::timestamp AT TIME ZONE @timezone::text
       AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
       AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
-    GROUP BY 1, 2
-)
-SELECT p.is_current::bool AS is_current,
-       greatest(starts::date, p.first_day)::date AS first_day,
-       least((starts + ('1 ' || @granularity::text)::interval)::date - 1, p.last_day)::date AS last_day,
-       c.median_wait
-FROM periods p
-CROSS JOIN LATERAL generate_series(
-    date_trunc(@granularity::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || @granularity::text)::interval
-) AS starts
-LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
-ORDER BY p.is_current DESC, starts;
+) c
+ORDER BY b.is_current DESC, b.first_day;
 
 -- name: BreakdownBySource :many
 -- Which source brings the leads, and which one brings the customers? Sources
@@ -294,26 +298,15 @@ ORDER BY p.is_current DESC, day_number, clock_hour;
 -- Of the leads that came in during one week, how many were won within 7, 14 and
 -- 30 days? Days are 24 hours on each lead's own clock. ends_at is when the
 -- week is over: until 7, 14 or 30 days after that, the count can still
--- grow. Weeks start on Monday and are cut to the period.
+-- grow. Weeks start on Monday and are cut to the period. Every week reads its own
+-- stretch of the index, as in TimeseriesCounts.
 WITH periods AS (
     SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
     UNION ALL
     SELECT false AS is_current, sqlc.arg(first_day)::date AS first_day, sqlc.arg(from_date)::date - 1 AS last_day
     WHERE sqlc.arg(first_day)::date < sqlc.arg(from_date)::date
-), counted AS (
-    SELECT l.created_at >= @current_from::timestamptz AS is_current,
-           date_trunc('week', l.created_at AT TIME ZONE @timezone::text)::date AS week,
-           count(*) AS leads,
-           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '168 hours') AS won_7d,
-           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '336 hours') AS won_14d,
-           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '720 hours') AS won_30d
-    FROM leads l
-    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
-      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
-      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
-    GROUP BY 1, 2
 ), weeks AS (
-    SELECT p.is_current, starts::date AS week,
+    SELECT p.is_current,
            greatest(starts::date, p.first_day) AS first_day,
            least(starts::date + 6, p.last_day) AS last_day
     FROM periods p
@@ -323,10 +316,18 @@ SELECT w.is_current::bool AS is_current,
        w.first_day::date AS first_day,
        w.last_day::date AS last_day,
        ((w.last_day + 1)::timestamp AT TIME ZONE @timezone::text)::timestamptz AS ends_at,
-       COALESCE(c.leads, 0)::bigint AS leads,
-       COALESCE(c.won_7d, 0)::bigint AS won_7d,
-       COALESCE(c.won_14d, 0)::bigint AS won_14d,
-       COALESCE(c.won_30d, 0)::bigint AS won_30d
+       c.leads, c.won_7d, c.won_14d, c.won_30d
 FROM weeks w
-LEFT JOIN counted c ON c.is_current = w.is_current AND c.week = w.week
-ORDER BY w.is_current DESC, w.week;
+CROSS JOIN LATERAL (
+    SELECT count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '168 hours') AS won_7d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '336 hours') AS won_14d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '720 hours') AS won_30d
+    FROM leads l
+    WHERE l.org_id = @org_id
+      AND l.created_at >= w.first_day::timestamp AT TIME ZONE @timezone::text
+      AND l.created_at < (w.last_day + 1)::timestamp AT TIME ZONE @timezone::text
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+) c
+ORDER BY w.is_current DESC, w.first_day;
