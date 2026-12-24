@@ -363,6 +363,19 @@ const id = {
   'timing.uneven':
     'Tidak semua hari muncul sama banyak di periode ini, jadi bandingkan hari dari rata-ratanya.',
   'timing.note': 'Baris 19.00 berisi prospek yang masuk dari 19.00 sampai sebelum 20.00.',
+  'cohorts.title': 'Kohort mingguan',
+  'cohorts.caption': 'Berapa yang menang, per minggu masuk',
+  'cohorts.tableCaption': 'Prospek yang menang per minggu masuk',
+  'cohorts.loading': 'Memuat kohort…',
+  'cohorts.week': 'Minggu masuk',
+  'cohorts.leads': '{count} prospek',
+  'cohorts.wonWithin': 'Menang dalam {days} hari',
+  'cohorts.ready': 'terisi {day}',
+  'cohorts.of': '{won} dari {leads}, {weeks} minggu',
+  'cohorts.noneOld': 'belum ada minggu yang berumur {days} hari',
+  'cohorts.note':
+    'Harinya dihitung sejak tiap prospek masuk. Minggu yang belum cukup umur dibiarkan kosong sampai tanggal yang tertulis, karena prospeknya masih punya waktu untuk menang. Minggu pertama dan terakhir bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
+  'cohorts.longer': 'Pilih 90 hari supaya kolom 30 hari ikut terisi.',
   'comparison.title': 'Perbandingan',
   'comparison.intro':
     'Klik satu baris untuk memfilter semua laporan dengan sumber atau mitra itu. Klik lagi untuk melepasnya.',

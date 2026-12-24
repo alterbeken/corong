@@ -98,6 +98,13 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
+              path: '/kohort',
+              lazy: page(async () => {
+                const { CohortsPage } = await import('../features/cohorts/CohortsPage')
+                return <CohortsPage api={api} />
+              }),
+            },
+            {
               path: '/prospek',
               lazy: page(async () => {
                 const { Leads } = await import('../features/leads/Leads')

@@ -109,6 +109,8 @@ const shortDay = calendar({ day: 'numeric', month: 'short' })
 const monthOnly = calendar({ month: 'short', year: 'numeric' })
 
 export const formatShortDay = (day: string) => shortDay.format(new Date(day))
+export const formatShortDays = (from: string, to: string) =>
+  shortDay.formatRange(new Date(from), new Date(to))
 export const formatMonth = (day: string) => monthOnly.format(new Date(day))
 
 // The API counts weekdays from Monday, 1. The first of January 2024 was one.
