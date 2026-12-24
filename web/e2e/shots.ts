@@ -319,7 +319,7 @@ const shots: Shot[] = [
     path: '/',
     signedIn: true,
     broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').nth(2).waitFor(),
+    prepare: (page) => page.getByRole('alert').nth(3).waitFor(),
   },
   {
     name: 'corong',

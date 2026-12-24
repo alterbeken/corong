@@ -57,6 +57,7 @@ beforeEach(() => {
       current: responseTimeNow,
       previous: responseTimeBefore,
     }),
+    answer('breakdown', { timezone, current: { ...november, items: [] } }),
     answer('timeseries', {
       timezone,
       current: daily(november, [11, 17, null]),
@@ -151,7 +152,7 @@ describe('overview', () => {
     })
     const started: string[] = []
     server.use(
-      ...['overview', 'funnel', 'timeseries'].map((name) =>
+      ...['overview', 'funnel', 'timeseries', 'breakdown', 'response-time'].map((name) =>
         http.get(report(name), async () => {
           started.push(name)
           await held
@@ -161,11 +162,19 @@ describe('overview', () => {
     )
     renderApp('/')
     await waitFor(() => {
-      expect([...started].sort()).toEqual(['funnel', 'overview', 'timeseries'])
+      expect([...started].sort()).toEqual([
+        'breakdown',
+        'breakdown',
+        'funnel',
+        'overview',
+        'response-time',
+        'timeseries',
+      ])
     })
     expect(screen.getByText(t('overview.loading'))).toBeInTheDocument()
     expect(screen.getByText(t('trend.loading'))).toBeInTheDocument()
     expect(screen.getByText(t('funnel.loading'))).toBeInTheDocument()
+    expect(screen.getByText(t('insights.loading'))).toBeInTheDocument()
     release?.()
   })
 
@@ -360,8 +369,9 @@ describe('report filters', () => {
     await screen.findByText(/persentase terbesar/)
     click(t('filter.clear'))
     await arrivesAt(address, '/corong')
+    // The page is drawn a moment after the address changes.
+    await screen.findByRole('button', { name: '30 hari', pressed: true })
     expect(screen.getByRole('button', { name: '7 hari' })).toHaveFocus()
-    expect(screen.getByRole('button', { name: '30 hari', pressed: true })).toBeInTheDocument()
   })
 
   it('use the day it is for the organization', async () => {

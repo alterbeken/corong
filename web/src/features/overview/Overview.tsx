@@ -5,6 +5,7 @@ import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { InsightsCard } from '../insights/InsightsCard'
 import { isYoung, reportSearch } from '../reports/filters'
 import { FunnelSummary } from '../reports/FunnelSummary'
 import { NoLeads } from '../reports/NoLeads'
@@ -41,6 +42,7 @@ export function Overview({ api }: { api: Api }) {
           </>
         )}
       </section>
+      <InsightsCard api={api} />
       <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[3fr_2fr]">
         <TrendPanel api={api} />
         <section className="flex min-w-0 flex-col items-start gap-4 *:w-full">
