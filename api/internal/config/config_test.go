@@ -22,6 +22,7 @@ func envFrom(m map[string]string) func(string) string {
 
 func TestLoadDefaults(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
+		"APP_ENV":      "dev",
 		"DATABASE_URL": "postgres://localhost:5432/corong",
 		"JWT_SECRET":   testSecret,
 		"DATA_SECRET":  testDataSecret,
@@ -55,7 +56,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 }
 
 func TestLoadRejects(t *testing.T) {
-	valid := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}
+	valid := map[string]string{"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}
 
 	tests := []struct {
 		name    string
@@ -69,6 +70,8 @@ func TestLoadRejects(t *testing.T) {
 		{"short secret", "JWT_SECRET", testSecret[1:], "JWT_SECRET: must be at least 32 bytes"},
 		{"missing data secret", "DATA_SECRET", "", "DATA_SECRET: required"},
 		{"one secret for both", "DATA_SECRET", testSecret, "DATA_SECRET: must not be the same as JWT_SECRET"},
+		{"missing env", "APP_ENV", "", "APP_ENV: required"},
+		{"blank env", "APP_ENV", " ", "APP_ENV: required"},
 		{"unknown env", "APP_ENV", "staging", `APP_ENV: must be "dev" or "prod"`},
 		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
@@ -96,14 +99,16 @@ func TestLoadRefusesLocalSecretInProd(t *testing.T) {
 	require.Contains(t, string(compose), "JWT_SECRET: "+localJWTSecret+"\n", "docker-compose.yml and config.go have to agree")
 	require.Contains(t, string(compose), "DATA_SECRET: "+localDataSecret+"\n", "docker-compose.yml and config.go have to agree")
 
-	env := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret, "DATA_SECRET": localDataSecret}
+	env := map[string]string{"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localJWTSecret, "DATA_SECRET": localDataSecret}
 	_, err = Load(envFrom(env))
 	require.NoError(t, err, "the local stack runs as dev")
 
-	env["APP_ENV"] = "prod"
-	_, err = Load(envFrom(env))
-	assert.ErrorContains(t, err, "JWT_SECRET: must not be the value from docker-compose.yml")
-	assert.ErrorContains(t, err, "DATA_SECRET: must not be the value from docker-compose.yml")
+	for _, value := range []string{"prod", ""} {
+		env["APP_ENV"] = value
+		_, err = Load(envFrom(env))
+		assert.ErrorContains(t, err, "JWT_SECRET: must not be the value from docker-compose.yml", "APP_ENV=%q", value)
+		assert.ErrorContains(t, err, "DATA_SECRET: must not be the value from docker-compose.yml", "APP_ENV=%q", value)
+	}
 }
 
 func TestLoadReportsAllProblemsAtOnce(t *testing.T) {
