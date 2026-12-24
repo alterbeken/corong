@@ -13,6 +13,185 @@ import (
 	"github.com/google/uuid"
 )
 
+const breakdownByPartner = `-- name: BreakdownByPartner :many
+WITH counted AS (
+    SELECT l.created_at >= $2::timestamptz AS is_current, l.partner_id,
+           count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won') AS won,
+           count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
+           sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(l.first_contacted_at) AS contacted,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+    FROM leads l
+    WHERE l.org_id = $1 AND l.created_at >= $3 AND l.created_at < $4
+      AND ($5::uuid IS NULL OR l.source_id = $5)
+      AND ($6::uuid IS NULL OR l.partner_id = $6)
+    GROUP BY 1, 2
+)
+SELECT c.is_current::bool AS is_current, c.partner_id, p.name,
+       c.leads,
+       (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
+       c.won, c.lost,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
+       c.contacted,
+       COALESCE(c.median_wait, 0)::float8 AS median_wait
+FROM counted c
+LEFT JOIN partners p ON p.org_id = $1 AND p.id = c.partner_id
+ORDER BY c.is_current DESC, c.leads DESC, p.name
+`
+
+type BreakdownByPartnerParams struct {
+	OrgID       domain.OrgID
+	CurrentFrom time.Time
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+}
+
+type BreakdownByPartnerRow struct {
+	IsCurrent  bool
+	PartnerID  *uuid.UUID
+	Name       *string
+	Leads      int64
+	Share      float64
+	Won        int64
+	Lost       int64
+	RevenueIdr int64
+	Contacted  int64
+	MedianWait float64
+}
+
+// Which partner turns leads into customers, and who is slow to answer? The same
+// as BreakdownBySource, but leads without a partner get a row of their own.
+func (q *Queries) BreakdownByPartner(ctx context.Context, arg BreakdownByPartnerParams) ([]BreakdownByPartnerRow, error) {
+	rows, err := q.db.Query(ctx, breakdownByPartner,
+		arg.OrgID,
+		arg.CurrentFrom,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BreakdownByPartnerRow{}
+	for rows.Next() {
+		var i BreakdownByPartnerRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.PartnerID,
+			&i.Name,
+			&i.Leads,
+			&i.Share,
+			&i.Won,
+			&i.Lost,
+			&i.RevenueIdr,
+			&i.Contacted,
+			&i.MedianWait,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const breakdownBySource = `-- name: BreakdownBySource :many
+WITH counted AS (
+    SELECT l.created_at >= $2::timestamptz AS is_current, l.source_id,
+           count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won') AS won,
+           count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
+           sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(l.first_contacted_at) AS contacted,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+    FROM leads l
+    WHERE l.org_id = $1 AND l.created_at >= $3 AND l.created_at < $4
+      AND ($5::uuid IS NULL OR l.source_id = $5)
+      AND ($6::uuid IS NULL OR l.partner_id = $6)
+    GROUP BY 1, 2
+)
+SELECT c.is_current::bool AS is_current, s.id, s.name,
+       c.leads,
+       (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
+       c.won, c.lost,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
+       c.contacted,
+       COALESCE(c.median_wait, 0)::float8 AS median_wait
+FROM counted c
+JOIN sources s ON s.org_id = $1 AND s.id = c.source_id
+ORDER BY c.is_current DESC, c.leads DESC, s.name
+`
+
+type BreakdownBySourceParams struct {
+	OrgID       domain.OrgID
+	CurrentFrom time.Time
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+}
+
+type BreakdownBySourceRow struct {
+	IsCurrent  bool
+	ID         domain.SourceID
+	Name       string
+	Leads      int64
+	Share      float64
+	Won        int64
+	Lost       int64
+	RevenueIdr int64
+	Contacted  int64
+	MedianWait float64
+}
+
+// Which source brings the leads, and which one brings the customers? Sources
+// without a lead in the period are left out. median_wait means nothing where
+// contacted is 0.
+func (q *Queries) BreakdownBySource(ctx context.Context, arg BreakdownBySourceParams) ([]BreakdownBySourceRow, error) {
+	rows, err := q.db.Query(ctx, breakdownBySource,
+		arg.OrgID,
+		arg.CurrentFrom,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []BreakdownBySourceRow{}
+	for rows.Next() {
+		var i BreakdownBySourceRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.ID,
+			&i.Name,
+			&i.Leads,
+			&i.Share,
+			&i.Won,
+			&i.Lost,
+			&i.RevenueIdr,
+			&i.Contacted,
+			&i.MedianWait,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const funnel = `-- name: Funnel :many
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false

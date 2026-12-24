@@ -550,6 +550,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The key numbers per source or per partner
+         * @description Most leads first. A source or partner without leads in the period is left out.
+         *     By partner, the leads without one are an item with a null id and name.
+         */
+        get: operations["getBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1075,6 +1096,77 @@ export interface components {
              * @example 5
              */
             value: number | null;
+        };
+        BreakdownReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Breakdown"];
+            previous?: components["schemas"]["Breakdown"];
+        };
+        Breakdown: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            items: components["schemas"]["BreakdownItem"][];
+        };
+        BreakdownItem: {
+            /** Format: uuid */
+            id: string | null;
+            /** @example WhatsApp */
+            name: string | null;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            leads: number;
+            /**
+             * Format: double
+             * @description Part of the leads in this report.
+             * @example 0.625
+             */
+            share: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            won: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            lost: number;
+            /**
+             * Format: double
+             * @description won / leads. Leads that are still open count as not won.
+             * @example 0.4
+             */
+            win_rate: number | null;
+            /**
+             * Format: double
+             * @description won / (won + lost), null while nothing is closed.
+             * @example 0.5
+             */
+            closed_win_rate: number | null;
+            /**
+             * Format: int64
+             * @example 1000000
+             */
+            revenue_idr: number;
+            /**
+             * Format: double
+             * @example 1500
+             */
+            median_seconds_to_contact: number | null;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -2014,6 +2106,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TimeseriesReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getBreakdown: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                by: "source" | "partner";
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BreakdownReport"];
                 };
             };
             400: components["responses"]["Problem"];

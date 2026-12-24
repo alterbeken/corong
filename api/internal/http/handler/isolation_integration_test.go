@@ -120,6 +120,12 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetTimeseries median": func(own fixtures) tenantRequest {
 		return reportRequest(own, bucketsWithValue, "granularity", "day", "metric", "median_seconds_to_contact")
 	},
+	"GetBreakdown": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("items", "leads"), "by", "source")
+	},
+	"GetBreakdown partner": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("items", "leads"), "by", "partner")
+	},
 }
 
 // reportRequest filters a report by both IDs, over a period that has the leads

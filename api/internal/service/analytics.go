@@ -206,3 +206,71 @@ func (m Metric) of(r queries.TimeseriesCountsRow) *float64 {
 	}
 	return new(float64(r.Leads))
 }
+
+// BreakdownItem is one source or partner. ID and Name are nil for the leads
+// without a partner.
+type BreakdownItem struct {
+	ID         *uuid.UUID
+	Name       *string
+	Leads      int64
+	Share      float64
+	Won, Lost  int64
+	RevenueIDR int64
+	MedianWait *float64
+}
+
+func (s *Analytics) BySource(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]BreakdownItem], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]BreakdownItem]{}, err
+	}
+	rows, err := s.store.BreakdownBySource(ctx, queries.BreakdownBySourceParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+	})
+	if err != nil {
+		return Report[[]BreakdownItem]{}, fmt.Errorf("breakdown by source: %w", err)
+	}
+	return split(w, rows, func(r queries.BreakdownBySourceRow) bool { return r.IsCurrent },
+		func(period []queries.BreakdownBySourceRow) []BreakdownItem {
+			items := make([]BreakdownItem, len(period))
+			for i, r := range period {
+				items[i] = BreakdownItem{
+					ID: new(uuid.UUID(r.ID)), Name: &r.Name, Leads: r.Leads, Share: r.Share, Won: r.Won, Lost: r.Lost,
+					RevenueIDR: r.RevenueIdr, MedianWait: ifAny(r.Contacted, r.MedianWait),
+				}
+			}
+			return items
+		}), nil
+}
+
+func (s *Analytics) ByPartner(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]BreakdownItem], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]BreakdownItem]{}, err
+	}
+	rows, err := s.store.BreakdownByPartner(ctx, queries.BreakdownByPartnerParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+	})
+	if err != nil {
+		return Report[[]BreakdownItem]{}, fmt.Errorf("breakdown by partner: %w", err)
+	}
+	return split(w, rows, func(r queries.BreakdownByPartnerRow) bool { return r.IsCurrent },
+		func(period []queries.BreakdownByPartnerRow) []BreakdownItem {
+			items := make([]BreakdownItem, len(period))
+			for i, r := range period {
+				items[i] = BreakdownItem{
+					ID: r.PartnerID, Name: r.Name, Leads: r.Leads, Share: r.Share, Won: r.Won, Lost: r.Lost,
+					RevenueIDR: r.RevenueIdr, MedianWait: ifAny(r.Contacted, r.MedianWait),
+				}
+			}
+			return items
+		}), nil
+}
+
+// ifAny drops the median of a group in which nobody was contacted.
+func ifAny(contacted int64, seconds float64) *float64 {
+	if contacted == 0 {
+		return nil
+	}
+	return &seconds
+}
