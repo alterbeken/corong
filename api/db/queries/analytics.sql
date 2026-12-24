@@ -280,3 +280,44 @@ CROSS JOIN generate_series(1, 7) AS day_number
 CROSS JOIN generate_series(0, 23) AS clock_hour
 LEFT JOIN counted c ON c.is_current = p.is_current AND c.weekday = day_number AND c.hour = clock_hour
 ORDER BY p.is_current DESC, day_number, clock_hour;
+
+-- name: Cohorts :many
+-- Of the leads that came in during one week, how many were won within 7, 14 and
+-- 30 days? Days are 24 hours on each lead's own clock. ends_at is when the
+-- week is over: until 7, 14 or 30 days after that, the count can still
+-- grow. Weeks start on Monday and are cut to the period.
+WITH periods AS (
+    SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
+    UNION ALL
+    SELECT false AS is_current, sqlc.arg(first_day)::date AS first_day, sqlc.arg(from_date)::date - 1 AS last_day
+    WHERE sqlc.arg(first_day)::date < sqlc.arg(from_date)::date
+), counted AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current,
+           date_trunc('week', l.created_at AT TIME ZONE @timezone::text)::date AS week,
+           count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '168 hours') AS won_7d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '336 hours') AS won_14d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '720 hours') AS won_30d
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2
+), weeks AS (
+    SELECT p.is_current, starts::date AS week,
+           greatest(starts::date, p.first_day) AS first_day,
+           least(starts::date + 6, p.last_day) AS last_day
+    FROM periods p
+    CROSS JOIN LATERAL generate_series(date_trunc('week', p.first_day::timestamp), p.last_day::timestamp, interval '7 days') AS starts
+)
+SELECT w.is_current::bool AS is_current,
+       w.first_day::date AS first_day,
+       w.last_day::date AS last_day,
+       ((w.last_day + 1)::timestamp AT TIME ZONE @timezone::text)::timestamptz AS ends_at,
+       COALESCE(c.leads, 0)::bigint AS leads,
+       COALESCE(c.won_7d, 0)::bigint AS won_7d,
+       COALESCE(c.won_14d, 0)::bigint AS won_14d,
+       COALESCE(c.won_30d, 0)::bigint AS won_30d
+FROM weeks w
+LEFT JOIN counted c ON c.is_current = w.is_current AND c.week = w.week
+ORDER BY w.is_current DESC, w.week;

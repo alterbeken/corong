@@ -22,6 +22,7 @@ var reports = []string{
 	"breakdown?by=source&",
 	"response-time?",
 	"heatmap?",
+	"cohorts?",
 }
 
 // Twelve leads in Jakarta time. The period of most tests is 9 to 22 March 2026,
@@ -418,4 +419,44 @@ func TestPostgresHeatmap(t *testing.T) {
 		{2, 9}: 2, {3, 19}: 1, {7, 23}: 2, // L3 and L7, L4, L5 and L8
 	}, busy(report["current"]))
 	assert.Equal(t, map[[2]float64]float64{{1, 0}: 1, {3, 10}: 1, {4, 10}: 1, {7, 23}: 1}, busy(report["previous"]), "P1, P3, P4, P2")
+}
+
+func TestPostgresCohorts(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	week := func(start, end string, leads float64, within ...any) any {
+		return fields{"start": start, "end": end, "leads": leads, "won_7d": within[0], "won_14d": within[1], "won_30d": within[2]}
+	}
+	won := func(count float64, share any) any { return fields{"count": count, "share": share} }
+
+	// Now is 5 April, 12:00. The first week is over on 16 March, 0:00. 14 days after
+	// that is 30 March, 30 days after it is 15 April and still to come. For the
+	// second week 7 days are over on 30 March and 14 days on 6 April.
+	report := a.report("cohorts?" + comparison)
+	assert.Equal(t, []any{
+		// Of L1 to L5, L1 was won after 3 days and L3 after 10.
+		week("2026-03-09", "2026-03-15", 5, won(1, 1.0/5), won(2, 2.0/5), won(2, nil)),
+		// Of L6 to L8, L6 was won after 1 day.
+		week("2026-03-16", "2026-03-22", 3, won(1, 1.0/3), won(1, nil), won(1, nil)),
+	}, report["current"].(fields)["cohorts"])
+	assert.Equal(t, []any{
+		// P1 was won after 20 days.
+		week("2026-02-23", "2026-03-01", 1, won(0, 0.0/1), won(0, 0.0/1), won(1, 1.0/1)),
+		// Over on 9 March, 0:00, and 30 days after that is 8 April.
+		week("2026-03-02", "2026-03-08", 3, won(0, 0.0/3), won(0, 0.0/3), won(0, nil)),
+	}, report["previous"].(fields)["cohorts"])
+
+	t.Run("exactly when the days are over", func(t *testing.T) {
+		share := func() any {
+			cohorts := a.report("cohorts?cohort=week&from=2026-03-16&to=2026-03-22")["current"].(fields)["cohorts"].([]any)
+			return cohorts[0].(fields)["won_14d"].(fields)["share"]
+		}
+		// 6 April 00:00 in Jakarta, minus a second.
+		a.now = time.Date(2026, 4, 5, 16, 59, 59, 0, time.UTC)
+		a.access = a.signedIn(a.login("sari@renovasirapi.id", testPassword)).access
+		assert.Nil(t, share())
+		a.now = a.now.Add(time.Second)
+		assert.Equal(t, 1.0/3, share())
+	})
+	assert.Equal(t, []string{"cohort unknown_cohort"}, a.fieldCodes(a.get(analyticsPath+"cohorts?cohort=month&"+march, a.access)))
 }

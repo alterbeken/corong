@@ -192,6 +192,112 @@ func (q *Queries) BreakdownBySource(ctx context.Context, arg BreakdownBySourcePa
 	return items, nil
 }
 
+const cohorts = `-- name: Cohorts :many
+WITH periods AS (
+    SELECT true AS is_current, $2::date AS first_day, $3::date AS last_day
+    UNION ALL
+    SELECT false AS is_current, $4::date AS first_day, $2::date - 1 AS last_day
+    WHERE $4::date < $2::date
+), counted AS (
+    SELECT l.created_at >= $5::timestamptz AS is_current,
+           date_trunc('week', l.created_at AT TIME ZONE $1::text)::date AS week,
+           count(*) AS leads,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '168 hours') AS won_7d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '336 hours') AS won_14d,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.closed_at < l.created_at + interval '720 hours') AS won_30d
+    FROM leads l
+    WHERE l.org_id = $6 AND l.created_at >= $7 AND l.created_at < $8
+      AND ($9::uuid IS NULL OR l.source_id = $9)
+      AND ($10::uuid IS NULL OR l.partner_id = $10)
+    GROUP BY 1, 2
+), weeks AS (
+    SELECT p.is_current, starts::date AS week,
+           greatest(starts::date, p.first_day) AS first_day,
+           least(starts::date + 6, p.last_day) AS last_day
+    FROM periods p
+    CROSS JOIN LATERAL generate_series(date_trunc('week', p.first_day::timestamp), p.last_day::timestamp, interval '7 days') AS starts
+)
+SELECT w.is_current::bool AS is_current,
+       w.first_day::date AS first_day,
+       w.last_day::date AS last_day,
+       ((w.last_day + 1)::timestamp AT TIME ZONE $1::text)::timestamptz AS ends_at,
+       COALESCE(c.leads, 0)::bigint AS leads,
+       COALESCE(c.won_7d, 0)::bigint AS won_7d,
+       COALESCE(c.won_14d, 0)::bigint AS won_14d,
+       COALESCE(c.won_30d, 0)::bigint AS won_30d
+FROM weeks w
+LEFT JOIN counted c ON c.is_current = w.is_current AND c.week = w.week
+ORDER BY w.is_current DESC, w.week
+`
+
+type CohortsParams struct {
+	Timezone    string
+	FromDate    time.Time
+	ToDate      time.Time
+	FirstDay    time.Time
+	CurrentFrom time.Time
+	OrgID       domain.OrgID
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+}
+
+type CohortsRow struct {
+	IsCurrent bool
+	FirstDay  time.Time
+	LastDay   time.Time
+	EndsAt    time.Time
+	Leads     int64
+	Won7d     int64
+	Won14d    int64
+	Won30d    int64
+}
+
+// Of the leads that came in during one week, how many were won within 7, 14 and
+// 30 days? Days are 24 hours on each lead's own clock. ends_at is when the
+// week is over: until 7, 14 or 30 days after that, the count can still
+// grow. Weeks start on Monday and are cut to the period.
+func (q *Queries) Cohorts(ctx context.Context, arg CohortsParams) ([]CohortsRow, error) {
+	rows, err := q.db.Query(ctx, cohorts,
+		arg.Timezone,
+		arg.FromDate,
+		arg.ToDate,
+		arg.FirstDay,
+		arg.CurrentFrom,
+		arg.OrgID,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CohortsRow{}
+	for rows.Next() {
+		var i CohortsRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.FirstDay,
+			&i.LastDay,
+			&i.EndsAt,
+			&i.Leads,
+			&i.Won7d,
+			&i.Won14d,
+			&i.Won30d,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const funnel = `-- name: Funnel :many
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false

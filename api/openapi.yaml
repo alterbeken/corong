@@ -878,6 +878,40 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+  /api/v1/analytics/cohorts:
+    get:
+      operationId: getCohorts
+      summary: How many leads of each week were won within 7, 14 and 30 days
+      description: |
+        Weeks start on Monday, and the first and last one are cut to the period.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - name: cohort
+          in: query
+          description: week is the only one so far, and the default.
+          schema:
+            type: string
+            enum: [week]
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Compare"
+      responses:
+        "200":
+          description: The numbers of the period, and of the previous one if asked for
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CohortsReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
 components:
   parameters:
     PeriodFrom:
@@ -2053,6 +2087,70 @@ components:
         leads:
           type: integer
           format: int64
+    CohortsReport:
+      type: object
+      required: [timezone, current]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of all days and hours in the report.
+          example: Asia/Jakarta
+        current:
+          $ref: "#/components/schemas/Cohorts"
+        previous:
+          $ref: "#/components/schemas/Cohorts"
+    Cohorts:
+      type: object
+      required: [from, to, cohorts]
+      properties:
+        from:
+          type: string
+          format: date
+          description: First day of the period.
+        to:
+          type: string
+          format: date
+          description: Last day of the period.
+        cohorts:
+          type: array
+          items:
+            $ref: "#/components/schemas/Cohort"
+    Cohort:
+      type: object
+      required: [start, end, leads, won_7d, won_14d, won_30d]
+      properties:
+        start:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+          description: Last day of the week.
+        leads:
+          type: integer
+          format: int64
+          example: 5
+        won_7d:
+          $ref: "#/components/schemas/WonWithin"
+        won_14d:
+          $ref: "#/components/schemas/WonWithin"
+        won_30d:
+          $ref: "#/components/schemas/WonWithin"
+    WonWithin:
+      type: object
+      required: [count, share]
+      properties:
+        count:
+          type: integer
+          format: int64
+          description: Won so far.
+          example: 1
+        share:
+          type: number
+          format: double
+          nullable: true
+          description: count / leads. Null until every lead of the week has had this many days.
+          example: 0.2
     HealthStatus:
       type: object
       required: [status]
