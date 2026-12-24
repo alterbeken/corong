@@ -110,5 +110,15 @@ const monthOnly = calendar({ month: 'short', year: 'numeric' })
 
 export const formatShortDay = (day: string) => shortDay.format(new Date(day))
 export const formatMonth = (day: string) => monthOnly.format(new Date(day))
+
+// The API counts weekdays from Monday, 1. The first of January 2024 was one.
+const weekdayNames = { long: calendar({ weekday: 'long' }), short: calendar({ weekday: 'short' }) }
+export const formatWeekday = (weekday: number, length: 'long' | 'short') =>
+  weekdayNames[length].format(Date.UTC(2024, 0, weekday))
+export const formatHour = (hour: number) => `${String(hour).padStart(2, '0')}.00`
+
+const list = new Intl.ListFormat('id-ID')
+export const formatList = (items: string[]) => list.format(items)
+
 export const formatDays = (from: string, to: string) =>
   fullDay.formatRange(new Date(from), new Date(to))

@@ -47,6 +47,7 @@ describe('app shell', () => {
       t('funnel.title'),
       t('speed.title'),
       t('comparison.title'),
+      t('timing.title'),
       t('leads.title'),
       t('import.title'),
       t('reference.title'),
@@ -67,6 +68,7 @@ describe('app shell', () => {
       t('funnel.title'),
       t('speed.title'),
       t('comparison.title'),
+      t('timing.title'),
       t('leads.title'),
       t('reference.title'),
     ])

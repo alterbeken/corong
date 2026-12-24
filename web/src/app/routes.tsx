@@ -91,6 +91,13 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
+              path: '/waktu',
+              lazy: page(async () => {
+                const { TimingPage } = await import('../features/timing/TimingPage')
+                return <TimingPage api={api} />
+              }),
+            },
+            {
               path: '/prospek',
               lazy: page(async () => {
                 const { Leads } = await import('../features/leads/Leads')

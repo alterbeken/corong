@@ -8,6 +8,8 @@ import type { Metric } from './metrics'
 
 export type BreakdownItem = components['schemas']['BreakdownItem']
 export type BreakdownReport = components['schemas']['BreakdownReport']
+export type Heatmap = components['schemas']['Heatmap']
+export type HeatmapReport = components['schemas']['HeatmapReport']
 export type OverviewReport = components['schemas']['OverviewReport']
 export type Overview = components['schemas']['Overview']
 export type Funnel = components['schemas']['Funnel']
@@ -59,6 +61,18 @@ export const responseTimeQuery = (api: Api, filters: ReportFilters) =>
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/analytics/response-time', {
+          params: { query: { ...filters, compare: 'previous' } },
+          signal,
+        }),
+      ),
+  })
+
+export const heatmapQuery = (api: Api, filters: ReportFilters) =>
+  queryOptions({
+    queryKey: ['leads', 'heatmap', filters],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/heatmap', {
           params: { query: { ...filters, compare: 'previous' } },
           signal,
         }),

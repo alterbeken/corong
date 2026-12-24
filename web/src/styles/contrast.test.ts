@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import { colorPairs, colors, contrastRatio, pairRatio } from './contrast'
+import { tints } from '../features/timing/shades'
+import { colorPairs, colors, contrastRatio, pairRatio, tintRatio } from './contrast'
 
 describe('contrastRatio', () => {
   it('matches the WCAG reference values', () => {
@@ -18,6 +19,11 @@ describe('color tokens', () => {
   describe.each(['light', 'dark'] as const)('%s theme', (theme) => {
     it.each(colorPairs)('$text on $background reaches $minimum:1 ($use)', (pair) => {
       expect(pairRatio(theme, pair)).toBeGreaterThanOrEqual(pair.minimum)
+    })
+
+    // The darkest one has kertas on tinta, which is a pair above.
+    it.each([tints[1], tints[2], tints[3]])('tinta can be read on a tint of %d%', (percent) => {
+      expect(tintRatio(theme, percent)).toBeGreaterThanOrEqual(4.5)
     })
   })
 })
