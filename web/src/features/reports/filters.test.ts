@@ -41,10 +41,42 @@ describe('report filters in the address', () => {
     expect(read(address)).toEqual(usual)
   })
 
+  it('end today at the latest', () => {
+    expect(read('from=2026-11-10&to=2026-12-31')).toEqual({ from: '2026-11-10', to: today })
+    expect(read('from=2026-12-01&to=2026-12-31')).toEqual(usual)
+  })
+
   it('may be 731 days long', () => {
     // 2024 has 366 days, so this is 366 + 365.
     const longest = { from: '2024-01-01', to: '2025-12-31' }
     expect(read('from=2024-01-01&to=2025-12-31')).toEqual(longest)
+  })
+
+  it('keep a good filter next to a bad one', () => {
+    expect(read(`from=2026-02-31&to=2026-03-31&source_id=${id}&partner_id=darma`)).toEqual({
+      ...usual,
+      source_id: id,
+    })
+  })
+
+  it('use the first of a repeated parameter, here and in the next report', () => {
+    const address = 'from=2026-01-01&to=2026-01-31&from=2026-05-01&to=2026-05-31'
+    const first = { from: '2026-01-01', to: '2026-01-31' }
+    expect(read(address)).toEqual(first)
+    expect(read(reportSearch(`?${address}`))).toEqual(first)
+    // Changing it leaves no second one behind.
+    const params = new URLSearchParams(address)
+    expect(withPeriod(params, lastDays(7, today), today).toString()).toBe(
+      'from=2026-11-24&to=2026-11-30',
+    )
+    expect(withPeriod(params, usual, today).toString()).toBe('')
+  })
+
+  it('write down 30 days that do not end today', () => {
+    const period = { from: '2026-10-31', to: '2026-11-29' }
+    const written = withPeriod(new URLSearchParams(), period, today)
+    expect(written.toString()).toBe('from=2026-10-31&to=2026-11-29')
+    expect(readReportFilters(written, today)).toEqual(period)
   })
 
   it('leave the usual period out and keep the rest', () => {
@@ -71,6 +103,15 @@ describe('periods', () => {
       from: '2026-11-29',
       to: '2026-11-29',
     })
+  })
+
+  it('go over a leap day', () => {
+    // 31 days: 29 in February and 2 in January.
+    expect(previousPeriod({ from: '2028-03-01', to: '2028-03-31' })).toEqual({
+      from: '2028-01-30',
+      to: '2028-02-29',
+    })
+    expect(lastDays(365, '2028-12-31')).toEqual({ from: '2028-01-02', to: '2028-12-31' })
   })
 
   it('are drawn by day up to 92 days', () => {

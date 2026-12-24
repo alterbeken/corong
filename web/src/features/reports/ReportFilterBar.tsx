@@ -4,6 +4,7 @@ import { Button } from '../../components/Button'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
+import { isDay } from '../../lib/calendar'
 import { formatDays } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { withFilter } from '../leads/filters'
@@ -24,12 +25,13 @@ import { useReportFilters } from './useReportFilters'
 interface PeriodFormProps {
   id: string
   period: Period
+  today: string
   onApply: (period: Period) => void
 }
 
 // Has a button, because a long period takes the server a while and should not
 // start while someone is still typing.
-function PeriodForm({ id, period, onApply }: PeriodFormProps) {
+function PeriodForm({ id, period, today, onApply }: PeriodFormProps) {
   const [draft, setDraft] = useState(period)
   const [shown, setShown] = useState(period)
   const [problem, setProblem] = useState<ReturnType<typeof periodProblem>>()
@@ -39,8 +41,7 @@ function PeriodForm({ id, period, onApply }: PeriodFormProps) {
     setDraft(period)
     setProblem(undefined)
   }
-  const missing = (day: string) =>
-    problem === 'missing' && periodProblem({ from: day, to: day }) !== undefined
+  const missing = (day: string) => problem === 'missing' && !isDay(day)
 
   return (
     <form
@@ -50,10 +51,14 @@ function PeriodForm({ id, period, onApply }: PeriodFormProps) {
       aria-label={t('period.custom')}
       onSubmit={(event) => {
         event.preventDefault()
-        const found = periodProblem(draft)
+        const found = periodProblem(draft, today)
         setProblem(found)
         if (found === undefined) onApply(draft)
-        else form.current?.querySelector('input')?.focus()
+        else {
+          const [first, last] = form.current?.querySelectorAll('input') ?? []
+          const wrong = found === 'missing' && !isDay(draft.from) ? first : last
+          wrong?.focus()
+        }
       }}
       className="flex flex-wrap items-start gap-x-4 gap-y-3"
     >
@@ -75,9 +80,11 @@ function PeriodForm({ id, period, onApply }: PeriodFormProps) {
             ? t('filter.toBeforeFrom')
             : problem === 'tooLong'
               ? t('period.tooLong')
-              : missing(draft.to)
-                ? t('period.missing')
-                : undefined
+              : problem === 'future'
+                ? t('period.future')
+                : missing(draft.to)
+                  ? t('period.missing')
+                  : undefined
         }
         onChange={({ target }) => {
           setDraft({ ...draft, to: target.value })
@@ -167,7 +174,9 @@ export function ReportFilterBar({ api }: { api: Api }) {
             </Button>
           )}
         </div>
-        {open && <PeriodForm id={formId} period={{ from, to }} onApply={showPeriod} />}
+        {open && (
+          <PeriodForm id={formId} period={{ from, to }} today={today} onApply={showPeriod} />
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-x-6">
         <p role="status">

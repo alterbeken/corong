@@ -29,20 +29,23 @@ export const previousPeriod = ({ from, to }: Period): Period => ({
   to: addDays(from, -1),
 })
 
-export type PeriodProblem = 'missing' | 'backwards' | 'tooLong'
+export type PeriodProblem = 'missing' | 'backwards' | 'future' | 'tooLong'
 
-export function periodProblem({ from, to }: Period): PeriodProblem | undefined {
+export function periodProblem({ from, to }: Period, today: string): PeriodProblem | undefined {
   if (!isDay(from) || !isDay(to)) return 'missing'
   if (to < from) return 'backwards'
+  if (to > today) return 'future'
   return daysFromTo(from, to) > maxDays ? 'tooLong' : undefined
 }
 
 // What the API would refuse is left out. Half a period says nothing about how
-// long it should be, so then it is the usual one.
+// long it should be, so then it is the usual one. Days to come are cut off:
+// compared with days that are over, they would look like a drop.
 export function readReportFilters(params: URLSearchParams, today: string): ReportFilters {
-  const asked = { from: params.get('from') ?? '', to: params.get('to') ?? '' }
+  const end = params.get('to') ?? ''
+  const asked = { from: params.get('from') ?? '', to: isDay(end) && end > today ? today : end }
   const filters: ReportFilters =
-    periodProblem(asked) === undefined ? asked : lastDays(defaultDays, today)
+    periodProblem(asked, today) === undefined ? asked : lastDays(defaultDays, today)
   for (const name of ['source_id', 'partner_id'] as const) {
     const id = params.get(name)
     if (id !== null && isId(id)) filters[name] = id

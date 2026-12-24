@@ -185,7 +185,7 @@ const funnelLines: FunnelLine[] = [
     share: formatPercent(117 / 268),
   },
   {
-    name: 'Belum menang, penurunan terbesar',
+    name: 'Belum menang, persentase terbesar',
     count: formatSignedNumber(-87),
     share: formatPercent(87 / 151),
   },
@@ -194,7 +194,7 @@ const funnelLines: FunnelLine[] = [
 const funnelColumns: Column<FunnelLine>[] = [
   { header: 'Tahap', cell: (line) => line.name },
   { header: 'Jumlah', numeric: true, cell: (line) => line.count },
-  { header: 'Dari tahap sebelumnya', numeric: true, cell: (line) => line.share },
+  { header: 'Berhenti dari tahap sebelumnya', numeric: true, cell: (line) => line.share },
 ]
 
 interface Lead {
@@ -568,7 +568,7 @@ export default function Styleguide() {
             result={{
               name: 'Menang',
               count: formatNumber(64),
-              share: formatPercent(64 / 151),
+              share: '',
             }}
             narrow="table"
           />

@@ -13,11 +13,8 @@ interface Line {
 const columns: Column<Line>[] = [
   { header: t('funnel.stage'), cell: ({ label }) => label },
   { header: t('funnel.count'), numeric: true, cell: ({ count }) => count },
-  { header: t('funnel.fromPrevious'), numeric: true, cell: ({ share }) => share },
+  { header: t('funnel.stopped'), numeric: true, cell: ({ share }) => share },
 ]
-
-const share = (ratio: number | null | undefined) =>
-  ratio === null || ratio === undefined ? '' : formatPercent(ratio)
 
 // The funnel as a sum on a receipt: what came in, what dropped out, what is left.
 export function FunnelSummary({ funnel }: { funnel: Funnel }) {
@@ -27,7 +24,7 @@ export function FunnelSummary({ funnel }: { funnel: Funnel }) {
     ...drops(funnel).map((drop) => ({
       label: drop.largest ? t('funnel.largest', { drop: drop.label }) : drop.label,
       count: formatSignedNumber(-drop.count),
-      share: share(drop.share),
+      share: drop.share === null ? '' : formatPercent(drop.share),
     })),
   ]
   return (
@@ -39,7 +36,8 @@ export function FunnelSummary({ funnel }: { funnel: Funnel }) {
       result={{
         label: t('stage.won'),
         count: formatNumber(won?.reached ?? 0),
-        share: share(won?.from_previous),
+        // The column says who stopped, and nobody stops after winning.
+        share: '',
       }}
       narrow="table"
     />

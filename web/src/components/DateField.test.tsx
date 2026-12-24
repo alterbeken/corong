@@ -12,6 +12,8 @@ describe('DateField', () => {
       fireEvent.change(field, { target: { value: `${year}-11-03` } })
       expect(field).toHaveValue(`${year}-11-03`)
     }
+    fireEvent.blur(field)
+    expect(field).toHaveValue('')
     expect(onChange).not.toHaveBeenCalled()
 
     fireEvent.change(field, { target: { value: '2026-11-03' } })

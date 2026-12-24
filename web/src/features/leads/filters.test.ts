@@ -38,6 +38,20 @@ describe('filters in the address', () => {
     })
   })
 
+  it('may start and end on the same day', () => {
+    expect(readFilters(new URLSearchParams('from=2028-02-29&to=2028-02-29'))).toEqual({
+      from: '2028-02-29',
+      to: '2028-02-29',
+    })
+  })
+
+  it('use the first of a repeated parameter, and replace all of them', () => {
+    const params = new URLSearchParams('stage=won&q=rizal&stage=lost')
+    expect(readFilters(params)).toEqual({ stage: 'won', q: 'rizal' })
+    expect(withFilter(params, 'stage', 'new').toString()).toBe('stage=new&q=rizal')
+    expect(withFilter(params, 'stage', '').toString()).toBe('q=rizal')
+  })
+
   it('change one at a time', () => {
     const params = new URLSearchParams('stage=won&q=rizal')
     expect(withFilter(params, 'stage', 'lost').toString()).toBe('stage=lost&q=rizal')

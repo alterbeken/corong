@@ -17,4 +17,11 @@ describe('axisTicks', () => {
     expect(axisTicks(1, true)).toEqual([0, 1])
     expect(axisTicks(9, true)).toEqual([0, 3, 6, 9])
   })
+
+  it.each([
+    [186_412_500, [0, 50_000_000, 100_000_000, 150_000_000, 200_000_000]],
+    [8_000_000_000_000, [0, 2e12, 4e12, 6e12, 8e12]],
+  ])('stays round for %d rupiah', (highest, ticks) => {
+    expect(axisTicks(highest, true)).toEqual(ticks)
+  })
 })

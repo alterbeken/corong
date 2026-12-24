@@ -201,7 +201,7 @@ const shots: Shot[] = [
     name: 'corong',
     path: '/corong',
     signedIn: true,
-    prepare: (page) => page.getByText('penurunan terbesar').waitFor(),
+    prepare: (page) => page.getByText('persentase terbesar').waitFor(),
   },
   {
     name: 'corong-tabel',

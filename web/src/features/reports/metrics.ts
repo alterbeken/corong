@@ -2,13 +2,14 @@ import type { Axis } from '../../components/LineChart'
 import type { operations } from '../../lib/api/schema.gen'
 import {
   formatCompactRupiah,
-  formatDecimal,
+  formatAxisDecimal,
   formatNumber,
   formatPercent,
   formatPoints,
   formatShortPercent,
   formatSignedPercent,
   formatWait,
+  percentShown,
 } from '../../lib/format'
 
 export type Metric = operations['getTimeseries']['parameters']['query']['metric']
@@ -48,6 +49,13 @@ export interface Difference {
   direction: 'better' | 'worse' | 'same'
 }
 
+// Both numbers are on the page, so their difference has to be the one a reader
+// gets from them: 18 minutes after 17 is +1, also when it was 40 seconds.
+const shownPoints = (current: number, previous: number) =>
+  (percentShown(current) - percentShown(previous)) / 100
+const shownSeconds = (current: number, previous: number) =>
+  (Math.round(current / 60) - Math.round(previous / 60)) * 60
+
 // Undefined when the previous value gives nothing to compare with.
 export function difference(
   kind: Kind,
@@ -58,10 +66,10 @@ export function difference(
   let text: string
   let unchanged: string
   if (kind === 'rate') {
-    text = formatPoints(current - previous)
+    text = formatPoints(shownPoints(current, previous))
     unchanged = formatPoints(0)
   } else if (kind === 'wait') {
-    const slower = current - previous
+    const slower = shownSeconds(current, previous)
     text = `${slower > 0 ? '+' : ''}${formatWait(slower)}`
     unchanged = formatWait(0)
   } else {
@@ -87,7 +95,11 @@ export function axisOf(kind: Kind, highest: number): Axis {
   if (kind === 'wait') {
     const unit = waitUnits.find(({ below }) => highest < below)
     if (unit !== undefined) {
-      return { unit: unit.seconds, format: (value) => `${formatDecimal(value)} ${unit.name}` }
+      return {
+        unit: unit.seconds,
+        name: unit.name,
+        format: (value) => `${formatAxisDecimal(value)} ${unit.name}`,
+      }
     }
   }
   if (kind === 'rate') return { unit: 1, format: formatShortPercent }

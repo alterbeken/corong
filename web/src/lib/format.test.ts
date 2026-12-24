@@ -28,6 +28,11 @@ describe('Indonesian number formats', () => {
     [847_300, `Rp${nbsp}847,3${nbsp}rb`],
     [186_412_500, `Rp${nbsp}186,4${nbsp}jt`],
     [2_370_000_000, `Rp${nbsp}2,4${nbsp}M`],
+    [12_340_000_000_000, `Rp${nbsp}12,3${nbsp}T`],
+    [0, `Rp${nbsp}0`],
+    // Rounds up into the next word, not to 1.000 of the smaller one.
+    [999_960, `Rp${nbsp}1${nbsp}jt`],
+    [999_960_000, `Rp${nbsp}1${nbsp}M`],
   ])('shortens %d for charts', (value, expected) => {
     expect(formatCompactRupiah(value)).toBe(expected)
   })
@@ -65,10 +70,14 @@ describe('Indonesian number formats', () => {
     [0, '0 menit'],
     [89, '1 menit'],
     [119 * 60, '119 menit'],
+    // 119.5 minutes would be shown as 120.
+    [7_170, '2 jam'],
     [120 * 60, '2 jam'],
     [12_400, '3,4 jam'],
     [48 * 3600, '2 hari'],
     [-9 * 60, '\u22129 menit'],
+    [60 * 3600, '2,5 hari'],
+    [-36 * 3600, '\u221236 jam'],
   ])('writes a typical wait of %d seconds as %s', (seconds, expected) => {
     expect(formatWait(seconds)).toBe(expected)
   })

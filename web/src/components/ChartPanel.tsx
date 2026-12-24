@@ -61,8 +61,12 @@ export function ChartPanel<Report>({
           {t(asTable ? 'chart.asChart' : 'chart.asTable')}
         </Button>
       </div>
-      {/* As high as a chart, so the page does not jump. */}
-      <div className="flex min-h-72 flex-col items-start gap-3 *:w-full">{content}</div>
+      {/* As high as a chart while one is coming, so the page does not jump. */}
+      <div
+        className={`flex flex-col items-start gap-3 *:w-full ${drawn || (data === undefined && query.errorUpdateCount === 0) ? 'min-h-72' : ''}`}
+      >
+        {content}
+      </div>
     </section>
   )
 }

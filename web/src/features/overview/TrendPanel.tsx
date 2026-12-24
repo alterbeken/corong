@@ -8,7 +8,7 @@ import { QueryFallback } from '../../components/QueryFallback'
 import { SelectField } from '../../components/SelectField'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
-import { formatDays, formatNumber } from '../../lib/format'
+import { formatDays, formatDecimal, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { withFilter } from '../leads/filters'
 import { granularityOf } from '../reports/filters'
@@ -17,14 +17,28 @@ import { timeseriesQuery, type TimeseriesReport } from '../reports/queries'
 import { pointsOf } from '../reports/series'
 import { useReportFilters } from '../reports/useReportFilters'
 
-function tableColumns(metric: Metric, granularity: 'day' | 'month'): Column<Point>[] {
+function tableColumns(
+  metric: Metric,
+  granularity: 'day' | 'month',
+  highest: number,
+): Column<Point>[] {
   // The year of a day is in the period above. A month that is cut short needs
   // its dates.
-  const when = (day: string, title: string) => (granularity === 'day' ? day : title) || '\u2013'
-  const rupiah = kinds[metric] === 'rupiah'
-  const write = (value: number | null) =>
-    value === null ? '\u2013' : (rupiah ? formatNumber : formats[kinds[metric]])(value)
-  const unit = rupiah ? ' (Rp)' : ''
+  const when = (day: string, title: string) =>
+    granularity === 'day' ? (
+      <span className="whitespace-nowrap">{day || '\u2013'}</span>
+    ) : (
+      title || '\u2013'
+    )
+  const kind = kinds[metric]
+  const axis = axisOf(kind, highest)
+  const write = (value: number | null) => {
+    if (value === null) return '\u2013'
+    if (kind === 'rupiah') return formatNumber(value)
+    return kind === 'wait' ? formatDecimal(value / axis.unit) : formats[kind](value)
+  }
+  const unitName = kind === 'rupiah' ? 'Rp' : axis.name
+  const unit = unitName === undefined ? '' : ` (${unitName})`
   return [
     { header: t('trend.day'), cell: ({ label, title }) => when(label, title) },
     { header: t('trend.current') + unit, numeric: true, cell: ({ value }) => write(value) },
@@ -36,8 +50,16 @@ function tableColumns(metric: Metric, granularity: 'day' | 'month'): Column<Poin
   ]
 }
 
-const nothing = ({ current, previous }: TimeseriesReport) =>
-  [...current.buckets, ...(previous?.buckets ?? [])].every(({ value }) => (value ?? 0) === 0)
+const highestOf = (points: Point[]) =>
+  Math.max(...points.flatMap(({ value, previous }) => [value ?? 0, previous ?? 0]))
+
+// A rate of 0% is an answer. No leads and no revenue are not worth a chart.
+const nothing = ({ current, previous }: TimeseriesReport, metric: Metric) => {
+  const sum = kinds[metric] === 'count' || kinds[metric] === 'rupiah'
+  return [...current.buckets, ...(previous?.buckets ?? [])].every(
+    ({ value }) => value === null || (sum && value === 0),
+  )
+}
 
 export function TrendPanel({ api }: { api: Api }) {
   const { filters, params, setParams, today } = useReportFilters()
@@ -54,7 +76,6 @@ export function TrendPanel({ api }: { api: Api }) {
     const { LineChart } = code.data
     const { current, previous = current } = report
     const points = pointsOf(report, granularity)
-    const highest = Math.max(...points.flatMap((point) => [point.value ?? 0, point.previous ?? 0]))
     return (
       <>
         <LineChart
@@ -62,7 +83,7 @@ export function TrendPanel({ api }: { api: Api }) {
           points={points}
           current={formatDays(current.from, current.to)}
           previous={formatDays(previous.from, previous.to)}
-          axis={axisOf(kinds[metric], highest)}
+          axis={axisOf(kinds[metric], highestOf(points))}
           format={formats[kinds[metric]]}
         />
         {granularity === 'month' ? (
@@ -93,22 +114,25 @@ export function TrendPanel({ api }: { api: Api }) {
       query={query}
       loading={t('trend.loading')}
       empty={(report) =>
-        nothing(report) ? (
+        nothing(report, metric) ? (
           <EmptyState title={t('trend.empty')}>
             <p>{t('trend.emptyAdvice')}</p>
           </EmptyState>
         ) : undefined
       }
       chart={chart}
-      table={(report) => (
-        <Table
-          caption={title}
-          columns={tableColumns(metric, granularity)}
-          rows={pointsOf(report, granularity)}
-          rowKey={({ title: day, previousTitle }) => day + previousTitle}
-          narrow="table"
-        />
-      )}
+      table={(report) => {
+        const points = pointsOf(report, granularity)
+        return (
+          <Table
+            caption={title}
+            columns={tableColumns(metric, granularity, highestOf(points))}
+            rows={points}
+            rowKey={({ title: day, previousTitle }) => day + previousTitle}
+            narrow="table"
+          />
+        )
+      }}
     />
   )
 }
