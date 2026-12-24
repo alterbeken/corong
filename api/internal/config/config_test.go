@@ -31,6 +31,7 @@ func TestLoadDefaults(t *testing.T) {
 
 	assert.Equal(t, EnvDev, cfg.Env)
 	assert.Equal(t, ":8080", cfg.HTTPAddr)
+	assert.Equal(t, 20_000, cfg.ImportMaxRows)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	assert.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
 }
@@ -42,6 +43,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"DATABASE_URL":     "postgresql://db.internal/corong?sslmode=require",
 		"JWT_SECRET":       testSecret,
 		"DATA_SECRET":      testDataSecret,
+		"IMPORT_MAX_ROWS":  "5000",
 		"LOG_LEVEL":        "warn",
 		"SHUTDOWN_TIMEOUT": "30s",
 	}))
@@ -51,6 +53,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, "0.0.0.0:9000", cfg.HTTPAddr)
 	assert.Equal(t, []byte(testSecret), cfg.JWTSecret)
 	assert.Equal(t, []byte(testDataSecret), cfg.DataSecret)
+	assert.Equal(t, 5_000, cfg.ImportMaxRows)
 	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
 	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
 }
@@ -74,6 +77,8 @@ func TestLoadRejects(t *testing.T) {
 		{"blank env", "APP_ENV", " ", "APP_ENV: required"},
 		{"unknown env", "APP_ENV", "staging", `APP_ENV: must be "dev" or "prod"`},
 		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
+		{"import rows with a separator", "IMPORT_MAX_ROWS", "20.000", "IMPORT_MAX_ROWS: must be a whole number"},
+		{"no import rows", "IMPORT_MAX_ROWS", "0", "IMPORT_MAX_ROWS: must be a whole number above 0"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},

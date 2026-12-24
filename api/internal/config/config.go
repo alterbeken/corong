@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -35,6 +36,7 @@ type Config struct {
 	DatabaseURL     string
 	JWTSecret       []byte
 	DataSecret      []byte
+	ImportMaxRows   int
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
 }
@@ -95,6 +97,12 @@ func Load(getenv func(string) string) (Config, error) {
 	if len(cfg.DataSecret) > 0 && string(cfg.DataSecret) == string(cfg.JWTSecret) {
 		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
+
+	rows, err := strconv.Atoi(get("IMPORT_MAX_ROWS", "20000"))
+	if err != nil || rows < 1 {
+		problems = append(problems, "IMPORT_MAX_ROWS: must be a whole number above 0, such as 20000")
+	}
+	cfg.ImportMaxRows = rows
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")

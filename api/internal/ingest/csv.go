@@ -18,7 +18,6 @@ import (
 
 const (
 	MaxFileBytes = 10 << 20
-	MaxRows      = 50_000
 	// More than any real file has. The CSV reader keeps a whole row in memory,
 	// and every separator costs it many times its own size.
 	maxSeparators = 1000
@@ -41,8 +40,9 @@ type Row struct {
 }
 
 // ParseCSV reads the whole file. It returns an error only if the file as a whole
-// cannot be used. What is wrong with single rows is in their Errors.
-func ParseCSV(content []byte, loc *time.Location) ([]Row, error) {
+// cannot be used, for example because it has more than maxRows rows. What is
+// wrong with single rows is in their Errors.
+func ParseCSV(content []byte, loc *time.Location, maxRows int) ([]Row, error) {
 	content = bytes.TrimPrefix(content, []byte("\ufeff"))
 	if len(bytes.TrimSpace(content)) == 0 {
 		return nil, domain.Invalid("file", "empty_file", "is empty")
@@ -79,8 +79,8 @@ func ParseCSV(content []byte, loc *time.Location) ([]Row, error) {
 		if !slices.ContainsFunc(record, func(cell string) bool { return strings.TrimSpace(cell) != "" }) {
 			continue
 		}
-		if len(rows) == MaxRows {
-			return nil, domain.Invalid("file", "too_many_rows", "must have at most 50,000 rows")
+		if len(rows) == maxRows {
+			return nil, domain.Invalid("file", "too_many_rows", fmt.Sprintf("must have at most %d rows", maxRows))
 		}
 		rows = append(rows, parseRow(number, record, index, loc))
 	}

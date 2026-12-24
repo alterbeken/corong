@@ -25,19 +25,27 @@ const (
 	// An import holds a database connection for its whole transaction. All
 	// organizations share the pool, so this counts for all of them together.
 	maxImports = 2
-	// Less than the server takes to give up on the response. Without it, an
-	// import that hangs would keep its place.
-	importTimeout = 50 * time.Second
+	// ImportTimeout is less than the server takes to give up on the response.
+	// Without it, an import that hangs would keep its place.
+	ImportTimeout = 50 * time.Second
 )
 
-type Imports struct {
+type ImportsConfig struct {
 	LeadsConfig
+	// MaxRows is how many rows one file may have.
+	MaxRows int
+	// Timeout stops an import that takes longer, ImportTimeout except in tests.
+	Timeout time.Duration
+}
+
+type Imports struct {
+	ImportsConfig
 	// Full when no more imports may start.
 	running chan struct{}
 }
 
-func NewImports(cfg LeadsConfig) *Imports {
-	return &Imports{LeadsConfig: cfg, running: make(chan struct{}, maxImports)}
+func NewImports(cfg ImportsConfig) *Imports {
+	return &Imports{ImportsConfig: cfg, running: make(chan struct{}, maxImports)}
 }
 
 type ImportError struct {
@@ -71,7 +79,7 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	default:
 		return ImportReport{}, domain.ErrTooManyImports
 	}
-	ctx, cancel := context.WithTimeout(ctx, importTimeout)
+	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
 	defer cancel()
 	id := domain.ImportID(s.NewID())
 	hash := sha256.Sum256(content)
@@ -86,7 +94,7 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 		if repeated {
 			return domain.ErrFileImported
 		}
-		rows, err := parseFor(ctx, q, actor.OrgID, content)
+		rows, err := parseFor(ctx, q, actor.OrgID, content, s.MaxRows)
 		if err != nil {
 			return err
 		}
@@ -123,7 +131,7 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	return report, err
 }
 
-func parseFor(ctx context.Context, q *queries.Queries, org domain.OrgID, content []byte) ([]ingest.Row, error) {
+func parseFor(ctx context.Context, q *queries.Queries, org domain.OrgID, content []byte, maxRows int) ([]ingest.Row, error) {
 	settings, err := q.GetOrganization(ctx, org)
 	if err != nil {
 		return nil, fmt.Errorf("get organization: %w", err)
@@ -132,7 +140,7 @@ func parseFor(ctx context.Context, q *queries.Queries, org domain.OrgID, content
 	if err != nil {
 		return nil, fmt.Errorf("load timezone: %w", err)
 	}
-	return ingest.ParseCSV(content, loc)
+	return ingest.ParseCSV(content, loc, maxRows)
 }
 
 // check separates the rows that can be stored from the ones that cannot.
@@ -199,7 +207,7 @@ func saveImport(ctx context.Context, q *queries.Queries, actor domain.Actor, r I
 	if err != nil {
 		return fmt.Errorf("write import errors: %w", err)
 	}
-	//nolint:gosec // the counts are at most ingest.MaxRows
+	//nolint:gosec // ingest.MaxFileBytes keeps the counts far below the limit
 	_, err = q.CreateImportJob(ctx, queries.CreateImportJobParams{
 		OrgID: actor.OrgID, ID: *r.ID, Filename: r.Filename, FileHash: hash,
 		TotalRows: int32(r.Total), OkRows: int32(r.OK), DuplicateRows: int32(r.Duplicate), ErrorRows: int32(r.Failed),
