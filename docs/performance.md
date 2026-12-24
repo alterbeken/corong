@@ -163,7 +163,7 @@ Desktop:
 | Cohorts | 100 (100, 99, 100) | 100 | 0.2 s | 0.8 s | 0 ms | 0.014 | 250 kB |
 
 - The funnel was measured among the first pages, right after I had built the image. I
-  think the laptop was still busy, and measured it again half an hour later.
+  think the laptop was still busy, and measured it again later.
 - The overview is the slow one on a phone. It is the only page with the chart library, and
   the browser is blocked for 0.8 seconds. I did not look into where exactly.
 - Asking for the chart library before the page has its numbers made it worse: LCP 4.0
