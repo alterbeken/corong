@@ -37,6 +37,9 @@ const columns: Column<Row>[] = [
   { header: t('speed.winRateBefore'), numeric: true, cell: ({ before }) => ratio(before?.winRate) },
 ]
 
+// Below the chart and the table: both show the win rates it is about.
+const note = <p className="max-w-prose text-label text-karbon">{t('speed.note')}</p>
+
 export function SpeedPage({ api }: { api: Api }) {
   usePageTitle(t('speed.title'))
   const { filters, today } = useReportFilters()
@@ -60,16 +63,24 @@ export function SpeedPage({ api }: { api: Api }) {
         query={query}
         loading={t('speed.loading')}
         empty={({ current }) => (current.leads === 0 ? <NoLeads /> : undefined)}
-        chart={({ current, previous }) => <SpeedBars current={current} previous={previous} />}
+        chart={({ current, previous }) => (
+          <>
+            <SpeedBars current={current} previous={previous} />
+            {note}
+          </>
+        )}
         table={({ current, previous }) => {
           const before = previous === undefined ? [] : waitGroups(previous)
           return (
-            <Table
-              caption={t('speed.tableCaption')}
-              columns={columns}
-              rows={waitGroups(current).map((now, index) => ({ now, before: before[index] }))}
-              rowKey={({ now }) => now.key}
-            />
+            <>
+              <Table
+                caption={t('speed.tableCaption')}
+                columns={columns}
+                rows={waitGroups(current).map((now, index) => ({ now, before: before[index] }))}
+                rowKey={({ now }) => now.key}
+              />
+              {note}
+            </>
           )
         }}
       />

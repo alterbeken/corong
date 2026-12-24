@@ -70,7 +70,6 @@ export function SpeedBars({
           })}
         </ol>
       </div>
-      <p className="max-w-prose text-label text-karbon">{t('speed.note')}</p>
     </div>
   )
 }

@@ -150,6 +150,7 @@ function Shell({
                       }}
                       end={path === '/'}
                       onClick={() => {
+                        if (!menuOpen) return
                         setMenuOpen(false)
                         // The link disappears with the menu.
                         content.current?.focus({ preventScroll: true })

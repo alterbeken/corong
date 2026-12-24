@@ -82,7 +82,10 @@ export function Table<Row>({
         // those from the keyboard, arrive here.
         onClick={
           canPick
-            ? () => {
+            ? ({ detail }) => {
+                // Dragging over a number to copy it also ends in a click. Clicks
+                // from the keyboard have no detail.
+                if (detail > 0 && window.getSelection()?.isCollapsed === false) return
                 pick.onPick(row)
               }
             : undefined
@@ -94,7 +97,7 @@ export function Table<Row>({
           const layout = cards
             ? index === 0
               ? 'max-sm:block max-sm:font-semibold'
-              : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:before:font-normal max-sm:before:content-[attr(data-label)] ${isResult || picked ? '' : 'max-sm:before:text-karbon'}`
+              : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:before:text-left max-sm:before:font-normal max-sm:before:whitespace-normal max-sm:before:content-[attr(data-label)] ${isResult || picked ? '' : 'max-sm:before:text-karbon'}`
             : ''
           const figure =
             isResult && index === mainFigure

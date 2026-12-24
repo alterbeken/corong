@@ -102,7 +102,7 @@ const presetLabel = (days: number) =>
 
 // Scopes everything below it. All of it lives in the address.
 export function ReportFilterBar({ api }: { api: Api }) {
-  const { filters, params, setParams, today } = useReportFilters()
+  const { filters, params, changeParams, today } = useReportFilters()
   const { from, to } = filters
   const chosen = presets.find((days) => to === today && lastDays(days, today).from === from)
   const [open, setOpen] = useState(chosen === undefined)
@@ -111,7 +111,7 @@ export function ReportFilterBar({ api }: { api: Api }) {
   const previous = previousPeriod(filters)
 
   const showPeriod = (period: Period) => {
-    setParams((current) => withPeriod(current, period, today), { replace: true })
+    changeParams((current) => withPeriod(current, period, today))
   }
 
   return (
@@ -156,7 +156,7 @@ export function ReportFilterBar({ api }: { api: Api }) {
               sourceId={filters.source_id}
               partnerId={filters.partner_id}
               onChange={(name, id) => {
-                setParams((current) => withFilter(current, name, id), { replace: true })
+                changeParams((current) => withFilter(current, name, id))
               }}
             />
           </div>
@@ -165,7 +165,7 @@ export function ReportFilterBar({ api }: { api: Api }) {
               variant="secondary"
               onClick={() => {
                 setOpen(false)
-                setParams(withoutFilters, { replace: true })
+                changeParams(withoutFilters)
                 // This button is about to disappear.
                 periods.current?.querySelector('button')?.focus()
               }}

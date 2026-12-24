@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../../lib/i18n'
 import { FakeApi, problem } from '../../test/fakeApi'
@@ -163,6 +163,49 @@ describe('comparison page', () => {
     await waitFor(() => {
       expect(address()).toBe('/perbandingan')
     })
+  })
+
+  it('keeps the order through a pick and through clearing, without scrolling away', async () => {
+    const { address } = renderApp('/perbandingan?sort_source=name&sort_partner=-win_rate')
+    const table = await section('source')
+    const scrollTo = vi.spyOn(window, 'scrollTo')
+    fireEvent.click(within(table).getByRole('button', { name: whatsapp.name }))
+    const sorts = 'sort_source=name&sort_partner=-win_rate'
+    await waitFor(() => {
+      expect(address()).toBe(`/perbandingan?${sorts}&source_id=${whatsapp.id}`)
+    })
+    fireEvent.click(await screen.findByRole('button', { name: t('filter.clear') }))
+    await waitFor(() => {
+      expect(address()).toBe(`/perbandingan?${sorts}`)
+    })
+    sortBy(await section('source'), t('reference.name'))
+    await waitFor(() => {
+      expect(address()).toContain('sort_source=-name')
+    })
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('says what was there before when there is no change to give', async () => {
+    const { source, partner } = previous
+    previous.source = [
+      breakdownItem(whatsapp, 119, 32, 35, { revenue_idr: 0, median_seconds_to_contact: null }),
+      breakdownItem(website, 4, 0, 0, { median_seconds_to_contact: 40 * 60 }),
+    ]
+    renderApp('/perbandingan')
+    const cells = async (name: RegExp) =>
+      [...within(await section('source')).getByRole('row', { name }).children].map(
+        (cell) => cell.textContent,
+      )
+    expect((await cells(/WhatsApp/)).slice(4)).toEqual([
+      '39.525.000sebelumnya 0',
+      '47 menitsebelumnya tidak ada',
+    ])
+    expect((await cells(/Formulir situs/)).slice(3)).toEqual([
+      '\u2013',
+      '0sebelumnya 0',
+      '\u2013sebelumnya 40 menit',
+    ])
+    Object.assign(previous, { source, partner })
   })
 
   it('cannot filter by the leads without a partner', async () => {

@@ -10,10 +10,10 @@ const none: BreakdownItem[] = []
 
 // The order lives in the address under the given name, next to the filters.
 export function useSortedItems(items: BreakdownItem[] = none, name: string) {
-  const { params, setParams } = useReportFilters()
+  const { params, changeParams } = useReportFilters()
   const sort = readSort(params.get(name))
   const show = (next: string) => {
-    setParams((current) => withFilter(current, name, next), { replace: true })
+    changeParams((current) => withFilter(current, name, next))
   }
   const table = useTable({
     features,
