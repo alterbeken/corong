@@ -267,6 +267,7 @@ const id = {
   'insights.openSpeed': 'Buka kecepatan respons',
   'insights.note':
     'Ini hanya selisih persentase menang di periode ini, bukan penjelasan kenapa. Kelompok yang berbeda bisa berisi prospek yang berbeda pula, dan prospek yang masih berjalan dihitung belum menang.',
+  'insights.none': 'Belum ada prospek untuk dibandingkan.',
   'insights.empty': 'Tidak ada selisih yang menonjol di periode ini.',
   'insights.emptyAdvice':
     'Selisih baru ditulis kalau kedua kelompok berisi minimal {count} prospek dan bedanya cukup besar untuk jumlah itu. Periode yang lebih panjang bisa membantu.',
@@ -275,6 +276,7 @@ const id = {
     'Prospek yang masih berjalan dihitung belum menang. Periode ini belum lewat 30 hari, jadi banyak prospeknya masih berjalan. Perubahan persentase dan nilai menang belum dinilai membaik atau memburuk.',
   'report.filter': 'Filter laporan',
   'report.period': '{current}, dibandingkan dengan {previous}.',
+  'report.loaded': 'Laporan selesai dimuat.',
   'report.openLeads': 'Lihat daftar prospeknya',
   'report.empty': 'Tidak ada prospek yang masuk pada periode ini.',
   'report.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau impor berkas CSV.',
@@ -377,6 +379,8 @@ const id = {
   'timing.scroll': 'Geser tabel ke samping untuk melihat hari Minggu dan periode sebelumnya.',
   'timing.uneven':
     'Tidak semua hari muncul sama banyak di periode ini, jadi bandingkan hari dari rata-ratanya.',
+  'timing.today':
+    'Hari ini belum selesai, jadi rata-ratanya memakai jam yang sudah lewat. Jam yang belum pernah lewat ditandai –.',
   'timing.note': 'Baris 19.00 berisi prospek yang masuk dari 19.00 sampai sebelum 20.00.',
   'cohorts.title': 'Kohort mingguan',
   'cohorts.caption': 'Berapa yang menang, per minggu masuk',
@@ -385,9 +389,9 @@ const id = {
   'cohorts.week': 'Minggu masuk',
   'cohorts.leads': '{count} prospek',
   'cohorts.wonWithin': 'Menang dalam {days} hari',
-  'cohorts.ready': 'terisi {day}',
+  'cohorts.ready': 'mulai {day}',
   'cohorts.of': '{won} dari {leads}, {weeks} minggu',
-  'cohorts.noneOld': 'belum ada minggu yang berumur {days} hari',
+  'cohorts.noneOld': 'belum ada prospek dari minggu yang sudah lewat {days} hari',
   'cohorts.note':
     'Harinya dihitung sejak tiap prospek masuk. Minggu yang belum cukup umur dibiarkan kosong sampai tanggal yang tertulis, karena prospeknya masih punya waktu untuk menang. Minggu pertama dan terakhir bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
   'cohorts.longer': 'Pilih 90 hari supaya kolom 30 hari ikut terisi.',

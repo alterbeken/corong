@@ -84,6 +84,9 @@ const signedPoints = new Intl.NumberFormat('id-ID', {
 // 0.0875 is 8.8, the number formatPercent writes. Taken from Intl, because
 // rounding 0.0875 * 1000 here can come out one lower.
 export const percentShown = (ratio: number) => parseFloat(readablePercent.format(ratio))
+// Always with a decimal, for numbers that are compared with each other.
+export const formatAverage = (value: number) =>
+  value.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 export const formatDecimal = (value: number) => withMinus(oneDecimal.format(value))
 // For axes: 20% reads better than 20,0%, and a line at 0,25 must not say 0,3.
 export const formatAxisDecimal = (value: number) => withMinus(axisDecimal.format(value))

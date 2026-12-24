@@ -1,10 +1,10 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
-import { FakeApi, problem } from '../../test/fakeApi'
+import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
 import { heatmapOf, october } from '../../test/reports'
@@ -66,7 +66,7 @@ describe('page about arrival times', () => {
     expect(cells(row('09.00'))).toEqual(['09.00', '20', '8', '0', '0', '0', '0', '0', '28'])
     expect(cells(row(t('timing.perDay')))).toEqual([
       'Rata-rata sehari',
-      ...['4', '4,5', '0', '0', '0', '0', '0', ''],
+      ...['4,0', '4,5', '0,0', '0,0', '0,0', '0,0', '0,0', ''],
     ])
     expect(screen.getByRole('columnheader', { name: 'Senin' })).toBeInTheDocument()
     expect(screen.getByText(/Tidak semua hari muncul sama banyak/)).toBeInTheDocument()
@@ -95,6 +95,59 @@ describe('page about arrival times', () => {
     expect(cells(row('09.00')).slice(0, 5)).toEqual(['09.00', '\u2013', '\u2013', '2', '\u2013'])
   })
 
+  it('leaves the hours of today that are still to come open', async () => {
+    // Wednesday 4 November, 10.30 in Jakarta.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T03:30:00Z') })
+    try {
+      const period = { from: '2026-10-29', to: '2026-11-04' }
+      server.use(
+        answer({
+          timezone,
+          current: heatmapOf(
+            [
+              [3, 9, 5],
+              [4, 9, 30],
+            ],
+            period,
+          ),
+        }),
+      )
+      renderApp('/waktu?from=2026-10-29&to=2026-11-04')
+      expect(await figure(t('timing.busiestDay'))).toContain('Kamisrata-rata 30,0 prospek')
+      expect(cells(row('10.00')).slice(3, 5)).toEqual(['0', '0'])
+      expect(cells(row('11.00')).slice(3, 5)).toEqual(['\u2013', '0'])
+      expect(cells(row(t('timing.perDay'))).slice(3, 5)).toEqual(['\u2013', '30,0'])
+      expect(screen.getByText(/Hari ini belum selesai/)).toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('names both days when their averages are equal', async () => {
+    // 20 on five Mondays, 16 on four Tuesdays.
+    const tie = heatmapOf([
+      [1, 9, 20],
+      [2, 14, 16],
+    ])
+    server.use(answer({ timezone, current: tie, previous }))
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestDay'))).toBe(
+      'Hari paling ramaiSenin dan Selasarata-rata 4,0 prospek seharisebelumnya Minggu',
+    )
+  })
+
+  it('has a key without empty steps for a single lead', async () => {
+    server.use(
+      answer({ timezone, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),
+    )
+    renderApp('/waktu')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk1sebelumnya 0')
+    const key = within(screen.getByRole('list', { name: t('timing.key') }))
+    expect(key.getAllByRole('listitem').map((step) => step.textContent)).toEqual(['0', '1'])
+    // One lead on four or five Sundays.
+    expect(cells(row('23.00'))).toEqual(['23.00', '0', '0', '0', '0', '0', '0', '1', '1'])
+  })
+
   it('says what to do when no leads came in', async () => {
     server.use(answer({ timezone, current: heatmapOf([]), previous }))
     renderApp('/waktu')
@@ -103,11 +156,32 @@ describe('page about arrival times', () => {
     expect(screen.queryByText(t('timing.busiestDay'))).not.toBeInTheDocument()
   })
 
+  it('asks for the last 30 days of the organization, not of Jakarta', async () => {
+    // 1 December in Jayapura, still 30 November in Jakarta.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
+    try {
+      const fake = new FakeApi()
+      fake.signedInBefore({
+        ...owner,
+        organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
+      })
+      server.use(...fake.handlers)
+      renderApp('/waktu')
+      await waitFor(() => {
+        expect(asked).toEqual([{ from: '2026-11-02', to: '2026-12-01', compare: 'previous' }])
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('fails and recovers', async () => {
     server.use(http.get(url, () => problem(422), { once: true }))
     renderApp('/waktu')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    expect(screen.queryByText(t('report.loaded'))).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
     expect(await figure(t('metric.leads'))).toContain('38')
+    expect(await screen.findByText(t('report.loaded'))).toHaveRole('status')
   })
 })

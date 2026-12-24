@@ -43,6 +43,38 @@ describe('a meaningful difference', () => {
     expect(isMeaningful({ group: group(56, 60), rest: group(999, 1000) })).toBe(false)
   })
 
+  // The rules say "at least", so exactly as much is enough.
+  it('may be exactly three standard errors', () => {
+    // 8% and 32% of 50: alike 20%, standard error 8 points.
+    expect(isMeaningful({ group: group(4, 50), rest: group(16, 50) })).toBe(true)
+    // 18 and 36 of 81: alike a third, standard error 2/27, difference 2/9.
+    expect(isMeaningful({ group: group(18, 81), rest: group(36, 81) })).toBe(true)
+  })
+
+  it('may be exactly a fifth', () => {
+    // 40% and 60% are 10 points from 50%, and a fifth of 50% is 10 points.
+    expect(isMeaningful({ group: group(40_000, 100_000), rest: group(50_000, 100_000) })).toBe(true)
+    expect(isMeaningful({ group: group(60_000, 100_000), rest: group(50_000, 100_000) })).toBe(true)
+  })
+
+  it('may have exactly five expected wins', () => {
+    // 10 of 100 won, so 5 of each 50. The gap of 20 points is 3.3 standard errors.
+    expect(isMeaningful({ group: group(0, 50), rest: group(10, 50) })).toBe(true)
+    // 9 of 100 are 4.5 of each 50. The other rules hold: 18 points, 3.1 of them.
+    expect(isMeaningful({ group: group(0, 50), rest: group(9, 50) })).toBe(false)
+  })
+
+  it('may have exactly five expected leads that were not won', () => {
+    // The same as above the other way round: 10 of 100 not won.
+    expect(isMeaningful({ group: group(50, 50), rest: group(40, 50) })).toBe(true)
+  })
+
+  it('is not there when everything was won, but is when only one side was', () => {
+    expect(isMeaningful({ group: group(200, 200), rest: group(300, 300) })).toBe(false)
+    // 100% and 50% of 100: alike 75%, standard error 6.1 points.
+    expect(isMeaningful({ group: group(100, 100), rest: group(50, 100) })).toBe(true)
+  })
+
   it('is not there without leads or without wins', () => {
     expect(isMeaningful({ group: group(0, 0), rest: group(0, 0) })).toBe(false)
     expect(isMeaningful({ group: group(0, 500), rest: group(0, 500) })).toBe(false)

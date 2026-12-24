@@ -1,4 +1,4 @@
-import { formatDecimal, formatHour, formatNumber, formatWeekday } from '../../lib/format'
+import { formatAverage, formatHour, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { hours, levelOf, levels, rangeOf, weekdays, type Arrivals } from './arrivals'
 import { shades } from './shades'
@@ -28,10 +28,11 @@ const cell = 'h-6 px-0.5 text-center font-stretch-semi-condensed'
 // A week as in a calendar, days across and hours down, so it fits on a phone. Every
 // cell has its number, the shade only makes the busy ones easy to find.
 export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
-  const { at, highest, inHour, onDay, perDay, total } = arrivals
+  const { at, highest, inHour, onDay, perDay, times, total, uneven } = arrivals
   return (
     <div className="flex max-w-4xl flex-col gap-3">
       <Key highest={highest} />
+      {uneven && <p className="max-w-prose text-label text-karbon">{t('timing.uneven')}</p>}
       <table className="w-full table-fixed border-separate border-spacing-0.5 text-label tabular-nums">
         <caption className="sr-only">{t('timing.tableCaption')}</caption>
         <colgroup>
@@ -63,7 +64,7 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
                 const leads = at(weekday, hour)
                 return (
                   <td key={weekday} className={`${cell} ${shades[levelOf(leads, highest)]}`}>
-                    {perDay(weekday) === null ? '\u2013' : formatNumber(leads)}
+                    {times(weekday, hour) === 0 ? '\u2013' : formatNumber(leads)}
                   </td>
                 )
               })}
@@ -77,8 +78,9 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
               {t('timing.all')}
             </th>
             {weekdays.map((weekday) => (
-              <td key={weekday} className={cell}>
-                {perDay(weekday) === null ? '\u2013' : formatNumber(onDay(weekday))}
+              // Totals of a year have four digits, and a phone little space for them.
+              <td key={weekday} className={`${cell} max-sm:font-stretch-condensed`}>
+                {times(weekday) === 0 ? '\u2013' : formatNumber(onDay(weekday))}
               </td>
             ))}
             <td className={`${cell} max-sm:hidden`}>{formatNumber(total)}</td>
@@ -91,7 +93,7 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
               const average = perDay(weekday)
               return (
                 <td key={weekday} className={cell}>
-                  {average === null ? '\u2013' : formatDecimal(average)}
+                  {average === null ? '\u2013' : formatAverage(average)}
                 </td>
               )
             })}

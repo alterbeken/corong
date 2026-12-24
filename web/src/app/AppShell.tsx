@@ -1,6 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
-import { NavLink, Outlet, ScrollRestoration, useLoaderData, useLocation } from 'react-router'
+import {
+  NavigationType,
+  NavLink,
+  Outlet,
+  ScrollRestoration,
+  useLoaderData,
+  useLocation,
+  useNavigationType,
+} from 'react-router'
 
 import { Button } from '../components/Button'
 import { Notice } from '../components/Notice'
@@ -106,7 +114,10 @@ function Shell({
   const { pathname, search } = useLocation()
   const onReport = destinations.some(({ path, report }) => report === true && path === pathname)
   const content = useRef<HTMLElement>(null)
-  const shownPath = useRef(pathname)
+  // On the first page of a visit the focus stays at the top. After that a new shell means
+  // that a link led here from outside of it, such as from an address that does not exist.
+  const arrived = useNavigationType() !== NavigationType.Pop
+  const shownPath = useRef(arrived ? undefined : pathname)
   useEffect(() => {
     if (shownPath.current === pathname) return
     shownPath.current = pathname

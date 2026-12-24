@@ -1,6 +1,6 @@
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import {
-  formatDecimal,
+  formatAverage,
   formatHour,
   formatList,
   formatNumber,
@@ -44,7 +44,7 @@ export function TimingFigures({ now, before }: { now: Arrivals; before: Arrivals
         now={busiestDays(now)}
         before={before && busiestDays(before)}
         name={(weekday) => formatWeekday(weekday, 'long')}
-        note={(leads) => t('timing.average', { count: formatDecimal(leads) })}
+        note={(leads) => t('timing.average', { count: formatAverage(leads) })}
       />
       <BusiestTile
         label={t('timing.busiestHour')}

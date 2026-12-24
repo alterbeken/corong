@@ -65,6 +65,9 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
             {
               path: '/',
               lazy: page(async () => {
+                // The largest file of the page. Asked for now, because the chart would
+                // only do so after the session and the user. It also handles failures.
+                import('../components/LineChart').catch(() => undefined)
                 const { Overview } = await import('../features/overview/Overview')
                 return <Overview api={api} />
               }),

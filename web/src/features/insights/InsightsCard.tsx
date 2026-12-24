@@ -26,8 +26,9 @@ function InsightLine({ insight, search }: { insight: Insight; search: string }) 
   const { sentence, path, link } = texts[about]
   return (
     <li className="flex flex-wrap items-baseline gap-x-8 gap-y-1 border-karbon py-2 not-first:border-t">
-      <div>
-        <p className="max-w-prose">
+      {/* All as wide, so the links are below each other. */}
+      <div className="w-full max-w-prose">
+        <p>
           {t(sentence, {
             name,
             rate: formatPercent(winRate(group)),
@@ -76,9 +77,13 @@ export function InsightsCard({ api }: { api: Api }) {
   const asked = [...(bySource ? [sources] : []), ...(byPartner ? [partners] : []), waits]
   const state = together(asked)
 
+  const loading = asked.some(({ data }) => data === undefined)
   let content
-  if (waits.data === undefined || asked.some(({ data }) => data === undefined)) {
+  if (waits.data === undefined || loading) {
     content = <QueryFallback query={state} loading={t('insights.loading')} />
+  } else if (waits.data.current.leads === 0) {
+    // What to do about it is said next to the funnel.
+    content = <p>{t('insights.none')}</p>
   } else {
     const insights = insightsFrom({
       sources: bySource ? sources.data?.current.items : undefined,
@@ -113,7 +118,7 @@ export function InsightsCard({ api }: { api: Api }) {
       </h2>
       <div
         // About as high as one of them, so what is below hardly moves.
-        className={`flex flex-col items-start gap-3 *:w-full ${state.errorUpdateCount === 0 ? 'min-h-32 max-sm:min-h-60' : ''}`}
+        className={`flex flex-col items-start gap-3 *:w-full ${loading && state.errorUpdateCount === 0 ? 'min-h-32 max-sm:min-h-60' : ''}`}
       >
         {content}
       </div>

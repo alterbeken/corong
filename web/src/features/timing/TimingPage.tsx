@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { ChartPanel } from '../../components/ChartPanel'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
-import { formatDecimal, formatHour, formatNumber, formatWeekday } from '../../lib/format'
+import { hourIn, todayIn } from '../../lib/calendar'
+import { formatAverage, formatHour, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { NoLeads } from '../reports/NoLeads'
@@ -35,35 +36,38 @@ const columns: Column<Row>[] = [
 function tableRows(now: Arrivals, before: Arrivals | undefined): { rows: Row[]; result: Row } {
   const write = (value: number | undefined) =>
     value === undefined ? '\u2013' : formatNumber(value)
-  // A weekday that is not in the period has no leads to count.
-  const ifThere = (weekday: Weekday, text: string) =>
-    now.perDay(weekday) === null ? '\u2013' : text
+  // What has not been in the period has no leads to count.
+  const ifThere = (weekday: Weekday, count: number, hour?: number) =>
+    now.times(weekday, hour) === 0 ? '\u2013' : formatNumber(count)
   return {
     rows: [
       ...hours.map((hour) => ({
         label: formatHour(hour),
-        onDay: (weekday: Weekday) => ifThere(weekday, formatNumber(now.at(weekday, hour))),
+        onDay: (weekday: Weekday) => ifThere(weekday, now.at(weekday, hour), hour),
         all: formatNumber(now.inHour(hour)),
         before: write(before?.inHour(hour)),
       })),
       {
         label: t('timing.perDay'),
-        onDay: (weekday) => ifThere(weekday, formatDecimal(now.perDay(weekday) ?? 0)),
+        onDay: (weekday) => {
+          const average = now.perDay(weekday)
+          return average === null ? '\u2013' : formatAverage(average)
+        },
         all: '',
         before: '',
       },
     ],
     result: {
       label: t('timing.all'),
-      onDay: (weekday) => ifThere(weekday, formatNumber(now.onDay(weekday))),
+      onDay: (weekday) => ifThere(weekday, now.onDay(weekday)),
       all: formatNumber(now.total),
       before: write(before?.total),
     },
   }
 }
 
-const read = ({ current, previous }: HeatmapReport) => ({
-  now: arrivalsOf(current),
+const read = ({ timezone, current, previous }: HeatmapReport) => ({
+  now: arrivalsOf(current, { day: todayIn(timezone), hour: hourIn(timezone) }),
   before: previous && arrivalsOf(previous),
 })
 
@@ -74,7 +78,7 @@ export function TimingPage({ api }: { api: Api }) {
   const { data } = query
   const note = (
     <p className="max-w-prose text-label text-karbon">
-      {data?.now.uneven === true && `${t('timing.uneven')} `}
+      {data?.now.unfinished === true && `${t('timing.today')} `}
       {t('timing.note')}
     </p>
   )
@@ -85,7 +89,9 @@ export function TimingPage({ api }: { api: Api }) {
       <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
-          query.errorUpdateCount === 0 && <div className="min-h-50 md:min-h-28.5" />
+          query.errorUpdateCount === 0 && (
+            <p className="min-h-50 md:min-h-28.5">{t('overview.loading')}</p>
+          )
         : data.now.total > 0 && (
             <section aria-label={t('overview.figures')}>
               <TimingFigures now={data.now} before={data.before} />

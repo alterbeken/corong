@@ -12,7 +12,7 @@ import {
 } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import type { Period } from '../reports/filters'
+import { lastDays, type Period } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { cohortsQuery, type Cohort } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
@@ -36,24 +36,25 @@ const columnsIn = (period: Period): Column<Cohort>[] => [
     cell: (week) => {
       const won = wonWithin(week, days)
       if (won.state === 'none') return '\u2013'
-      const share =
-        won.state === 'young'
-          ? t('cohorts.ready', { day: formatShortDay(won.ready) })
-          : formatPercent(won.share)
-      return `${formatNumber(won.count)} (${share})`
+      if (won.state === 'young') return t('cohorts.ready', { day: formatShortDay(won.ready) })
+      return `${formatNumber(won.count)} (${formatPercent(won.share)})`
     },
   })),
 ]
 
 export function CohortsPage({ api }: { api: Api }) {
   usePageTitle(t('cohorts.title'))
-  const { filters } = useReportFilters()
+  const { filters, today } = useReportFilters()
   const query = useQuery(cohortsQuery(api, filters))
   const { data } = query
-  const noneOld = data !== undefined && matured(data.current.cohorts, 30).weeks === 0
+  // A longer period only helps when it is not that long already.
+  const tooShort =
+    data !== undefined &&
+    matured(data.current.cohorts, 30).weeks === 0 &&
+    filters.from > lastDays(90, today).from
   const note = (
     <p className="max-w-prose text-label text-karbon">
-      {t('cohorts.note')} {noneOld && t('cohorts.longer')}
+      {t('cohorts.note')} {tooShort && t('cohorts.longer')}
     </p>
   )
 
@@ -63,7 +64,9 @@ export function CohortsPage({ api }: { api: Api }) {
       <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
-          query.errorUpdateCount === 0 && <div className="min-h-50 md:min-h-28.5" />
+          query.errorUpdateCount === 0 && (
+            <p className="min-h-50 md:min-h-28.5">{t('overview.loading')}</p>
+          )
         : leadsIn(data.current.cohorts) > 0 && (
             <section aria-label={t('overview.figures')}>
               <CohortFigures report={data} />
