@@ -103,11 +103,14 @@ func TestLoadRefusesLocalSecretInProd(t *testing.T) {
 	_, err = Load(envFrom(env))
 	require.NoError(t, err, "the local stack runs as dev")
 
-	for _, value := range []string{"prod", ""} {
-		env["APP_ENV"] = value
-		_, err = Load(envFrom(env))
-		assert.ErrorContains(t, err, "JWT_SECRET: must not be the value from docker-compose.yml", "APP_ENV=%q", value)
-		assert.ErrorContains(t, err, "DATA_SECRET: must not be the value from docker-compose.yml", "APP_ENV=%q", value)
+	swapped := map[string]string{"DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": localDataSecret, "DATA_SECRET": localJWTSecret}
+	for _, secrets := range []map[string]string{env, swapped} {
+		for _, value := range []string{"prod", ""} {
+			secrets["APP_ENV"] = value
+			_, err = Load(envFrom(secrets))
+			assert.ErrorContains(t, err, "JWT_SECRET: must not be a value from docker-compose.yml", "APP_ENV=%q", value)
+			assert.ErrorContains(t, err, "DATA_SECRET: must not be a value from docker-compose.yml", "APP_ENV=%q", value)
+		}
 	}
 }
 

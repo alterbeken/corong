@@ -64,6 +64,7 @@ func TestParseCSVRefusesTheFile(t *testing.T) {
 		{"a spreadsheet file", "PK\x03\x04", "created_at missing_column"},
 		{"column twice", "created_at,contact_name,source,source\n", "source duplicate_column"},
 		{"only separators", strings.Repeat(",", MaxFileBytes), "file invalid_csv"},
+		{"separators around quoted line breaks", strings.Repeat(strings.Repeat(",", 900)+"\"\n\"", 2), "file invalid_csv"},
 		{"too many rows", header + strings.Repeat("2026-12-23,Wahyu,Iklan\n", MaxRows+1), "file too_many_rows"},
 	}
 	for _, tt := range tests {
@@ -74,6 +75,19 @@ func TestParseCSVRefusesTheFile(t *testing.T) {
 			assert.Equal(t, tt.want, invalid.Fields[0].Field+" "+invalid.Fields[0].Code)
 		})
 	}
+}
+
+func TestParseCSVReportsAColumnOnce(t *testing.T) {
+	_, err := ParseCSV([]byte("created_at,contact_name"+strings.Repeat(",source", 900)+"\n"), jakarta)
+	var invalid *domain.ValidationError
+	require.ErrorAs(t, err, &invalid)
+	assert.Len(t, invalid.Fields, 1)
+}
+
+func TestParseCSVAllowsSeparatorsInText(t *testing.T) {
+	rows, err := ParseCSV([]byte("created_at,contact_name,source\n2026-12-23,\""+strings.Repeat(",", 2*maxSeparators)+"\n\",Iklan\n"), jakarta)
+	require.NoError(t, err)
+	assert.Equal(t, "Iklan", rows[0].Draft.Source)
 }
 
 func TestParseRupiah(t *testing.T) {

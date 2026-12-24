@@ -25,6 +25,9 @@ const (
 	// An import holds a database connection for its whole transaction. All
 	// organizations share the pool, so this counts for all of them together.
 	maxImports = 2
+	// Less than the server takes to give up on the response. Without it, an
+	// import that hangs would keep its place.
+	importTimeout = 50 * time.Second
 )
 
 type Imports struct {
@@ -68,6 +71,8 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	default:
 		return ImportReport{}, domain.ErrTooManyImports
 	}
+	ctx, cancel := context.WithTimeout(ctx, importTimeout)
+	defer cancel()
 	id := domain.ImportID(s.NewID())
 	hash := sha256.Sum256(content)
 	now := s.Now()

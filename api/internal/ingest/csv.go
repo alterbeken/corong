@@ -52,13 +52,11 @@ func ParseCSV(content []byte, loc *time.Location) ([]Row, error) {
 	}
 
 	comma := separator(content)
-	for line := range bytes.Lines(content) {
-		if bytes.Count(line, []byte(string(comma))) > maxSeparators {
-			return nil, domain.Invalid("file", "invalid_csv", "has a line with too many columns")
-		}
+	if tooWide(content, comma) {
+		return nil, domain.Invalid("file", "invalid_csv", "has a row with too many columns")
 	}
 	r := csv.NewReader(bytes.NewReader(content))
-	r.Comma = comma
+	r.Comma = rune(comma)
 	r.FieldsPerRecord = -1
 	header, err := r.Read()
 	if err != nil {
@@ -92,9 +90,29 @@ func ParseCSV(content []byte, loc *time.Location) ([]Row, error) {
 	return rows, nil
 }
 
+// tooWide counts separators per row, not per line: a quoted cell can contain line
+// breaks, and the row goes on after it.
+func tooWide(content []byte, comma byte) bool {
+	count, quoted := 0, false
+	for _, c := range content {
+		switch {
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '\n':
+			count = 0
+		case c == comma:
+			if count++; count > maxSeparators {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // separator looks at the header line. Spreadsheets set to Indonesian write
 // semicolons, because the comma is the decimal sign.
-func separator(content []byte) rune {
+func separator(content []byte) byte {
 	line, _, _ := bytes.Cut(content, []byte("\n"))
 	if bytes.Count(line, []byte(";")) > bytes.Count(line, []byte(",")) {
 		return ';'
@@ -114,9 +132,11 @@ func unreadable(err error) error {
 func columnIndex(header []string) (map[string]int, error) {
 	index := map[string]int{}
 	var wrong []domain.FieldError
+	reported := map[string]bool{}
 	for i, name := range header {
 		name = strings.ToLower(strings.TrimSpace(name))
-		if _, twice := index[name]; twice {
+		if _, twice := index[name]; twice && !reported[name] {
+			reported[name] = true
 			wrong = append(wrong, domain.FieldError{Field: name, Code: "duplicate_column", Message: "appears twice in the header"})
 		}
 		if slices.Contains(Columns, name) {
