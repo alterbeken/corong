@@ -111,10 +111,12 @@ the second.
 
 ## How long the largest import takes
 
-An import stops after 50 seconds. With 50,000 rows, the limit at first, it took 35 to 43
-seconds before both indexes and 31 to 61 with them, and once it failed, probably because
-of the time. The limit is now 20,000 rows. Three imports of that size, in seconds, on the
-same laptop with both indexes, each into a new and empty database:
+An import stops after 50 seconds. The limit was 50,000 rows at first. The test with a file
+of that size took 35 to 43 seconds before both indexes and 31 to 61 with them. That is
+the whole test, not only the import. It failed once, probably because of the 50 seconds.
+
+The limit is now 20,000 rows. Three imports of that size, in seconds, only the request
+itself, on the same laptop with both indexes, each into a new and empty database:
 
 | File | 1 | 2 | 3 |
 | --- | --- | --- | --- |
