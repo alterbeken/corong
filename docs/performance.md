@@ -106,7 +106,10 @@ workers then need more shared memory than the 64 MB Docker gives a container.
 
 What the two indexes cost when leads are added I could not tell. Adding 20,000 leads
 took between 8 and 40 seconds with and without the first one, and I did not try it with
-the second.
+the second. The test that imports the largest allowed file, 50,000 rows, took 35 to 43
+seconds before both indexes and 31 to 61 with them. Imports stop after 50 seconds, so on
+a busy laptop the largest file can fail, and that is probably why the test failed once.
+It was already close before.
 
 ## What I changed
 
