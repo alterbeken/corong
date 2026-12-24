@@ -341,6 +341,83 @@ func (q *Queries) GetPeriodBounds(ctx context.Context, arg GetPeriodBoundsParams
 	return i, err
 }
 
+const heatmap = `-- name: Heatmap :many
+WITH periods AS (
+    SELECT true AS is_current UNION ALL SELECT false
+), counted AS (
+    SELECT is_current, extract(isodow FROM local_time)::int AS weekday, extract(hour FROM local_time)::int AS hour,
+           count(*) AS leads
+    FROM (
+        SELECT l.created_at >= $1::timestamptz AS is_current,
+               l.created_at AT TIME ZONE $2::text AS local_time
+        FROM leads l
+        WHERE l.org_id = $3 AND l.created_at >= $4 AND l.created_at < $5
+          AND ($6::uuid IS NULL OR l.source_id = $6)
+          AND ($7::uuid IS NULL OR l.partner_id = $7)
+    ) arrivals
+    GROUP BY 1, 2, 3
+)
+SELECT p.is_current::bool AS is_current, day_number::int AS weekday, clock_hour::int AS hour,
+       COALESCE(c.leads, 0)::bigint AS leads
+FROM periods p
+CROSS JOIN generate_series(1, 7) AS day_number
+CROSS JOIN generate_series(0, 23) AS clock_hour
+LEFT JOIN counted c ON c.is_current = p.is_current AND c.weekday = day_number AND c.hour = clock_hour
+ORDER BY p.is_current DESC, day_number, clock_hour
+`
+
+type HeatmapParams struct {
+	CurrentFrom time.Time
+	Timezone    string
+	OrgID       domain.OrgID
+	ScanFrom    time.Time
+	ScanTo      time.Time
+	SourceID    *uuid.UUID
+	PartnerID   *uuid.UUID
+}
+
+type HeatmapRow struct {
+	IsCurrent bool
+	Weekday   int32
+	Hour      int32
+	Leads     int64
+}
+
+// On which weekdays and at what hours do leads come in, on the clock of the
+// organization? Always 168 rows per period, Monday is 1.
+func (q *Queries) Heatmap(ctx context.Context, arg HeatmapParams) ([]HeatmapRow, error) {
+	rows, err := q.db.Query(ctx, heatmap,
+		arg.CurrentFrom,
+		arg.Timezone,
+		arg.OrgID,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []HeatmapRow{}
+	for rows.Next() {
+		var i HeatmapRow
+		if err := rows.Scan(
+			&i.IsCurrent,
+			&i.Weekday,
+			&i.Hour,
+			&i.Leads,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const overview = `-- name: Overview :many
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false

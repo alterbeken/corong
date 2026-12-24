@@ -21,6 +21,7 @@ var reports = []string{
 	"timeseries?granularity=week&metric=leads&",
 	"breakdown?by=source&",
 	"response-time?",
+	"heatmap?",
 }
 
 // Twelve leads in Jakarta time. The period of most tests is 9 to 22 March 2026,
@@ -207,6 +208,8 @@ func TestPostgresReportsOnADayTheClocksChange(t *testing.T) {
 	assert.Equal(t, 2.0, report("overview?" + sunday)["leads"])
 	days := report("timeseries?granularity=day&metric=leads&from=2026-03-07&to=2026-03-09")["buckets"]
 	assert.Equal(t, []any{1.0, 2.0, 1.0}, column(days, "value"))
+	cells := report("heatmap?" + sunday)["cells"].([]any)
+	assert.Equal(t, []any{1.0, 1.0}, []any{cells[6*24].(fields)["leads"], cells[6*24+23].(fields)["leads"]}, "hours 0 and 23")
 }
 
 // column lists one field of every item.
@@ -389,4 +392,30 @@ func TestPostgresResponseTime(t *testing.T) {
 	empty := a.report("response-time?from=2026-03-13&to=2026-03-13")["current"].(fields)
 	assert.Equal(t, []any{0.0, 0.0, nil, nil}, []any{empty["leads"], empty["not_contacted"], empty["median_seconds"], empty["p90_seconds"]})
 	assert.Len(t, empty["buckets"], 6)
+}
+
+func TestPostgresHeatmap(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	busy := func(section any) map[[2]float64]float64 {
+		cells := section.(fields)["cells"].([]any)
+		require.Len(t, cells, 7*24)
+		found := map[[2]float64]float64{}
+		for i, c := range cells {
+			cell := c.(fields)
+			at := [2]float64{cell["weekday"].(float64), cell["hour"].(float64)}
+			require.Equal(t, [2]float64{float64(i/24 + 1), float64(i % 24)}, at, "in order")
+			if leads := cell["leads"].(float64); leads > 0 {
+				found[at] = leads
+			}
+		}
+		return found
+	}
+
+	report := a.report("heatmap?" + comparison)
+	assert.Equal(t, map[[2]float64]float64{
+		{1, 0}: 1, {1, 9}: 2, // L1, then L2 and L6
+		{2, 9}: 2, {3, 19}: 1, {7, 23}: 2, // L3 and L7, L4, L5 and L8
+	}, busy(report["current"]))
+	assert.Equal(t, map[[2]float64]float64{{1, 0}: 1, {3, 10}: 1, {4, 10}: 1, {7, 23}: 1}, busy(report["previous"]), "P1, P3, P4, P2")
 }

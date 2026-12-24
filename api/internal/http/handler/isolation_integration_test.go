@@ -129,6 +129,9 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetResponseTime": func(own fixtures) tenantRequest {
 		return reportRequest(own, func(current map[string]any) float64 { return current["leads"].(float64) })
 	},
+	"GetHeatmap": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("cells", "leads"))
+	},
 }
 
 // reportRequest filters a report by both IDs, over a period that has the leads

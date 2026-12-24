@@ -254,3 +254,29 @@ SELECT is_current::bool AS is_current,
 FROM sorted
 GROUP BY GROUPING SETS ((is_current, bucket), (is_current))
 ORDER BY is_current DESC, is_total, bucket;
+
+-- name: Heatmap :many
+-- On which weekdays and at what hours do leads come in, on the clock of the
+-- organization? Always 168 rows per period, Monday is 1.
+WITH periods AS (
+    SELECT true AS is_current UNION ALL SELECT false
+), counted AS (
+    SELECT is_current, extract(isodow FROM local_time)::int AS weekday, extract(hour FROM local_time)::int AS hour,
+           count(*) AS leads
+    FROM (
+        SELECT l.created_at >= @current_from::timestamptz AS is_current,
+               l.created_at AT TIME ZONE @timezone::text AS local_time
+        FROM leads l
+        WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+          AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+          AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    ) arrivals
+    GROUP BY 1, 2, 3
+)
+SELECT p.is_current::bool AS is_current, day_number::int AS weekday, clock_hour::int AS hour,
+       COALESCE(c.leads, 0)::bigint AS leads
+FROM periods p
+CROSS JOIN generate_series(1, 7) AS day_number
+CROSS JOIN generate_series(0, 23) AS clock_hour
+LEFT JOIN counted c ON c.is_current = p.is_current AND c.weekday = day_number AND c.hour = clock_hour
+ORDER BY p.is_current DESC, day_number, clock_hour;
