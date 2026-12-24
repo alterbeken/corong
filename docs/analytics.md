@@ -98,8 +98,9 @@ days ago, because a young week would look worse than it is.
 
 Where the clocks go back at midnight, 0:00 happens twice that day, and the
 reports start the day at the second one. A period that begins or ends on such a
-day misses an hour of leads or has one too many. The filter on the list of leads
-does the same.
+day misses an hour of leads or has one too many. In the time series and the cohorts
+the first of the two hours counts for the day before. The filter on the list of
+leads starts the day at the second one too.
 
 I went through every timezone in the Postgres image (tzdata 2026f) from 2020 to
 2037. From 2024 on this happens only in the Azores and in Havana, on at most one
