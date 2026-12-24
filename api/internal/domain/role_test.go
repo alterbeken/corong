@@ -21,6 +21,7 @@ func TestRoleMatrix(t *testing.T) {
 		{PermLeadsWrite, []Role{RoleOwner, RoleAdmin}},
 		{PermLeadsDelete, []Role{RoleOwner, RoleAdmin}},
 		{PermImport, []Role{RoleOwner, RoleAdmin}},
+		{PermAnalyticsRead, []Role{RoleOwner, RoleAdmin, RoleViewer}},
 		{PermPhonesRead, []Role{RoleOwner, RoleAdmin}},
 		{PermAPIKeysManage, []Role{RoleOwner, RoleAdmin}},
 		{Permission("made:up"), nil},

@@ -69,6 +69,7 @@ func run() error {
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
 		Imports:   service.NewImports(leads),
+		Analytics: service.NewAnalytics(store, time.Now),
 	})
 	if err != nil {
 		return err

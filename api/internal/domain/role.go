@@ -21,6 +21,7 @@ const (
 	PermLeadsWrite     Permission = "leads:write"
 	PermLeadsDelete    Permission = "leads:delete"
 	PermImport         Permission = "leads:import"
+	PermAnalyticsRead  Permission = "analytics:read"
 	// Full phone numbers. Everyone else gets them masked.
 	PermPhonesRead    Permission = "phones:read"
 	PermAPIKeysManage Permission = "api-keys:manage"
@@ -29,7 +30,7 @@ const (
 // Can is the role matrix from docs/authz.md. An unknown role can do nothing.
 func (r Role) Can(p Permission) bool {
 	switch p {
-	case PermOrgRead, PermReferenceRead, PermLeadsRead:
+	case PermOrgRead, PermReferenceRead, PermLeadsRead, PermAnalyticsRead:
 		return r == RoleOwner || r == RoleAdmin || r == RoleViewer
 	case PermOrgUpdate, PermMembersRead, PermReferenceWrite, PermLeadsWrite, PermLeadsDelete,
 		PermImport, PermPhonesRead, PermAPIKeysManage:

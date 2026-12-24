@@ -61,6 +61,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
 		Imports:   service.NewImports(leads),
+		Analytics: service.NewAnalytics(store, clock),
 		Auth: service.NewAuth(service.AuthConfig{
 			Store:  store,
 			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),

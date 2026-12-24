@@ -1,0 +1,69 @@
+package handler
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/http/middleware"
+	"github.com/alterbeken/corong/api/internal/http/oapi"
+	"github.com/alterbeken/corong/api/internal/repo/queries"
+	"github.com/alterbeken/corong/api/internal/service"
+)
+
+type Analytics struct {
+	analytics *service.Analytics
+}
+
+func reportFilter(from, to openapi_types.Date, source, partner *uuid.UUID, compare *oapi.Comparison) (service.ReportFilter, error) {
+	if compare != nil && !compare.Valid() {
+		return service.ReportFilter{}, unknownValue("compare", "previous")
+	}
+	return service.ReportFilter{
+		From: from.Time, To: to.Time, SourceID: (*domain.SourceID)(source), PartnerID: (*domain.PartnerID)(partner),
+		Compare: compare != nil,
+	}, nil
+}
+
+func unknownValue(field string, allowed ...string) error {
+	return domain.Invalid(field, "unknown_"+field, "must be "+strings.Join(allowed, " or "))
+}
+
+// sections maps both periods of a report with the same function, so they cannot
+// come to look different.
+func sections[T, B any](r service.Report[T], body func(from, to openapi_types.Date, numbers T) B) (current B, previous *B) {
+	of := func(s service.Section[T]) B { return body(date(s.From), date(s.To), s.Numbers) }
+	if r.Previous != nil {
+		previous = new(of(*r.Previous))
+	}
+	return of(r.Current), previous
+}
+
+func (h Analytics) GetOverview(ctx context.Context, req oapi.GetOverviewRequestObject) (oapi.GetOverviewResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	report, err := h.analytics.Overview(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, overviewBody)
+	return oapi.GetOverview200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func overviewBody(from, to openapi_types.Date, n queries.OverviewRow) oapi.Overview {
+	return oapi.Overview{
+		From: from, To: to, Leads: n.Leads, Contacted: n.Contacted, Qualified: n.Qualified, Won: n.Won, Lost: n.Lost,
+		ContactedRate: domain.Ratio(n.Contacted, n.Leads), QualifiedRate: domain.Ratio(n.Qualified, n.Leads),
+		WinRate: domain.Ratio(n.Won, n.Leads), ClosedWinRate: domain.Ratio(n.Won, n.Won+n.Lost),
+		RevenueIdr: n.RevenueIdr, WonWithoutValue: n.WonWithoutValue, MedianSecondsToContact: n.MedianWait,
+	}
+}
+
+func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }

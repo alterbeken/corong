@@ -484,6 +484,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The key numbers of a period
+         * @description About the leads that came in during the period, as they are now. Rates are
+         *     fractions of 1, and null when there is nothing to divide by.
+         *
+         *     docs/analytics.md in the repository says how every number is counted.
+         */
+        get: operations["getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -822,6 +845,97 @@ export interface components {
             code: string;
             message: string;
         };
+        /** @enum {string} */
+        Comparison: "previous";
+        OverviewReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Overview"];
+            previous?: components["schemas"]["Overview"];
+        };
+        Overview: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @example 8
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @example 6
+             */
+            contacted: number;
+            /**
+             * Format: int64
+             * @description Leads that got at least this far, also if they were lost later.
+             * @example 5
+             */
+            qualified: number;
+            /**
+             * Format: int64
+             * @example 3
+             */
+            won: number;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            lost: number;
+            /**
+             * Format: double
+             * @description contacted / leads
+             * @example 0.75
+             */
+            contacted_rate: number | null;
+            /**
+             * Format: double
+             * @description qualified / leads
+             * @example 0.625
+             */
+            qualified_rate: number | null;
+            /**
+             * Format: double
+             * @description won / leads. Leads that are still open count as not won.
+             * @example 0.375
+             */
+            win_rate: number | null;
+            /**
+             * Format: double
+             * @description won / (won + lost). Leaves out the leads that are still open.
+             * @example 0.6
+             */
+            closed_win_rate: number | null;
+            /**
+             * Format: int64
+             * @description The value of the won leads, whole rupiah.
+             * @example 3000000
+             */
+            revenue_idr: number;
+            /**
+             * Format: int64
+             * @description Won leads whose value is not known. They add nothing to revenue_idr.
+             * @example 1
+             */
+            won_without_value: number;
+            /**
+             * Format: double
+             * @description Of the leads that were contacted, null if none was.
+             * @example 4500
+             */
+            median_seconds_to_contact: number | null;
+        };
         HealthStatus: {
             /** @enum {string} */
             status: "ok";
@@ -885,6 +999,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description First day of the period, in the organization's timezone. */
+        PeriodFrom: string;
+        /** @description Last day of the period. At most 731 days together. */
+        PeriodTo: string;
+        /** @description previous adds the same numbers for as many days right before from. */
+        Compare: components["schemas"]["Comparison"];
         /**
          * @description Any value, the web app sends "web". Another site cannot add this header
          *     without a CORS preflight, which the API never approves.
@@ -1658,6 +1778,39 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+        };
+    };
+    getOverview: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
 }

@@ -15,6 +15,7 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 | `leads:write`     | `POST /leads`, `POST /leads/{lead_id}/events`          | yes   | yes   | no     |
 | `leads:delete`    | `DELETE /leads/{lead_id}`                              | yes   | yes   | no     |
 | `leads:import`    | everything below `/imports`                            | yes   | yes   | no     |
+| `analytics:read`  | everything below `/analytics`                          | yes   | yes   | yes    |
 | `phones:read`     | full phone numbers in leads, masked for everyone else  | yes   | yes   | no     |
 | `api-keys:manage` | everything below `/org/api-keys`                       | yes   | yes   | no     |
 
@@ -38,5 +39,6 @@ A role change applies from the next request on, because the role is read from
 the database each time and is not part of the access token.
 
 An ID that belongs to another organization is treated like an ID that does not
-exist: a 404 in the path, a 422 in the body, and an empty list as a filter. A 403
+exist: a 404 in the path, a 422 in the body, and an empty list or a
+report about no leads as a filter. A 403
 would confirm that it exists.
