@@ -45,7 +45,7 @@ type testAPI struct {
 	logs   bytes.Buffer
 }
 
-func newTestAPI(t *testing.T) *testAPI {
+func newTestAPI(t *testing.T, opts ...func(*service.ImportsConfig)) *testAPI {
 	a := &testAPI{t: t, pool: testdb.New(t), now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return a.now }
 	store := repo.NewStore(a.pool)
@@ -53,6 +53,10 @@ func newTestAPI(t *testing.T) *testAPI {
 	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(&a.logs, nil))
 	leads := service.LeadsConfig{Store: store, Secret: []byte(strings.Repeat("d", 32)), Now: clock, NewID: platform.NewID}
+	imports := service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, Timeout: service.ImportTimeout}
+	for _, opt := range opts {
+		opt(&imports)
+	}
 	router, err := NewRouter(Deps{
 		Logger:    logger,
 		DB:        a.pool,
@@ -60,7 +64,7 @@ func newTestAPI(t *testing.T) *testAPI {
 		Reference: service.NewReference(store, clock, platform.NewID),
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
-		Imports:   service.NewImports(leads),
+		Imports:   service.NewImports(imports),
 		Analytics: service.NewAnalytics(store, clock),
 		Auth: service.NewAuth(service.AuthConfig{
 			Store:  store,

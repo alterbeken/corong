@@ -38,6 +38,7 @@ services:
       # Only for this local stack. A real deployment sets its own.
       JWT_SECRET: local-stack-only-local-stack-only-0000
       DATA_SECRET: local-stack-only-local-stack-only-1111
+      IMPORT_MAX_ROWS: ${IMPORT_MAX_ROWS:-20000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       - 127.0.0.1:8080:8080

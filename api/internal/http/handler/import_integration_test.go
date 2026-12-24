@@ -3,6 +3,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/alterbeken/corong/api/internal/service"
 )
 
 func TestPostgresImport(t *testing.T) {
@@ -83,7 +86,8 @@ func TestPostgresImportAfterFixingTheSource(t *testing.T) {
 
 func TestPostgresImportLimits(t *testing.T) {
 	t.Parallel()
-	a := newTestAPI(t)
+	const maxRows = 1_001
+	a := newTestAPI(t, func(c *service.ImportsConfig) { c.MaxRows = maxRows })
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 	const header = "created_at,contact_name,source\n"
@@ -92,14 +96,50 @@ func TestPostgresImportLimits(t *testing.T) {
 	assert.Equal(t, []string{"source missing_column"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"salah.csv", "created_at,contact_name\n"})))
 	assert.Equal(t, http.StatusUnsupportedMediaType, a.post(importsPath, s.access, map[string]any{"file": "x"}).Code)
 
-	full := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"penuh.csv", header + strings.Repeat("2026-01-05,Wahyu,Website\n", 50_000)}))
-	assert.EqualValues(t, 50_000, full["ok_rows"])
-	assert.Equal(t, 50_000, a.count("SELECT count(*) FROM lead_events"))
+	const row = "2026-01-05,Wahyu,Website\n"
+	assert.Equal(t, []string{"file too_many_rows"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"lebih.csv", header + strings.Repeat(row, maxRows+1)})))
+	full := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"penuh.csv", header + strings.Repeat(row, maxRows)}))
+	assert.EqualValues(t, maxRows, full["ok_rows"])
+	assert.Equal(t, maxRows, a.count("SELECT count(*) FROM lead_events"))
 
-	wrong := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"keliru.csv", header + strings.Repeat("2026-01-05,Wahyu,Radio\n", 1_001)}))
-	assert.EqualValues(t, 1_001, wrong["error_rows"])
+	wrong := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"keliru.csv", header + strings.Repeat("2026-01-05,Wahyu,Radio\n", maxRows)}))
+	assert.EqualValues(t, maxRows, wrong["error_rows"])
 	assert.Len(t, wrong["errors"], 1_000)
 	assert.Equal(t, true, wrong["errors_truncated"])
+}
+
+func TestPostgresImportTimeout(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(c *service.ImportsConfig) { c.Timeout = 200 * time.Millisecond })
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+
+	// New leads need their source to stay, so with this lock no import can finish,
+	// however fast the machine is.
+	lock, err := a.pool.Begin(t.Context())
+	require.NoError(t, err)
+	_, err = lock.Exec(t.Context(), "SELECT 1 FROM sources FOR UPDATE")
+	require.NoError(t, err)
+
+	// One after the other, and more than may run at once. If one of them kept its
+	// place, a later one would get a 503.
+	for _, name := range []string{"satu", "dua", "tiga"} {
+		code := make(chan int, 1)
+		go func() {
+			code <- a.post(importsPath, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}).Code
+		}()
+		select {
+		case got := <-code:
+			assert.Equal(t, http.StatusInternalServerError, got, name)
+		case <-time.After(30 * time.Second):
+			require.Fail(t, "the import does not stop", name)
+		}
+	}
+	assert.Equal(t, 3, strings.Count(a.logs.String(), context.DeadlineExceeded.Error()), a.logs.String())
+
+	require.NoError(t, lock.Rollback(t.Context()))
+	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
+	assert.Zero(t, a.count("SELECT count(*) FROM import_jobs"))
 }
 
 func TestPostgresImportsAtOnce(t *testing.T) {
