@@ -111,6 +111,9 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetOverview": func(own fixtures) tenantRequest {
 		return reportRequest(own, func(current map[string]any) float64 { return current["leads"].(float64) })
 	},
+	"GetFunnel": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("stages", "reached"))
+	},
 }
 
 // reportRequest filters a report by both IDs, over a period that has the leads
@@ -123,6 +126,17 @@ func reportRequest(own fixtures, leads func(current map[string]any) float64, par
 	return tenantRequest{query: query, foreign: http.StatusOK, leads: func(answer map[string]any) float64 {
 		return leads(answer["current"].(map[string]any))
 	}}
+}
+
+// total adds up one field of every item in a list.
+func total(list, field string) func(map[string]any) float64 {
+	return func(current map[string]any) float64 {
+		sum := 0.0
+		for _, item := range current[list].([]any) {
+			sum += item.(map[string]any)[field].(float64)
+		}
+		return sum
+	}
 }
 
 type tenant struct {
