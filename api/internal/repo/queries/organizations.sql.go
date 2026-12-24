@@ -86,7 +86,7 @@ func (q *Queries) GetOldestMembership(ctx context.Context, userID domain.UserID)
 }
 
 const getOrganization = `-- name: GetOrganization :one
-SELECT id, name, slug, plan, timezone, created_at FROM organizations WHERE id = $1
+SELECT id, name, slug, plan, timezone, created_at, store_contact_phones FROM organizations WHERE id = $1
 `
 
 func (q *Queries) GetOrganization(ctx context.Context, id domain.OrgID) (Organization, error) {
@@ -99,6 +99,7 @@ func (q *Queries) GetOrganization(ctx context.Context, id domain.OrgID) (Organiz
 		&i.Plan,
 		&i.Timezone,
 		&i.CreatedAt,
+		&i.StoreContactPhones,
 	)
 	return i, err
 }
@@ -148,20 +149,27 @@ func (q *Queries) ListMembers(ctx context.Context, orgID domain.OrgID) ([]ListMe
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organizations
 SET name     = COALESCE($1, name),
-    timezone = COALESCE($2, timezone)
-WHERE id = $3
-RETURNING id, name, slug, plan, timezone, created_at
+    timezone = COALESCE($2, timezone),
+    store_contact_phones = COALESCE($3, store_contact_phones)
+WHERE id = $4
+RETURNING id, name, slug, plan, timezone, created_at, store_contact_phones
 `
 
 type UpdateOrganizationParams struct {
-	Name     *string
-	Timezone *string
-	ID       domain.OrgID
+	Name               *string
+	Timezone           *string
+	StoreContactPhones *bool
+	ID                 domain.OrgID
 }
 
 // A null argument leaves that column as it is.
 func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganizationParams) (Organization, error) {
-	row := q.db.QueryRow(ctx, updateOrganization, arg.Name, arg.Timezone, arg.ID)
+	row := q.db.QueryRow(ctx, updateOrganization,
+		arg.Name,
+		arg.Timezone,
+		arg.StoreContactPhones,
+		arg.ID,
+	)
 	var i Organization
 	err := row.Scan(
 		&i.ID,
@@ -170,6 +178,7 @@ func (q *Queries) UpdateOrganization(ctx context.Context, arg UpdateOrganization
 		&i.Plan,
 		&i.Timezone,
 		&i.CreatedAt,
+		&i.StoreContactPhones,
 	)
 	return i, err
 }

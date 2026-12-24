@@ -11,6 +11,80 @@ import (
 	"github.com/google/uuid"
 )
 
+type ApiKey struct {
+	OrgID            domain.OrgID
+	ID               domain.APIKeyID
+	Name             string
+	KeyPrefix        string
+	KeyHash          []byte
+	RequireSignature bool
+	CreatedBy        domain.UserID
+	CreatedAt        time.Time
+	LastUsedAt       *time.Time
+	RevokedAt        *time.Time
+}
+
+type AuditLog struct {
+	ID          uuid.UUID
+	OrgID       domain.OrgID
+	ActorUserID domain.UserID
+	Action      string
+	Entity      string
+	EntityID    uuid.UUID
+	Meta        []byte
+	CreatedAt   time.Time
+}
+
+type IdempotencyKey struct {
+	OrgID        domain.OrgID
+	Key          string
+	RequestHash  []byte
+	ResponseBody []byte
+	CreatedAt    time.Time
+}
+
+type ImportJob struct {
+	OrgID         domain.OrgID
+	ID            domain.ImportID
+	Filename      string
+	FileHash      []byte
+	TotalRows     int32
+	OkRows        int32
+	DuplicateRows int32
+	ErrorRows     int32
+	Errors        []byte
+	CreatedBy     domain.UserID
+	CreatedAt     time.Time
+}
+
+type Lead struct {
+	OrgID            domain.OrgID
+	ID               domain.LeadID
+	ExternalID       *string
+	SourceID         domain.SourceID
+	PartnerID        *domain.PartnerID
+	ContactName      string
+	ContactPhone     *string
+	ContactPhoneHash []byte
+	ValueIdr         *int64
+	CurrentStage     domain.Stage
+	CreatedAt        time.Time
+	FirstContactedAt *time.Time
+	ClosedAt         *time.Time
+}
+
+type LeadEvent struct {
+	ID         int64
+	OrgID      domain.OrgID
+	LeadID     domain.LeadID
+	StageFrom  *domain.Stage
+	StageTo    domain.Stage
+	OccurredAt time.Time
+	ActorKind  string
+	ActorID    uuid.UUID
+	Meta       []byte
+}
+
 type Membership struct {
 	OrgID     domain.OrgID
 	UserID    domain.UserID
@@ -19,11 +93,20 @@ type Membership struct {
 }
 
 type Organization struct {
-	ID        domain.OrgID
+	ID                 domain.OrgID
+	Name               string
+	Slug               string
+	Plan               string
+	Timezone           string
+	CreatedAt          time.Time
+	StoreContactPhones bool
+}
+
+type Partner struct {
+	OrgID     domain.OrgID
+	ID        domain.PartnerID
 	Name      string
-	Slug      string
-	Plan      string
-	Timezone  string
+	Active    bool
 	CreatedAt time.Time
 }
 
@@ -44,6 +127,14 @@ type Session struct {
 	ExpiresAt    time.Time
 	RevokedAt    *time.Time
 	RevokeReason *string
+}
+
+type Source struct {
+	OrgID     domain.OrgID
+	ID        domain.SourceID
+	Name      string
+	Kind      string
+	CreatedAt time.Time
 }
 
 type User struct {

@@ -21,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/alterbeken/corong/api/internal/platform"
 )
 
 // Image is the same as in docker-compose.yml.
@@ -45,6 +47,7 @@ func New(t *testing.T) *pgxpool.Pool {
 	cfg, err := pgxpool.ParseConfig(adminURL)
 	require.NoError(t, err)
 	cfg.ConnConfig.Database = name
+	platform.Configure(cfg)
 	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)

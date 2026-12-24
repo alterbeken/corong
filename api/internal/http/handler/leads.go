@@ -1,0 +1,126 @@
+package handler
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+
+	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/http/middleware"
+	"github.com/alterbeken/corong/api/internal/http/oapi"
+	"github.com/alterbeken/corong/api/internal/repo/queries"
+	"github.com/alterbeken/corong/api/internal/service"
+)
+
+type Leads struct {
+	leads *service.Leads
+}
+
+func (h Leads) ListLeads(ctx context.Context, req oapi.ListLeadsRequestObject) (oapi.ListLeadsResponseObject, error) {
+	p := req.Params
+	filter := service.LeadFilter{
+		Stage:     (*domain.Stage)(p.Stage),
+		SourceID:  (*domain.SourceID)(p.SourceId),
+		PartnerID: (*domain.PartnerID)(p.PartnerId),
+		Search:    valueOr(p.Q, ""),
+		Limit:     valueOr(p.Limit, 0),
+		Cursor:    valueOr(p.Cursor, ""),
+	}
+	if p.From != nil {
+		filter.From = &p.From.Time
+	}
+	if p.To != nil {
+		filter.To = &p.To.Time
+	}
+	if p.Sort != nil {
+		switch *p.Sort {
+		case "created_at":
+			filter.Oldest = true
+		case "-created_at":
+		default:
+			return nil, domain.Invalid("sort", "unknown_sort", "must be created_at or -created_at")
+		}
+	}
+
+	page, err := h.leads.List(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	body := oapi.LeadPage{Items: make([]oapi.Lead, len(page.Leads))}
+	for i, row := range page.Leads {
+		body.Items[i] = leadBody(row)
+	}
+	if page.Next != "" {
+		body.NextCursor = &page.Next
+	}
+	return oapi.ListLeads200JSONResponse(body), nil
+}
+
+func (h Leads) CreateLead(ctx context.Context, req oapi.CreateLeadRequestObject) (oapi.CreateLeadResponseObject, error) {
+	detail, err := h.leads.Create(ctx, middleware.ActorFrom(ctx), service.ManualLead{
+		ContactName: req.Body.ContactName,
+		Phone:       valueOr(req.Body.ContactPhone, ""),
+		ExternalID:  valueOr(req.Body.ExternalId, ""),
+		SourceID:    domain.SourceID(req.Body.SourceId),
+		PartnerID:   (*domain.PartnerID)(req.Body.PartnerId),
+		ValueIDR:    req.Body.ValueIdr,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return oapi.CreateLead201JSONResponse(leadDetailBody(detail)), nil
+}
+
+func (h Leads) GetLead(ctx context.Context, req oapi.GetLeadRequestObject) (oapi.GetLeadResponseObject, error) {
+	detail, err := h.leads.Get(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId))
+	if err != nil {
+		return nil, err
+	}
+	return oapi.GetLead200JSONResponse(leadDetailBody(detail)), nil
+}
+
+func (h Leads) MoveLead(ctx context.Context, req oapi.MoveLeadRequestObject) (oapi.MoveLeadResponseObject, error) {
+	detail, err := h.leads.Move(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), domain.Stage(req.Body.Stage), req.Body.ValueIdr)
+	if err != nil {
+		return nil, err
+	}
+	return oapi.MoveLead201JSONResponse(leadDetailBody(detail)), nil
+}
+
+func (h Leads) DeleteLead(ctx context.Context, req oapi.DeleteLeadRequestObject) (oapi.DeleteLeadResponseObject, error) {
+	if err := h.leads.Delete(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId)); err != nil {
+		return nil, err
+	}
+	return oapi.DeleteLead204Response{}, nil
+}
+
+func leadBody(row queries.GetLeadRow) oapi.Lead {
+	l := row.Lead
+	body := oapi.Lead{
+		Id: uuid.UUID(l.ID), ExternalId: l.ExternalID, ContactName: l.ContactName, ContactPhone: l.ContactPhone,
+		Source: oapi.NamedRef{Id: uuid.UUID(l.SourceID), Name: row.SourceName}, ValueIdr: l.ValueIdr,
+		Stage: oapi.Stage(l.CurrentStage), CreatedAt: l.CreatedAt, FirstContactedAt: l.FirstContactedAt, ClosedAt: l.ClosedAt,
+	}
+	if l.PartnerID != nil && row.PartnerName != nil {
+		body.Partner = &oapi.NamedRef{Id: uuid.UUID(*l.PartnerID), Name: *row.PartnerName}
+	}
+	return body
+}
+
+func leadDetailBody(d service.LeadDetail) oapi.LeadDetail {
+	events := make([]oapi.LeadEvent, len(d.Events))
+	for i, e := range d.Events {
+		events[i] = oapi.LeadEvent{
+			Id: e.ID, StageFrom: (*oapi.Stage)(e.StageFrom), StageTo: oapi.Stage(e.StageTo), OccurredAt: e.OccurredAt,
+			ActorKind: oapi.LeadEventActorKind(e.ActorKind), ActorName: e.ActorName, ValueIdr: e.ValueIDR,
+		}
+	}
+	return oapi.LeadDetail{Lead: leadBody(d.GetLeadRow), Events: events, SamePhoneLeads: d.SamePhone}
+}
+
+func valueOr[T any](p *T, fallback T) T {
+	if p == nil {
+		return fallback
+	}
+	return *p
+}

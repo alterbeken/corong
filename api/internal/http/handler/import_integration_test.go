@@ -1,0 +1,113 @@
+//go:build integration
+
+package handler
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestPostgresImport(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	source := a.newSource(s.access, "Website")
+	a.newPartner(s.access, "Tukang Pak Darma")
+	a.newLead(s.access, source, map[string]any{"external_id": "WEB-1"})
+
+	file := csvFile{`C:\Users\sari\prospek.csv`, strings.Join([]string{
+		"external_id,created_at,contact_name,contact_phone,source,partner,value_idr,contacted_at,won_at",
+		"WEB-1,2026-01-05,Sudah ada,,Website,,,,",
+		"WEB-2,2026-01-05 10:00,Wahyu Prasetyo,0812-3456-7890,website,tukang pak darma,1.275.000,2026-01-05 10:47,2026-01-09 16:20",
+		"WEB-2,2026-01-06,Dua kali di berkas,,Website,,,,",
+		"WEB-3,2026-01-07,,0812,Radio,,1.5,,",
+		"WEB-4,kemarin,Rizal,,Website,,,,",
+	}, "\n")}
+	const outcome = "5 rows, 1 ok, 2 duplicate, 2 failed"
+	summary := func(job map[string]any) string {
+		return fmt.Sprintf("%v rows, %v ok, %v duplicate, %v failed", job["total_rows"], job["ok_rows"], job["duplicate_rows"], job["error_rows"])
+	}
+	problems := func(job map[string]any) []string {
+		var list []string
+		for _, e := range job["errors"].([]any) {
+			p := e.(map[string]any)
+			list = append(list, fmt.Sprintf("%v %v %v", p["row"], p["field"], p["code"]))
+		}
+		return list
+	}
+
+	preview := a.must(http.StatusOK, a.post(importsPath+"?dry_run=true", s.access, file))
+	assert.Equal(t, "preview", preview["status"])
+	assert.Equal(t, outcome, summary(preview))
+	assert.NotContains(t, preview, "id")
+	require.Equal(t, 1, a.count("SELECT count(*) FROM leads"), "a preview saves nothing")
+	require.Zero(t, a.count("SELECT count(*) FROM import_jobs"))
+
+	job := a.must(http.StatusCreated, a.post(importsPath, s.access, file))
+	assert.Equal(t, "completed", job["status"])
+	assert.Equal(t, outcome, summary(job), "the same as the preview said")
+	assert.Equal(t, "prospek.csv", job["filename"])
+	assert.Equal(t, []string{
+		"5 value_idr invalid_amount", "5 contact_name required", "5 contact_phone invalid_phone", "5 source unknown_source",
+		"6 created_at invalid_time",
+	}, problems(job))
+	assert.Equal(t, job, a.must(http.StatusOK, a.get(importsPath+"/"+job["id"].(string), s.access)))
+
+	// 10.00 in Jakarta is 03.00 UTC.
+	assert.Equal(t, 1, a.count(`SELECT count(*) FROM leads WHERE external_id = 'WEB-2' AND contact_name = 'Wahyu Prasetyo'
+		AND value_idr = 1275000 AND current_stage = 'won' AND partner_id IS NOT NULL
+		AND created_at = '2026-01-05T03:00:00Z' AND first_contacted_at = '2026-01-05T03:47:00Z' AND closed_at = '2026-01-09T09:20:00Z'`))
+
+	assert.Equal(t, http.StatusConflict, a.post(importsPath, s.access, file).Code, "the same file again")
+	assert.Equal(t, 2, a.count("SELECT count(*) FROM leads"))
+}
+
+func TestPostgresImportAfterFixingTheSource(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	file := csvFile{"prospek.csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}
+
+	assert.EqualValues(t, 1, a.must(http.StatusCreated, a.post(importsPath, s.access, file))["error_rows"])
+	a.newSource(s.access, "Website")
+	assert.EqualValues(t, 1, a.must(http.StatusCreated, a.post(importsPath, s.access, file))["ok_rows"],
+		"a file that added nothing can be sent again")
+}
+
+func TestPostgresImportLimits(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	const header = "created_at,contact_name,source\n"
+
+	assert.Equal(t, []string{"file too_large"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"besar.csv", header + strings.Repeat("x", 10<<20)})))
+	assert.Equal(t, []string{"source missing_column"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"salah.csv", "created_at,contact_name\n"})))
+	assert.Equal(t, http.StatusUnsupportedMediaType, a.post(importsPath, s.access, map[string]any{"file": "x"}).Code)
+
+	full := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"penuh.csv", header + strings.Repeat("2026-01-05,Wahyu,Website\n", 50_000)}))
+	assert.EqualValues(t, 50_000, full["ok_rows"])
+	assert.Equal(t, 50_000, a.count("SELECT count(*) FROM lead_events"))
+
+	wrong := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"keliru.csv", header + strings.Repeat("2026-01-05,Wahyu,Radio\n", 1_001)}))
+	assert.EqualValues(t, 1_001, wrong["error_rows"])
+	assert.Len(t, wrong["errors"], 1_000)
+	assert.Equal(t, true, wrong["errors_truncated"])
+}
+
+func TestPostgresImportTemplate(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+
+	rec := a.get(importsPath+"/template.csv", s.access)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "text/csv", rec.Header().Get("Content-Type"))
+	assert.Equal(t, []string{"file no_rows"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"template.csv", rec.Body.String()})),
+		"its header is accepted")
+}

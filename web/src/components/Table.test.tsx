@@ -30,6 +30,26 @@ describe('Table', () => {
     expect(within(row).getByRole('rowheader')).toHaveTextContent('Dihubungi')
   })
 
+  it('stays a table for screen readers when the rows become cards', () => {
+    const table = (narrow: 'cards' | 'table') => {
+      const { container } = render(
+        <Table
+          caption="Prospek"
+          columns={columns}
+          rows={[{ name: 'Dihubungi', count: '268' }]}
+          rowKey={(line) => line.name}
+          narrow={narrow}
+        />,
+      )
+      return [...container.querySelectorAll('table, table :not(caption)')].map((element) =>
+        element.getAttribute('role'),
+      )
+    }
+    const header = ['rowgroup', 'row', 'columnheader', 'columnheader']
+    expect(table('cards')).toEqual(['table', ...header, 'rowgroup', 'row', 'rowheader', 'cell'])
+    expect(table('table').every((role) => role === null)).toBe(true)
+  })
+
   it('puts the result after the other rows', () => {
     render(
       <Table

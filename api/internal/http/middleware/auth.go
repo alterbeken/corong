@@ -1,7 +1,9 @@
 package middleware
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -13,32 +15,65 @@ import (
 	"github.com/alterbeken/corong/api/internal/http/problem"
 )
 
+// SessionHeader names the session a page was loaded in, on requests that change
+// something.
+const SessionHeader = "X-Corong-Session"
+
 type Authenticator interface {
 	Authenticate(ctx context.Context, accessToken string) (domain.Actor, error)
 }
 
-type actorKey struct{}
+type KeyAuthenticator interface {
+	AuthenticateKey(ctx context.Context, key, signature string, body []byte) (domain.KeyActor, error)
+}
 
-// PublicRoutes lists the operations in openapi.yaml that say security: [], as
-// "METHOD /path".
-func PublicRoutes(spec *openapi3.T) map[string]bool {
-	public := map[string]bool{}
+type (
+	actorKey    struct{}
+	keyActorKey struct{}
+)
+
+type keyRequest struct {
+	actor domain.KeyActor
+	body  []byte
+}
+
+// Access says who may call an operation.
+type Access int
+
+const (
+	// BySession is the zero value, so a route nobody classified stays closed.
+	BySession Access = iota
+	Public
+	ByAPIKey
+)
+
+// RouteAccess reads the security of every operation in openapi.yaml, by
+// "METHOD /path". An operation without its own setting needs a session.
+func RouteAccess(spec *openapi3.T) map[string]Access {
+	access := map[string]Access{}
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
-			if op.Security != nil && len(*op.Security) == 0 {
-				public[method+" "+path] = true
+			if op.Security == nil {
+				continue
+			}
+			if len(*op.Security) == 0 {
+				access[method+" "+path] = Public
+			} else if _, ok := (*op.Security)[0]["apiKey"]; ok {
+				access[method+" "+path] = ByAPIKey
 			}
 		}
 	}
-	return public
+	return access
 }
 
-// Authenticate requires a valid access token on every route that is not in
-// public, so forgetting to classify a new endpoint leaves it closed.
-func Authenticate(auth Authenticator, public map[string]bool, logger *slog.Logger) func(http.Handler) http.Handler {
+// Authenticate requires a valid access token on every route, except where access
+// says otherwise. An API key does not open the routes for sessions, nor an
+// access token the ones for API keys.
+func Authenticate(sessions Authenticator, keys KeyAuthenticator, access map[string]Access, logger *slog.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if public[r.Method+" "+chi.RouteContext(r.Context()).RoutePattern()] {
+			route := access[r.Method+" "+chi.RouteContext(r.Context()).RoutePattern()]
+			if route == Public {
 				next.ServeHTTP(w, r)
 				return
 			}
@@ -47,14 +82,52 @@ func Authenticate(auth Authenticator, public map[string]bool, logger *slog.Logge
 				WriteError(logger, w, r, domain.ErrUnauthenticated)
 				return
 			}
-			actor, err := auth.Authenticate(r.Context(), token)
+			identify := sessionContext
+			if route == ByAPIKey {
+				identify = keyContext
+			}
+			ctx, err := identify(sessions, keys, r, token)
 			if err != nil {
 				WriteError(logger, w, r, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), actorKey{}, actor)))
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+func sessionContext(sessions Authenticator, _ KeyAuthenticator, r *http.Request, token string) (context.Context, error) {
+	actor, err := sessions.Authenticate(r.Context(), token)
+	if err != nil {
+		return nil, err
+	}
+	// The web app checks this before it sends anything. Here it also stops a
+	// change if that check has a fault.
+	if page := r.Header.Get(SessionHeader); page != "" && page != actor.SessionID.String() {
+		return nil, domain.ErrSessionChanged
+	}
+	return context.WithValue(r.Context(), actorKey{}, actor), nil
+}
+
+// keyContext reads the body first, because the signature covers its exact bytes.
+func keyContext(_ Authenticator, keys KeyAuthenticator, r *http.Request, token string) (context.Context, error) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	actor, err := keys.AuthenticateKey(r.Context(), token, r.Header.Get("X-Corong-Signature"), body)
+	if err != nil {
+		return nil, err
+	}
+	return context.WithValue(r.Context(), keyActorKey{}, keyRequest{actor: actor, body: body}), nil
+}
+
+// KeyActorFrom returns the machine behind the request and the body it sent. The
+// zero KeyActor may do nothing.
+func KeyActorFrom(ctx context.Context) (domain.KeyActor, []byte) {
+	request, _ := ctx.Value(keyActorKey{}).(keyRequest)
+	return request.actor, request.body
 }
 
 // ActorFrom returns the zero Actor when nobody is signed in. Its role is empty,

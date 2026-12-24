@@ -1,0 +1,219 @@
+package ingest
+
+import (
+	"bytes"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/alterbeken/corong/api/internal/domain"
+)
+
+const (
+	MaxFileBytes = 10 << 20
+	MaxRows      = 50_000
+	// More than any real file has. The CSV reader keeps a whole row in memory,
+	// and every separator costs it many times its own size.
+	maxSeparators = 1000
+)
+
+// Columns of the CSV file, in the order of the template. The stage of a lead is
+// the last one that has a time.
+var (
+	Columns      = []string{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "contacted_at", "qualified_at", "proposal_at", "won_at", "lost_at"}
+	required     = []string{"created_at", "contact_name", "source"}
+	stageColumns = []domain.Stage{domain.StageContacted, domain.StageQualified, domain.StageProposal, domain.StageWon, domain.StageLost}
+)
+
+// Row is one line of the file. Number counts like a spreadsheet does, so the
+// first line below the header is 2.
+type Row struct {
+	Number int
+	Draft  domain.LeadDraft
+	Errors []domain.FieldError
+}
+
+// ParseCSV reads the whole file. It returns an error only if the file as a whole
+// cannot be used. What is wrong with single rows is in their Errors.
+func ParseCSV(content []byte, loc *time.Location) ([]Row, error) {
+	content = bytes.TrimPrefix(content, []byte("\ufeff"))
+	if len(bytes.TrimSpace(content)) == 0 {
+		return nil, domain.Invalid("file", "empty_file", "is empty")
+	}
+	if !utf8.Valid(content) {
+		return nil, domain.Invalid("file", "not_utf8", "must be saved as UTF-8 text")
+	}
+
+	comma := separator(content)
+	for line := range bytes.Lines(content) {
+		if bytes.Count(line, []byte(string(comma))) > maxSeparators {
+			return nil, domain.Invalid("file", "invalid_csv", "has a line with too many columns")
+		}
+	}
+	r := csv.NewReader(bytes.NewReader(content))
+	r.Comma = comma
+	r.FieldsPerRecord = -1
+	header, err := r.Read()
+	if err != nil {
+		return nil, unreadable(err)
+	}
+	index, err := columnIndex(header)
+	if err != nil {
+		return nil, err
+	}
+
+	var rows []Row
+	for number := 2; ; number++ {
+		record, err := r.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, unreadable(err)
+		}
+		if !slices.ContainsFunc(record, func(cell string) bool { return strings.TrimSpace(cell) != "" }) {
+			continue
+		}
+		if len(rows) == MaxRows {
+			return nil, domain.Invalid("file", "too_many_rows", "must have at most 50,000 rows")
+		}
+		rows = append(rows, parseRow(number, record, index, loc))
+	}
+	if len(rows) == 0 {
+		return nil, domain.Invalid("file", "no_rows", "has no rows below the header")
+	}
+	return rows, nil
+}
+
+// separator looks at the header line. Spreadsheets set to Indonesian write
+// semicolons, because the comma is the decimal sign.
+func separator(content []byte) rune {
+	line, _, _ := bytes.Cut(content, []byte("\n"))
+	if bytes.Count(line, []byte(";")) > bytes.Count(line, []byte(",")) {
+		return ';'
+	}
+	return ','
+}
+
+func unreadable(err error) error {
+	message := "is not a valid CSV file"
+	var parse *csv.ParseError
+	if errors.As(err, &parse) {
+		message = fmt.Sprintf("is not a valid CSV file, see line %d", parse.Line)
+	}
+	return domain.Invalid("file", "invalid_csv", message)
+}
+
+func columnIndex(header []string) (map[string]int, error) {
+	index := map[string]int{}
+	var wrong []domain.FieldError
+	for i, name := range header {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if _, twice := index[name]; twice {
+			wrong = append(wrong, domain.FieldError{Field: name, Code: "duplicate_column", Message: "appears twice in the header"})
+		}
+		if slices.Contains(Columns, name) {
+			index[name] = i
+		}
+	}
+	for _, name := range required {
+		if _, ok := index[name]; !ok {
+			wrong = append(wrong, domain.FieldError{Field: name, Code: "missing_column", Message: "is missing from the header"})
+		}
+	}
+	if len(wrong) > 0 {
+		return nil, &domain.ValidationError{Fields: wrong}
+	}
+	return index, nil
+}
+
+func parseRow(number int, record []string, index map[string]int, loc *time.Location) Row {
+	row := Row{Number: number}
+	cell := func(name string) string {
+		i, ok := index[name]
+		if !ok || i >= len(record) {
+			return ""
+		}
+		return strings.TrimSpace(record[i])
+	}
+	instant := func(name string) time.Time {
+		t, ok := parseTime(cell(name), loc)
+		if !ok {
+			row.Errors = append(row.Errors, domain.FieldError{
+				Field: name, Code: "invalid_time", Message: "must look like 2026-12-23 14:05 or 23/12/2026 14:05",
+			})
+		}
+		return t
+	}
+
+	row.Draft = domain.LeadDraft{
+		ExternalID:  cell("external_id"),
+		ContactName: cell("contact_name"),
+		Phone:       cell("contact_phone"),
+		Source:      cell("source"),
+		Partner:     cell("partner"),
+	}
+	if cell("created_at") == "" {
+		row.Errors = append(row.Errors, domain.FieldError{Field: "created_at", Code: "required", Message: "is required"})
+	} else {
+		row.Draft.CreatedAt = instant("created_at")
+	}
+	for _, stage := range stageColumns {
+		if name := string(stage) + "_at"; cell(name) != "" {
+			row.Draft.Later = append(row.Draft.Later, domain.StageTime{Stage: stage, At: instant(name)})
+		}
+	}
+	if text := cell("value_idr"); text != "" {
+		value, ok := parseRupiah(text)
+		if !ok {
+			row.Errors = append(row.Errors, domain.FieldError{
+				Field: "value_idr", Code: "invalid_amount", Message: "must be whole rupiah, such as 1275000 or 1.275.000",
+			})
+		}
+		row.Draft.ValueIDR = &value
+	}
+	return row
+}
+
+// Day before month, as people in Indonesia write it.
+var timeLayouts = []string{
+	"2006-01-02 15:04", "2006-01-02 15:04:05", "2006-01-02T15:04", "2006-01-02T15:04:05", "2006-01-02",
+	"2/1/2006 15:04", "2/1/2006 15:04:05", "2/1/2006 15.04", "2/1/2006",
+}
+
+func parseTime(text string, loc *time.Location) (time.Time, bool) {
+	if t, err := time.Parse(time.RFC3339, text); err == nil {
+		return t.UTC(), true
+	}
+	for _, layout := range timeLayouts {
+		if t, err := time.ParseInLocation(layout, text, loc); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// Either plain digits or thousands in groups of three. "1.275,50" and "1.5" do
+// not match, because guessing what was meant could be off by a factor of 1000.
+var rupiah = regexp.MustCompile(`^(\d+|\d{1,3}(\.\d{3})+|\d{1,3}(,\d{3})+)$`)
+
+func parseRupiah(text string) (int64, bool) {
+	if len(text) > 2 && strings.EqualFold(text[:2], "rp") {
+		text = strings.TrimSpace(strings.TrimPrefix(text[2:], "."))
+	}
+	if !rupiah.MatchString(text) {
+		return 0, false
+	}
+	value, err := strconv.ParseInt(strings.NewReplacer(".", "", ",", "").Replace(text), 10, 64)
+	return value, err == nil
+}
+
+// Template is a file with only the header.
+func Template() string { return strings.Join(Columns, ",") + "\r\n" }

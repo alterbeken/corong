@@ -3,11 +3,17 @@ import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'reac
 
 import { Register } from '../features/auth/Register'
 import { SignIn } from '../features/auth/SignIn'
+import { ImportPage } from '../features/imports/ImportPage'
+import { NewImport } from '../features/imports/NewImport'
+import { LeadPage } from '../features/leads/LeadPage'
+import { Leads } from '../features/leads/Leads'
+import { NewLead } from '../features/leads/NewLead'
 import { Members } from '../features/members/Members'
 import { Overview } from '../features/overview/Overview'
+import { ReferenceData } from '../features/reference/ReferenceData'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
-import { AppShell } from './AppShell'
+import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
 import { meQuery } from './queries'
 import { returnPath, signInPath } from './returnPath'
@@ -37,6 +43,16 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     return replace(signInPath(left ? '/' : pathname + search))
   }
 
+  // An address that leads nowhere is no reason to ask for a sign-in.
+  async function sessionIfAny(args: LoaderFunctionArgs) {
+    try {
+      await session.start()
+    } catch {
+      return null
+    }
+    return session.current().status === 'signedIn' ? requireSession(args) : null
+  }
+
   async function requireNoSession({ request }: LoaderFunctionArgs) {
     await session.start()
     if (session.current().status === 'signedIn') {
@@ -56,6 +72,12 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
           element: <AppShell api={api} session={session} />,
           children: [
             { path: '/', element: <Overview /> },
+            { path: '/prospek', element: <Leads api={api} /> },
+            { path: '/prospek/baru', element: <NewLead api={api} /> },
+            { path: '/prospek/:leadId', element: <LeadPage api={api} /> },
+            { path: '/sumber', element: <ReferenceData api={api} /> },
+            { path: '/impor', element: <NewImport api={api} /> },
+            { path: '/impor/:importId', element: <ImportPage api={api} /> },
             { path: '/anggota', element: <Members api={api} /> },
           ],
         },
@@ -77,7 +99,11 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               },
             ]
           : []),
-        { path: '*', element: <NotFound /> },
+        {
+          loader: sessionIfAny,
+          element: <ShellIfSignedIn api={api} session={session} />,
+          children: [{ path: '*', element: <NotFound /> }],
+        },
       ],
     },
   ]

@@ -117,10 +117,20 @@ describe('routes', () => {
     await screen.findByText(owner.organization.name, undefined, { timeout: 3_000 })
   })
 
-  it('says when a page does not exist', async () => {
+  it('keeps the navigation around a page that does not exist', async () => {
+    fake.signedInBefore()
     renderApp('/tidak-ada')
 
     await heading(t('notFound.title'))
+    expect(screen.getByRole('navigation', { name: t('nav.label') })).toBeInTheDocument()
+    expect(screen.getAllByRole('main')).toHaveLength(1)
+  })
+
+  it('says when a page does not exist, without asking for a sign-in', async () => {
+    renderApp('/tidak-ada')
+
+    await heading(t('notFound.title'))
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
     await waitFor(() => {
       expect(document.title).toContain(t('notFound.title'))
     })

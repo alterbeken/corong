@@ -24,10 +24,23 @@ export interface Session {
   register: (registration: Schemas['RegisterRequest']) => Promise<void>
   signOut: () => Promise<void>
   // Sends a request with the access token, and once more if the token expired.
+  // A request that changes something has to name the session of its page in
+  // X-Corong-Session, and is only sent if that is still the current one.
   fetch: (request: Request) => Promise<Response>
   // Called when the page gets another session or loses the one it had. A new
   // access token for the same session does not count.
   subscribe: (listener: () => void) => () => void
+}
+
+export const sessionHeader = 'X-Corong-Session'
+
+// A change was about to be sent in the name of another session than the one its
+// page was loaded in. It was not sent.
+export class SessionChangedError extends Error {
+  constructor() {
+    super('the session has changed since this page was loaded')
+    this.name = 'SessionChangedError'
+  }
 }
 
 const lockName = 'corong-session'
@@ -164,7 +177,12 @@ export function createSession(authApi: Client<paths>): Session {
       }),
 
     fetch: async (request) => {
+      const page = request.headers.get(sessionHeader)
+      if (page === null && request.method !== 'GET') {
+        throw new Error(`${request.method} ${request.url} does not say which session it is for`)
+      }
       await start()
+      if (page !== null && page !== id()) throw new SessionChangedError()
       const sent = current()
       if (sent.status !== 'signedIn') return fetch(request)
 

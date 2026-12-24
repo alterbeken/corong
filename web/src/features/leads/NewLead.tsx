@@ -1,0 +1,183 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useForm } from 'react-hook-form'
+import { useNavigate } from 'react-router'
+import * as z from 'zod'
+
+import { useCanEdit, useChangeHeaders, useMe } from '../../app/useMe'
+import { Button } from '../../components/Button'
+import { EmptyState } from '../../components/EmptyState'
+import { Notice } from '../../components/Notice'
+import { QueryFallback } from '../../components/QueryFallback'
+import { SelectField } from '../../components/SelectField'
+import { TextField } from '../../components/TextField'
+import { TextLink } from '../../components/TextLink'
+import type { Api } from '../../lib/api/client'
+import { unwrap } from '../../lib/api/errors'
+import { failureMessage } from '../../lib/api/failureMessage'
+import { showFieldErrors } from '../../lib/api/showFieldErrors'
+import { t } from '../../lib/i18n'
+import { usePageTitle } from '../../lib/usePageTitle'
+import { zodResolver } from '../../lib/zodResolver'
+import { partnersQuery, sourcesQuery, type Partner, type Source } from '../reference/queries'
+import { amountField, parseAmount } from './amount'
+import { leadQuery } from './queries'
+
+const schema = z.object({
+  contact_name: z
+    .string()
+    .trim()
+    .min(1, { error: () => t('field.required') })
+    .max(120, { error: () => t('field.tooLong') }),
+  contact_phone: z.string().trim(),
+  source_id: z.string().min(1, { error: () => t('field.pickOne') }),
+  partner_id: z.string(),
+  value_idr: amountField,
+})
+
+type Values = z.infer<typeof schema>
+
+const fields = ['contact_name', 'contact_phone', 'source_id', 'partner_id', 'value_idr'] as const
+
+interface FormProps {
+  api: Api
+  sources: Source[]
+  partners: Partner[]
+}
+
+function NewLeadForm({ api, sources, partners }: FormProps) {
+  const headers = useChangeHeaders()
+  const { organization } = useMe()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { register, handleSubmit, setError, formState } = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      contact_name: '',
+      contact_phone: '',
+      source_id: '',
+      partner_id: '',
+      value_idr: '',
+    },
+  })
+  const { errors, isSubmitting } = formState
+
+  async function submit(values: Values) {
+    try {
+      const created = unwrap(
+        await api.POST('/api/v1/leads', {
+          headers,
+          body: {
+            contact_name: values.contact_name,
+            contact_phone: values.contact_phone || undefined,
+            source_id: values.source_id,
+            partner_id: values.partner_id || undefined,
+            value_idr: parseAmount(values.value_idr),
+          },
+        }),
+      )
+      await queryClient.invalidateQueries({ queryKey: ['leads'] })
+      queryClient.setQueryData(leadQuery(api, created.lead.id).queryKey, created)
+      await navigate(`/prospek/${created.lead.id}`, { replace: true })
+    } catch (error) {
+      if (showFieldErrors(error, fields, setError)) return
+      setError('root.server', { message: failureMessage(error) })
+    }
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => void handleSubmit(submit)(event)}
+      className="flex flex-col gap-5"
+    >
+      {errors.root?.server !== undefined && (
+        <Notice tone="error">{errors.root.server.message}</Notice>
+      )}
+      <div className="grid max-w-3xl items-start gap-x-8 gap-y-5 md:grid-cols-2">
+        <TextField
+          label={t('newLead.name')}
+          autoComplete="off"
+          error={errors.contact_name?.message}
+          {...register('contact_name')}
+        />
+        <TextField
+          label={t('newLead.phone')}
+          type="tel"
+          autoComplete="off"
+          hint={t(
+            organization.store_contact_phones ? 'newLead.phoneStored' : 'newLead.phoneHashed',
+          )}
+          error={errors.contact_phone?.message}
+          {...register('contact_phone')}
+        />
+        <SelectField
+          label={t('leads.source')}
+          placeholder={t('newLead.pickSource')}
+          options={sources.map(({ id, name }) => ({ value: id, label: name }))}
+          error={errors.source_id?.message}
+          {...register('source_id')}
+        />
+        <SelectField
+          label={t('newLead.partner')}
+          placeholder={t('newLead.noPartner')}
+          options={partners
+            .filter(({ active }) => active)
+            .map(({ id, name }) => ({ value: id, label: name }))}
+          error={errors.partner_id?.message}
+          {...register('partner_id')}
+        />
+        <TextField
+          label={t('newLead.value')}
+          inputMode="numeric"
+          autoComplete="off"
+          hint={t('newLead.valueHint')}
+          error={errors.value_idr?.message}
+          {...register('value_idr')}
+        />
+      </div>
+      <div>
+        <Button type="submit" busy={isSubmitting}>
+          {t(isSubmitting ? 'action.saving' : 'newLead.submit')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export function NewLead({ api }: { api: Api }) {
+  usePageTitle(t('newLead.title'))
+  const canEdit = useCanEdit()
+  const sources = useQuery(sourcesQuery(api))
+  const partners = useQuery(partnersQuery(api))
+
+  let content
+  if (!canEdit) {
+    content = <Notice>{t('newLead.forbidden')}</Notice>
+  } else if (sources.data === undefined || partners.data === undefined) {
+    content = (
+      <QueryFallback
+        query={sources.data === undefined ? sources : partners}
+        loading={t('reference.loading')}
+      />
+    )
+  } else if (sources.data.length === 0) {
+    content = (
+      <EmptyState title={t('newLead.noSource')}>
+        <p>{t('newLead.noSourceAdvice')}</p>
+        <TextLink to="/sumber">{t('newLead.openSources')}</TextLink>
+      </EmptyState>
+    )
+  } else {
+    content = <NewLeadForm api={api} sources={sources.data} partners={partners.data} />
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-2">
+        <h1 className="text-title font-semibold">{t('newLead.title')}</h1>
+        <TextLink to="/prospek">{t('lead.back')}</TextLink>
+      </div>
+      {content}
+    </>
+  )
+}

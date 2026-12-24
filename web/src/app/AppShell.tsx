@@ -8,6 +8,7 @@ import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
 import { meQuery } from './queries'
+import { pageLayout } from './pageLayout'
 import { Loading } from './StatusPages'
 import type { Me, ShellData } from './useMe'
 
@@ -20,6 +21,9 @@ interface Destination {
 
 const destinations: Destination[] = [
   { path: '/', label: 'overview.title' },
+  { path: '/prospek', label: 'leads.title' },
+  { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
+  { path: '/sumber', label: 'reference.title' },
   { path: '/anggota', label: 'members.title', roles: ['owner', 'admin'] },
 ]
 
@@ -58,10 +62,24 @@ export function AppShell({ api, session }: ShellProps) {
   // Until the loader has run again, everything on the page belongs to the
   // previous session. A click on it would act for the new one.
   if (sessionId !== currentId) return <Loading />
-  return <Shell api={api} session={session} loaded={me} />
+  return <Shell api={api} session={session} loaded={me} sessionId={sessionId} />
 }
 
-function Shell({ api, session, loaded }: ShellProps & { loaded: Me }) {
+export function ShellIfSignedIn(props: ShellProps) {
+  if (useLoaderData<ShellData | null>() !== null) return <AppShell {...props} />
+  return (
+    <main className={pageLayout}>
+      <Outlet />
+    </main>
+  )
+}
+
+function Shell({
+  api,
+  session,
+  loaded,
+  sessionId,
+}: ShellProps & { loaded: Me; sessionId: string | undefined }) {
   // Always asked again when the window gets focus, so a tab left open notices
   // a new role or a sign-out elsewhere.
   const { data: me = loaded } = useQuery({ ...meQuery(api), refetchOnWindowFocus: 'always' })
@@ -150,7 +168,7 @@ function Shell({ api, session, loaded }: ShellProps & { loaded: Me }) {
         tabIndex={-1}
         className="flex min-w-0 grow flex-col gap-6 px-4 py-6 outline-none sm:px-6"
       >
-        <Outlet context={me} />
+        <Outlet context={{ me, sessionId } satisfies ShellData} />
       </main>
       <ScrollRestoration />
     </div>

@@ -15,6 +15,14 @@ func TestRoleMatrix(t *testing.T) {
 		{PermOrgRead, []Role{RoleOwner, RoleAdmin, RoleViewer}},
 		{PermOrgUpdate, []Role{RoleOwner, RoleAdmin}},
 		{PermMembersRead, []Role{RoleOwner, RoleAdmin}},
+		{PermReferenceRead, []Role{RoleOwner, RoleAdmin, RoleViewer}},
+		{PermReferenceWrite, []Role{RoleOwner, RoleAdmin}},
+		{PermLeadsRead, []Role{RoleOwner, RoleAdmin, RoleViewer}},
+		{PermLeadsWrite, []Role{RoleOwner, RoleAdmin}},
+		{PermLeadsDelete, []Role{RoleOwner, RoleAdmin}},
+		{PermImport, []Role{RoleOwner, RoleAdmin}},
+		{PermPhonesRead, []Role{RoleOwner, RoleAdmin}},
+		{PermAPIKeysManage, []Role{RoleOwner, RoleAdmin}},
 		{Permission("made:up"), nil},
 	}
 	for _, tt := range tests {

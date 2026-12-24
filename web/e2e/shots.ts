@@ -10,12 +10,50 @@ interface Shot {
   signedIn?: boolean
   // An API path that answers 500.
   broken?: string
+  // Answers that differ from the usual ones.
+  answers?: Record<string, unknown>
   // Brings the page into the state to show.
   prepare?: (page: Page) => Promise<void>
 }
 
+const table = (page: Page) => page.getByRole('table').first().waitFor()
+
+const lead = {
+  id: '0197a1c0-0000-7000-8000-0000000000c1',
+  external_id: 'WEB-1047',
+  contact_name: 'Rizal Hutagalung',
+  contact_phone: '+6281234567890',
+  source: { id: 'a2', name: 'Iklan Instagram' },
+  partner: { id: 'b1', name: 'Tukang Pak Darma' },
+  value_idr: 11_830_000,
+  stage: 'contacted',
+  created_at: '2026-11-03T12:42:00Z',
+  first_contacted_at: '2026-11-03T13:29:00Z',
+  closed_at: null,
+}
+
+const importJob = {
+  id: '1',
+  status: 'preview',
+  filename: 'november.csv',
+  total_rows: 214,
+  ok_rows: 203,
+  duplicate_rows: 9,
+  error_rows: 2,
+  errors: [
+    { row: 17, field: 'source', code: 'unknown_source', message: '' },
+    { row: 88, field: 'won_at', code: 'out_of_order', message: '' },
+  ],
+  errors_truncated: false,
+  created_at: '2026-12-01T03:20:00Z',
+}
+
 const shots: Shot[] = [
-  { name: 'styleguide', path: '/styleguide' },
+  {
+    name: 'styleguide',
+    path: '/styleguide',
+    prepare: (page) => page.getByRole('button', { name: 'Tampilkan konfirmasi' }).click(),
+  },
   { name: 'masuk', path: '/masuk' },
   {
     name: 'masuk-ditolak',
@@ -38,6 +76,7 @@ const shots: Shot[] = [
     },
   },
   { name: 'tidak-ada', path: '/tidak-ada' },
+  { name: 'tidak-ada-di-dalam', path: '/tidak-ada', signedIn: true },
   { name: 'ringkasan', path: '/', signedIn: true },
   {
     name: 'menu',
@@ -61,6 +100,55 @@ const shots: Shot[] = [
     broken: '/api/v1/org/members',
     prepare: (page) => page.getByRole('alert').waitFor(),
   },
+  { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
+  {
+    name: 'prospek-kosong',
+    path: '/prospek',
+    signedIn: true,
+    answers: { '/api/v1/leads': { items: [], next_cursor: null } },
+    prepare: (page) => page.getByText('Impor berkas CSV, atau').waitFor(),
+  },
+  {
+    name: 'prospek-tanpa-hasil',
+    path: '/prospek?stage=won&from=2026-11-30&to=2026-11-01',
+    signedIn: true,
+    answers: { '/api/v1/leads': { items: [], next_cursor: null } },
+    prepare: (page) => page.getByText('Kurangi saringannya').waitFor(),
+  },
+  {
+    name: 'prospek-baru',
+    path: '/prospek/baru',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByLabel('Perkiraan nilai').fill('1,5 juta')
+      await page.getByRole('button', { name: 'Simpan prospek' }).click()
+      await page.getByText('Pilih salah satu.').waitFor()
+    },
+  },
+  {
+    name: 'prospek-detail',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByLabel('Tahap berikutnya').selectOption('won')
+      await page.getByRole('button', { name: 'Pindahkan' }).click()
+      await page.getByRole('group', { name: 'Pindahkan dari' }).waitFor()
+    },
+  },
+  { name: 'sumber', path: '/sumber', signedIn: true, prepare: table },
+  {
+    name: 'impor',
+    path: '/impor',
+    signedIn: true,
+    prepare: async (page) => {
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.getByText('Belum ada yang disimpan.').waitFor()
+    },
+  },
+  { name: 'impor-selesai', path: '/impor/1', signedIn: true, prepare: table },
   {
     name: 'gagal-dimuat',
     path: '/',
@@ -73,6 +161,82 @@ const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulan
 const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
 
 const answers: Record<string, unknown> = {
+  '/api/v1/leads': {
+    items: [
+      lead,
+      {
+        ...lead,
+        id: '2',
+        contact_name: 'Ayu Anggraini Kusumawardhani',
+        source: { id: 'a1', name: 'Rekomendasi pelanggan' },
+        partner: undefined,
+        value_idr: null,
+        stage: 'new',
+        created_at: '2026-11-03T09:17:00Z',
+        first_contacted_at: null,
+      },
+      {
+        ...lead,
+        id: '3',
+        contact_name: 'Nyoman Wijaya',
+        source: { id: 'a1', name: 'WhatsApp' },
+        partner: { id: 'b2', name: 'Bangun Selaras' },
+        value_idr: 186_400_000,
+        stage: 'won',
+        created_at: '2026-10-28T02:05:00Z',
+        first_contacted_at: '2026-10-31T07:40:00Z',
+      },
+      {
+        ...lead,
+        id: '4',
+        contact_name: 'Fitri Siregar',
+        value_idr: 4_350_000,
+        stage: 'lost',
+        created_at: '2026-10-27T14:31:00Z',
+        first_contacted_at: null,
+      },
+    ],
+    next_cursor: 'lanjut',
+  },
+  [`/api/v1/leads/${lead.id}`]: {
+    lead,
+    events: [
+      {
+        id: 1,
+        stage_to: 'new',
+        occurred_at: '2026-11-03T12:42:00Z',
+        actor_kind: 'import',
+        actor_name: 'november.csv',
+        value_idr: null,
+      },
+      {
+        id: 2,
+        stage_from: 'new',
+        stage_to: 'contacted',
+        occurred_at: '2026-11-03T13:29:00Z',
+        actor_kind: 'user',
+        actor_name: 'Bagus Hidayat',
+        value_idr: 11_830_000,
+      },
+    ],
+    same_phone_leads: 2,
+  },
+  '/api/v1/sources': {
+    items: [
+      { id: 'a1', name: 'Formulir situs', kind: 'website' },
+      { id: 'a2', name: 'Iklan Instagram', kind: 'ads' },
+      { id: 'a3', name: 'Rekomendasi pelanggan', kind: 'referral' },
+      { id: 'a4', name: 'WhatsApp', kind: 'whatsapp' },
+    ],
+  },
+  '/api/v1/partners': {
+    items: [
+      { id: 'b2', name: 'Bangun Selaras', active: false },
+      { id: 'b1', name: 'Tukang Pak Darma', active: true },
+    ],
+  },
+  '/api/v1/imports': importJob,
+  '/api/v1/imports/1': { ...importJob, status: 'completed' },
   '/api/v1/auth/refresh': { access_token: `e30.${claims}.`, expires_in: 900 },
   '/api/v1/me': {
     user: sari,
@@ -83,6 +247,7 @@ const answers: Record<string, unknown> = {
       slug: 'renovasi-rapi',
       plan: 'free',
       timezone: 'Asia/Jakarta',
+      store_contact_phones: true,
     },
   },
   '/api/v1/org/members': {
@@ -102,11 +267,11 @@ const answers: Record<string, unknown> = {
   },
 }
 
-async function playApi(page: Page, { signedIn = false, broken }: Shot) {
+async function playApi(page: Page, { signedIn = false, broken, answers: own }: Shot) {
   await page.route('**/api/v1/**', (route) => {
     const { pathname } = new URL(route.request().url())
     if (pathname === broken) return route.fulfill({ status: 500, body: '' })
-    const answer = answers[pathname]
+    const answer = own?.[pathname] ?? answers[pathname]
     return signedIn && answer !== undefined
       ? route.fulfill({ json: answer })
       : route.fulfill({

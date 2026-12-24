@@ -9,8 +9,18 @@ type (
 	OrgID     uuid.UUID
 	UserID    uuid.UUID
 	SessionID uuid.UUID
+	SourceID  uuid.UUID
+	PartnerID uuid.UUID
+	LeadID    uuid.UUID
+	APIKeyID  uuid.UUID
+	ImportID  uuid.UUID
 )
 
 func (id OrgID) String() string     { return uuid.UUID(id).String() }
 func (id UserID) String() string    { return uuid.UUID(id).String() }
 func (id SessionID) String() string { return uuid.UUID(id).String() }
+func (id SourceID) String() string  { return uuid.UUID(id).String() }
+func (id PartnerID) String() string { return uuid.UUID(id).String() }
+func (id LeadID) String() string    { return uuid.UUID(id).String() }
+func (id APIKeyID) String() string  { return uuid.UUID(id).String() }
+func (id ImportID) String() string  { return uuid.UUID(id).String() }

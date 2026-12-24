@@ -23,6 +23,18 @@ sql:
               pointer: true
           - db_type: uuid
             go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - db_type: date
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true
           - column: organizations.id
             go_type: &org_id github.com/alterbeken/corong/api/internal/domain.OrgID
           - column: memberships.org_id
@@ -41,3 +53,55 @@ sql:
             go_type: *session_id
           - column: memberships.role
             go_type: github.com/alterbeken/corong/api/internal/domain.Role
+          - column: sources.org_id
+            go_type: *org_id
+          - column: partners.org_id
+            go_type: *org_id
+          - column: leads.org_id
+            go_type: *org_id
+          - column: lead_events.org_id
+            go_type: *org_id
+          - column: audit_log.org_id
+            go_type: *org_id
+          - column: api_keys.org_id
+            go_type: *org_id
+          - column: idempotency_keys.org_id
+            go_type: *org_id
+          - column: import_jobs.org_id
+            go_type: *org_id
+          - column: audit_log.actor_user_id
+            go_type: *user_id
+          - column: api_keys.created_by
+            go_type: *user_id
+          - column: import_jobs.created_by
+            go_type: *user_id
+          - column: sources.id
+            go_type: &source_id github.com/alterbeken/corong/api/internal/domain.SourceID
+          - column: leads.source_id
+            go_type: *source_id
+          - column: partners.id
+            go_type: github.com/alterbeken/corong/api/internal/domain.PartnerID
+          - column: leads.partner_id
+            nullable: true
+            go_type:
+              import: github.com/alterbeken/corong/api/internal/domain
+              type: PartnerID
+              pointer: true
+          - column: leads.id
+            go_type: &lead_id github.com/alterbeken/corong/api/internal/domain.LeadID
+          - column: lead_events.lead_id
+            go_type: *lead_id
+          - column: api_keys.id
+            go_type: github.com/alterbeken/corong/api/internal/domain.APIKeyID
+          - column: import_jobs.id
+            go_type: github.com/alterbeken/corong/api/internal/domain.ImportID
+          - column: leads.current_stage
+            go_type: &stage github.com/alterbeken/corong/api/internal/domain.Stage
+          - column: lead_events.stage_to
+            go_type: *stage
+          - column: lead_events.stage_from
+            nullable: true
+            go_type:
+              import: github.com/alterbeken/corong/api/internal/domain
+              type: Stage
+              pointer: true

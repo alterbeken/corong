@@ -1,0 +1,184 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { sessionHeader } from '../../lib/api/session'
+import { t } from '../../lib/i18n'
+import { FakeApi, owner, problem } from '../../test/fakeApi'
+import { renderApp } from '../../test/renderApp'
+import { apiUrl, server } from '../../test/server'
+import { fileProblem, reportCsv } from './problems'
+import type { ImportJob } from './queries'
+
+let fake: FakeApi
+let sent: { dryRun: string | null; page: string | null }[]
+
+const importsUrl = apiUrl('/api/v1/imports')
+const id = '0197a1c0-0000-7000-8000-0000000000d1'
+const preview: ImportJob = {
+  status: 'preview',
+  filename: 'november.csv',
+  total_rows: 214,
+  ok_rows: 203,
+  duplicate_rows: 9,
+  error_rows: 2,
+  errors: [
+    { row: 17, field: 'source', code: 'unknown_source', message: '' },
+    { row: 88, field: 'won_at', code: 'out_of_order', message: '' },
+  ],
+  errors_truncated: false,
+}
+const done: ImportJob = { ...preview, id, status: 'completed', created_at: '2026-12-01T03:20:00Z' }
+
+// Vitest cannot send a file made by jsdom, so a simpler kind of form stands in
+// here. What the file turns into is up to the browser.
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+beforeEach(() => {
+  vi.stubGlobal('FormData', URLSearchParams)
+  localStorage.clear()
+  sent = []
+  fake = new FakeApi()
+  server.use(
+    ...fake.handlers,
+    http.post(importsUrl, ({ request }) => {
+      const dryRun = new URL(request.url).searchParams.get('dry_run')
+      sent.push({
+        dryRun,
+        page: request.headers.get(sessionHeader),
+      })
+      return dryRun === 'true'
+        ? HttpResponse.json(preview)
+        : HttpResponse.json(done, { status: 201 })
+    }),
+  )
+})
+
+async function choose() {
+  const input = await screen.findByLabelText(t('import.file'))
+  fireEvent.change(input, { target: { files: [new File(['a,b'], 'november.csv')] } })
+}
+const click = (name: string) => {
+  fireEvent.click(screen.getByRole('button', { name }))
+}
+
+describe('import', () => {
+  it('shows what would happen before it saves anything', async () => {
+    fake.signedInBefore()
+    const { address, session } = renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+
+    expect(await screen.findByText(t('import.previewNote'))).toBeInTheDocument()
+    expect(screen.getByText(t('problem.unknown_source'))).toBeInTheDocument()
+    const page = session.id()
+    expect(sent).toEqual([{ dryRun: 'true', page }])
+
+    click('Impor 203 prospek')
+    await screen.findByRole('heading', { level: 1, name: t('import.done') })
+    expect(address()).toBe(`/impor/${id}`)
+    expect(screen.getByText('november.csv, 1 Des 2026, 10.20')).toBeInTheDocument()
+    expect(sent[1]).toEqual({ dryRun: 'false', page })
+  })
+
+  it('forgets the preview when another file is chosen', async () => {
+    fake.signedInBefore()
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    await screen.findByText(t('import.previewNote'))
+    await choose()
+    await waitFor(() => {
+      expect(screen.queryByText(t('import.previewNote'))).not.toBeInTheDocument()
+    })
+  })
+
+  it('wants a file', async () => {
+    fake.signedInBefore()
+    renderApp('/impor')
+    fireEvent.click(await screen.findByRole('button', { name: t('import.check') }))
+    expect(await screen.findByText(t('file.required'))).toBeInTheDocument()
+    expect(screen.getByLabelText(t('import.file'))).toHaveFocus()
+    expect(sent).toEqual([])
+  })
+
+  it('names the columns that are missing', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(importsUrl, () =>
+        problem(422, [
+          { field: 'created_at', code: 'missing_column', message: '' },
+          { field: 'source', code: 'missing_column', message: '' },
+        ]),
+      ),
+    )
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    await waitFor(() => {
+      expect(screen.getByLabelText(t('import.file'))).toHaveAccessibleDescription(
+        'Kolom ini tidak ditemukan: created_at, source.',
+      )
+    })
+  })
+
+  it('refuses the same file twice', async () => {
+    fake.signedInBefore()
+    server.use(http.post(importsUrl, () => problem(409)))
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('import.repeated'))
+  })
+
+  it('does not blame a file whose leads are all known', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(importsUrl, () =>
+        HttpResponse.json({ ...preview, ok_rows: 0, error_rows: 0, errors: [] }),
+      ),
+    )
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    expect(await screen.findByText(t('import.allKnown'))).toBeInTheDocument()
+  })
+
+  it('shows a failed import next to its button', async () => {
+    fake.signedInBefore()
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    server.use(http.post(importsUrl, () => problem(500)))
+    fireEvent.click(run)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(t('failure.server'))
+    expect(alert.parentElement).toBe(run.parentElement)
+  })
+
+  it('is not for viewers', async () => {
+    fake.signedInBefore({ ...owner, role: 'viewer' })
+    renderApp('/impor')
+    expect(await screen.findByText(t('import.forbidden'))).toBeInTheDocument()
+    expect(screen.queryByLabelText(t('import.file'))).not.toBeInTheDocument()
+  })
+})
+
+describe('messages', () => {
+  it('writes a report a spreadsheet can open', () => {
+    expect(reportCsv(preview.errors)).toBe(
+      '\ufeff"Baris ke-";"Kolom";"Masalah"\r\n' +
+        '17;"source";"Sumber dengan nama ini belum ada."\r\n' +
+        '88;"won_at";"Lebih awal dari tahap sebelumnya."\r\n',
+    )
+  })
+
+  it('knows nothing about other objections', () => {
+    expect(fileProblem([])).toBeUndefined()
+    expect(fileProblem([{ field: 'file', code: 'no_rows' }])).toBe(t('file.no_rows'))
+  })
+})

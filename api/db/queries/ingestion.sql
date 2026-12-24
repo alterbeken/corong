@@ -1,0 +1,50 @@
+-- name: ListAPIKeys :many
+SELECT * FROM api_keys WHERE org_id = $1 ORDER BY created_at DESC, id DESC;
+
+-- name: CreateAPIKey :one
+INSERT INTO api_keys (org_id, id, name, key_prefix, key_hash, require_signature, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING *;
+
+-- name: RevokeAPIKey :execrows
+UPDATE api_keys SET revoked_at = @revoked_at::timestamptz
+WHERE org_id = @org_id AND id = @id AND revoked_at IS NULL;
+
+-- name: GetAPIKeyByPrefix :one
+-- Runs before the organization is known: the key is what tells it.
+SELECT * FROM api_keys WHERE key_prefix = $1;
+
+-- name: TouchAPIKey :exec
+-- At most one write a minute per key, however often it is used.
+UPDATE api_keys SET last_used_at = @used_at::timestamptz
+WHERE org_id = @org_id AND id = @id
+  AND (last_used_at IS NULL OR last_used_at < @unless_after::timestamptz);
+
+-- name: ClaimIdempotencyKey :execrows
+-- Waits for another request that is using the same key right now. No row means
+-- the key was used before.
+INSERT INTO idempotency_keys (org_id, key, request_hash, created_at)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (org_id, key) DO NOTHING;
+
+-- name: GetIdempotencyKey :one
+SELECT * FROM idempotency_keys WHERE org_id = $1 AND key = $2;
+
+-- name: SaveIdempotentResponse :exec
+UPDATE idempotency_keys SET response_body = @response_body
+WHERE org_id = @org_id AND key = @key;
+
+-- name: CreateImportJob :one
+INSERT INTO import_jobs (org_id, id, filename, file_hash, total_rows, ok_rows, duplicate_rows, error_rows,
+                         errors, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING *;
+
+-- name: GetImportJob :one
+SELECT * FROM import_jobs WHERE org_id = $1 AND id = $2;
+
+-- name: FileWasImported :one
+SELECT EXISTS (SELECT 1 FROM import_jobs WHERE org_id = $1 AND file_hash = $2 AND ok_rows > 0);
+
+-- name: ListExistingExternalIDs :many
+SELECT external_id::text FROM leads WHERE org_id = @org_id AND external_id = ANY(@external_ids::text[]);
