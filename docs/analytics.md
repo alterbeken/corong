@@ -94,6 +94,24 @@ days. A day is 24 hours counted from when each lead came in. `count` is the
 number so far. `share` stays `null` until the last moment of the week is that many
 days ago, because a young week would look worse than it is.
 
+## On the pages
+
+- The period, source and partner are in the address, with the names the API uses.
+  Without `from` and `to` a report is about the last 30 days including today, in
+  the organization's timezone. Such an address shows other days tomorrow. For a link
+  that always shows the same days, pick them.
+- Every number is compared with as many days right before the period. Counts and
+  revenue change by percent, rates by percentage points, and the time to contact by
+  minutes, hours or days. A change that rounds to zero is not called better or worse.
+- The leads of the previous period have had more time to be won. In a recent period
+  the win rate, the qualified rate and the revenue are therefore nearly always lower,
+  also when nothing got worse. The overview says so below the numbers.
+- The chart has a point per day up to 92 days, and per month above that. The first
+  and last month are cut to the period.
+- "Penurunan terbesar" in the funnel is the step that loses the largest share of the
+  leads that got there, not the largest number. By number the first steps would win
+  nearly every time.
+
 ## A known gap
 
 Where the clocks go back at midnight, 0:00 happens twice that day, and the
