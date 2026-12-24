@@ -66,4 +66,30 @@ func overviewBody(from, to openapi_types.Date, n queries.OverviewRow) oapi.Overv
 	}
 }
 
+func (h Analytics) GetFunnel(ctx context.Context, req oapi.GetFunnelRequestObject) (oapi.GetFunnelResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	report, err := h.analytics.Funnel(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, funnelBody)
+	return oapi.GetFunnel200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func funnelBody(from, to openapi_types.Date, rows []queries.FunnelRow) oapi.Funnel {
+	body := oapi.Funnel{From: from, To: to, Stages: make([]oapi.FunnelStage, len(rows))}
+	for i, r := range rows {
+		body.Lost += r.LostHere
+		body.Stages[i] = oapi.FunnelStage{
+			Stage: oapi.FunnelStageStage(r.Stage), Reached: r.Reached, LostHere: r.LostHere, OpenHere: r.OpenHere,
+			FromPrevious: domain.Ratio(r.Reached, r.ReachedBefore), FromFirst: domain.Ratio(r.Reached, r.Entered),
+		}
+	}
+	return body
+}
+
 func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }

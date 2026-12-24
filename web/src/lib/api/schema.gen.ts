@@ -507,6 +507,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/funnel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How far leads got, and where they stopped
+         * @description Counts how far each lead got. A lead that skipped a stage counts as having
+         *     passed it, and a lost lead counts up to the stage it was lost from.
+         */
+        get: operations["getFunnel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -935,6 +956,67 @@ export interface components {
              * @example 4500
              */
             median_seconds_to_contact: number | null;
+        };
+        FunnelReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Funnel"];
+            previous?: components["schemas"]["Funnel"];
+        };
+        Funnel: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            /**
+             * Format: int64
+             * @example 2
+             */
+            lost: number;
+            stages: components["schemas"]["FunnelStage"][];
+        };
+        FunnelStage: {
+            /** @enum {string} */
+            stage: "new" | "contacted" | "qualified" | "proposal" | "won";
+            /**
+             * Format: int64
+             * @description Leads that got at least this far.
+             * @example 6
+             */
+            reached: number;
+            /**
+             * Format: double
+             * @description reached / reached of the stage before. Null for the first stage.
+             * @example 0.75
+             */
+            from_previous: number | null;
+            /**
+             * Format: double
+             * @description reached / all leads of the period
+             * @example 0.75
+             */
+            from_first: number | null;
+            /**
+             * Format: int64
+             * @description Leads that were lost and got no further than this.
+             * @example 0
+             */
+            lost_here: number;
+            /**
+             * Format: int64
+             * @description Leads that are in this stage now. Always 0 for won.
+             * @example 1
+             */
+            open_here: number;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -1805,6 +1887,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OverviewReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getFunnel: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FunnelReport"];
                 };
             };
             400: components["responses"]["Problem"];

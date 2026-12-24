@@ -17,6 +17,7 @@ const analyticsPath = "/api/v1/analytics/"
 // Every report with the parameters it cannot do without, except the period.
 var reports = []string{
 	"overview?",
+	"funnel?",
 }
 
 // Twelve leads in Jakarta time. The period of most tests is 9 to 22 March 2026,
@@ -201,4 +202,46 @@ func TestPostgresReportsOnADayTheClocksChange(t *testing.T) {
 
 	const sunday = "from=2026-03-08&to=2026-03-08"
 	assert.Equal(t, 2.0, report("overview?" + sunday)["leads"])
+}
+
+// column lists one field of every item.
+func column(items any, name string) []any {
+	var values []any
+	for _, item := range items.([]any) {
+		values = append(values, item.(fields)[name])
+	}
+	return values
+}
+
+func TestPostgresFunnel(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+
+	stage := func(name string, reached float64, fromPrevious any, fromFirst, lost, open float64) any {
+		return fields{"stage": name, "reached": reached, "from_previous": fromPrevious, "from_first": fromFirst, "lost_here": lost, "open_here": open}
+	}
+	report := a.report("funnel?" + comparison)
+	// Where each lead stopped: new L5 (lost) and L7, contacted L4, qualified L8,
+	// proposal L2 (lost), won L1, L3 and L6. Adding up from the end: 3, then 4, 5,
+	// 6 and 8. L2 skipped qualified, L3 and L6 skipped two stages, and they still
+	// count there.
+	assert.Equal(t, fields{"from": "2026-03-09", "to": "2026-03-22", "lost": 2.0, "stages": []any{
+		stage("new", 8, nil, 1, 1, 1),
+		stage("contacted", 6, 6.0/8, 6.0/8, 0, 1),
+		stage("qualified", 5, 5.0/6, 5.0/8, 0, 1),
+		stage("proposal", 4, 4.0/5, 4.0/8, 1, 0),
+		stage("won", 3, 3.0/4, 3.0/8, 0, 0),
+	}}, report["current"])
+	// new P3, contacted P2 (lost), qualified P4, won P1.
+	assert.Equal(t, fields{"from": "2026-02-23", "to": "2026-03-08", "lost": 1.0, "stages": []any{
+		stage("new", 4, nil, 1, 0, 1),
+		stage("contacted", 3, 3.0/4, 3.0/4, 1, 0),
+		stage("qualified", 2, 2.0/3, 2.0/4, 0, 1),
+		stage("proposal", 1, 1.0/2, 1.0/4, 0, 0),
+		stage("won", 1, 1.0/1, 1.0/4, 0, 0),
+	}}, report["previous"])
+
+	empty := a.report("funnel?from=2026-03-13&to=2026-03-13")["current"].(fields)["stages"]
+	assert.Equal(t, []any{0.0, 0.0, 0.0, 0.0, 0.0}, column(empty, "reached"))
+	assert.Equal(t, []any{nil, nil, nil, nil, nil}, column(empty, "from_first"))
 }

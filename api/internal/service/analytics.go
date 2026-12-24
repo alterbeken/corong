@@ -120,3 +120,18 @@ func (s *Analytics) Overview(ctx context.Context, actor domain.Actor, f ReportFi
 	return split(w, rows, func(r queries.OverviewRow) bool { return r.IsCurrent },
 		func(period []queries.OverviewRow) queries.OverviewRow { return period[0] }), nil
 }
+
+func (s *Analytics) Funnel(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]queries.FunnelRow], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]queries.FunnelRow]{}, err
+	}
+	rows, err := s.store.Funnel(ctx, queries.FunnelParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+	})
+	if err != nil {
+		return Report[[]queries.FunnelRow]{}, fmt.Errorf("funnel: %w", err)
+	}
+	return split(w, rows, func(r queries.FunnelRow) bool { return r.IsCurrent },
+		func(period []queries.FunnelRow) []queries.FunnelRow { return period }), nil
+}
