@@ -99,8 +99,14 @@ days ago, because a young week would look worse than it is.
 Where the clocks go back at midnight, 0:00 happens twice that day, and the
 reports start the day at the second one. A period that begins or ends on such a
 day misses an hour of leads or has one too many. The filter on the list of leads
-does the same. Since 2025 this happens only in the Azores and in Havana, one day a
-year, and never in Indonesia, which does not change its clocks.
+does the same.
+
+I went through every timezone in the Postgres image (tzdata 2026f) from 2020 to
+2037. From 2024 on this happens only in the Azores and in Havana, on at most one
+day a year. In the years before there are a few more, such as Amman and Gaza until
+2021 and Scoresbysund until 2023. Governments change these rules, sometimes at
+short notice: in that data Cuba does not turn its clocks back in 2026. Indonesia
+does not change its clocks, so it never happens there.
 
 ## Two decisions behind the queries
 
