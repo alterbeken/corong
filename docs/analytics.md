@@ -106,9 +106,8 @@ days ago, because a young week would look worse than it is.
 - The leads of the previous period have had more time to be won. In a recent period
   the win rate, the qualified rate and the revenue are therefore nearly always lower,
   also when nothing got worse. Until 30 days after the last day of the period, changes
-  of a percentage are therefore shown without a color and not called better or worse, in
-  both directions. Counts, revenue and times keep theirs. A red revenue in a recent
-  period can therefore still only mean that its leads are open.
+  of a percentage or of the revenue are therefore shown without a color and not called
+  better or worse, in both directions. Counts and times keep theirs.
 - The chart has a point per day up to 92 days, and per month above that. The first
   and last month are cut to the period.
 - A period ends today at the latest. Days to come would count as days without leads.

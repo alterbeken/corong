@@ -30,10 +30,13 @@ describe('difference with the previous period', () => {
     expect(difference('wait', 2700, 2710)).toEqual({ text: '0 menit', direction: 'same' })
   })
 
-  it('does not judge the rates of a young period, in either direction', () => {
+  it('does not judge the rates and revenue of a young period, in either direction', () => {
     expect(difference('rate', 0.184, 0.228, true)).toEqual({ text: '\u22124,4 poin' })
     expect(difference('rate', 0.228, 0.184, true)).toEqual({ text: '+4,4 poin' })
     expect(difference('rate', 0.184, 0.184, true)?.direction).toBe('same')
+    expect(difference('rupiah', 9_000_000, 12_000_000, true)).toEqual({ text: '\u221225,0%' })
+    expect(difference('rupiah', 12_000_000, 9_000_000, true)).toEqual({ text: '+33,3%' })
+    expect(difference('rupiah', 9_000_000, 9_000_000, true)?.direction).toBe('same')
     expect(difference('count', 12, 24, true)?.direction).toBe('worse')
     expect(difference('wait', 60, 600, true)?.direction).toBe('better')
   })
