@@ -26,7 +26,7 @@ interface Figure {
 
 const figures: Figure[] = [
   { id: 'leads', header: t('leads.title'), kind: 'count', bar: true },
-  { id: 'win_rate', header: t('metric.win_rate'), kind: 'rate', bar: true },
+  { id: 'win_rate', header: t('speed.winRate'), kind: 'rate', bar: true },
   { id: 'closed_win_rate', header: t('metric.closed_win_rate'), kind: 'rate' },
   { id: 'revenue_idr', header: t('comparison.revenue'), kind: 'rupiah' },
   {
@@ -62,11 +62,24 @@ interface CellProps {
   young: boolean
 }
 
+// What the previous period had, when there is no change to give.
+function previously(value: number | null, before: number | null, write: (value: number) => string) {
+  if (before !== null) return t('kpi.before', { value: write(before) })
+  return value === null ? undefined : t('kpi.nothingBefore')
+}
+
 function FigureCell({ figure: { id, kind, bar }, item, before, highest, young }: CellProps) {
   const value = item[id]
   // The unit is in the header.
   const write = kind === 'rupiah' ? formatNumber : formats[kind]
   const change = before && difference(kind, value, before[id], young)
+  // Without any leads before, saying so once per row is enough.
+  const note =
+    before === undefined
+      ? id === 'leads'
+        ? t('kpi.before', { value: formatNumber(0) })
+        : undefined
+      : previously(value, before[id], write)
   return (
     <div>
       <div className="flex items-center justify-end gap-3">
@@ -87,9 +100,7 @@ function FigureCell({ figure: { id, kind, bar }, item, before, highest, young }:
           <Change value={change.text} direction={change.direction} />
         </div>
       )}
-      {before === undefined && id === 'leads' && (
-        <div className="text-label">{t('kpi.before', { value: formatNumber(0) })}</div>
-      )}
+      {change === undefined && note !== undefined && <div className="text-label">{note}</div>}
     </div>
   )
 }
@@ -115,7 +126,7 @@ export function BreakdownSection({
   sortName,
   nameless,
 }: BreakdownSectionProps) {
-  const { filters, setParams, today } = useReportFilters()
+  const { filters, changeParams, today } = useReportFilters()
   const { data } = query
   const { items, sort, showSort, sortOf } = useSortedItems(data?.current.items, sortName)
   const titleId = useId()
@@ -125,12 +136,13 @@ export function BreakdownSection({
   // A click in one table loads the other one again. It keeps its height
   // meanwhile, so the clicked row stays where it is.
   const content = useRef<HTMLDivElement>(null)
-  const height = useRef(256)
+  const height = useRef(0)
   useLayoutEffect(() => {
     const box = content.current
     if (box === null) return
-    if (query.isPending) box.style.minHeight = `${String(height.current)}px`
-    else {
+    if (query.isPending) {
+      if (height.current > 0) box.style.minHeight = `${String(height.current)}px`
+    } else {
       box.style.minHeight = ''
       height.current = box.offsetHeight
     }
@@ -166,7 +178,11 @@ export function BreakdownSection({
       <h2 id={titleId} className="text-title font-semibold">
         {title}
       </h2>
-      <div ref={content} className="flex flex-col items-start gap-4 *:w-full">
+      <div
+        ref={content}
+        // The first time about as high as four rows, which are cards on phones.
+        className={`flex flex-col items-start gap-4 *:w-full ${data === undefined && query.errorUpdateCount === 0 ? 'min-h-64 max-sm:min-h-250' : ''}`}
+      >
         {data === undefined ? (
           <QueryFallback query={query} loading={loading} />
         ) : items.length === 0 ? (
@@ -195,7 +211,7 @@ export function BreakdownSection({
                 canPick: ({ id }) => id !== null,
                 onPick: ({ id }) => {
                   const next = id === null || id === filters[filter] ? '' : id
-                  setParams((current) => withFilter(current, filter, next), { replace: true })
+                  changeParams((current) => withFilter(current, filter, next))
                 },
               }}
             />

@@ -18,6 +18,10 @@ export function ComparisonPage({ api }: { api: Api }) {
   // left, and nothing to compare it with.
   const sources = useQuery(breakdownQuery(api, { ...period, partner_id }, 'source'))
   const partners = useQuery(breakdownQuery(api, { ...period, source_id }, 'partner'))
+  // Also while trying again, so the retry buttons stay where they are.
+  const failed = [sources, partners].every(
+    ({ data, errorUpdateCount }) => data === undefined && errorUpdateCount > 0,
+  )
   const nothing = [sources, partners].every(({ data }) => data?.current.items.length === 0)
 
   return (
@@ -28,7 +32,7 @@ export function ComparisonPage({ api }: { api: Api }) {
         <NoLeads />
       ) : (
         <>
-          <p className="max-w-prose">{t('comparison.intro')}</p>
+          {!failed && <p className="max-w-prose">{t('comparison.intro')}</p>}
           <BreakdownSection
             title={t('sources.title')}
             caption={t('comparison.caption', { what: t('comparison.source') })}
@@ -47,10 +51,12 @@ export function ComparisonPage({ api }: { api: Api }) {
             sortName="sort_partner"
             nameless={t('newLead.noPartner')}
           />
-          <p className="max-w-prose text-label text-karbon">
-            {t(isYoung(filters, today) ? 'report.youngNote' : 'report.openNote')}{' '}
-            {t('comparison.note')}
-          </p>
+          {!failed && (
+            <p className="max-w-prose text-label text-karbon">
+              {t(isYoung(filters, today) ? 'report.youngNote' : 'report.openNote')}{' '}
+              {t('comparison.note')}
+            </p>
+          )}
         </>
       )}
     </>

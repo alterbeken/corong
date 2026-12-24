@@ -62,7 +62,7 @@ const nothing = ({ current, previous }: TimeseriesReport, metric: Metric) => {
 }
 
 export function TrendPanel({ api }: { api: Api }) {
-  const { filters, params, setParams, today } = useReportFilters()
+  const { filters, params, changeParams, today } = useReportFilters()
   const metric = readMetric(params)
   const granularity = granularityOf(filters)
   const query = useQuery(timeseriesQuery(api, filters, metric))
@@ -106,7 +106,7 @@ export function TrendPanel({ api }: { api: Api }) {
             value={metric}
             onChange={({ target }) => {
               const chosen = target.value === 'leads' ? '' : target.value
-              setParams((current) => withFilter(current, 'metric', chosen), { replace: true })
+              changeParams((current) => withFilter(current, 'metric', chosen))
             }}
           />
         </div>
