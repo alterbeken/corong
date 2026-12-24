@@ -104,6 +104,8 @@ ORDER BY is_current DESC, position;
 -- How do the numbers move from day to day, week to week or month to month? Days
 -- are those of the organization, weeks start on Monday, and a bucket without
 -- leads is there with zeros. The first and last bucket are cut to the period.
+-- qualified only means something with with_qualified, because reading the events
+-- takes longer than all the rest.
 WITH periods AS (
     SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
     UNION ALL
@@ -118,7 +120,7 @@ WITH periods AS (
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr
     FROM leads l
-    LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+    LEFT JOIN lead_events e ON @with_qualified::boolean AND e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
     WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
       AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
       AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))

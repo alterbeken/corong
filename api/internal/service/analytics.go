@@ -161,12 +161,11 @@ func (s *Analytics) Timeseries(ctx context.Context, actor domain.Actor, f Report
 	if err != nil {
 		return Report[[]Bucket]{}, err
 	}
-	params := queries.TimeseriesCountsParams{
-		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
-		FirstDay: w.firstDay, FromDate: w.from, ToDate: w.to, Timezone: w.Timezone, Granularity: granularity,
-	}
 	if metric == MetricMedianWait {
-		rows, err := s.store.TimeseriesWait(ctx, queries.TimeseriesWaitParams(params))
+		rows, err := s.store.TimeseriesWait(ctx, queries.TimeseriesWaitParams{
+			OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+			FirstDay: w.firstDay, FromDate: w.from, ToDate: w.to, Timezone: w.Timezone, Granularity: granularity,
+		})
 		if err != nil {
 			return Report[[]Bucket]{}, fmt.Errorf("timeseries of the time to contact: %w", err)
 		}
@@ -179,7 +178,11 @@ func (s *Analytics) Timeseries(ctx context.Context, actor domain.Actor, f Report
 				return buckets
 			}), nil
 	}
-	rows, err := s.store.TimeseriesCounts(ctx, params)
+	rows, err := s.store.TimeseriesCounts(ctx, queries.TimeseriesCountsParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+		FirstDay: w.firstDay, FromDate: w.from, ToDate: w.to, Timezone: w.Timezone, Granularity: granularity,
+		WithQualified: metric == MetricQualifiedRate,
+	})
 	if err != nil {
 		return Report[[]Bucket]{}, fmt.Errorf("timeseries: %w", err)
 	}

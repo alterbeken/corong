@@ -733,10 +733,10 @@ WITH periods AS (
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr
     FROM leads l
-    LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
-    WHERE l.org_id = $7 AND l.created_at >= $8 AND l.created_at < $9
-      AND ($10::uuid IS NULL OR l.source_id = $10)
-      AND ($11::uuid IS NULL OR l.partner_id = $11)
+    LEFT JOIN lead_events e ON $7::boolean AND e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+    WHERE l.org_id = $8 AND l.created_at >= $9 AND l.created_at < $10
+      AND ($11::uuid IS NULL OR l.source_id = $11)
+      AND ($12::uuid IS NULL OR l.partner_id = $12)
     GROUP BY 1, 2
 )
 SELECT p.is_current::bool AS is_current,
@@ -756,17 +756,18 @@ ORDER BY p.is_current DESC, starts
 `
 
 type TimeseriesCountsParams struct {
-	Granularity string
-	FromDate    time.Time
-	ToDate      time.Time
-	FirstDay    time.Time
-	CurrentFrom time.Time
-	Timezone    string
-	OrgID       domain.OrgID
-	ScanFrom    time.Time
-	ScanTo      time.Time
-	SourceID    *uuid.UUID
-	PartnerID   *uuid.UUID
+	Granularity   string
+	FromDate      time.Time
+	ToDate        time.Time
+	FirstDay      time.Time
+	CurrentFrom   time.Time
+	Timezone      string
+	WithQualified bool
+	OrgID         domain.OrgID
+	ScanFrom      time.Time
+	ScanTo        time.Time
+	SourceID      *uuid.UUID
+	PartnerID     *uuid.UUID
 }
 
 type TimeseriesCountsRow struct {
@@ -783,6 +784,8 @@ type TimeseriesCountsRow struct {
 // How do the numbers move from day to day, week to week or month to month? Days
 // are those of the organization, weeks start on Monday, and a bucket without
 // leads is there with zeros. The first and last bucket are cut to the period.
+// qualified only means something with with_qualified, because reading the events
+// takes longer than all the rest.
 func (q *Queries) TimeseriesCounts(ctx context.Context, arg TimeseriesCountsParams) ([]TimeseriesCountsRow, error) {
 	rows, err := q.db.Query(ctx, timeseriesCounts,
 		arg.Granularity,
@@ -791,6 +794,7 @@ func (q *Queries) TimeseriesCounts(ctx context.Context, arg TimeseriesCountsPara
 		arg.FirstDay,
 		arg.CurrentFrom,
 		arg.Timezone,
+		arg.WithQualified,
 		arg.OrgID,
 		arg.ScanFrom,
 		arg.ScanTo,

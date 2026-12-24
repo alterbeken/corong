@@ -43,3 +43,18 @@ p50 / p95 in ms, before with 50 requests and after with 10:
 | heatmap | 90 days | compared | 239 / 328 | 72 / 162 |
 | heatmap | 18 months | no filter | 646 / 699 | 216 / 505 |
 | heatmap | 18 months | compared | 783 / 1162 | 254 / 455 |
+
+**2. Time series: read the events only when they are needed.** Only `qualified_rate`
+needs to know where lost leads were lost. The other metrics no longer read
+`lead_events` at all.
+
+Before with 50 requests, after with 10:
+
+| Report | Period | Filter | Before | After |
+| --- | --- | --- | --- | --- |
+| timeseries-leads | 30 days | no filter | 506 / 1032 | 57 / 161 |
+| timeseries-leads | 30 days | compared | 512 / 735 | 150 / 241 |
+| timeseries-leads | 90 days | no filter | 833 / 1380 | 147 / 236 |
+| timeseries-leads | 90 days | compared | 921 / 1397 | 374 / 658 |
+| timeseries-leads | 18 months | no filter | 2215 / 7082 | 993 / 1648 |
+| timeseries-leads | 18 months | compared | 2051 / 2837 | 1257 / 2345 |
