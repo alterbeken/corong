@@ -598,6 +598,9 @@ paths:
         organization's timezone.
         
         A file that added leads before gives a 409.
+        
+        Two imports can run at a time, previews included, for all organizations
+        together. Another one gives a 503 with Retry-After, and nothing was saved.
       tags: [imports]
       parameters:
         - $ref: "#/components/parameters/DryRun"
@@ -637,6 +640,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/v1/imports/template.csv:
     get:
       operationId: getImportTemplate
@@ -844,6 +849,17 @@ components:
             $ref: "#/components/schemas/AccessToken"
     Problem:
       description: The request was refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    Busy:
+      description: Too much is running already. Nothing was changed.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds to wait before trying again.
       content:
         application/problem+json:
           schema:

@@ -22,11 +22,20 @@ const (
 	// every row, and the first thousand show it.
 	reportedRows   = 1000
 	maxFilenameLen = 255
+	// An import holds a database connection for its whole transaction. All
+	// organizations share the pool, so this counts for all of them together.
+	maxImports = 2
 )
 
-type Imports struct{ LeadsConfig }
+type Imports struct {
+	LeadsConfig
+	// Full when no more imports may start.
+	running chan struct{}
+}
 
-func NewImports(cfg LeadsConfig) *Imports { return &Imports{cfg} }
+func NewImports(cfg LeadsConfig) *Imports {
+	return &Imports{LeadsConfig: cfg, running: make(chan struct{}, maxImports)}
+}
 
 type ImportError struct {
 	Row     int    `json:"row"`
@@ -47,10 +56,17 @@ type ImportReport struct {
 func (r ImportReport) Truncated() bool { return r.Failed > reportedRows }
 
 // Run imports a CSV file, or only says what would happen. Rows without a
-// problem are added in one transaction and the others are reported.
+// problem are added in one transaction and the others are reported. Previews
+// count towards maxImports as well, they parse the same file.
 func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, content []byte, dryRun bool) (ImportReport, error) {
 	if err := actor.Require(domain.PermImport); err != nil {
 		return ImportReport{}, err
+	}
+	select {
+	case s.running <- struct{}{}:
+		defer func() { <-s.running }()
+	default:
+		return ImportReport{}, domain.ErrTooManyImports
 	}
 	id := domain.ImportID(s.NewID())
 	hash := sha256.Sum256(content)

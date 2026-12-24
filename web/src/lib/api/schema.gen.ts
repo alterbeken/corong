@@ -433,6 +433,9 @@ export interface paths {
          *     organization's timezone.
          *
          *     A file that added leads before gives a 409.
+         *
+         *     Two imports can run at a time, previews included, for all organizations
+         *     together. Another one gives a 503 with Retry-After, and nothing was saved.
          */
         post: operations["createImport"];
         delete?: never;
@@ -863,6 +866,17 @@ export interface components {
         /** @description The request was refused. */
         Problem: {
             headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description Too much is running already. Nothing was changed. */
+        Busy: {
+            headers: {
+                /** @description Seconds to wait before trying again. */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -1596,6 +1610,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             413: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            503: components["responses"]["Busy"];
         };
     };
     getImportTemplate: {

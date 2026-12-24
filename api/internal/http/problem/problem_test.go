@@ -26,6 +26,7 @@ func TestFromError(t *testing.T) {
 		{domain.ErrNoOrganization, http.StatusForbidden, true},
 		{domain.ErrEmailTaken, http.StatusConflict, true},
 		{fmt.Errorf("register: %w", domain.ErrEmailTaken), http.StatusConflict, true},
+		{domain.ErrTooManyImports, http.StatusServiceUnavailable, true},
 		{domain.Invalid("name", "required", "is required"), http.StatusUnprocessableEntity, true},
 		{errors.New("dial tcp 10.0.0.5:5432: refused"), http.StatusInternalServerError, false},
 	}
@@ -49,6 +50,7 @@ func TestWriteIncludesFieldsAndRequestID(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 	assert.Equal(t, "abc123", body["request_id"])
+	assert.Empty(t, rec.Header().Get("Retry-After"))
 	assert.Equal(t, []any{map[string]any{
 		"field": "password", "code": "too_short", "message": "must be at least 10 characters",
 	}}, body["errors"])
