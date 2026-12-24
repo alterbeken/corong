@@ -5,6 +5,7 @@ GOLANGCI_LINT_VERSION := v2.16.0
 GOVULNCHECK_VERSION   := v1.11.0
 GITLEAKS_VERSION      := v8.30.1
 SQLC_VERSION          := 1.31.1
+LIGHTHOUSE_VERSION    := 13.9.1
 
 GOOSE         := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
@@ -119,6 +120,12 @@ shots: ## Save screenshots of the web pages at three widths to web/.shots
 e2e: ## Run the browser tests against a running stack (make dev, or E2E_BASE_URL)
 	cd web && npx playwright install --only-shell chromium
 	cd web && npm run e2e
+
+# Takes about ten minutes. Not in CI: a shared machine gives a different score every time.
+.PHONY: lighthouse
+lighthouse: ## Measure the reports of a production build, see docs/performance.md
+	cd web && npx playwright install --only-shell chromium
+	cd web && LIGHTHOUSE_VERSION=$(LIGHTHOUSE_VERSION) node e2e/lighthouse.ts $(PAGES)
 
 .PHONY: lint
 lint: lint-api lint-web ## Lint and typecheck both sides, check formatting

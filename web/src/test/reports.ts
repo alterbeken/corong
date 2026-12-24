@@ -94,6 +94,38 @@ export const responseTimeBefore = {
   median_seconds: 38 * 60,
 }
 
+// Leads per weekday, Monday 1, and hour. What is not named has none.
+export const heatmapOf = (
+  leads: [weekday: number, hour: number, leads: number][],
+  period = november,
+): Schemas['Heatmap'] => {
+  const counts = new Map(leads.map(([weekday, hour, count]) => [weekday * 24 + hour, count]))
+  return {
+    ...period,
+    cells: Array.from({ length: 168 }, (_, index) => ({
+      weekday: Math.floor(index / 24) + 1,
+      hour: index % 24,
+      leads: counts.get(24 + index) ?? 0,
+    })),
+  }
+}
+
+// Won within 7, 14 and 30 days. The last ones are still too young when old is less
+// than three.
+export const cohort = (
+  start: string,
+  end: string,
+  leads: number,
+  won: [number, number, number],
+  old = 3,
+): Schemas['Cohort'] => {
+  const within = (index: 0 | 1 | 2) => ({
+    count: won[index],
+    share: index < old ? ratio(won[index], leads) : null,
+  })
+  return { start, end, leads, won_7d: within(0), won_14d: within(1), won_30d: within(2) }
+}
+
 type Item = Schemas['BreakdownItem']
 
 export const breakdownItem = (

@@ -19,6 +19,11 @@ export const addDays = (day: string, days: number): string =>
 export const daysFromTo = (from: string, to: string): number =>
   Math.round((Date.parse(to) - Date.parse(from)) / dayMs) + 1
 
+export const hourIn = (timeZone: string, now = new Date()): number =>
+  Number(
+    new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now),
+  )
+
 export function todayIn(timeZone: string, now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
