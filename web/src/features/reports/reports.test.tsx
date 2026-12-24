@@ -83,13 +83,22 @@ describe('overview', () => {
   it('shows every figure next to the previous period', async () => {
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347+11,2% membaik dari 312')
+    // The last 30 days: too early to say whether a rate got worse.
     expect(await figure(t('metric.win_rate'))).toBe(
-      'Menang18,4%\u22124,4 poin memburuk dari 22,8%64 dari 347',
+      'Menang18,4%\u22124,4 poin dari 22,8%64 dari 347',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama47 menit+9 menit memburuk dari 38 menit',
     )
     expect(await figure(t('metric.revenue_idr'))).toContain('3 yang menang belum diisi nilainya')
+  })
+
+  it('judges the rates of a period that ended over a month ago', async () => {
+    renderApp('/?from=2024-06-03&to=2024-06-30')
+    expect(await figure(t('metric.win_rate'))).toBe(
+      'Menang18,4%\u22124,4 poin memburuk dari 22,8%64 dari 347',
+    )
+    expect(screen.getByText(t('report.openNote'))).toBeInTheDocument()
   })
 
   it('has no rates for a period without leads', async () => {
