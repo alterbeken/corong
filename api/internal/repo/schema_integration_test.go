@@ -68,6 +68,21 @@ func TestPostgresSchemaRules(t *testing.T) {
 		require.NoError(t, pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM refresh_tokens)").Scan(&left))
 		assert.Zero(t, left)
 	})
+	t.Run("a lead is lost at most once", func(t *testing.T) {
+		source, lead := uuid.New(), uuid.New()
+		_, err := pool.Exec(ctx, "INSERT INTO sources (org_id, id, name, kind) VALUES ($1, $2, 'WhatsApp', 'whatsapp')", org, source)
+		require.NoError(t, err)
+		_, err = pool.Exec(ctx, `INSERT INTO leads (org_id, id, source_id, contact_name, current_stage, created_at, closed_at)
+			VALUES ($1, $2, $3, 'Budi', 'lost', $4, $4)`, org, lead, source, now)
+		require.NoError(t, err)
+		lose := func() error {
+			_, err := pool.Exec(ctx, `INSERT INTO lead_events (org_id, lead_id, stage_from, stage_to, occurred_at, actor_kind, actor_id)
+				VALUES ($1, $2, 'new', 'lost', $3, 'user', $4)`, org, lead, now, user)
+			return err
+		}
+		require.NoError(t, lose())
+		assertViolates(t, lose(), "lead_events_lost_idx")
+	})
 }
 
 func assertViolates(t *testing.T, err error, constraint string) {
