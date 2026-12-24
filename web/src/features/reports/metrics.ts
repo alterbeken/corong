@@ -71,7 +71,9 @@ export function difference(
     text = formatPoints(shownPoints(current, previous))
     unchanged = formatPoints(0)
   } else if (kind === 'wait') {
-    const slower = shownSeconds(current, previous)
+    // From two hours on the figures are rounded to more than a minute.
+    const alike = formatWait(current) === formatWait(previous)
+    const slower = alike ? 0 : shownSeconds(current, previous)
     text = `${slower > 0 ? '+' : ''}${formatWait(slower)}`
     unchanged = formatWait(0)
   } else {
