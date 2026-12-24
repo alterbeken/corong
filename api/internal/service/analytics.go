@@ -1,0 +1,122 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/repo"
+	"github.com/alterbeken/corong/api/internal/repo/queries"
+)
+
+// Two years, one of them a leap year. It also limits how many buckets a report
+// can have.
+const maxPeriodDays = 731
+
+// Analytics answers questions about the leads that came in during a period.
+// docs/analytics.md says how each number is counted.
+type Analytics struct {
+	store *repo.Store
+	now   func() time.Time
+}
+
+func NewAnalytics(store *repo.Store, now func() time.Time) *Analytics {
+	return &Analytics{store: store, now: now}
+}
+
+// ReportFilter picks the leads. From and To are days in the organization's
+// timezone, and both count.
+type ReportFilter struct {
+	From, To  time.Time
+	SourceID  *domain.SourceID
+	PartnerID *domain.PartnerID
+	// Compare adds the same number of days right before From.
+	Compare bool
+}
+
+// Report has the same numbers for both periods. Previous is nil unless the
+// filter asked for it.
+type Report[T any] struct {
+	Timezone string
+	Current  Section[T]
+	Previous *Section[T]
+}
+
+type Section[T any] struct {
+	From, To time.Time
+	Numbers  T
+}
+
+// window is a filter with everything the queries need to know.
+type window struct {
+	queries.GetPeriodBoundsRow
+	org      domain.OrgID
+	from, to time.Time
+	// firstDay is the first day of the previous period, or from without one.
+	firstDay          time.Time
+	sourceID, partner *uuid.UUID
+}
+
+func (s *Analytics) open(ctx context.Context, actor domain.Actor, f ReportFilter) (window, error) {
+	if err := actor.Require(domain.PermAnalyticsRead); err != nil {
+		return window{}, err
+	}
+	days := int(f.To.Sub(f.From).Hours()/24) + 1
+	switch {
+	case f.From.Year() < 2000:
+		return window{}, domain.Invalid("from", "too_old", "must not be before the year 2000")
+	case days < 1:
+		return window{}, domain.Invalid("to", "before_from", "must not be before from")
+	case days > maxPeriodDays:
+		return window{}, domain.Invalid("to", "too_long", fmt.Sprintf("must be at most %d days after from", maxPeriodDays-1))
+	}
+	w := window{
+		org: actor.OrgID, from: f.From, to: f.To, firstDay: f.From,
+		sourceID: (*uuid.UUID)(f.SourceID), partner: (*uuid.UUID)(f.PartnerID),
+	}
+	if f.Compare {
+		w.firstDay = f.From.AddDate(0, 0, -days)
+	}
+	var err error
+	w.GetPeriodBoundsRow, err = s.store.GetPeriodBounds(ctx, queries.GetPeriodBoundsParams{
+		OrgID: w.org, FirstDay: w.firstDay, FromDate: w.from, ToDate: w.to,
+	})
+	if err != nil {
+		return window{}, fmt.Errorf("get period bounds: %w", err)
+	}
+	return w, nil
+}
+
+// split sorts the rows of a query into the two periods and turns each half into
+// the numbers of the report.
+func split[Row, T any](w window, rows []Row, isCurrent func(Row) bool, numbers func([]Row) T) Report[T] {
+	previous := func(row Row) bool { return !isCurrent(row) }
+	report := Report[T]{Timezone: w.Timezone, Current: Section[T]{
+		From: w.from, To: w.to, Numbers: numbers(slices.DeleteFunc(slices.Clone(rows), previous)),
+	}}
+	if w.firstDay.Before(w.from) {
+		report.Previous = &Section[T]{
+			From: w.firstDay, To: w.from.AddDate(0, 0, -1), Numbers: numbers(slices.DeleteFunc(slices.Clone(rows), isCurrent)),
+		}
+	}
+	return report
+}
+
+func (s *Analytics) Overview(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[queries.OverviewRow], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[queries.OverviewRow]{}, err
+	}
+	rows, err := s.store.Overview(ctx, queries.OverviewParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+	})
+	if err != nil {
+		return Report[queries.OverviewRow]{}, fmt.Errorf("overview: %w", err)
+	}
+	return split(w, rows, func(r queries.OverviewRow) bool { return r.IsCurrent },
+		func(period []queries.OverviewRow) queries.OverviewRow { return period[0] }), nil
+}
