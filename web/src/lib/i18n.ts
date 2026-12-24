@@ -253,10 +253,6 @@ const id = {
   'nav.open': 'Buka menu',
   'nav.close': 'Tutup menu',
   'overview.title': 'Ringkasan',
-  'overview.empty': 'Ringkasan belum tersedia.',
-  'overview.emptyAdvice':
-    'Jumlah prospek, corong, dan kecepatan kontak pertama akan muncul di sini. Sementara ini, buka daftar prospeknya.',
-  'overview.openLeads': 'Buka daftar prospek',
   'overview.figures': 'Angka utama',
   'overview.loading': 'Memuat angka utama…',
   'overview.openNote':
