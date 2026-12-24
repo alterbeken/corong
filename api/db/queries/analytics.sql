@@ -99,3 +99,72 @@ SELECT is_current::bool AS is_current,
 FROM reached
 WINDOW in_order AS (PARTITION BY is_current ORDER BY position)
 ORDER BY is_current DESC, position;
+
+-- name: TimeseriesCounts :many
+-- How do the numbers move from day to day, week to week or month to month? Days
+-- are those of the organization, weeks start on Monday, and a bucket without
+-- leads is there with zeros. The first and last bucket are cut to the period.
+WITH periods AS (
+    SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
+    UNION ALL
+    SELECT false AS is_current, sqlc.arg(first_day)::date AS first_day, sqlc.arg(from_date)::date - 1 AS last_day
+    WHERE sqlc.arg(first_day)::date < sqlc.arg(from_date)::date
+), counted AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current,
+           date_trunc(@granularity::text, l.created_at AT TIME ZONE @timezone::text)::date AS bucket,
+           count(*) AS leads,
+           count(l.first_contacted_at) AS contacted,
+           count(*) FILTER (WHERE COALESCE(e.stage_from, l.current_stage) IN ('qualified', 'proposal', 'won')) AS qualified,
+           count(*) FILTER (WHERE l.current_stage = 'won') AS won,
+           sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr
+    FROM leads l
+    LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2
+)
+SELECT p.is_current::bool AS is_current,
+       greatest(starts::date, p.first_day)::date AS first_day,
+       least((starts + ('1 ' || @granularity::text)::interval)::date - 1, p.last_day)::date AS last_day,
+       COALESCE(c.leads, 0)::bigint AS leads,
+       COALESCE(c.contacted, 0)::bigint AS contacted,
+       COALESCE(c.qualified, 0)::bigint AS qualified,
+       COALESCE(c.won, 0)::bigint AS won,
+       COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr
+FROM periods p
+CROSS JOIN LATERAL generate_series(
+    date_trunc(@granularity::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || @granularity::text)::interval
+) AS starts
+LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
+ORDER BY p.is_current DESC, starts;
+
+-- name: TimeseriesWait :many
+-- Does the first contact come sooner or later than before? The median per
+-- bucket, null where nobody was contacted. Separate from TimeseriesCounts
+-- because a median has to sort the leads.
+WITH periods AS (
+    SELECT true AS is_current, sqlc.arg(from_date)::date AS first_day, sqlc.arg(to_date)::date AS last_day
+    UNION ALL
+    SELECT false AS is_current, sqlc.arg(first_day)::date AS first_day, sqlc.arg(from_date)::date - 1 AS last_day
+    WHERE sqlc.arg(first_day)::date < sqlc.arg(from_date)::date
+), counted AS (
+    SELECT l.created_at >= @current_from::timestamptz AS is_current,
+           date_trunc(@granularity::text, l.created_at AT TIME ZONE @timezone::text)::date AS bucket,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM l.first_contacted_at - l.created_at)::float8) AS median_wait
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1, 2
+)
+SELECT p.is_current::bool AS is_current,
+       greatest(starts::date, p.first_day)::date AS first_day,
+       least((starts + ('1 ' || @granularity::text)::interval)::date - 1, p.last_day)::date AS last_day,
+       c.median_wait
+FROM periods p
+CROSS JOIN LATERAL generate_series(
+    date_trunc(@granularity::text, p.first_day::timestamp), p.last_day::timestamp, ('1 ' || @granularity::text)::interval
+) AS starts
+LEFT JOIN counted c ON c.is_current = p.is_current AND c.bucket = starts::date
+ORDER BY p.is_current DESC, starts;

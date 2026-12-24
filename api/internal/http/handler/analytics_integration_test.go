@@ -18,6 +18,7 @@ const analyticsPath = "/api/v1/analytics/"
 var reports = []string{
 	"overview?",
 	"funnel?",
+	"timeseries?granularity=week&metric=leads&",
 }
 
 // Twelve leads in Jakarta time. The period of most tests is 9 to 22 March 2026,
@@ -202,6 +203,8 @@ func TestPostgresReportsOnADayTheClocksChange(t *testing.T) {
 
 	const sunday = "from=2026-03-08&to=2026-03-08"
 	assert.Equal(t, 2.0, report("overview?" + sunday)["leads"])
+	days := report("timeseries?granularity=day&metric=leads&from=2026-03-07&to=2026-03-09")["buckets"]
+	assert.Equal(t, []any{1.0, 2.0, 1.0}, column(days, "value"))
 }
 
 // column lists one field of every item.
@@ -244,4 +247,65 @@ func TestPostgresFunnel(t *testing.T) {
 	empty := a.report("funnel?from=2026-03-13&to=2026-03-13")["current"].(fields)["stages"]
 	assert.Equal(t, []any{0.0, 0.0, 0.0, 0.0, 0.0}, column(empty, "reached"))
 	assert.Equal(t, []any{nil, nil, nil, nil, nil}, column(empty, "from_first"))
+}
+
+func TestPostgresTimeseries(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	values := func(granularity, metric, period string) []any {
+		return column(a.report("timeseries?granularity=" + granularity + "&metric=" + metric + "&" + period)["current"].(fields)["buckets"], "value")
+	}
+
+	// 9/3 L1 L2, 10/3 L3, 11/3 L4, 15/3 L5, 16/3 L6, 17/3 L7, 22/3 L8.
+	assert.Equal(t, []any{2.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0}, values("day", "leads", march))
+
+	both := a.report("timeseries?granularity=week&metric=leads&" + comparison)
+	assert.Equal(t, []any{
+		fields{"start": "2026-03-09", "end": "2026-03-15", "value": 5.0},
+		fields{"start": "2026-03-16", "end": "2026-03-22", "value": 3.0},
+	}, both["current"].(fields)["buckets"])
+	assert.Equal(t, []any{
+		fields{"start": "2026-02-23", "end": "2026-03-01", "value": 1.0},
+		fields{"start": "2026-03-02", "end": "2026-03-08", "value": 3.0},
+	}, both["previous"].(fields)["buckets"])
+
+	// The first week has L1 to L5, the second L6 to L8.
+	for metric, want := range map[string][]any{
+		"contacted_rate": {4.0 / 5, 2.0 / 3},
+		"qualified_rate": {3.0 / 5, 2.0 / 3},
+		"win_rate":       {2.0 / 5, 1.0 / 3},
+		"revenue_idr":    {3_000_000.0, 0.0},
+		// Minutes 10, 30, 120, 240: 75. Then 20 and 1800: 910.
+		"median_seconds_to_contact": {4500.0, 54600.0},
+	} {
+		assert.Equal(t, want, values("week", metric, march), metric)
+	}
+	// Nobody came in on 13 March, and L7 on the 17th was never contacted.
+	assert.Equal(t, []any{nil}, values("day", "win_rate", "from=2026-03-13&to=2026-03-13"))
+	assert.Equal(t, []any{nil}, values("day", "median_seconds_to_contact", "from=2026-03-17&to=2026-03-17"))
+
+	t.Run("buckets are cut to the period", func(t *testing.T) {
+		// Tuesday to Tuesday: L3 L4 L5, then L6 L7.
+		assert.Equal(t, []any{
+			fields{"start": "2026-03-10", "end": "2026-03-15", "value": 3.0},
+			fields{"start": "2026-03-16", "end": "2026-03-17", "value": 2.0},
+		}, a.report("timeseries?granularity=week&metric=leads&from=2026-03-10&to=2026-03-17")["current"].(fields)["buckets"])
+		// P1, then P2 P3 P4.
+		assert.Equal(t, []any{
+			fields{"start": "2026-02-23", "end": "2026-02-28", "value": 1.0},
+			fields{"start": "2026-03-01", "end": "2026-03-08", "value": 3.0},
+		}, a.report("timeseries?granularity=month&metric=leads&from=2026-02-23&to=2026-03-08")["current"].(fields)["buckets"])
+	})
+	t.Run("a week shared by both periods", func(t *testing.T) {
+		// Thursday 12 to Sunday 15 March has L5, the four days before L1 to L4.
+		split := a.report("timeseries?granularity=week&metric=leads&from=2026-03-12&to=2026-03-15&compare=previous")
+		assert.Equal(t, []any{1.0}, column(split["current"].(fields)["buckets"], "value"))
+		assert.Equal(t, []any{
+			fields{"start": "2026-03-08", "end": "2026-03-08", "value": 1.0},
+			fields{"start": "2026-03-09", "end": "2026-03-11", "value": 4.0},
+		}, split["previous"].(fields)["buckets"])
+	})
+
+	assert.Equal(t, []string{"granularity unknown_granularity"}, a.fieldCodes(a.get(analyticsPath+"timeseries?granularity=hour&metric=leads&"+march, a.access)))
+	assert.Equal(t, []string{"metric unknown_metric"}, a.fieldCodes(a.get(analyticsPath+"timeseries?granularity=day&metric=cost&"+march, a.access)))
 }

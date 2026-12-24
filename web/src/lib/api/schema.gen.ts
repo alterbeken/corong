@@ -528,6 +528,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/timeseries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One number, day by day, week by week or month by month
+         * @description No bucket is left out. Weeks start on Monday, and the first and last bucket are
+         *     cut to the period. A bucket without leads has the value 0 for leads and
+         *     revenue_idr, and null for the others.
+         */
+        get: operations["getTimeseries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1017,6 +1039,42 @@ export interface components {
              * @example 1
              */
             open_here: number;
+        };
+        TimeseriesReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Timeseries"];
+            previous?: components["schemas"]["Timeseries"];
+        };
+        Timeseries: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            buckets: components["schemas"]["TimeseriesBucket"][];
+        };
+        TimeseriesBucket: {
+            /** Format: date */
+            start: string;
+            /**
+             * Format: date
+             * @description Last day of the bucket.
+             */
+            end: string;
+            /**
+             * Format: double
+             * @example 5
+             */
+            value: number | null;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -1920,6 +1978,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FunnelReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getTimeseries: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                granularity: "day" | "week" | "month";
+                /** @description A number of the overview, counted the same way. */
+                metric: "leads" | "contacted_rate" | "qualified_rate" | "win_rate" | "revenue_idr" | "median_seconds_to_contact";
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeseriesReport"];
                 };
             };
             400: components["responses"]["Problem"];

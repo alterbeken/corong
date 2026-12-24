@@ -135,3 +135,74 @@ func (s *Analytics) Funnel(ctx context.Context, actor domain.Actor, f ReportFilt
 	return split(w, rows, func(r queries.FunnelRow) bool { return r.IsCurrent },
 		func(period []queries.FunnelRow) []queries.FunnelRow { return period }), nil
 }
+
+// Metric is one number of the overview, followed over time.
+type Metric string
+
+const (
+	MetricLeads         Metric = "leads"
+	MetricContactedRate Metric = "contacted_rate"
+	MetricQualifiedRate Metric = "qualified_rate"
+	MetricWinRate       Metric = "win_rate"
+	MetricRevenue       Metric = "revenue_idr"
+	MetricMedianWait    Metric = "median_seconds_to_contact"
+)
+
+// Bucket is a day, week or month. Value is nil when there is nothing to divide
+// by or to take the median of.
+type Bucket struct {
+	First, Last time.Time
+	Value       *float64
+}
+
+// Timeseries takes day, week or month as granularity.
+func (s *Analytics) Timeseries(ctx context.Context, actor domain.Actor, f ReportFilter, granularity string, metric Metric) (Report[[]Bucket], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]Bucket]{}, err
+	}
+	params := queries.TimeseriesCountsParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+		FirstDay: w.firstDay, FromDate: w.from, ToDate: w.to, Timezone: w.Timezone, Granularity: granularity,
+	}
+	if metric == MetricMedianWait {
+		rows, err := s.store.TimeseriesWait(ctx, queries.TimeseriesWaitParams(params))
+		if err != nil {
+			return Report[[]Bucket]{}, fmt.Errorf("timeseries of the time to contact: %w", err)
+		}
+		return split(w, rows, func(r queries.TimeseriesWaitRow) bool { return r.IsCurrent },
+			func(period []queries.TimeseriesWaitRow) []Bucket {
+				buckets := make([]Bucket, len(period))
+				for i, r := range period {
+					buckets[i] = Bucket{First: r.FirstDay, Last: r.LastDay, Value: r.MedianWait}
+				}
+				return buckets
+			}), nil
+	}
+	rows, err := s.store.TimeseriesCounts(ctx, params)
+	if err != nil {
+		return Report[[]Bucket]{}, fmt.Errorf("timeseries: %w", err)
+	}
+	return split(w, rows, func(r queries.TimeseriesCountsRow) bool { return r.IsCurrent },
+		func(period []queries.TimeseriesCountsRow) []Bucket {
+			buckets := make([]Bucket, len(period))
+			for i, r := range period {
+				buckets[i] = Bucket{First: r.FirstDay, Last: r.LastDay, Value: metric.of(r)}
+			}
+			return buckets
+		}), nil
+}
+
+func (m Metric) of(r queries.TimeseriesCountsRow) *float64 {
+	switch m {
+	case MetricContactedRate:
+		return domain.Ratio(r.Contacted, r.Leads)
+	case MetricQualifiedRate:
+		return domain.Ratio(r.Qualified, r.Leads)
+	case MetricWinRate:
+		return domain.Ratio(r.Won, r.Leads)
+	case MetricRevenue:
+		return new(float64(r.RevenueIdr))
+	}
+	return new(float64(r.Leads))
+}
