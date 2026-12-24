@@ -61,6 +61,30 @@ const overview = {
   median_seconds_to_contact: 47 * 60,
 }
 
+const waits = [0, 300, 900, 3600, 14_400, 86_400]
+
+const responseTime = (
+  period: typeof november,
+  leads: number[],
+  won: number[],
+  missing: number,
+  median: number | null,
+  p90: number | null,
+) => ({
+  ...period,
+  leads: leads.reduce((sum, one) => sum + one, missing),
+  not_contacted: missing,
+  median_seconds: median,
+  p90_seconds: p90,
+  buckets: waits.map((from, index) => ({
+    from_seconds: from,
+    to_seconds: waits[index + 1] ?? null,
+    leads: leads[index] ?? 0,
+    won: won[index] ?? 0,
+    win_rate: leads[index] ? (won[index] ?? 0) / leads[index] : null,
+  })),
+})
+
 const days = (first: string, values: (number | null)[]) =>
   values.map((value, index) => {
     const day = new Date(Date.parse(first) + index * 86_400_000).toISOString().slice(0, 10)
@@ -93,6 +117,11 @@ const nothingYet = {
     timezone: 'Asia/Jakarta',
     current: funnel(november, [0, 0, 0, 0, 0], []),
     previous: funnel(october, [0, 0, 0, 0, 0], []),
+  },
+  '/api/v1/analytics/response-time': {
+    timezone: 'Asia/Jakarta',
+    current: responseTime(november, [], [], 0, null, null),
+    previous: responseTime(october, [], [], 0, null, null),
   },
   '/api/v1/analytics/timeseries': {
     timezone: 'Asia/Jakarta',
@@ -227,6 +256,36 @@ const shots: Shot[] = [
     prepare: (page) => page.getByRole('alert').waitFor(),
   },
   {
+    name: 'kecepatan',
+    path: '/kecepatan',
+    signedIn: true,
+    prepare: (page) => page.getByText('90% kontak').waitFor(),
+  },
+  {
+    name: 'kecepatan-tabel',
+    path: '/kecepatan',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await table(page)
+    },
+  },
+  { name: 'kecepatan-memuat', path: '/kecepatan', signedIn: true, pending: '/api/v1/analytics' },
+  {
+    name: 'kecepatan-kosong',
+    path: '/kecepatan',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'kecepatan-gagal',
+    path: '/kecepatan',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').waitFor(),
+  },
+  {
     name: 'menu',
     path: '/',
     signedIn: true,
@@ -328,6 +387,25 @@ const answers: Record<string, unknown> = {
     timezone: 'Asia/Jakarta',
     current: funnel(november, [347, 268, 151, 102, 64], [12, 71, 23, 19]),
     previous: funnel(october, [312, 251, 149, 108, 71], [9, 80, 31, 28]),
+  },
+  '/api/v1/analytics/response-time': {
+    timezone: 'Asia/Jakarta',
+    current: responseTime(
+      november,
+      [31, 42, 71, 63, 44, 17],
+      [12, 14, 19, 12, 6, 1],
+      79,
+      2820,
+      68_400,
+    ),
+    previous: responseTime(
+      october,
+      [38, 47, 66, 52, 35, 13],
+      [15, 17, 20, 12, 6, 1],
+      61,
+      2280,
+      57_600,
+    ),
   },
   '/api/v1/analytics/timeseries': {
     timezone: 'Asia/Jakarta',

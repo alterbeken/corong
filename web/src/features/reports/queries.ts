@@ -10,6 +10,8 @@ export type OverviewReport = components['schemas']['OverviewReport']
 export type Overview = components['schemas']['Overview']
 export type Funnel = components['schemas']['Funnel']
 export type FunnelReport = components['schemas']['FunnelReport']
+export type ResponseTime = components['schemas']['ResponseTime']
+export type ResponseTimeReport = components['schemas']['ResponseTimeReport']
 export type TimeseriesReport = components['schemas']['TimeseriesReport']
 
 // The keys start with leads, so a changed lead also refreshes the reports.
@@ -31,6 +33,18 @@ export const funnelQuery = (api: Api, filters: ReportFilters) =>
     queryFn: async ({ signal }) =>
       unwrap(
         await api.GET('/api/v1/analytics/funnel', {
+          params: { query: { ...filters, compare: 'previous' } },
+          signal,
+        }),
+      ),
+  })
+
+export const responseTimeQuery = (api: Api, filters: ReportFilters) =>
+  queryOptions({
+    queryKey: ['leads', 'response-time', filters],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/response-time', {
           params: { query: { ...filters, compare: 'previous' } },
           signal,
         }),

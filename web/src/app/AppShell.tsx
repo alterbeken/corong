@@ -25,6 +25,7 @@ interface Destination {
 const destinations: Destination[] = [
   { path: '/', label: 'overview.title', report: true },
   { path: '/corong', label: 'funnel.title', report: true },
+  { path: '/kecepatan', label: 'speed.title', report: true },
   { path: '/prospek', label: 'leads.title' },
   { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
   { path: '/sumber', label: 'reference.title' },

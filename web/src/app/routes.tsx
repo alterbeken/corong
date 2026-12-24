@@ -77,6 +77,13 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
+              path: '/kecepatan',
+              lazy: page(async () => {
+                const { SpeedPage } = await import('../features/speed/SpeedPage')
+                return <SpeedPage api={api} />
+              }),
+            },
+            {
               path: '/prospek',
               lazy: page(async () => {
                 const { Leads } = await import('../features/leads/Leads')
