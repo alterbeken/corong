@@ -72,8 +72,9 @@ export async function addOrganization(request: APIRequestContext): Promise<strin
   return email
 }
 
-export async function signIn(page: Page, email: string) {
-  await page.goto('/masuk')
+// The origin is only needed outside the test runner, which knows it.
+export async function signIn(page: Page, email: string, origin = '') {
+  await page.goto(`${origin}/masuk`)
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Kata sandi', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Masuk' }).click()
