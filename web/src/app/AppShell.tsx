@@ -152,7 +152,10 @@ function Shell({
                         // The link disappears with the menu.
                         content.current?.focus({ preventScroll: true })
                       }}
-                      className="flex min-h-9 max-md:min-h-11 items-center border-l-2 border-transparent px-2.5 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold"
+                      // Dashed while the code of the page is on its way, like a busy button.
+                      className={({ isPending }) =>
+                        `flex min-h-9 max-md:min-h-11 items-center border-l-2 px-2.5 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold ${isPending ? 'border-dashed border-karbon' : 'border-transparent'}`
+                      }
                     >
                       {t(label)}
                     </NavLink>
