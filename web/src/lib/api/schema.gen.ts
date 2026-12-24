@@ -613,6 +613,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/analytics/cohorts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many leads of each week were won within 7, 14 and 30 days
+         * @description Weeks start on Monday, and the first and last one are cut to the period.
+         */
+        get: operations["getCohorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1314,6 +1334,59 @@ export interface components {
             hour: number;
             /** Format: int64 */
             leads: number;
+        };
+        CohortsReport: {
+            /**
+             * @description The timezone of all days and hours in the report.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            current: components["schemas"]["Cohorts"];
+            previous?: components["schemas"]["Cohorts"];
+        };
+        Cohorts: {
+            /**
+             * Format: date
+             * @description First day of the period.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last day of the period.
+             */
+            to: string;
+            cohorts: components["schemas"]["Cohort"][];
+        };
+        Cohort: {
+            /** Format: date */
+            start: string;
+            /**
+             * Format: date
+             * @description Last day of the week.
+             */
+            end: string;
+            /**
+             * Format: int64
+             * @example 5
+             */
+            leads: number;
+            won_7d: components["schemas"]["WonWithin"];
+            won_14d: components["schemas"]["WonWithin"];
+            won_30d: components["schemas"]["WonWithin"];
+        };
+        WonWithin: {
+            /**
+             * Format: int64
+             * @description Won so far.
+             * @example 1
+             */
+            count: number;
+            /**
+             * Format: double
+             * @description count / leads. Null until every lead of the week has had this many days.
+             * @example 0.2
+             */
+            share: number | null;
         };
         HealthStatus: {
             /** @enum {string} */
@@ -2353,6 +2426,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HeatmapReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    getCohorts: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                /** @description week is the only one so far, and the default. */
+                cohort?: "week";
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description previous adds the same numbers for as many days right before from. */
+                compare?: components["parameters"]["Compare"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers of the period, and of the previous one if asked for */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CohortsReport"];
                 };
             };
             400: components["responses"]["Problem"];

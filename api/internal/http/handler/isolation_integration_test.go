@@ -132,6 +132,9 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetHeatmap": func(own fixtures) tenantRequest {
 		return reportRequest(own, total("cells", "leads"))
 	},
+	"GetCohorts": func(own fixtures) tenantRequest {
+		return reportRequest(own, total("cohorts", "leads"))
+	},
 }
 
 // reportRequest filters a report by both IDs, over a period that has the leads

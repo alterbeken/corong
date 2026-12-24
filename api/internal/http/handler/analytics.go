@@ -203,4 +203,33 @@ func heatmapBody(from, to openapi_types.Date, rows []queries.HeatmapRow) oapi.He
 	return body
 }
 
+func (h Analytics) GetCohorts(ctx context.Context, req oapi.GetCohortsRequestObject) (oapi.GetCohortsResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)
+	if err != nil {
+		return nil, err
+	}
+	if p.Cohort != nil && !p.Cohort.Valid() {
+		return nil, unknownValue("cohort", "week")
+	}
+	report, err := h.analytics.Cohorts(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	current, previous := sections(report, cohortsBody)
+	return oapi.GetCohorts200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+}
+
+func cohortsBody(from, to openapi_types.Date, cohorts []service.Cohort) oapi.Cohorts {
+	within := func(w service.WonWithin) oapi.WonWithin { return oapi.WonWithin{Count: w.Won, Share: w.Share} }
+	body := oapi.Cohorts{From: from, To: to, Cohorts: make([]oapi.Cohort, len(cohorts))}
+	for i, c := range cohorts {
+		body.Cohorts[i] = oapi.Cohort{
+			Start: date(c.First), End: date(c.Last), Leads: c.Leads,
+			Won7d: within(c.Within7), Won14d: within(c.Within14), Won30d: within(c.Within30),
+		}
+	}
+	return body
+}
+
 func date(t time.Time) openapi_types.Date { return openapi_types.Date{Time: t} }

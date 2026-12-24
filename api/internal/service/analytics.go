@@ -344,3 +344,50 @@ func (s *Analytics) Heatmap(ctx context.Context, actor domain.Actor, f ReportFil
 	return split(w, rows, func(r queries.HeatmapRow) bool { return r.IsCurrent },
 		func(period []queries.HeatmapRow) []queries.HeatmapRow { return period }), nil
 }
+
+// Cohort is the leads of one week.
+type Cohort struct {
+	First, Last                 time.Time
+	Leads                       int64
+	Within7, Within14, Within30 WonWithin
+}
+
+// WonWithin has no share while some leads of the week have not had their days
+// yet, because a young week would look worse than it is.
+type WonWithin struct {
+	Won   int64
+	Share *float64
+}
+
+func (s *Analytics) Cohorts(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]Cohort], error) {
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]Cohort]{}, err
+	}
+	rows, err := s.store.Cohorts(ctx, queries.CohortsParams{
+		OrgID: w.org, ScanFrom: w.ScanFrom, CurrentFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+		FirstDay: w.firstDay, FromDate: w.from, ToDate: w.to, Timezone: w.Timezone,
+	})
+	if err != nil {
+		return Report[[]Cohort]{}, fmt.Errorf("cohorts: %w", err)
+	}
+	now := s.now()
+	within := func(r queries.CohortsRow, days int, won int64) WonWithin {
+		result := WonWithin{Won: won}
+		if !r.EndsAt.Add(time.Duration(days) * 24 * time.Hour).After(now) {
+			result.Share = domain.Ratio(won, r.Leads)
+		}
+		return result
+	}
+	return split(w, rows, func(r queries.CohortsRow) bool { return r.IsCurrent },
+		func(period []queries.CohortsRow) []Cohort {
+			cohorts := make([]Cohort, len(period))
+			for i, r := range period {
+				cohorts[i] = Cohort{
+					First: r.FirstDay, Last: r.LastDay, Leads: r.Leads,
+					Within7: within(r, 7, r.Won7d), Within14: within(r, 14, r.Won14d), Within30: within(r, 30, r.Won30d),
+				}
+			}
+			return cohorts
+		}), nil
+}
