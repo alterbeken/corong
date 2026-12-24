@@ -66,3 +66,39 @@ export const formatDateTime = (isoTime: string, timeZone: string) =>
 
 export const formatDate = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
+
+const oneDecimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
+const wholePercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 1 })
+const signedPoints = new Intl.NumberFormat('id-ID', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+  signDisplay: 'exceptZero',
+})
+
+export const formatDecimal = (value: number) => withMinus(oneDecimal.format(value))
+// For axes, where 20% reads better than 20,0%.
+export const formatShortPercent = (ratio: number) => withMinus(wholePercent.format(ratio))
+// The difference between two percentages: from 16,2% to 18,4% is +2,2 poin.
+export const formatPoints = (ratio: number) => `${withMinus(signedPoints.format(ratio * 100))} poin`
+
+// A typical wait as one short figure. Unlike formatDuration it is rounded, and
+// changes unit late, because 95 minutes and 1 hour are far apart.
+export function formatWait(seconds: number): string {
+  const minutes = Math.round(seconds / 60)
+  if (Math.abs(minutes) < 120) return `${formatNumber(minutes)} menit`
+  const hours = seconds / 3600
+  if (Math.abs(hours) < 48) return `${formatDecimal(hours)} jam`
+  return `${formatDecimal(hours / 24)} hari`
+}
+
+// Calendar days have no timezone, so they are read and written in UTC.
+const calendar = (options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat('id-ID', { ...options, timeZone: 'UTC' })
+const fullDay = calendar({ dateStyle: 'medium' })
+const shortDay = calendar({ day: 'numeric', month: 'short' })
+const monthOnly = calendar({ month: 'short', year: 'numeric' })
+
+export const formatShortDay = (day: string) => shortDay.format(new Date(day))
+export const formatMonth = (day: string) => monthOnly.format(new Date(day))
+export const formatDays = (from: string, to: string) =>
+  fullDay.formatRange(new Date(from), new Date(to))
