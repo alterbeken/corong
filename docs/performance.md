@@ -7,8 +7,8 @@ slow and why. The target is 300 ms.
 
 - Data: `cmd/seed -scale=large`, 1,000,000 leads and 3.7 million events in two
   organizations. Every number here is for the larger one, Biliar 88, which got
-  600,000 leads in the last 18 months. The seed adds the leads
-  in random order, which is harder on Postgres than leads that arrive day by day.
+  600,000 leads in 18 months. The seed adds the leads in random order, which is harder
+  on Postgres than leads that arrive day by day.
 - Postgres 18.7 from the image in `docker-compose.yml` with its default settings,
   in Docker on a Windows laptop with 8 GB of memory. The container sees 4 CPUs and
   4 GB. Tables are vacuumed first.
@@ -17,8 +17,96 @@ slow and why. The target is 300 ms.
   query that looks up the timezone. It does not include a network.
 - Three requests of each kind are thrown away first, so the data is mostly in
   memory. The first report of the day is slower.
+- I wanted 200 requests of each kind, but the slowest ones took seconds, so one round
+  would have taken more than three hours, and I needed a new one after every change.
+  The numbers from before the changes come from 50 requests, or 20 for the qualified
+  rate and for two of the cohorts. The final ones come from 20, and the ones for a
+  single step from 10. With 20 requests p95 is the second slowest one, so it only
+  gives an idea.
 - The laptop was in use by other programs. Differences below a fifth mean
   little, and p95 is less certain than p50.
+
+## Result
+
+p50 / p95 in ms over HTTP, before all changes → after them:
+
+| Report | Period | No filter | Compared | One source | One source, compared |
+| --- | --- | --- | --- | --- | --- |
+| Overview | 30 days | 379 / 727 → 57 / 80 | 496 / 758 → 176 / 260 | 343 / 858 → 30 / 60 | 379 / 652 → 54 / 155 |
+| Overview | 90 days | 590 / 747 → 185 / 245 | 810 / 1583 → 345 / 448 | 421 / 600 → 84 / 123 | 563 / 743 → 271 / 551 |
+| Overview | 18 months | 1487 / 3759 → 942 / 1108 | 1966 / 2983 → 923 / 1109 | 1228 / 3007 → 568 / 829 | 1082 / 1984 → 567 / 640 |
+| Funnel | 30 days | 529 / 1455 → 55 / 159 | 486 / 916 → 85 / 167 | 535 / 1153 → 74 / 95 | 532 / 1218 → 48 / 78 |
+| Funnel | 90 days | 553 / 1292 → 126 / 188 | 568 / 1315 → 198 / 389 | 503 / 989 → 67 / 147 | 549 / 735 → 168 / 229 |
+| Funnel | 18 months | 901 / 1572 → 371 / 439 | 1216 / 2276 → 443 / 636 | 897 / 2270 → 330 / 517 | 852 / 1231 → 311 / 470 |
+| Time series, leads | 30 days | 507 / 1032 → 17 / 27 | 512 / 735 → 30 / 89 | 390 / 577 → 17 / 44 | 530 / 968 → 24 / 58 |
+| Time series, leads | 90 days | 833 / 1380 → 42 / 79 | 921 / 1397 → 79 / 165 | 451 / 686 → 32 / 53 | 596 / 736 → 52 / 66 |
+| Time series, leads | 18 months | 2215 / 7082 → 179 / 250 | 2051 / 2837 → 188 / 283 | 916 / 1401 → 135 / 227 | 908 / 1312 → 157 / 280 |
+| Time series, qualified rate | 30 days | 406 / 876 → 61 / 144 | 447 / 786 → 152 / 292 | not measured → 42 / 58 | not measured → 72 / 116 |
+| Time series, qualified rate | 90 days | 664 / 889 → 205 / 292 | 815 / 1169 → 380 / 524 | not measured → 97 / 149 | not measured → 189 / 311 |
+| Time series, qualified rate | 18 months | 2103 / 2998 → 999 / 1157 | 1926 / 2515 → 995 / 1224 | not measured → 505 / 707 | not measured → 483 / 604 |
+| Time series, median time to contact | 30 days | 60 / 90 → 17 / 22 | 121 / 213 → 28 / 31 | 31 / 37 → 14 / 17 | 55 / 81 → 25 / 35 |
+| Time series, median time to contact | 90 days | 210 / 284 → 49 / 58 | 420 / 585 → 81 / 103 | 81 / 133 → 31 / 51 | 158 / 250 → 56 / 87 |
+| Time series, median time to contact | 18 months | 1077 / 1178 → 188 / 292 | 1102 / 1313 → 197 / 242 | 481 / 571 → 138 / 197 | 506 / 727 → 139 / 213 |
+| By source | 30 days | 47 / 89 → 25 / 29 | 89 / 144 → 66 / 119 | 26 / 39 → 14 / 24 | 41 / 63 → 27 / 65 |
+| By source | 90 days | 141 / 185 → 110 / 170 | 276 / 379 → 179 / 232 | 61 / 90 → 50 / 72 | 105 / 145 → 82 / 111 |
+| By source | 18 months | 649 / 766 → 630 / 866 | 648 / 752 → 708 / 1471 | 304 / 375 → 309 / 389 | 326 / 477 → 307 / 621 |
+| By partner | 30 days | 48 / 122 → 26 / 42 | 95 / 155 → 66 / 90 | 26 / 39 → 15 / 20 | 45 / 102 → 35 / 45 |
+| By partner | 90 days | 148 / 216 → 108 / 143 | 290 / 408 → 188 / 312 | 67 / 100 → 53 / 88 | 120 / 185 → 97 / 162 |
+| By partner | 18 months | 690 / 833 → 654 / 830 | 691 / 804 → 571 / 695 | 339 / 414 → 312 / 408 | 342 / 448 → 307 / 449 |
+| Response time | 30 days | 57 / 98 → 38 / 69 | 114 / 207 → 72 / 114 | 30 / 52 → 18 / 38 | 51 / 96 → 32 / 48 |
+| Response time | 90 days | 174 / 297 → 114 / 185 | 364 / 491 → 202 / 291 | 72 / 109 → 58 / 89 | 153 / 222 → 145 / 213 |
+| Response time | 18 months | 940 / 1125 → 728 / 815 | 907 / 997 → 738 / 818 | 464 / 687 → 378 / 456 | 462 / 642 → 394 / 493 |
+| Heatmap | 30 days | 38 / 63 → 13 / 36 | 80 / 112 → 26 / 42 | 19 / 31 → 10 / 25 | 36 / 54 → 15 / 19 |
+| Heatmap | 90 days | 122 / 188 → 42 / 80 | 239 / 328 → 75 / 131 | 53 / 89 → 27 / 56 | 100 / 176 → 49 / 61 |
+| Heatmap | 18 months | 646 / 699 → 204 / 288 | 783 / 1162 → 198 / 258 | 338 / 1038 → 113 / 156 | 411 / 1193 → 118 / 183 |
+| Cohorts | 30 days | 66 / 154 → 14 / 26 | 132 / 283 → 21 / 26 | 44 / 101 → 13 / 17 | 52 / 109 → 20 / 31 |
+| Cohorts | 90 days | 149 / 475 → 30 / 46 | 328 / 695 → 58 / 70 | 65 / 102 → 28 / 40 | 114 / 175 → 47 / 53 |
+| Cohorts | 18 months | 565 / 659 → 117 / 159 | 591 / 897 → 135 / 163 | not measured → 113 / 186 | not measured → 104 / 177 |
+
+- Compared over 18 months says little: the data has almost no leads before that.
+- 30 days: every median is below 180 ms.
+- 90 days: below 300 ms, except the overview (345 ms) and the qualified rate (380 ms)
+  when they are compared with the 90 days before.
+- 18 months: the heatmap, the cohorts and two of the three time series are below
+  300 ms. **The overview, the funnel, the qualified rate, both breakdowns and the
+  response time are not.** They take 0.3 to 1 second, and the breakdowns hardly
+  gained anything.
+
+All 112 combinations that were measured before give the same answer after, byte for
+byte.
+
+One `EXPLAIN (ANALYZE, BUFFERS)` of each query without a filter, execution time in ms,
+before → after. The first queries before the changes also had to read from disk, so
+their gain looks bigger than it is. TimeseriesCounts is without the qualified rate
+after the changes:
+
+| Query | 30 days | 90 days | 18 months |
+| --- | --- | --- | --- |
+| Overview | 4967 → 231 | 3474 → 971 | 3037 → 1885 |
+| Funnel | 399 → 45 | 1043 → 191 | 2528 → 419 |
+| TimeseriesCounts | 638 → 33 | 758 → 64 | 3311 → 406 |
+| TimeseriesWait | 152 → 17 | 291 → 49 | 1381 → 233 |
+| BreakdownBySource | 65 → 49 | 246 → 118 | 725 → 740 |
+| BreakdownByPartner | 57 → 33 | 163 → 270 | 1273 → 676 |
+| ResponseTime | 77 → 45 | 212 → 173 | 1134 → 891 |
+| Heatmap | 48 → 26 | 260 → 56 | 1445 → 289 |
+| Cohorts | 94 → 16 | 249 → 44 | 656 → 213 |
+
+## What would make the long periods fast
+
+The rest of the time goes into counting 600,000 leads and sorting their waiting times.
+A table with the numbers per day would avoid the counting, but not for medians, which
+cannot be added up. It would also have to be right again whenever a lead moves on. I
+left that out: it is a decision about how the product keeps its numbers, and only an
+organization with several hundred thousand leads needs it.
+
+I also tried more `work_mem` (16 and 32 MB instead of 4). The medians did not get
+faster, and the overview failed with "No space left on device", because parallel
+workers then need more shared memory than the 64 MB Docker gives a container.
+
+What the two indexes cost when leads are added I could not tell. Adding 20,000 leads
+took between 8 and 40 seconds with and without the first one, and I did not try it with
+the second.
 
 ## What I changed
 
