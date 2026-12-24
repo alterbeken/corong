@@ -450,16 +450,20 @@ func (q *Queries) GetPeriodBounds(ctx context.Context, arg GetPeriodBoundsParams
 const heatmap = `-- name: Heatmap :many
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false
+), quarters AS (
+    SELECT l.created_at >= $1::timestamptz AS is_current,
+           date_bin('15 minutes', l.created_at, 'epoch'::timestamptz) AS starts_at,
+           count(*) AS leads
+    FROM leads l
+    WHERE l.org_id = $2 AND l.created_at >= $3 AND l.created_at < $4
+      AND ($5::uuid IS NULL OR l.source_id = $5)
+      AND ($6::uuid IS NULL OR l.partner_id = $6)
+    GROUP BY 1, 2
 ), counted AS (
     SELECT is_current, extract(isodow FROM local_time)::int AS weekday, extract(hour FROM local_time)::int AS hour,
-           count(*) AS leads
+           sum(leads) AS leads
     FROM (
-        SELECT l.created_at >= $1::timestamptz AS is_current,
-               l.created_at AT TIME ZONE $2::text AS local_time
-        FROM leads l
-        WHERE l.org_id = $3 AND l.created_at >= $4 AND l.created_at < $5
-          AND ($6::uuid IS NULL OR l.source_id = $6)
-          AND ($7::uuid IS NULL OR l.partner_id = $7)
+        SELECT is_current, leads, starts_at AT TIME ZONE $7::text AS local_time FROM quarters
     ) arrivals
     GROUP BY 1, 2, 3
 )
@@ -474,12 +478,12 @@ ORDER BY p.is_current DESC, day_number, clock_hour
 
 type HeatmapParams struct {
 	CurrentFrom time.Time
-	Timezone    string
 	OrgID       domain.OrgID
 	ScanFrom    time.Time
 	ScanTo      time.Time
 	SourceID    *uuid.UUID
 	PartnerID   *uuid.UUID
+	Timezone    string
 }
 
 type HeatmapRow struct {
@@ -490,16 +494,19 @@ type HeatmapRow struct {
 }
 
 // On which weekdays and at what hours do leads come in, on the clock of the
-// organization? Always 168 rows per period, Monday is 1.
+// organization? Always 168 rows per period, Monday is 1. The leads are counted
+// per quarter of an hour first, because working out the local time of every
+// single lead is slow. Since 2000 every timezone has been a whole number of
+// quarters away from UTC.
 func (q *Queries) Heatmap(ctx context.Context, arg HeatmapParams) ([]HeatmapRow, error) {
 	rows, err := q.db.Query(ctx, heatmap,
 		arg.CurrentFrom,
-		arg.Timezone,
 		arg.OrgID,
 		arg.ScanFrom,
 		arg.ScanTo,
 		arg.SourceID,
 		arg.PartnerID,
+		arg.Timezone,
 	)
 	if err != nil {
 		return nil, err
