@@ -72,3 +72,24 @@ queries with `EXPLAIN (ANALYZE, BUFFERS)`, taking turns, five times each. Median
 | Response time | 103 → 66 | 184 → 154 | 970 → 791 |
 
 The overview uses it too.
+
+**4. A partial index on lost events.** For every lost lead the funnel, the overview
+and the qualified rate need the stage it was lost from, and to find it they read all
+events of all organizations, even for 30 days. The index has only the `lost` events:
+37 MB, next to 452 MB for the table itself. It is unique, because lost is the end
+and a second row would count the lead twice.
+
+Before with 10 to 50 requests, after with 10. The 18 months barely gain, because
+there almost every lost lead is needed anyway, and those numbers vary a lot:
+
+| Report | Period | Filter | Before | After |
+| --- | --- | --- | --- | --- |
+| overview | 30 days | no filter | 379 / 727 | 113 / 274 |
+| overview | 90 days | no filter | 500 / 1568 | 372 / 467 |
+| overview | 18 months | no filter | 1114 / 1331 | 1156 / 2850 |
+| funnel | 30 days | no filter | 529 / 1455 | 106 / 167 |
+| funnel | 90 days | no filter | 553 / 1292 | 204 / 352 |
+| funnel | 18 months | no filter | 901 / 1572 | 636 / 1049 |
+| timeseries-qualified | 30 days | no filter | 388 / 565 | 125 / 258 |
+| timeseries-qualified | 90 days | no filter | 625 / 762 | 917 / 1583 |
+| timeseries-qualified | 18 months | no filter | 1955 / 2382 | 1516 / 6736 |
