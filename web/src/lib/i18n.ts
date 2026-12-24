@@ -255,8 +255,9 @@ const id = {
   'overview.title': 'Ringkasan',
   'overview.figures': 'Angka utama',
   'overview.loading': 'Memuat angka utama…',
-  'overview.openNote':
-    'Prospek yang masih berjalan dihitung belum menang. Prospek periode sebelumnya sudah punya waktu lebih lama, jadi penurunan di periode yang baru belum tentu berarti memburuk.',
+  'report.openNote': 'Prospek yang masih berjalan dihitung belum menang.',
+  'report.youngNote':
+    'Prospek yang masih berjalan dihitung belum menang. Periode ini belum lewat 30 hari, jadi banyak prospeknya masih berjalan. Perubahan persentasenya belum dinilai membaik atau memburuk.',
   'report.filter': 'Filter laporan',
   'report.period': '{current}, dibandingkan dengan {previous}.',
   'report.openLeads': 'Lihat daftar prospeknya',

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   granularityOf,
+  isYoung,
   lastDays,
   leadsPath,
   previousPeriod,
@@ -117,5 +118,14 @@ describe('periods', () => {
   it('are drawn by day up to 92 days', () => {
     expect(granularityOf({ from: '2026-07-01', to: '2026-09-30' })).toBe('day')
     expect(granularityOf({ from: '2026-07-01', to: '2026-10-01' })).toBe('month')
+  })
+})
+
+describe('a young period', () => {
+  it('ended at most 30 days ago', () => {
+    const until = (to: string) => isYoung({ from: '2026-10-01', to }, today)
+    expect(until('2026-11-30')).toBe(true)
+    expect(until('2026-10-31')).toBe(true)
+    expect(until('2026-10-30')).toBe(false)
   })
 })

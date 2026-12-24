@@ -56,12 +56,17 @@ const figures: Figure[] = [
   },
 ]
 
-function Comparison({ figure, report }: { figure: Figure; report: OverviewReport }) {
+interface KpisProps {
+  report: OverviewReport
+  young: boolean
+}
+
+function Comparison({ figure, report, young }: KpisProps & { figure: Figure }) {
   if (report.previous === undefined) return null
   const { kind, value } = figure
   const before = value(report.previous)
   if (before === null) return <p className="text-karbon">{t('kpi.nothingBefore')}</p>
-  const change = difference(kind, value(report.current), before)
+  const change = difference(kind, value(report.current), before, young)
   const from = formats[kind](before)
   if (change === undefined) {
     return <p className="text-karbon">{t('kpi.before', { value: from })}</p>
@@ -73,7 +78,7 @@ function Comparison({ figure, report }: { figure: Figure; report: OverviewReport
   )
 }
 
-export function Kpis({ report }: { report: OverviewReport }) {
+export function Kpis({ report, young }: KpisProps) {
   return (
     <KpiStrip>
       {figures.map((figure) => {
@@ -85,7 +90,7 @@ export function Kpis({ report }: { report: OverviewReport }) {
             label={t(figure.label)}
             value={value === null ? '\u2013' : formats[figure.kind](value)}
           >
-            <Comparison figure={figure} report={report} />
+            <Comparison figure={figure} report={report} young={young} />
             {note !== undefined && <p className="text-karbon">{note}</p>}
           </KpiTile>
         )
