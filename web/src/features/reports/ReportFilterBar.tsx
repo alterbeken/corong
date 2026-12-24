@@ -1,0 +1,183 @@
+import { useId, useRef, useState } from 'react'
+
+import { Button } from '../../components/Button'
+import { TextField } from '../../components/TextField'
+import { TextLink } from '../../components/TextLink'
+import type { Api } from '../../lib/api/client'
+import { formatDays } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { withFilter } from '../leads/filters'
+import { ReferenceFilters } from '../reference/ReferenceFilters'
+import {
+  lastDays,
+  leadsPath,
+  periodProblem,
+  presets,
+  previousPeriod,
+  reportSearch,
+  withoutFilters,
+  withPeriod,
+  type Period,
+} from './filters'
+import { useReportFilters } from './useReportFilters'
+
+interface PeriodFormProps {
+  id: string
+  period: Period
+  onApply: (period: Period) => void
+}
+
+// Has a button, because a long period takes the server a while and should not
+// start while someone is still typing.
+function PeriodForm({ id, period, onApply }: PeriodFormProps) {
+  const [draft, setDraft] = useState(period)
+  const [shown, setShown] = useState(period)
+  const [problem, setProblem] = useState<ReturnType<typeof periodProblem>>()
+  const form = useRef<HTMLFormElement>(null)
+  if (period.from !== shown.from || period.to !== shown.to) {
+    setShown(period)
+    setDraft(period)
+    setProblem(undefined)
+  }
+  const missing = (day: string) =>
+    problem === 'missing' && periodProblem({ from: day, to: day }) !== undefined
+
+  return (
+    <form
+      id={id}
+      ref={form}
+      noValidate
+      aria-label={t('period.custom')}
+      onSubmit={(event) => {
+        event.preventDefault()
+        const found = periodProblem(draft)
+        setProblem(found)
+        if (found === undefined) onApply(draft)
+        else form.current?.querySelector('input')?.focus()
+      }}
+      className="flex flex-wrap items-start gap-x-4 gap-y-3"
+    >
+      <TextField
+        label={t('filter.from')}
+        type="date"
+        value={draft.from}
+        error={missing(draft.from) ? t('period.missing') : undefined}
+        onChange={({ target }) => {
+          setDraft({ ...draft, from: target.value })
+        }}
+      />
+      <TextField
+        label={t('filter.to')}
+        type="date"
+        value={draft.to}
+        error={
+          problem === 'backwards'
+            ? t('filter.toBeforeFrom')
+            : problem === 'tooLong'
+              ? t('period.tooLong')
+              : missing(draft.to)
+                ? t('period.missing')
+                : undefined
+        }
+        onChange={({ target }) => {
+          setDraft({ ...draft, to: target.value })
+        }}
+      />
+      <div className="sm:pt-6.5">
+        <Button type="submit">{t('period.apply')}</Button>
+      </div>
+    </form>
+  )
+}
+
+const presetLabel = (days: number) =>
+  days === 365 ? t('period.year') : t('period.days', { count: days })
+
+// Scopes everything below it. All of it lives in the address.
+export function ReportFilterBar({ api }: { api: Api }) {
+  const { filters, params, setParams, today } = useReportFilters()
+  const { from, to } = filters
+  const chosen = presets.find((days) => to === today && lastDays(days, today).from === from)
+  const [open, setOpen] = useState(chosen === undefined)
+  const formId = useId()
+  const periods = useRef<HTMLFieldSetElement>(null)
+  const previous = previousPeriod(filters)
+
+  const showPeriod = (period: Period) => {
+    setParams((current) => withPeriod(current, period, today), { replace: true })
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div
+        role="search"
+        aria-label={t('report.filter')}
+        className="flex flex-col gap-4 border-y border-karbon py-4"
+      >
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+          <fieldset ref={periods} className="min-w-0">
+            <legend className="pb-1 font-semibold">{t('period.label')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {presets.map((days) => (
+                <Button
+                  key={days}
+                  variant={days === chosen ? 'primary' : 'secondary'}
+                  aria-pressed={days === chosen}
+                  onClick={() => {
+                    setOpen(false)
+                    showPeriod(lastDays(days, today))
+                  }}
+                >
+                  {presetLabel(days)}
+                </Button>
+              ))}
+              <Button
+                variant={chosen === undefined ? 'primary' : 'secondary'}
+                aria-expanded={open}
+                aria-controls={formId}
+                onClick={() => {
+                  setOpen(!open)
+                }}
+              >
+                {t('period.custom')}
+              </Button>
+            </div>
+          </fieldset>
+          <div className="grid grow grid-cols-2 items-start gap-x-4 sm:max-w-md">
+            <ReferenceFilters
+              api={api}
+              sourceId={filters.source_id}
+              partnerId={filters.partner_id}
+              onChange={(name, id) => {
+                setParams((current) => withFilter(current, name, id), { replace: true })
+              }}
+            />
+          </div>
+          {reportSearch(params.toString()) !== '' && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setOpen(false)
+                setParams(withoutFilters, { replace: true })
+                // This button is about to disappear.
+                periods.current?.querySelector('button')?.focus()
+              }}
+            >
+              {t('filter.clear')}
+            </Button>
+          )}
+        </div>
+        {open && <PeriodForm id={formId} period={{ from, to }} onApply={showPeriod} />}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-6">
+        <p role="status">
+          {t('report.period', {
+            current: formatDays(from, to),
+            previous: formatDays(previous.from, previous.to),
+          })}
+        </p>
+        <TextLink to={leadsPath(filters)}>{t('report.openLeads')}</TextLink>
+      </div>
+    </div>
+  )
+}

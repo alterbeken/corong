@@ -17,10 +17,12 @@ export const minSearch = 3
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
+export const isId = (text: string) => uuid.test(text)
+
 const accepts: Record<keyof LeadFilters, (text: string) => boolean> = {
   stage: (text) => (stages as readonly string[]).includes(text),
-  source_id: (text) => uuid.test(text),
-  partner_id: (text) => uuid.test(text),
+  source_id: isId,
+  partner_id: isId,
   from: isDay,
   to: isDay,
   q: (text) => text.trim().length >= minSearch && text.length <= 120,
@@ -41,11 +43,7 @@ export function readFilters(params: URLSearchParams): LeadFilters {
 }
 
 // Keeps parameters that are not filters. An empty value removes the filter.
-export function withFilter(
-  params: URLSearchParams,
-  name: keyof LeadFilters,
-  value: string,
-): URLSearchParams {
+export function withFilter(params: URLSearchParams, name: string, value: string): URLSearchParams {
   const next = new URLSearchParams(params)
   if (value === '') next.delete(name)
   else next.set(name, value)

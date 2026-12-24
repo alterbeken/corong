@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 
 // Figures side by side on one ruled line, like the totals at the foot of a
-// receipt. Wraps to two columns on phones.
+// receipt. Two columns on phones, four from there on.
 export function KpiStrip({ children }: { children: ReactNode }) {
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-karbon py-3 sm:flex sm:flex-wrap sm:gap-x-12">
+    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 border-y border-karbon py-3 sm:grid-cols-4">
       {children}
     </dl>
   )

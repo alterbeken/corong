@@ -1,12 +1,18 @@
-import type { UseQueryResult } from '@tanstack/react-query'
-
 import { failureMessage } from '../lib/api/failureMessage'
 import { t } from '../lib/i18n'
 import { Button } from './Button'
 import { Notice } from './Notice'
 
+// The part of a query result that says how it is going.
+export interface QueryState {
+  error: Error | null
+  errorUpdateCount: number
+  isFetching: boolean
+  refetch: () => unknown
+}
+
 interface QueryFallbackProps {
-  query: Pick<UseQueryResult, 'error' | 'errorUpdateCount' | 'isFetching' | 'refetch'>
+  query: QueryState
   loading: string
 }
 
@@ -18,7 +24,7 @@ export function QueryFallback({ query, loading }: QueryFallbackProps) {
     <>
       {query.error !== null && <Notice tone="error">{failureMessage(query.error)}</Notice>}
       <div>
-        <Button busy={query.isFetching} onClick={() => void query.refetch()}>
+        <Button busy={query.isFetching} onClick={() => query.refetch()}>
           {t('action.retry')}
         </Button>
       </div>
