@@ -5,8 +5,10 @@ package handler
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,6 +100,48 @@ func TestPostgresImportLimits(t *testing.T) {
 	assert.EqualValues(t, 1_001, wrong["error_rows"])
 	assert.Len(t, wrong["errors"], 1_000)
 	assert.Equal(t, true, wrong["errors_truncated"])
+}
+
+func TestPostgresImportsAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	other := a.register("budi@biliar88.id", "Biliar 88")
+	file := func(name string) csvFile {
+		return csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05," + name + ",Website\n"}
+	}
+
+	// New leads need their source to stay, so this lock holds imports up halfway.
+	lock, err := a.pool.Begin(t.Context())
+	require.NoError(t, err)
+	_, err = lock.Exec(t.Context(), "SELECT 1 FROM sources FOR UPDATE")
+	require.NoError(t, err)
+	codes := make(chan int, 2)
+	for _, name := range []string{"satu", "dua"} {
+		go func() { codes <- a.post(importsPath, s.access, file(name)).Code }()
+	}
+	require.Eventually(t, func() bool {
+		return a.count("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 2
+	}, 20*time.Second, 50*time.Millisecond)
+
+	for name, refused := range map[string]*httptest.ResponseRecorder{
+		"a third import":            a.post(importsPath, s.access, file("tiga")),
+		"a preview":                 a.post(importsPath+"?dry_run=true", s.access, file("tiga")),
+		"from another organization": a.post(importsPath, other.access, file("tiga")),
+	} {
+		assert.Equal(t, http.StatusServiceUnavailable, refused.Code, name)
+		assert.Equal(t, "10", refused.Header().Get("Retry-After"), name)
+		assert.Equal(t, "application/problem+json", refused.Header().Get("Content-Type"), name)
+	}
+	assert.Equal(t, http.StatusOK, a.get(leadsPath, s.access).Code, "everything else still works")
+
+	require.NoError(t, lock.Rollback(t.Context()))
+	assert.Equal(t, []int{http.StatusCreated, http.StatusCreated}, []int{<-codes, <-codes})
+	for _, name := range []string{"tiga", "empat", "lima"} {
+		assert.Equal(t, http.StatusCreated, a.post(importsPath, s.access, file(name)).Code, "places are free again")
+	}
+	assert.Equal(t, 5, a.count("SELECT count(*) FROM leads"))
 }
 
 func TestPostgresImportTemplate(t *testing.T) {

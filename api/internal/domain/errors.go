@@ -22,6 +22,7 @@ var (
 	// ErrIdempotencyKeyReused means the key came with a different request before.
 	ErrIdempotencyKeyReused = errors.New("idempotency key was used for another request")
 	ErrFileImported         = errors.New("this file was imported before")
+	ErrTooManyImports       = errors.New("too many imports are running")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can

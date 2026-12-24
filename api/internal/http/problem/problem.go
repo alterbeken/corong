@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/alterbeken/corong/api/internal/domain"
 )
@@ -18,6 +19,8 @@ type Problem struct {
 	Instance  string       `json:"instance,omitempty"`
 	RequestID string       `json:"request_id,omitempty"`
 	Errors    []FieldError `json:"errors,omitempty"`
+	// RetryAfter is sent as a header, in seconds.
+	RetryAfter int `json:"-"`
 }
 
 type FieldError struct {
@@ -73,6 +76,10 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusConflict, "This Idempotency-Key was used for a request with a different body."), true
 	case errors.Is(err, domain.ErrFileImported):
 		return New(http.StatusConflict, "This file was imported before."), true
+	case errors.Is(err, domain.ErrTooManyImports):
+		p = New(http.StatusServiceUnavailable, "Too many imports are running. Try again in a moment.")
+		p.RetryAfter = 10
+		return p, true
 	case errors.As(err, &tooLarge):
 		return New(http.StatusRequestEntityTooLarge, "The request body is too large."), true
 	}
@@ -85,6 +92,9 @@ func Write(w http.ResponseWriter, p Problem) {
 	p.RequestID = w.Header().Get("X-Request-Id")
 	if p.Status == http.StatusUnauthorized {
 		w.Header().Set("WWW-Authenticate", "Bearer")
+	}
+	if p.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(p.RetryAfter))
 	}
 	w.Header().Set("Content-Type", "application/problem+json")
 	w.WriteHeader(p.Status)
