@@ -56,7 +56,7 @@ export function ImportPage({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-title font-semibold">{title}</h1>
+      <h1 className="text-total font-bold">{title}</h1>
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
         <TextLink to="/prospek">{t('import.openLeads')}</TextLink>

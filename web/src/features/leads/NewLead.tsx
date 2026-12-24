@@ -174,7 +174,7 @@ export function NewLead({ api }: { api: Api }) {
   return (
     <>
       <div className="flex flex-col gap-2">
-        <h1 className="text-title font-semibold">{t('newLead.title')}</h1>
+        <h1 className="text-total font-bold">{t('newLead.title')}</h1>
         <TextLink to="/prospek">{t('lead.back')}</TextLink>
       </div>
       {content}

@@ -8,7 +8,7 @@ export function Overview() {
 
   return (
     <>
-      <h1 className="text-title font-semibold">{t('overview.title')}</h1>
+      <h1 className="text-total font-bold">{t('overview.title')}</h1>
       <EmptyState title={t('overview.empty')}>
         <p>{t('overview.emptyAdvice')}</p>
         <TextLink to="/prospek">{t('overview.openLeads')}</TextLink>

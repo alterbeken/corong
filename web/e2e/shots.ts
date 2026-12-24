@@ -113,7 +113,7 @@ const shots: Shot[] = [
     path: '/prospek?stage=won&from=2026-11-30&to=2026-11-01',
     signedIn: true,
     answers: { '/api/v1/leads': { items: [], next_cursor: null } },
-    prepare: (page) => page.getByText('Kurangi saringannya').waitFor(),
+    prepare: (page) => page.getByText('Kurangi filternya').waitFor(),
   },
   {
     name: 'prospek-baru',

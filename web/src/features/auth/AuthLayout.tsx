@@ -18,7 +18,7 @@ export function AuthLayout({ title, children }: AuthLayoutProps) {
         <p className="max-w-sm">{t('app.purpose')}</p>
       </header>
       <main className="flex flex-col gap-5 lg:border-l lg:border-tinta lg:pl-12">
-        <h1 className="text-title font-semibold">{title}</h1>
+        <h1 className="text-total font-bold">{title}</h1>
         {children}
       </main>
     </div>

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 
 import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { DateField } from '../../components/DateField'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
@@ -88,21 +89,19 @@ export function LeadFilterBar({ api }: { api: Api }) {
             set('partner_id', event.target.value)
           }}
         />
-        <TextField
+        <DateField
           label={t('filter.from')}
-          type="date"
           value={filters.from ?? ''}
-          onChange={(event) => {
-            set('from', event.target.value)
+          onChange={(day) => {
+            set('from', day)
           }}
         />
-        <TextField
+        <DateField
           label={t('filter.to')}
-          type="date"
           value={filters.to ?? (backwards ? (params.get('to') ?? '') : '')}
           error={backwards ? t('filter.toBeforeFrom') : undefined}
-          onChange={(event) => {
-            set('to', event.target.value)
+          onChange={(day) => {
+            set('to', day)
           }}
         />
       </div>
