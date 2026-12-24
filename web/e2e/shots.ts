@@ -148,6 +148,20 @@ const heatmap = (period: typeof november, days: number[]) => ({
   ),
 })
 
+const cohorts = (
+  period: typeof november,
+  weeks: [start: string, end: string, leads: number, won: number[], old: number][],
+) => ({
+  ...period,
+  cohorts: weeks.map(([start, end, leads, won, old]) => {
+    const within = (index: number) => ({
+      count: won[index] ?? 0,
+      share: index < old && leads > 0 ? (won[index] ?? 0) / leads : null,
+    })
+    return { start, end, leads, won_7d: within(0), won_14d: within(1), won_30d: within(2) }
+  }),
+})
+
 const breakdownReport = ({ current, previous }: typeof breakdown.source) => ({
   timezone: 'Asia/Jakarta',
   current: { ...november, items: current },
@@ -196,6 +210,11 @@ const nothingYet = {
     timezone: 'Asia/Jakarta',
     current: heatmap(november, [0, 0, 0, 0, 0, 0, 0]),
     previous: heatmap(october, [0, 0, 0, 0, 0, 0, 0]),
+  },
+  '/api/v1/analytics/cohorts': {
+    timezone: 'Asia/Jakarta',
+    current: cohorts(november, [['2026-11-01', '2026-11-30', 0, [], 3]]),
+    previous: cohorts(october, [['2026-10-02', '2026-10-31', 0, [], 3]]),
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport({ current: [], previous: [] }),
@@ -420,6 +439,37 @@ const shots: Shot[] = [
     prepare: (page) => page.getByRole('alert').waitFor(),
   },
   {
+    name: 'kohort',
+    path: '/kohort?from=2026-10-08&to=2026-11-30',
+    signedIn: true,
+    prepare: table,
+  },
+  {
+    name: 'kohort-tabel',
+    path: '/kohort?from=2026-10-08&to=2026-11-30',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await page.getByRole('button', { name: 'Lihat sebagai grafik' }).waitFor()
+    },
+  },
+  { name: 'kohort-memuat', path: '/kohort', signedIn: true, pending: '/api/v1/analytics' },
+  {
+    name: 'kohort-kosong',
+    path: '/kohort',
+    signedIn: true,
+    answers: nothingYet,
+    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+  },
+  {
+    name: 'kohort-gagal',
+    path: '/kohort',
+    signedIn: true,
+    broken: '/api/v1/analytics',
+    prepare: (page) => page.getByRole('alert').waitFor(),
+  },
+  {
     name: 'menu',
     path: '/',
     signedIn: true,
@@ -568,6 +618,24 @@ const answers: Record<string, unknown> = {
     timezone: 'Asia/Jakarta',
     current: heatmap(november, [2.5, 1.8, 1.6, 1.7, 1.5, 1.4, 2.1]),
     previous: heatmap(october, [1.6, 1.5, 1.4, 1.9, 1.9, 1.3, 1.2]),
+  },
+  '/api/v1/analytics/cohorts': {
+    timezone: 'Asia/Jakarta',
+    // From early October, so that every column has weeks that are old enough.
+    current: cohorts({ from: '2026-10-08', to: '2026-11-30' }, [
+      ['2026-10-08', '2026-10-11', 41, [3, 6, 9], 3],
+      ['2026-10-12', '2026-10-18', 83, [5, 11, 19], 3],
+      ['2026-10-19', '2026-10-25', 76, [6, 12, 15], 3],
+      ['2026-10-26', '2026-11-01', 0, [], 0],
+      ['2026-11-02', '2026-11-08', 91, [4, 13, 14], 2],
+      ['2026-11-09', '2026-11-15', 87, [7, 9, 9], 2],
+      ['2026-11-16', '2026-11-22', 79, [2, 2, 2], 1],
+      ['2026-11-23', '2026-11-29', 84, [0, 0, 0], 0],
+      ['2026-11-30', '2026-11-30', 5, [0, 0, 0], 0],
+    ]),
+    previous: cohorts({ from: '2026-08-15', to: '2026-10-07' }, [
+      ['2026-08-15', '2026-10-07', 402, [31, 58, 77], 3],
+    ]),
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),

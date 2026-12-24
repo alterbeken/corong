@@ -48,6 +48,7 @@ describe('app shell', () => {
       t('speed.title'),
       t('comparison.title'),
       t('timing.title'),
+      t('cohorts.title'),
       t('leads.title'),
       t('import.title'),
       t('reference.title'),
@@ -69,6 +70,7 @@ describe('app shell', () => {
       t('speed.title'),
       t('comparison.title'),
       t('timing.title'),
+      t('cohorts.title'),
       t('leads.title'),
       t('reference.title'),
     ])

@@ -28,6 +28,7 @@ const destinations: Destination[] = [
   { path: '/kecepatan', label: 'speed.title', report: true },
   { path: '/perbandingan', label: 'comparison.title', report: true },
   { path: '/waktu', label: 'timing.title', report: true },
+  { path: '/kohort', label: 'cohorts.title', report: true },
   { path: '/prospek', label: 'leads.title' },
   { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
   { path: '/sumber', label: 'reference.title' },
