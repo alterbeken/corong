@@ -114,19 +114,23 @@ func TestPostgresImportTimeout(t *testing.T) {
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 
-	// New leads need their source to stay, so with this lock no import can finish,
-	// however fast the machine is.
+	// Imports add leads and previews look for known ones, so with this lock none of
+	// them can finish, however fast the machine is.
 	lock, err := a.pool.Begin(t.Context())
 	require.NoError(t, err)
-	_, err = lock.Exec(t.Context(), "SELECT 1 FROM sources FOR UPDATE")
+	// Closing the pool waits for this connection, also when the test fails.
+	t.Cleanup(func() { _ = lock.Rollback(context.WithoutCancel(t.Context())) })
+	_, err = lock.Exec(t.Context(), "LOCK TABLE leads")
 	require.NoError(t, err)
 
 	// One after the other, and more than may run at once. If one of them kept its
 	// place, a later one would get a 503.
-	for _, name := range []string{"satu", "dua", "tiga"} {
+	for name, path := range map[string]string{
+		"satu": importsPath, "dua": importsPath, "tiga": importsPath, "pratinjau": importsPath + "?dry_run=true",
+	} {
 		code := make(chan int, 1)
 		go func() {
-			code <- a.post(importsPath, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}).Code
+			code <- a.post(path, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}).Code
 		}()
 		select {
 		case got := <-code:
@@ -135,7 +139,7 @@ func TestPostgresImportTimeout(t *testing.T) {
 			require.Fail(t, "the import does not stop", name)
 		}
 	}
-	assert.Equal(t, 3, strings.Count(a.logs.String(), context.DeadlineExceeded.Error()), a.logs.String())
+	assert.Equal(t, 4, strings.Count(a.logs.String(), context.DeadlineExceeded.Error()), a.logs.String())
 
 	require.NoError(t, lock.Rollback(t.Context()))
 	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
@@ -155,6 +159,8 @@ func TestPostgresImportsAtOnce(t *testing.T) {
 	// New leads need their source to stay, so this lock holds imports up halfway.
 	lock, err := a.pool.Begin(t.Context())
 	require.NoError(t, err)
+	// Closing the pool waits for this connection, also when the test fails.
+	t.Cleanup(func() { _ = lock.Rollback(context.WithoutCancel(t.Context())) })
 	_, err = lock.Exec(t.Context(), "SELECT 1 FROM sources FOR UPDATE")
 	require.NoError(t, err)
 	codes := make(chan int, 2)
