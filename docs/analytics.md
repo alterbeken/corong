@@ -94,6 +94,14 @@ days. A day is 24 hours counted from when each lead came in. `count` is the
 number so far. `share` stays `null` until the last moment of the week is that many
 days ago, because a young week would look worse than it is.
 
+## A known gap
+
+Where the clocks go back at midnight, 0:00 happens twice that day, and the
+reports start the day at the second one. A period that begins or ends on such a
+day misses an hour of leads or has one too many. The filter on the list of leads
+does the same. Since 2025 this happens only in the Azores and in Havana, one day a
+year, and never in Indonesia, which does not change its clocks.
+
 ## Two decisions behind the queries
 
 **A skipped stage counts as passed.** A lead that goes from contacted straight to
