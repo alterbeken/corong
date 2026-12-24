@@ -43,7 +43,8 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (int64, 
 
 const getProfile = `-- name: GetProfile :one
 SELECT u.id, u.email, u.display_name, m.role,
-       o.id AS org_id, o.name AS org_name, o.slug AS org_slug, o.plan AS org_plan, o.timezone AS org_timezone
+       o.id AS org_id, o.name AS org_name, o.slug AS org_slug, o.plan AS org_plan, o.timezone AS org_timezone,
+       o.store_contact_phones AS org_store_contact_phones
 FROM memberships m
 JOIN users u ON u.id = m.user_id
 JOIN organizations o ON o.id = m.org_id
@@ -56,15 +57,16 @@ type GetProfileParams struct {
 }
 
 type GetProfileRow struct {
-	ID          domain.UserID
-	Email       string
-	DisplayName string
-	Role        domain.Role
-	OrgID       domain.OrgID
-	OrgName     string
-	OrgSlug     string
-	OrgPlan     string
-	OrgTimezone string
+	ID                    domain.UserID
+	Email                 string
+	DisplayName           string
+	Role                  domain.Role
+	OrgID                 domain.OrgID
+	OrgName               string
+	OrgSlug               string
+	OrgPlan               string
+	OrgTimezone           string
+	OrgStoreContactPhones bool
 }
 
 func (q *Queries) GetProfile(ctx context.Context, arg GetProfileParams) (GetProfileRow, error) {
@@ -80,6 +82,7 @@ func (q *Queries) GetProfile(ctx context.Context, arg GetProfileParams) (GetProf
 		&i.OrgSlug,
 		&i.OrgPlan,
 		&i.OrgTimezone,
+		&i.OrgStoreContactPhones,
 	)
 	return i, err
 }

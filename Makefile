@@ -42,6 +42,18 @@ dev: db-up ## Migrate the local database, then run everything with live reload
 	$(MAKE) migrate DATABASE_URL='$(LOCAL_DATABASE_URL)'
 	docker compose up --build --watch
 
+# Runs in the API container, which has the database URL and secrets of the
+# local stack. SEEDFLAGS=-scale=large makes a million leads.
+.PHONY: seed
+seed: db-up ## Add two demo organizations to the local database, once
+	docker compose run --rm --build api go run ./cmd/seed $(SEEDFLAGS)
+
+.PHONY: demo
+demo: db-up ## Migrate, add the demo data and start everything
+	$(MAKE) migrate DATABASE_URL='$(LOCAL_DATABASE_URL)'
+	$(MAKE) seed
+	docker compose up --build
+
 .PHONY: db-up
 db-up: ## Start only Postgres and wait until it accepts connections
 	docker compose up --detach --wait db

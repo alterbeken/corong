@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+	_ "time/tzdata" // imports need timezones, and the host may not have them
 
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
@@ -55,11 +56,19 @@ func run() error {
 		NewID:  platform.NewID,
 	})
 
+	leads := service.LeadsConfig{
+		Store: store, Secret: auth.DataSecret(cfg.DataSecret), Now: time.Now, NewID: platform.NewID,
+	}
+
 	router, err := handler.NewRouter(handler.Deps{
-		Logger: logger,
-		DB:     pool,
-		Auth:   authService,
-		Orgs:   service.NewOrganizations(store, timezones),
+		Logger:    logger,
+		DB:        pool,
+		Auth:      authService,
+		Orgs:      service.NewOrganizations(store, timezones),
+		Reference: service.NewReference(store, time.Now, platform.NewID),
+		Leads:     service.NewLeads(leads),
+		Ingestion: service.NewIngestion(leads),
+		Imports:   service.NewImports(leads),
 	})
 	if err != nil {
 		return err

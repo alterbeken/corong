@@ -4,12 +4,16 @@ package handler
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,11 +26,81 @@ import (
 // embedded spec has the operation IDs with a capital first letter.
 var publicOperations = []string{"GetHealthz", "GetReadyz", "Register", "Login", "Refresh", "Logout"}
 
-// Valid bodies for tenant operations that take one, given the caller's own
-// organization. A new operation with a body fails the test until it is here.
-var tenantBodies = map[string]func(own tenant) any{
-	"UpdateOrganization": func(own tenant) any {
-		return map[string]string{"name": "Nama Baru " + own.slug, "timezone": "Asia/Jayapura"}
+// tenantRequest is a valid call of one operation. IDs in it belong to the
+// caller's own organization.
+type tenantRequest struct {
+	path  map[string]string
+	query map[string]string
+	body  any
+	// Set for the operations that take an API key instead of an access token.
+	key string
+	// The answer when an ID belongs to another organization.
+	foreign int
+}
+
+// tenantRequests has every tenant operation that takes an ID, a body or an API
+// key. The test reads from openapi.yaml which inputs are IDs, and fails for an
+// operation that is missing here or does not fill in one of them.
+var tenantRequests = map[string]func(own fixtures) tenantRequest{
+	"UpdateOrganization": func(own fixtures) tenantRequest {
+		return tenantRequest{body: map[string]any{"name": "Nama Baru " + own.slug, "timezone": "Asia/Jayapura"}}
+	},
+	"CreateSource": func(fixtures) tenantRequest {
+		return tenantRequest{body: map[string]any{"name": "Sumber " + uuid.NewString(), "kind": "ads"}}
+	},
+	"UpdateSource": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"source_id": own.source}, foreign: http.StatusNotFound,
+			body: map[string]any{"name": "Sumber " + uuid.NewString()},
+		}
+	},
+	"CreatePartner": func(fixtures) tenantRequest {
+		return tenantRequest{body: map[string]any{"name": "Mitra " + uuid.NewString()}}
+	},
+	"UpdatePartner": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"partner_id": own.partner}, foreign: http.StatusNotFound,
+			body: map[string]any{"active": false},
+		}
+	},
+	// A filter that matches nothing is an empty page, not an error.
+	"ListLeads": func(own fixtures) tenantRequest {
+		return tenantRequest{query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK}
+	},
+	"CreateLead": func(own fixtures) tenantRequest {
+		return tenantRequest{foreign: http.StatusUnprocessableEntity, body: map[string]any{
+			"contact_name": "Prospek baru " + own.slug, "source_id": own.source, "partner_id": own.partner, "contact_phone": "0812-3456-7890",
+		}}
+	},
+	"GetLead": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound}
+	},
+	"DeleteLead": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound}
+	},
+	"MoveLead": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound,
+			body: map[string]any{"stage": "won", "value_idr": 1_275_000},
+		}
+	},
+	"CreateApiKey": func(fixtures) tenantRequest {
+		return tenantRequest{body: map[string]any{"name": "Kunci baru"}}
+	},
+	"RevokeApiKey": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"api_key_id": own.key.id}, foreign: http.StatusNotFound}
+	},
+	// Names instead of IDs: both organizations have a source called Website.
+	"IngestLeads": func(own fixtures) tenantRequest {
+		return tenantRequest{key: own.key.key, body: map[string]any{"leads": []map[string]any{
+			{"contact_name": "Prospek dari situs " + own.slug, "source": "Website", "external_id": "SAMA-1"},
+		}}}
+	},
+	"CreateImport": func(fixtures) tenantRequest {
+		return tenantRequest{body: csvFile{"prospek.csv", "created_at,contact_name,source,external_id\n2026-01-05,Prospek impor " + uuid.NewString() + ",Website,\n"}}
+	},
+	"GetImport": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"import_id": own.imported}, foreign: http.StatusNotFound}
 	},
 }
 
@@ -35,14 +109,43 @@ type tenant struct {
 	access   string
 }
 
+// fixtures are fresh rows of one organization. Some operations use them up.
+type fixtures struct {
+	tenant
+	source, partner, lead, imported string
+	key                             apiKey
+}
+
+func (a *testAPI) newFixtures(own tenant) fixtures {
+	a.t.Helper()
+	mark := own.slug + " " + uuid.NewString()
+	f := fixtures{tenant: own, source: a.newSource(own.access, "Sumber "+mark), partner: a.newPartner(own.access, "Mitra "+mark)}
+	f.lead = a.newLead(own.access, f.source, map[string]any{
+		"contact_name": "Prospek " + mark, "partner_id": f.partner, "external_id": mark, "contact_phone": "0812-3456-7890",
+	})
+	f.key = a.newKey(own.access, false)
+	report := a.must(http.StatusCreated, a.post(importsPath, own.access, csvFile{
+		mark + ".csv", "created_at,contact_name,source\n2026-01-05,Impor " + mark + ",Website\n",
+	}))
+	f.imported = report["id"].(string)
+	return f
+}
+
 // TestPostgresTenantIsolation has one person who belongs to two organizations
 // call every operation in openapi.yaml, once from each. A query that lost its
 // org_id filter gives both calls the same row, so whichever row Postgres picks,
 // it is the wrong one for one of them.
+//
+// For every ID an operation takes, it then sends the ID of the other
+// organization, and last the same ID as that organization itself. Without that
+// control, a request that is wrong for another reason would pass.
 func TestPostgresTenantIsolation(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t)
 	tenants := twoTenants(a)
+	for _, own := range tenants {
+		a.newSource(own.access, "Website")
+	}
 
 	spec, err := oapi.GetSpec()
 	require.NoError(t, err)
@@ -56,46 +159,147 @@ func TestPostgresTenantIsolation(t *testing.T) {
 				if public {
 					return
 				}
-				requireNoIDParameters(t, item, op)
-				newBody, hasBody := tenantBodies[op.OperationID]
-				require.Equal(t, op.RequestBody != nil, hasBody, "tenantBodies needs an entry exactly when the operation takes a body")
+				newRequest, listed := tenantRequests[op.OperationID]
+				ids := idInputs(item, op)
+				if !listed {
+					require.Empty(t, ids, "add this operation to tenantRequests")
+					require.Nil(t, op.RequestBody, "add this operation to tenantRequests")
+					newRequest = func(fixtures) tenantRequest { return tenantRequest{} }
+				}
 
 				for i, own := range tenants {
 					other := tenants[1-i]
 					t.Run("as "+own.slug, func(t *testing.T) {
-						var body any
-						if hasBody {
-							body = newBody(own)
-						}
-						anonymous := a.do(method, path, body)
+						request := newRequest(a.newFixtures(own))
+						anonymous := a.send(method, path, request, "")
 						assert.Equal(t, http.StatusUnauthorized, anonymous.Code, "without a token")
 
-						secrets := a.tenantSecrets(other.id)
-						before := a.tenantRows(other.id)
-						rec := a.do(method, path+"?org_id="+other.id, body, withAccess(own.access),
-							func(r *http.Request) { r.Header.Set("X-Org-Id", other.id) })
-
+						a.newFixtures(other)
+						rec := a.sendAs(t, own, other, method, path, request)
 						assert.Less(t, rec.Code, 300, "the call has to work, or it proves nothing: %s", rec.Body)
-						for _, secret := range secrets {
-							assert.NotContains(t, rec.Body.String(), secret)
-						}
-						assert.Equal(t, before, a.tenantRows(other.id), "rows of the other organization changed")
 					})
+					for _, id := range ids {
+						t.Run(id.String()+" of "+other.slug, func(t *testing.T) {
+							theirs := newRequest(a.newFixtures(other))
+							mixed := id.replace(t, newRequest(a.newFixtures(own)), theirs)
+
+							ownBefore := a.tenantRows(own.id)
+							rec := a.sendAs(t, own, other, method, path, mixed)
+							assert.Equal(t, mixed.foreign, rec.Code, rec.Body)
+							assert.Equal(t, ownBefore, a.tenantRows(own.id), "rows of the caller's organization changed")
+							if mixed.foreign == http.StatusOK {
+								assert.Empty(t, decode(t, rec)["items"])
+							}
+
+							control := a.send(method, path, theirs, other.access)
+							assert.Less(t, control.Code, 300, "the ID has to work for its own organization: %s", control.Body)
+							if mixed.foreign == http.StatusOK {
+								assert.NotEmpty(t, decode(t, control)["items"], "the ID has to match something for its own organization")
+							}
+						})
+					}
 				}
 			})
 		}
 	}
 }
 
-// Nothing takes an ID yet. The first operation that does needs its own case
-// here: the other organization's ID has to give a 404, and the same ID has to
-// work for that organization, or the 404 proves nothing.
-func requireNoIDParameters(t *testing.T, item *openapi3.PathItem, op *openapi3.Operation) {
+// sendAs makes the call as own while naming other wherever a careless handler
+// might look, and checks that nothing of other is shown or changed.
+func (a *testAPI) sendAs(t *testing.T, own, other tenant, method, path string, request tenantRequest) *httptest.ResponseRecorder {
 	t.Helper()
-	for _, p := range slices.Concat(item.Parameters, op.Parameters) {
-		isID := p.Value.In == openapi3.ParameterInPath || strings.HasSuffix(p.Value.Name, "_id")
-		require.False(t, isID, "add a case for IDs of another organization in %q", p.Value.Name)
+	secrets := a.tenantSecrets(other.id)
+	before := a.tenantRows(other.id)
+	request.query = maps.Clone(request.query)
+	if request.query == nil {
+		request.query = map[string]string{}
 	}
+	request.query["org_id"] = other.id
+	rec := a.send(method, path, request, own.access, func(r *http.Request) { r.Header.Set("X-Org-Id", other.id) })
+	for _, secret := range secrets {
+		assert.NotContains(t, rec.Body.String(), secret)
+	}
+	assert.Equal(t, before, a.tenantRows(other.id), "rows of the other organization changed")
+	return rec
+}
+
+// send signs in with the access token, or with the API key if the operation
+// takes one. An empty token sends neither.
+func (a *testAPI) send(method, path string, request tenantRequest, access string, opts ...requestOption) *httptest.ResponseRecorder {
+	a.t.Helper()
+	for name, value := range request.path {
+		path = strings.ReplaceAll(path, "{"+name+"}", value)
+	}
+	query := url.Values{}
+	for name, value := range request.query {
+		query.Set(name, value)
+	}
+	if access != "" {
+		if request.key != "" {
+			access = request.key
+		}
+		opts = append(opts, withAccess(access))
+	}
+	opts = append(opts, func(r *http.Request) { r.Header.Set("Idempotency-Key", uuid.NewString()) })
+	return a.do(method, path+"?"+query.Encode(), request.body, opts...)
+}
+
+// idInput is one place where an operation takes an ID.
+type idInput struct{ in, name string }
+
+func (id idInput) String() string { return id.in + " " + id.name }
+
+// replace returns own with this one ID taken from theirs.
+func (id idInput) replace(t *testing.T, own, theirs tenantRequest) tenantRequest {
+	t.Helper()
+	switch id.in {
+	case openapi3.ParameterInPath:
+		require.Contains(t, own.path, id.name)
+		own.path[id.name] = theirs.path[id.name]
+	case openapi3.ParameterInQuery:
+		require.Contains(t, own.query, id.name)
+		// Alone, so that only this filter can hide the rows.
+		own.query = map[string]string{id.name: theirs.query[id.name]}
+	case "body":
+		body, ok := own.body.(map[string]any)
+		require.True(t, ok)
+		require.Contains(t, body, id.name)
+		body[id.name] = theirs.body.(map[string]any)[id.name]
+	default:
+		require.Fail(t, "no way to test an ID in "+id.in)
+	}
+	return own
+}
+
+// idInputs finds the IDs an operation takes: every path parameter, and whatever
+// else has a name ending in _id. external_id is a value of the caller.
+func idInputs(item *openapi3.PathItem, op *openapi3.Operation) []idInput {
+	isID := func(name string) bool { return strings.HasSuffix(name, "_id") && name != "external_id" }
+	var ids []idInput
+	for _, p := range slices.Concat(item.Parameters, op.Parameters) {
+		if p.Value.In == openapi3.ParameterInPath || isID(p.Value.Name) {
+			ids = append(ids, idInput{p.Value.In, p.Value.Name})
+		}
+	}
+	if op.RequestBody == nil {
+		return ids
+	}
+	var walk func(in string, schema *openapi3.Schema)
+	walk = func(in string, schema *openapi3.Schema) {
+		for name, property := range schema.Properties {
+			if isID(name) {
+				ids = append(ids, idInput{in, name})
+			}
+			walk("nested body", property.Value)
+		}
+		if schema.Items != nil {
+			walk("nested body", schema.Items.Value)
+		}
+	}
+	for _, content := range op.RequestBody.Value.Content {
+		walk("body", content.Schema.Value)
+	}
+	return ids
 }
 
 // twoTenants signs Sari in to two organizations. Each also has a member the
@@ -145,7 +349,12 @@ func (a *testAPI) tenantSecrets(orgID string) []string {
 		WITH p AS (`+privateMembers+`)
 		SELECT v FROM organizations, LATERAL (VALUES (id::text), (slug), (name)) t(v) WHERE id = $1
 		UNION ALL SELECT v FROM p, LATERAL (VALUES (id::text), (email::text), (display_name)) t(v)
-		UNION ALL SELECT id::text FROM sessions WHERE org_id = $1`, orgID)
+		UNION ALL SELECT id::text FROM sessions WHERE org_id = $1
+		UNION ALL SELECT id::text FROM sources WHERE org_id = $1
+		UNION ALL SELECT v FROM partners, LATERAL (VALUES (id::text), (name::text)) t(v) WHERE org_id = $1
+		UNION ALL SELECT v FROM leads, LATERAL (VALUES (id::text), (contact_name)) t(v) WHERE org_id = $1
+		UNION ALL SELECT v FROM api_keys, LATERAL (VALUES (id::text), (key_prefix)) t(v) WHERE org_id = $1
+		UNION ALL SELECT id::text FROM import_jobs WHERE org_id = $1`, orgID)
 	require.GreaterOrEqual(a.t, len(secrets), 7)
 	return secrets
 }

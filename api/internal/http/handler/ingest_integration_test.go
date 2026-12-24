@@ -1,0 +1,196 @@
+//go:build integration
+
+package handler
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/alterbeken/corong/api/internal/ingest"
+)
+
+func ingestBody(externalIDs ...string) map[string]any {
+	leads := []map[string]any{}
+	for _, id := range externalIDs {
+		leads = append(leads, map[string]any{"external_id": id, "contact_name": "Wahyu Prasetyo", "source": "website"})
+	}
+	return map[string]any{"leads": leads}
+}
+
+func (a *testAPI) ingest(key, idempotencyKey string, body any, opts ...requestOption) *httptest.ResponseRecorder {
+	a.t.Helper()
+	opts = append(opts, withAccess(key), func(r *http.Request) { r.Header.Set("Idempotency-Key", idempotencyKey) })
+	return a.do(http.MethodPost, ingestPath, body, opts...)
+}
+
+func TestPostgresIngestReplay(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false).key
+
+	first := a.ingest(key, "satu", ingestBody("WEB-1", "WEB-2"))
+	body := a.must(http.StatusOK, first)
+	assert.EqualValues(t, 2, body["created"])
+	assert.Empty(t, first.Header().Get("Idempotency-Replayed"))
+
+	again := a.ingest(key, "satu", ingestBody("WEB-1", "WEB-2"))
+	assert.Equal(t, first.Body.String(), again.Body.String(), "a retry gets the same answer")
+	assert.Equal(t, "true", again.Header().Get("Idempotency-Replayed"))
+
+	assert.Equal(t, http.StatusConflict, a.ingest(key, "satu", ingestBody("WEB-3")).Code, "same key, other body")
+
+	overlap := a.must(http.StatusOK, a.ingest(key, "dua", ingestBody("WEB-2", "WEB-3", "WEB-3")))
+	assert.EqualValues(t, 1, overlap["created"])
+	assert.EqualValues(t, 2, overlap["duplicates"])
+	assert.Equal(t, map[string]any{"status": "duplicate"}, overlap["leads"].([]any)[0])
+
+	t.Run("ten retries at once", func(t *testing.T) {
+		var wg sync.WaitGroup
+		answers := make(chan string, 10)
+		for range 10 {
+			wg.Go(func() { answers <- a.ingest(key, "tiga", ingestBody("WEB-4", "")).Body.String() })
+		}
+		wg.Wait()
+		close(answers)
+		want := <-answers
+		for got := range answers {
+			assert.Equal(t, want, got)
+		}
+	})
+	// WEB-1 to WEB-4, and the one without an ID once.
+	assert.Equal(t, 5, a.count("SELECT count(*) FROM leads"))
+	assert.Equal(t, 5, a.count("SELECT count(*) FROM lead_events WHERE actor_kind = 'api_key'"))
+}
+
+// Two senders with the same leads in another order each hold what the other one
+// waits for, unless both insert in the same order.
+func TestPostgresIngestOverlappingBatches(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false).key
+
+	const rounds, size = 8, 200
+	for round := range rounds {
+		ids := make([]string, size)
+		for i := range ids {
+			ids[i] = fmt.Sprintf("WEB-%d-%d", round, i)
+		}
+		reversed := slices.Clone(ids)
+		slices.Reverse(reversed)
+
+		var wg sync.WaitGroup
+		codes := make([]int, 2)
+		for i, batch := range [][]string{ids, reversed} {
+			wg.Go(func() { codes[i] = a.ingest(key, fmt.Sprintf("%d-%d", round, i), ingestBody(batch...)).Code })
+		}
+		wg.Wait()
+		require.Equal(t, []int{http.StatusOK, http.StatusOK}, codes, "round %d", round)
+	}
+	assert.Equal(t, rounds*size, a.count("SELECT count(*) FROM leads"))
+
+	t.Run("the answer keeps the order of the request", func(t *testing.T) {
+		body := a.must(http.StatusOK, a.ingest(key, "urutan", ingestBody("WEB-Z", "WEB-0-0", "WEB-A", "WEB-Z")))
+		var statuses []any
+		for _, lead := range body["leads"].([]any) {
+			statuses = append(statuses, lead.(map[string]any)["status"])
+		}
+		assert.Equal(t, []any{"created", "duplicate", "created", "duplicate"}, statuses)
+	})
+}
+
+func TestPostgresIngestRefusals(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false)
+
+	body := ingestBody("WEB-1", "WEB-2")
+	leads := body["leads"].([]map[string]any)
+	leads[1]["source"], leads[1]["partner"], leads[1]["contact_phone"] = "Radio", "Darma", "x"
+	leads[1]["created_at"] = a.now.Add(time.Hour)
+	assert.Equal(t, []string{
+		"leads[1].contact_phone invalid_phone", "leads[1].created_at in_future",
+		"leads[1].source unknown_source", "leads[1].partner unknown_partner",
+	}, a.fieldCodes(a.ingest(key.key, "satu", body)))
+	assert.Zero(t, a.count("SELECT count(*) FROM leads"), "one bad lead stops the batch")
+	a.must(http.StatusOK, a.ingest(key.key, "satu", ingestBody("WEB-1")))
+
+	assert.Equal(t, []string{"leads too_few"}, a.fieldCodes(a.ingest(key.key, "dua", ingestBody())))
+	assert.Equal(t, []string{"leads too_many"}, a.fieldCodes(a.ingest(key.key, "dua", ingestBody(make([]string, 501)...))))
+	assert.Equal(t, http.StatusOK, a.ingest(key.key, "dua", ingestBody(make([]string, 500)...)).Code)
+	assert.Equal(t, http.StatusBadRequest, a.post(ingestPath, key.key, ingestBody("WEB-9")).Code, "no Idempotency-Key")
+	assert.Equal(t, http.StatusRequestEntityTooLarge, a.ingest(key.key, "tiga", map[string]any{"x": string(make([]byte, 1<<20))}).Code)
+
+	t.Run("keys and sessions are not interchangeable", func(t *testing.T) {
+		assert.Equal(t, http.StatusUnauthorized, a.ingest(s.access, "empat", ingestBody("WEB-9")).Code)
+		assert.Equal(t, http.StatusUnauthorized, a.get(leadsPath, key.key).Code)
+	})
+	t.Run("a revoked key", func(t *testing.T) {
+		assert.Equal(t, http.StatusUnauthorized, a.ingest(key.key+"x", "empat", ingestBody("WEB-9")).Code)
+		require.Equal(t, http.StatusNoContent, a.do(http.MethodDelete, keysPath+"/"+key.id, nil, withAccess(s.access)).Code)
+		assert.Equal(t, http.StatusUnauthorized, a.ingest(key.key, "empat", ingestBody("WEB-9")).Code)
+	})
+}
+
+func TestPostgresIngestSignature(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	strict, relaxed := a.newKey(s.access, true), a.newKey(s.access, false)
+
+	body := ingestBody("WEB-1")
+	raw, err := json.Marshal(body)
+	require.NoError(t, err)
+	send := func(key apiKey, idempotencyKey, signature string) int {
+		return a.ingest(key.key, idempotencyKey, body, func(r *http.Request) {
+			if signature != "" {
+				r.Header.Set("X-Corong-Signature", signature)
+			}
+		}).Code
+	}
+
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ""))
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(relaxed.secret, raw, a.now)), "another key's secret")
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, raw, a.now.Add(-6*time.Minute))), "expired")
+	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, []byte("{}"), a.now)), "another body")
+	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
+	assert.Equal(t, http.StatusOK, send(strict, "satu", ingest.Sign(strict.secret, raw, a.now)))
+
+	assert.Equal(t, http.StatusOK, send(relaxed, "dua", ""))
+	assert.Equal(t, http.StatusUnauthorized, send(relaxed, "tiga", "t=1,v1=00"), "a signature that is there has to be right")
+}
+
+func TestPostgresAPIKeysStaySecret(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false)
+	a.must(http.StatusOK, a.ingest(key.key, "satu", ingestBody("WEB-1")))
+
+	list := a.get(keysPath, s.access)
+	item := a.must(http.StatusOK, list)["items"].([]any)[0].(map[string]any)
+	assert.Equal(t, a.now.Format(time.RFC3339), item["last_used_at"])
+	var stored string
+	require.NoError(t, a.pool.QueryRow(t.Context(), "SELECT string_agg(t::text, ' ') FROM api_keys t").Scan(&stored))
+	for name, text := range map[string]string{"list": list.Body.String(), "database": stored, "logs": a.logs.String()} {
+		assert.NotContains(t, text, key.key, name)
+		assert.NotContains(t, text, key.secret, name)
+	}
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM audit_log WHERE action = 'api_key.created' AND entity_id = $1", key.id))
+}

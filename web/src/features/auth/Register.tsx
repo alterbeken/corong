@@ -13,7 +13,7 @@ import type { Session } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
 import { zodResolver } from '../../lib/zodResolver'
 import { AuthLayout } from './AuthLayout'
-import { showFieldErrors } from './failures'
+import { showFieldErrors } from '../../lib/api/showFieldErrors'
 
 const requiredText = z
   .string()
@@ -108,7 +108,9 @@ export function Register({ session }: { session: Session }) {
       </form>
       <p>
         {t('register.hasAccount')}{' '}
-        <TextLink to={{ pathname: '/masuk', search }}>{t('register.signIn')}</TextLink>
+        <TextLink inline to={{ pathname: '/masuk', search }}>
+          {t('register.signIn')}
+        </TextLink>
       </p>
     </AuthLayout>
   )

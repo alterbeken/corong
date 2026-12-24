@@ -42,18 +42,24 @@ describe('app shell', () => {
     expect(header.getByText(owner.organization.name)).toBeInTheDocument()
     expect(header.getByText(owner.user.display_name)).toBeInTheDocument()
     expect(header.getByText(t('role.owner'))).toBeInTheDocument()
-    expect(linkNames()).toEqual([t('overview.title'), t('members.title')])
+    expect(linkNames()).toEqual([
+      t('overview.title'),
+      t('leads.title'),
+      t('import.title'),
+      t('reference.title'),
+      t('members.title'),
+    ])
     expect(within(nav()).getByRole('link', { current: 'page' })).toHaveTextContent(
       t('overview.title'),
     )
   })
 
-  it('does not offer the member list to viewers', async () => {
+  it('does not offer viewers what the API would refuse', async () => {
     fake.signedInBefore({ ...owner, role: 'viewer' })
     renderApp('/')
     await heading(t('overview.title'))
 
-    expect(linkNames()).toEqual([t('overview.title')])
+    expect(linkNames()).toEqual([t('overview.title'), t('leads.title'), t('reference.title')])
   })
 
   it('closes the menu and moves focus to the new page', async () => {

@@ -1,13 +1,19 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { Change } from '../../components/Change'
+import { Confirm } from '../../components/Confirm'
 import { EmptyState } from '../../components/EmptyState'
+import { FactList } from '../../components/FactList'
+import { FileField } from '../../components/FileField'
+import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { Notice } from '../../components/Notice'
 import { PasswordField } from '../../components/PasswordField'
+import { SelectField } from '../../components/SelectField'
 import { Table, type Column } from '../../components/Table'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
+import { Timeline } from '../../components/Timeline'
 import {
   formatCompactRupiah,
   formatNumber,
@@ -226,6 +232,40 @@ const leadColumns: Column<Lead>[] = [
   { header: 'Nilai (Rp)', numeric: true, cell: (lead) => formatNumber(lead.value) },
 ]
 
+// Behind a button, because it would take the focus when the page opens.
+function StyleguideConfirm() {
+  const [open, setOpen] = useState(false)
+  const close = () => {
+    setOpen(false)
+  }
+  return (
+    <>
+      <div>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setOpen(true)
+          }}
+        >
+          Tampilkan konfirmasi
+        </Button>
+      </div>
+      {open && (
+        <Confirm
+          question="Hapus prospek Rizal Hutagalung?"
+          action="Hapus prospek"
+          cancel="Batal"
+          tone="danger"
+          onConfirm={close}
+          onCancel={close}
+        >
+          <p>Riwayatnya ikut terhapus dan tidak bisa dikembalikan.</p>
+        </Confirm>
+      )}
+    </>
+  )
+}
+
 export default function Styleguide() {
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-6 sm:px-6">
@@ -270,12 +310,64 @@ export default function Styleguide() {
         <div className="flex flex-wrap gap-3">
           <Button>Simpan perubahan</Button>
           <Button variant="secondary">Salin tautan</Button>
+          <Button variant="danger">Hapus prospek</Button>
           <Button disabled>Impor 214 prospek</Button>
           <Button busy>Sedang masuk…</Button>
         </div>
         <p>
-          Tautan di dalam kalimat: <TextLink to="/styleguide">buka panduan gaya</TextLink>.
+          Tautan di dalam kalimat:{' '}
+          <TextLink inline to="/styleguide">
+            buka panduan gaya
+          </TextLink>
+          .
         </p>
+      </Section>
+
+      <Section title="Konfirmasi">
+        <p className="max-w-prose">
+          Muncul di tempat tombolnya ditekan dan langsung mendapat fokus. Tombol merah hanya untuk
+          yang menghapus, dan tulisannya menyebut apa yang dihapus.
+        </p>
+        <StyleguideConfirm />
+      </Section>
+
+      <Section title="Angka utama">
+        <p className="max-w-prose">
+          Dipisahkan garis, bukan kotak. Perubahan selalu memakai tanda, dan kalimat di bawah angka
+          menjelaskan pembandingnya.
+        </p>
+        <KpiStrip>
+          <KpiTile label="Prospek masuk" value={formatNumber(347)}>
+            <Change value={formatSignedPercent(35 / 312)} direction="better" /> dari Oktober
+          </KpiTile>
+          <KpiTile label="Menang" value={formatPercent(64 / 347)}>
+            <Change value={formatSignedPercent(-7 / 71)} direction="worse" /> dari Oktober
+          </KpiTile>
+          <KpiTile label="Nilai menang" value={formatCompactRupiah(186_412_500)}>
+            <Change value={formatSignedPercent(0)} direction="same" /> dari Oktober
+          </KpiTile>
+          <KpiTile label="Median kontak pertama" value="47 menit" />
+        </KpiStrip>
+      </Section>
+
+      <Section title="Fakta dan riwayat">
+        <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+          <FactList
+            facts={[
+              { label: 'Sumber', value: 'Iklan Instagram' },
+              { label: 'Mitra', value: 'Tukang Pak Darma' },
+              { label: 'Nilai', value: formatRupiah(11_830_000) },
+            ]}
+          />
+          <Timeline
+            label="Riwayat contoh"
+            entries={[
+              { id: 1, time: '3 Nov 2026, 19.42', title: 'Masuk', note: 'Formulir situs' },
+              { id: 2, time: '3 Nov 2026, 20.29', title: 'Dihubungi', note: 'Bagus Hidayat' },
+              { id: 3, time: '11 Nov 2026, 10.05', title: 'Menang', note: 'Sari Wulandari' },
+            ]}
+          />
+        </div>
       </Section>
 
       <Section title="Pemberitahuan">
@@ -317,6 +409,21 @@ export default function Styleguide() {
             readOnly
           />
           <PasswordField label="Kata sandi" defaultValue="kopi tubruk pagi" />
+          <SelectField
+            label="Sumber"
+            placeholder="Semua sumber"
+            options={[
+              { value: 'wa', label: 'WhatsApp' },
+              { value: 'ig', label: 'Iklan Instagram' },
+            ]}
+          />
+          <SelectField
+            label="Mitra"
+            placeholder="Pilih mitra"
+            options={[{ value: 'darma', label: 'Tukang Pak Darma' }]}
+            error="Pilih salah satu."
+          />
+          <FileField label="Berkas CSV" hint="Paling besar 10 MB." accept=".csv" />
         </div>
       </Section>
 

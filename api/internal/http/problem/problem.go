@@ -49,6 +49,7 @@ func FromError(err error) (p Problem, ok bool) {
 		return p, true
 	}
 
+	var tooLarge *http.MaxBytesError
 	switch {
 	case errors.Is(err, domain.ErrInvalidCredentials):
 		return New(http.StatusUnauthorized, "Email or password is wrong."), true
@@ -60,6 +61,20 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusForbidden, "This account does not belong to an organization."), true
 	case errors.Is(err, domain.ErrEmailTaken):
 		return New(http.StatusConflict, "This email is already registered."), true
+	case errors.Is(err, domain.ErrNotFound):
+		return New(http.StatusNotFound, "This does not exist, or not in your organization."), true
+	case errors.Is(err, domain.ErrStageNotAllowed):
+		return New(http.StatusConflict, "The lead cannot move from its current stage to this one."), true
+	case errors.Is(err, domain.ErrSessionChanged):
+		return New(http.StatusConflict, "You are signed in with another session now. Load the page again."), true
+	case errors.Is(err, domain.ErrBadSignature):
+		return New(http.StatusUnauthorized, "The signature is missing, wrong or more than 5 minutes off."), true
+	case errors.Is(err, domain.ErrIdempotencyKeyReused):
+		return New(http.StatusConflict, "This Idempotency-Key was used for a request with a different body."), true
+	case errors.Is(err, domain.ErrFileImported):
+		return New(http.StatusConflict, "This file was imported before."), true
+	case errors.As(err, &tooLarge):
+		return New(http.StatusRequestEntityTooLarge, "The request body is too large."), true
 	}
 	return New(http.StatusInternalServerError, ""), false
 }

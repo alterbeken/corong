@@ -12,7 +12,8 @@ SELECT * FROM organizations WHERE id = $1;
 -- A null argument leaves that column as it is.
 UPDATE organizations
 SET name     = COALESCE(sqlc.narg(name), name),
-    timezone = COALESCE(sqlc.narg(timezone), timezone)
+    timezone = COALESCE(sqlc.narg(timezone), timezone),
+    store_contact_phones = COALESCE(sqlc.narg(store_contact_phones), store_contact_phones)
 WHERE id = @id
 RETURNING *;
 

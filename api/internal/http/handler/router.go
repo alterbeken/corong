@@ -11,16 +11,24 @@ import (
 	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/http/oapi"
 	"github.com/alterbeken/corong/api/internal/http/problem"
+	"github.com/alterbeken/corong/api/internal/ingest"
 	"github.com/alterbeken/corong/api/internal/service"
 )
 
 const maxBodyBytes = 1 << 20
 
+// The file and the multipart headers around it.
+var uploads = map[string]int64{"POST /api/v1/imports": ingest.MaxFileBytes + 64<<10}
+
 type Deps struct {
-	Logger *slog.Logger
-	DB     Pinger
-	Auth   *service.Auth
-	Orgs   *service.Organizations
+	Logger    *slog.Logger
+	DB        Pinger
+	Auth      *service.Auth
+	Orgs      *service.Organizations
+	Reference *service.Reference
+	Leads     *service.Leads
+	Ingestion *service.Ingestion
+	Imports   *service.Imports
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
@@ -28,6 +36,10 @@ type server struct {
 	Health
 	Auth
 	Organization
+	Reference
+	Leads
+	Ingestion
+	Imports
 }
 
 func NewRouter(d Deps) (http.Handler, error) {
@@ -35,11 +47,11 @@ func NewRouter(d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load openapi spec: %w", err)
 	}
-	authenticate := middleware.Authenticate(d.Auth, middleware.PublicRoutes(spec), d.Logger)
+	authenticate := middleware.Authenticate(d.Auth, d.Ingestion, middleware.RouteAccess(spec), d.Logger)
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
-		middleware.NoStore, middleware.UserAgent, middleware.JSONBody(maxBodyBytes))
+		middleware.NoStore, middleware.UserAgent, middleware.Body(maxBodyBytes, uploads))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.New(http.StatusNotFound, ""))
@@ -52,6 +64,10 @@ func NewRouter(d Deps) (http.Handler, error) {
 		Health:       Health{db: d.DB, logger: d.Logger},
 		Auth:         Auth{auth: d.Auth},
 		Organization: Organization{orgs: d.Orgs},
+		Reference:    Reference{reference: d.Reference},
+		Leads:        Leads{leads: d.Leads},
+		Ingestion:    Ingestion{ingestion: d.Ingestion},
+		Imports:      Imports{imports: d.Imports},
 	}
 	validation := []oapi.StrictMiddlewareFunc{validateRequests(newValidator())}
 	strict := oapi.NewStrictHandlerWithOptions(server, validation, oapi.StrictHTTPServerOptions{
