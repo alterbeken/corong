@@ -8,12 +8,17 @@ const (
 	RoleViewer Role = "viewer"
 )
 
+func (r Role) Valid() bool { return r == RoleOwner || r == RoleAdmin || r == RoleViewer }
+
 type Permission string
 
 const (
 	PermOrgRead     Permission = "org:read"
 	PermOrgUpdate   Permission = "org:update"
 	PermMembersRead Permission = "members:read"
+	// Roles, removals and invites. MayAppoint narrows it down.
+	PermMembersManage Permission = "members:manage"
+	PermAuditRead     Permission = "audit:read"
 	// Sources and partners.
 	PermReferenceRead  Permission = "reference:read"
 	PermReferenceWrite Permission = "reference:write"
@@ -32,9 +37,22 @@ func (r Role) Can(p Permission) bool {
 	switch p {
 	case PermOrgRead, PermReferenceRead, PermLeadsRead, PermAnalyticsRead:
 		return r == RoleOwner || r == RoleAdmin || r == RoleViewer
-	case PermOrgUpdate, PermMembersRead, PermReferenceWrite, PermLeadsWrite, PermLeadsDelete,
+	case PermOrgUpdate, PermMembersRead, PermMembersManage, PermAuditRead, PermReferenceWrite, PermLeadsWrite, PermLeadsDelete,
 		PermImport, PermPhonesRead, PermAPIKeysManage:
 		return r == RoleOwner || r == RoleAdmin
+	}
+	return false
+}
+
+// MayAppoint says whether someone with this role may give the other role to
+// people, or change or remove someone who has it. Only an owner can do that with
+// owners, or any admin could take over the organization.
+func (r Role) MayAppoint(other Role) bool {
+	switch other {
+	case RoleOwner:
+		return r == RoleOwner
+	case RoleAdmin, RoleViewer:
+		return r.Can(PermMembersManage)
 	}
 	return false
 }

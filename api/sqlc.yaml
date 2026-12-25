@@ -54,7 +54,13 @@ sql:
           - column: refresh_tokens.session_id
             go_type: *session_id
           - column: memberships.role
-            go_type: github.com/alterbeken/corong/api/internal/domain.Role
+            go_type: &role github.com/alterbeken/corong/api/internal/domain.Role
+          - column: invites.org_id
+            go_type: *org_id
+          - column: invites.id
+            go_type: github.com/alterbeken/corong/api/internal/domain.InviteID
+          - column: invites.role
+            go_type: *role
           - column: sources.org_id
             go_type: *org_id
           - column: partners.org_id

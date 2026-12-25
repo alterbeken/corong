@@ -83,11 +83,11 @@ func TestVerifyRejectsForgedTokens(t *testing.T) {
 }
 
 func TestRefreshTokens(t *testing.T) {
-	token, hash := NewRefreshToken()
-	other, _ := NewRefreshToken()
+	token, hash := NewOpaqueToken()
+	other, _ := NewOpaqueToken()
 
 	assert.Len(t, token, 43, "32 bytes in unpadded base64")
 	assert.NotEqual(t, token, other)
-	assert.Equal(t, hash, HashRefreshToken(token))
+	assert.Equal(t, hash, HashOpaqueToken(token))
 	assert.Len(t, hash, 32)
 }

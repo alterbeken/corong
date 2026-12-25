@@ -17,7 +17,7 @@ import (
 const (
 	AccessTokenTTL = 15 * time.Minute
 	issuer         = "corong"
-	refreshBytes   = 32
+	opaqueBytes    = 32
 )
 
 // Subject is what an access token says about its holder. It has no role: the
@@ -89,17 +89,18 @@ func (a *AccessTokens) Verify(token string) (Subject, error) {
 	}, nil
 }
 
-// NewRefreshToken returns the value for the cookie and the hash to store.
-func NewRefreshToken() (token string, hash []byte) {
-	b := make([]byte, refreshBytes)
+// NewOpaqueToken returns a value for a refresh cookie or an invite, and the hash
+// to store.
+func NewOpaqueToken() (token string, hash []byte) {
+	b := make([]byte, opaqueBytes)
 	_, _ = rand.Read(b)
 	token = base64.RawURLEncoding.EncodeToString(b)
-	return token, HashRefreshToken(token)
+	return token, HashOpaqueToken(token)
 }
 
-// HashRefreshToken uses plain SHA-256. Slow hashes protect guessable input, and
+// HashOpaqueToken uses plain SHA-256. Slow hashes protect guessable input, and
 // 256 random bits cannot be guessed.
-func HashRefreshToken(token string) []byte {
+func HashOpaqueToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
 }

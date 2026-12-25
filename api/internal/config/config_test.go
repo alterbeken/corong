@@ -2,6 +2,8 @@ package config
 
 import (
 	"log/slog"
+	"maps"
+	"net/mail"
 	"net/netip"
 	"os"
 	"strings"
@@ -16,6 +18,11 @@ var (
 	testSecret     = strings.Repeat("s", minSecretLen)
 	testDataSecret = strings.Repeat("d", minSecretLen)
 )
+
+// What prod needs and dev does not.
+var prodOnly = map[string]string{
+	"APP_URL": "https://corong.example", "SMTP_ADDR": "smtp.example:587", "MAIL_FROM": "undangan@corong.example",
+}
 
 func envFrom(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
@@ -37,7 +44,9 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, 8, cfg.ImportMaxUploads)
 	assert.Equal(t, 50*time.Second, cfg.ImportTimeout)
 	assert.Equal(t, 4, cfg.PasswordHashes)
-	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300}, cfg.RateLimits)
+	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300, Invite: 10}, cfg.RateLimits)
+	assert.Equal(t, "http://localhost:5173", cfg.AppURL)
+	assert.Zero(t, cfg.Mail)
 	assert.Empty(t, cfg.TrustedProxies)
 	assert.Empty(t, cfg.AllowedOrigins)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
@@ -66,6 +75,13 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"TRUSTED_PROXIES":    "10.1.2.3/8, 192.0.2.7,,fd00::/8",
 
 		"CORS_ALLOWED_ORIGINS": "https://laporan.example, http://localhost:3000",
+
+		"RATE_LIMIT_INVITE": "5",
+		"APP_URL":           "https://corong.example",
+		"SMTP_ADDR":         "smtp.example:587",
+		"SMTP_USERNAME":     "corong",
+		"SMTP_PASSWORD":     "rahasia",
+		"MAIL_FROM":         "Corong <undangan@corong.example>",
 	}))
 	require.NoError(t, err)
 
@@ -78,7 +94,12 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, 6, cfg.ImportMaxUploads)
 	assert.Equal(t, 2*time.Minute, cfg.ImportTimeout)
 	assert.Equal(t, 7, cfg.PasswordHashes)
-	assert.Equal(t, RateLimits{SignIn: 1, Refresh: 2, Ingest: 3, User: 4}, cfg.RateLimits)
+	assert.Equal(t, RateLimits{SignIn: 1, Refresh: 2, Ingest: 3, User: 4, Invite: 5}, cfg.RateLimits)
+	assert.Equal(t, "https://corong.example", cfg.AppURL)
+	assert.Equal(t, Mail{
+		Addr: "smtp.example:587", Username: "corong", Password: "rahasia",
+		From: mail.Address{Name: "Corong", Address: "undangan@corong.example"},
+	}, cfg.Mail)
 	assert.Equal(t, []netip.Prefix{
 		netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("fd00::/8"),
 	}, cfg.TrustedProxies)
@@ -129,6 +150,14 @@ func TestLoadRejects(t *testing.T) {
 		{"http origin with the usual port", "CORS_ALLOWED_ORIGINS", "http://localhost:80", "is not an origin"},
 		{"origin with an empty port", "CORS_ALLOWED_ORIGINS", "https://laporan.example:", "is not an origin"},
 		{"every subdomain", "CORS_ALLOWED_ORIGINS", "https://*.laporan.example", "is not an origin"},
+		{"no invites", "RATE_LIMIT_INVITE", "0", "RATE_LIMIT_INVITE: must be a whole number above 0"},
+		{"app url with a slash", "APP_URL", "https://corong.example/", "APP_URL:"},
+		{"mail server without a port", "SMTP_ADDR", "smtp.example", "SMTP_ADDR: must be host:port"},
+		{"mail server without a host", "SMTP_ADDR", ":587", "SMTP_ADDR: must be host:port"},
+		{"mail server with TLS from the start", "SMTP_ADDR", "smtp.example:465", "SMTP_ADDR: port 465 is not supported"},
+		{"mail server without a sender", "SMTP_ADDR", "smtp.example:587", "MAIL_FROM: required"},
+		{"mail password without a user", "SMTP_PASSWORD", "rahasia", "SMTP_USERNAME and SMTP_PASSWORD: set both or neither"},
+		{"sender without a domain", "MAIL_FROM", "Corong", "MAIL_FROM: must be an address"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},
@@ -175,7 +204,9 @@ func TestLoadRefusesLocalDatabasePasswordInProd(t *testing.T) {
 	require.Contains(t, string(compose), "POSTGRES_PASSWORD: "+localDatabasePassword+"\n", "docker-compose.yml and config.go have to agree")
 
 	load := func(env, url string) error {
-		_, err := Load(envFrom(map[string]string{"APP_ENV": env, "DATABASE_URL": url, "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}))
+		vars := maps.Clone(prodOnly)
+		maps.Copy(vars, map[string]string{"APP_ENV": env, "DATABASE_URL": url, "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret})
+		_, err := Load(envFrom(vars))
 		return err
 	}
 	const refusal = "DATABASE_URL: must not have the password from docker-compose.yml"
@@ -193,6 +224,25 @@ func TestLoadRefusesLocalDatabasePasswordInProd(t *testing.T) {
 
 	t.Setenv("PGPASSWORD", "corong")
 	assert.ErrorContains(t, load("prod", "postgres://corong@db:5432/corong"), refusal)
+}
+
+// Otherwise invites would fail one by one, and only the people waiting for them
+// would know.
+func TestLoadWantsAMailServerOutsideDev(t *testing.T) {
+	load := func(changes map[string]string) error {
+		vars := map[string]string{
+			"APP_ENV": "prod", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret,
+		}
+		maps.Copy(vars, prodOnly)
+		maps.Copy(vars, changes)
+		_, err := Load(envFrom(vars))
+		return err
+	}
+	require.NoError(t, load(nil))
+	assert.ErrorContains(t, load(map[string]string{"SMTP_ADDR": ""}), "SMTP_ADDR: required outside dev")
+	assert.ErrorContains(t, load(map[string]string{"MAIL_FROM": ""}), "MAIL_FROM: required")
+	assert.ErrorContains(t, load(map[string]string{"APP_URL": ""}), "APP_URL: required outside dev")
+	assert.ErrorContains(t, load(map[string]string{"APP_URL": "http://corong.example"}), "APP_URL: must start with https://")
 }
 
 func TestLoadDoesNotRepeatTheDatabaseURL(t *testing.T) {

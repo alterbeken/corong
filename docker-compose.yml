@@ -27,6 +27,14 @@ services:
       timeout: 3s
       retries: 30
 
+  # Takes every email and shows it on http://localhost:8025 instead of sending it.
+  mail:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - 127.0.0.1:8025:8025
+
   api:
     build:
       context: api
@@ -45,6 +53,10 @@ services:
       RATE_LIMIT_REFRESH: ${RATE_LIMIT_REFRESH:-600}
       RATE_LIMIT_INGEST: ${RATE_LIMIT_INGEST:-60}
       RATE_LIMIT_USER: ${RATE_LIMIT_USER:-300}
+      RATE_LIMIT_INVITE: ${RATE_LIMIT_INVITE:-10}
+      APP_URL: http://localhost:5173
+      SMTP_ADDR: mail:1025
+      MAIL_FROM: Corong <undangan@corong.example>
     ports:
       - 127.0.0.1:8080:8080
     volumes:
@@ -52,6 +64,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mail:
+        condition: service_started
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/readyz]
       # Every check is a line in the API log, so keep them rare once it is up.

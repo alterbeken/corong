@@ -4,28 +4,33 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
 
-type Organizations struct {
-	store     *repo.Store
-	timezones map[string]bool
+type OrganizationsConfig struct {
+	Store *repo.Store
+	// Timezones are the ones Postgres knows, because it does the date math. Go
+	// knows names that the Postgres image does not have, such as US/Pacific.
+	Timezones map[string]bool
+	Now       func() time.Time
+	NewID     func() uuid.UUID
 }
 
-// NewOrganizations takes the timezones from Postgres, because it does the date
-// math. Go knows names that the Postgres image does not have, such as US/Pacific.
-func NewOrganizations(store *repo.Store, timezones map[string]bool) *Organizations {
-	return &Organizations{store: store, timezones: timezones}
-}
+type Organizations struct{ OrganizationsConfig }
+
+func NewOrganizations(cfg OrganizationsConfig) *Organizations { return &Organizations{cfg} }
 
 func (s *Organizations) Get(ctx context.Context, actor domain.Actor) (queries.Organization, error) {
 	if err := actor.Require(domain.PermOrgRead); err != nil {
 		return queries.Organization{}, err
 	}
-	org, err := s.store.GetOrganization(ctx, actor.OrgID)
+	org, err := s.Store.GetOrganization(ctx, actor.OrgID)
 	if err != nil {
 		return org, fmt.Errorf("get organization: %w", err)
 	}
@@ -43,29 +48,45 @@ func (s *Organizations) Update(ctx context.Context, actor domain.Actor, c Organi
 	if err := actor.Require(domain.PermOrgUpdate); err != nil {
 		return queries.Organization{}, err
 	}
-	if c.Timezone != nil && !s.timezones[*c.Timezone] {
+	if c.Timezone != nil && !s.Timezones[*c.Timezone] {
 		return queries.Organization{}, domain.Invalid("timezone", "unknown_timezone", "must be an IANA timezone such as Asia/Jakarta")
 	}
 	if c.Name != nil {
 		name := strings.TrimSpace(*c.Name)
 		c.Name = &name
 	}
-	org, err := s.store.UpdateOrganization(ctx, queries.UpdateOrganizationParams{
-		ID: actor.OrgID, Name: c.Name, Timezone: c.Timezone, StoreContactPhones: c.StoreContactPhones,
+	var org queries.Organization
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		before, err := q.LockOrganization(ctx, actor.OrgID)
+		if err != nil {
+			return fmt.Errorf("lock organization: %w", err)
+		}
+		org, err = q.UpdateOrganization(ctx, queries.UpdateOrganizationParams{
+			ID: actor.OrgID, Name: c.Name, Timezone: c.Timezone, StoreContactPhones: c.StoreContactPhones,
+		})
+		if err != nil {
+			return fmt.Errorf("update organization: %w", err)
+		}
+		changes := organizationChanges(before, org)
+		if len(changes) == 0 {
+			return nil
+		}
+		return audit(ctx, q, actor, s.NewID(), s.Now(), "organization.updated", "organization", uuid.UUID(actor.OrgID), changes)
 	})
-	if err != nil {
-		return org, fmt.Errorf("update organization: %w", err)
-	}
-	return org, nil
+	return org, err
 }
 
-func (s *Organizations) Members(ctx context.Context, actor domain.Actor) ([]queries.ListMembersRow, error) {
-	if err := actor.Require(domain.PermMembersRead); err != nil {
-		return nil, err
+// organizationChanges has the new value of every setting that is different.
+func organizationChanges(before, after queries.Organization) map[string]any {
+	changes := map[string]any{}
+	if before.Name != after.Name {
+		changes["name"] = after.Name
 	}
-	members, err := s.store.ListMembers(ctx, actor.OrgID)
-	if err != nil {
-		return nil, fmt.Errorf("list members: %w", err)
+	if before.Timezone != after.Timezone {
+		changes["timezone"] = after.Timezone
 	}
-	return members, nil
+	if before.StoreContactPhones != after.StoreContactPhones {
+		changes["store_contact_phones"] = after.StoreContactPhones
+	}
+	return changes
 }

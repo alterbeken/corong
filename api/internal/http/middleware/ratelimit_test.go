@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -120,6 +121,19 @@ func TestLimitsByAddress(t *testing.T) {
 	require.NoError(t, limits.takePublic(login, from("[2001:db8:1:2::1]", "")))
 	assert.Error(t, limits.takePublic(login, from("[2001:db8:1:2:3:4:5:6]", "")), "the same /64")
 	assert.NoError(t, limits.takePublic(login, from("[2001:db8:1:3::1]", "")), "the next /64")
+}
+
+func TestLimitsForUsers(t *testing.T) {
+	const invite = "POST /api/v1/org/invites"
+	limits := NewLimits(RateLimits{SignIn: 1, Refresh: 1, Ingest: 1, User: 4, Invite: 2}, nil, newTestClock().read, slog.New(slog.DiscardHandler))
+	sari, budi := domain.UserID(uuid.New()), domain.UserID(uuid.New())
+
+	require.NoError(t, limits.takeUser(invite, sari))
+	require.NoError(t, limits.takeUser(invite, sari))
+	assert.Error(t, limits.takeUser(invite, sari))
+	assert.NoError(t, limits.takeUser(invite, budi), "someone else")
+	assert.NoError(t, limits.takeUser("GET /api/v1/org/invites", sari), "looking is not inviting")
+	assert.Error(t, limits.takeUser("GET /api/v1/org/invites", sari), "invites count as requests too")
 }
 
 func TestLimiterOfOne(t *testing.T) {

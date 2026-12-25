@@ -83,6 +83,14 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusConflict, "This Idempotency-Key was used for a request with a different body."), true
 	case errors.Is(err, domain.ErrTooManyAPIKeys):
 		return New(http.StatusConflict, "There are 20 active API keys already. Revoke one that is not used."), true
+	case errors.Is(err, domain.ErrLastOwner):
+		return New(http.StatusConflict, "This is the last owner. Make someone else an owner first."), true
+	case errors.Is(err, domain.ErrInviteInvalid):
+		return New(http.StatusNotFound, "This invite is not valid. It may be expired, used or revoked."), true
+	case errors.Is(err, domain.ErrInviteOtherEmail):
+		return New(http.StatusForbidden, "This invite is for another email than the one of this account."), true
+	case errors.Is(err, domain.ErrMailNotSent):
+		return New(http.StatusServiceUnavailable, "The invite could not be sent by email, so there is none."), true
 	case errors.Is(err, domain.ErrFileImported):
 		return New(http.StatusConflict, "This file was imported before."), true
 	case errors.Is(err, domain.ErrTooManyImports):

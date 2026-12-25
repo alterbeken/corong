@@ -12,6 +12,19 @@ import (
 	"github.com/alterbeken/corong/api/internal/domain"
 )
 
+const countOwners = `-- name: CountOwners :one
+SELECT count(*) FROM memberships WHERE org_id = $1 AND role = 'owner'
+`
+
+// Read this only after LockOrganization, or two owners who leave at once both
+// see the other one.
+func (q *Queries) CountOwners(ctx context.Context, orgID domain.OrgID) (int64, error) {
+	row := q.db.QueryRow(ctx, countOwners, orgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createMembership = `-- name: CreateMembership :exec
 INSERT INTO memberships (org_id, user_id, role, created_at)
 VALUES ($1, $2, $3, $4)
@@ -60,6 +73,55 @@ func (q *Queries) CreateOrganization(ctx context.Context, arg CreateOrganization
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const getMember = `-- name: GetMember :one
+SELECT u.id, u.email, u.display_name, m.role, m.created_at AS joined_at
+FROM memberships m
+JOIN users u ON u.id = m.user_id
+WHERE m.org_id = $1 AND m.user_id = $2
+`
+
+type GetMemberParams struct {
+	OrgID  domain.OrgID
+	UserID domain.UserID
+}
+
+type GetMemberRow struct {
+	ID          domain.UserID
+	Email       string
+	DisplayName string
+	Role        domain.Role
+	JoinedAt    time.Time
+}
+
+func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error) {
+	row := q.db.QueryRow(ctx, getMember, arg.OrgID, arg.UserID)
+	var i GetMemberRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.DisplayName,
+		&i.Role,
+		&i.JoinedAt,
+	)
+	return i, err
+}
+
+const getMemberRole = `-- name: GetMemberRole :one
+SELECT role FROM memberships WHERE org_id = $1 AND user_id = $2
+`
+
+type GetMemberRoleParams struct {
+	OrgID  domain.OrgID
+	UserID domain.UserID
+}
+
+func (q *Queries) GetMemberRole(ctx context.Context, arg GetMemberRoleParams) (domain.Role, error) {
+	row := q.db.QueryRow(ctx, getMemberRole, arg.OrgID, arg.UserID)
+	var role domain.Role
+	err := row.Scan(&role)
+	return role, err
 }
 
 const getOldestMembership = `-- name: GetOldestMembership :one
@@ -146,6 +208,41 @@ func (q *Queries) ListMembers(ctx context.Context, orgID domain.OrgID) ([]ListMe
 	return items, nil
 }
 
+const listOrganizationsOfUser = `-- name: ListOrganizationsOfUser :many
+SELECT o.id, o.name, m.role
+FROM memberships m
+JOIN organizations o ON o.id = m.org_id
+WHERE m.user_id = $1
+ORDER BY m.created_at, o.id
+`
+
+type ListOrganizationsOfUserRow struct {
+	ID   domain.OrgID
+	Name string
+	Role domain.Role
+}
+
+// For the person and not for an organization, so it filters on the user only.
+func (q *Queries) ListOrganizationsOfUser(ctx context.Context, userID domain.UserID) ([]ListOrganizationsOfUserRow, error) {
+	rows, err := q.db.Query(ctx, listOrganizationsOfUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOrganizationsOfUserRow{}
+	for rows.Next() {
+		var i ListOrganizationsOfUserRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockOrganization = `-- name: LockOrganization :one
 SELECT id, name, slug, plan, timezone, created_at, store_contact_phones FROM organizations WHERE id = $1 FOR NO KEY UPDATE
 `
@@ -166,6 +263,36 @@ func (q *Queries) LockOrganization(ctx context.Context, id domain.OrgID) (Organi
 		&i.StoreContactPhones,
 	)
 	return i, err
+}
+
+const removeMember = `-- name: RemoveMember :exec
+DELETE FROM memberships WHERE org_id = $1 AND user_id = $2
+`
+
+type RemoveMemberParams struct {
+	OrgID  domain.OrgID
+	UserID domain.UserID
+}
+
+// Ends their sessions in this organization too, by ON DELETE CASCADE.
+func (q *Queries) RemoveMember(ctx context.Context, arg RemoveMemberParams) error {
+	_, err := q.db.Exec(ctx, removeMember, arg.OrgID, arg.UserID)
+	return err
+}
+
+const setMemberRole = `-- name: SetMemberRole :exec
+UPDATE memberships SET role = $1 WHERE org_id = $2 AND user_id = $3
+`
+
+type SetMemberRoleParams struct {
+	Role   domain.Role
+	OrgID  domain.OrgID
+	UserID domain.UserID
+}
+
+func (q *Queries) SetMemberRole(ctx context.Context, arg SetMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, setMemberRole, arg.Role, arg.OrgID, arg.UserID)
+	return err
 }
 
 const updateOrganization = `-- name: UpdateOrganization :one

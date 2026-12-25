@@ -58,6 +58,16 @@ type ImportJob struct {
 	CreatedAt     time.Time
 }
 
+type Invite struct {
+	OrgID      domain.OrgID
+	ID         domain.InviteID
+	Email      string
+	Role       domain.Role
+	TokenHash  []byte
+	ExpiresAt  time.Time
+	AcceptedAt *time.Time
+}
+
 type Lead struct {
 	OrgID            domain.OrgID
 	ID               domain.LeadID
