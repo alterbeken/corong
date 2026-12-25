@@ -10,11 +10,18 @@ export function failureMessage(error: unknown): string {
   if (!(error instanceof ApiError)) return t('failure.network')
   if (error.status === 403) return t('failure.forbidden')
   if (error.status === 429) {
-    return error.retryAfter === undefined
-      ? t('failure.tooManySoon')
+    if (error.retryAfter === undefined) return t('failure.tooManySoon')
+    return error.retryAfter > 90
+      ? t('failure.tooManyMinutes', { minutes: formatNumber(Math.ceil(error.retryAfter / 60)) })
       : t('failure.tooMany', { seconds: formatNumber(error.retryAfter) })
   }
   // Unlike other trouble of the server, this passes by itself.
   if (error.status === 503 && error.retryAfter !== undefined) return t('failure.busy')
   return t('failure.server')
+}
+
+// Whoever wants to leave has to know that they are still signed in.
+export function signOutFailure(error: unknown): string {
+  const tooMany = error instanceof ApiError && error.status === 429
+  return tooMany ? failureMessage(error) : t('signOut.failed')
 }

@@ -98,6 +98,21 @@ describe('several tabs', () => {
     expect(localStorage).toHaveLength(1)
   })
 
+  it('leave no note when the session turns out to be over', async () => {
+    fake.signedInBefore()
+    fake.others = [neighbour]
+    const { session } = createApi()
+    await session.start()
+    fake.revokeSessions()
+
+    await expect(session.switchTo(neighbour.organization.id, session.id())).rejects.toThrow(
+      SessionChangedError,
+    )
+    expect(session.current()).toEqual({ status: 'signedOut', reason: 'expired' })
+    // Every request got an answer, so the sign-in that follows has nothing to wait for.
+    expect(localStorage).toHaveLength(0)
+  })
+
   it('are signed out by a sign-out in one of them', async () => {
     fake.signedInBefore()
     const [first, second] = [createApi(), createApi()]

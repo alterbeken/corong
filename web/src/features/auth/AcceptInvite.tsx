@@ -11,7 +11,7 @@ import { PasswordField } from '../../components/PasswordField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import { ApiError } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
+import { failureMessage, signOutFailure } from '../../lib/api/failureMessage'
 import type { Session } from '../../lib/api/session'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
@@ -231,7 +231,7 @@ function SignedIn({ email, accept, onSignOut }: SignedInProps) {
           {otherEmail ? t('invite.otherEmail') : failureMessage(join.error)}
         </Notice>
       )}
-      {leave.error !== null && <Notice tone="error">{t('signOut.failed')}</Notice>}
+      {leave.error !== null && <Notice tone="error">{signOutFailure(leave.error)}</Notice>}
       <div className="flex flex-wrap gap-3">
         {!otherEmail && (
           <Button

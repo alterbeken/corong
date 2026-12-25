@@ -29,6 +29,28 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>
 
+// Chromium lists these places by an old name that the API does not know.
+const renamed: Partial<Record<string, string>> = {
+  'Africa/Asmera': 'Africa/Asmara',
+  'America/Buenos_Aires': 'America/Argentina/Buenos_Aires',
+  'America/Catamarca': 'America/Argentina/Catamarca',
+  'America/Cordoba': 'America/Argentina/Cordoba',
+  'America/Godthab': 'America/Nuuk',
+  'America/Indianapolis': 'America/Indiana/Indianapolis',
+  'America/Jujuy': 'America/Argentina/Jujuy',
+  'America/Louisville': 'America/Kentucky/Louisville',
+  'America/Mendoza': 'America/Argentina/Mendoza',
+  'Asia/Calcutta': 'Asia/Kolkata',
+  'Asia/Katmandu': 'Asia/Kathmandu',
+  'Asia/Rangoon': 'Asia/Yangon',
+  'Asia/Saigon': 'Asia/Ho_Chi_Minh',
+  'Atlantic/Faeroe': 'Atlantic/Faroe',
+  'Europe/Kiev': 'Europe/Kyiv',
+  'Pacific/Enderbury': 'Pacific/Kanton',
+  'Pacific/Ponape': 'Pacific/Pohnpei',
+  'Pacific/Truk': 'Pacific/Chuuk',
+}
+
 function timezoneOptions(current: string) {
   const indonesian = [
     { value: 'Asia/Jakarta', label: t('settings.wib') },
@@ -37,8 +59,9 @@ function timezoneOptions(current: string) {
     { value: 'Asia/Jayapura', label: t('settings.wit') },
   ]
   const known = new Set(indonesian.map(({ value }) => value))
-  // Browsers may use an older name for a place than the one that is stored.
-  const others = new Set([...Intl.supportedValuesOf('timeZone'), current])
+  const listed = Intl.supportedValuesOf('timeZone').map((zone) => renamed[zone] ?? zone)
+  // Not every browser has to know the one that is stored.
+  const others = new Set([...listed, current])
   return [
     ...indonesian,
     ...[...others]

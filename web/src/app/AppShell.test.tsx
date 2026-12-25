@@ -197,4 +197,17 @@ describe('several organizations', () => {
     expect(await screen.findByText(t('organizations.gone'))).toBeInTheDocument()
     expect(within(screen.getByRole('banner')).getByText('Renovasi Rapi')).toBeInTheDocument()
   })
+
+  it('asks for a sign-in when the session has ended', async () => {
+    fake.signedInBefore()
+    fake.others = [biliar]
+    renderApp('/')
+    fireEvent.click(await picker())
+    const other = await screen.findByRole('button', { name: /Biliar 88/ })
+    fake.revokeSessions()
+    fireEvent.click(other)
+
+    await heading(t('signIn.title'))
+    expect(await screen.findByText(t('signIn.expired'))).toBeInTheDocument()
+  })
 })

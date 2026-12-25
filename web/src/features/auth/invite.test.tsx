@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { t } from '../../lib/i18n'
-import { FakeApi, owner, password } from '../../test/fakeApi'
+import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { renderApp } from '../../test/renderApp'
 import { apiUrl, server } from '../../test/server'
 
@@ -83,7 +83,9 @@ describe('accepting an invite without a session', () => {
     type(t('field.password'), password)
     press(t('invite.join'))
     const title = await heading(t('invite.invalid'))
-    expect(title).toHaveFocus()
+    await waitFor(() => {
+      expect(title).toHaveFocus()
+    })
     expect(screen.queryByLabelText(t('field.password'))).not.toBeInTheDocument()
   })
 
@@ -120,6 +122,32 @@ describe('accepting an invite while signed in', () => {
     await waitFor(() => {
       expect(name).toHaveFocus()
     })
+  })
+
+  it('says why signing out failed', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(apiUrl('/api/v1/auth/logout'), () =>
+        problem(429, undefined, { 'Retry-After': '6' }),
+      ),
+    )
+    renderApp(link)
+    await screen.findByText(t('invite.signedInAs', { email: owner.user.email }))
+    press(t('invite.signOut'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooMany', { seconds: 6 }))
+  })
+
+  it('asks for an account when the session has ended meanwhile', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(link)
+    await screen.findByText(t('invite.signedInAs', { email: owner.user.email }))
+    fake.revokeSessions()
+    press(t('invite.title'))
+
+    fireEvent.click(await screen.findByRole('button', { name: t('invite.haveAccount') }))
+    type(t('field.password'), password)
+    press(t('invite.join'))
+    await expectToHaveJoined(address)
   })
 
   it('stays on the page when there is no answer', async () => {
