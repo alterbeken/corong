@@ -16,8 +16,9 @@ const signatureWindow = 5 * time.Minute
 
 // SignedRequest is what a signature covers, and the header that carries it.
 type SignedRequest struct {
-	// Header looks like "t=1798000000,v1=5257a8...".
-	Header         string
+	// Header looks like "t=1798000000,v1=5257a8...". It is nil if there was none,
+	// which is not the same as an empty one.
+	Header         *string
 	IdempotencyKey string
 	Body           []byte
 }
@@ -27,8 +28,11 @@ type SignedRequest struct {
 // it the Idempotency-Key stops a repeat, and that is signed too: with a new key
 // the same leads would be added again.
 func VerifySignature(req SignedRequest, secret string, now time.Time) error {
+	if req.Header == nil {
+		return domain.ErrBadSignature
+	}
 	var stamp, signature string
-	for part := range strings.SplitSeq(req.Header, ",") {
+	for part := range strings.SplitSeq(*req.Header, ",") {
 		name, value, _ := strings.Cut(strings.TrimSpace(part), "=")
 		switch name {
 		case "t":

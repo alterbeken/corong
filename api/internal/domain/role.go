@@ -60,4 +60,6 @@ func (a Actor) Require(p Permission) error {
 type KeyActor struct {
 	OrgID OrgID
 	KeyID APIKeyID
+	// RequireSignature means the key only works for signed requests.
+	RequireSignature bool
 }

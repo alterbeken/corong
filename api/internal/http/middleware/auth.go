@@ -25,7 +25,8 @@ type Authenticator interface {
 }
 
 type KeyAuthenticator interface {
-	AuthenticateKey(ctx context.Context, key string, req ingest.SignedRequest) (domain.KeyActor, error)
+	AuthenticateKey(ctx context.Context, key string) (domain.KeyActor, error)
+	CheckRequest(ctx context.Context, actor domain.KeyActor, req ingest.SignedRequest) error
 }
 
 type (
@@ -110,18 +111,25 @@ func sessionContext(sessions Authenticator, _ KeyAuthenticator, r *http.Request,
 	return context.WithValue(r.Context(), actorKey{}, actor), nil
 }
 
-// keyContext reads the body first, because the signature covers its exact bytes.
-// The generated code has already refused a request with two Idempotency-Keys.
+// keyContext checks the key before it reads the body, so a stranger cannot make
+// the API hold a megabyte. The signature comes last, because it covers the exact
+// bytes of the body. The generated code has already refused a request with two
+// signatures or two Idempotency-Keys.
 func keyContext(_ Authenticator, keys KeyAuthenticator, r *http.Request, token string) (context.Context, error) {
+	actor, err := keys.AuthenticateKey(r.Context(), token)
+	if err != nil {
+		return nil, err
+	}
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		return nil, err
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
-	actor, err := keys.AuthenticateKey(r.Context(), token, ingest.SignedRequest{
-		Header: r.Header.Get("X-Corong-Signature"), IdempotencyKey: r.Header.Get("Idempotency-Key"), Body: body,
-	})
-	if err != nil {
+	req := ingest.SignedRequest{IdempotencyKey: r.Header.Get("Idempotency-Key"), Body: body}
+	if signature := r.Header.Values("X-Corong-Signature"); len(signature) > 0 {
+		req.Header = &signature[0]
+	}
+	if err := keys.CheckRequest(r.Context(), actor, req); err != nil {
 		return nil, err
 	}
 	return context.WithValue(r.Context(), keyActorKey{}, keyRequest{actor: actor, body: body}), nil

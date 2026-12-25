@@ -37,9 +37,10 @@ func TestVerifySignature(t *testing.T) {
 		{"not hex", "t=1798000000,v1=zz", "rahasia", "form-7", string(body), now, false},
 		{"empty", "", "rahasia", "form-7", string(body), now, false},
 	}
+	assert.ErrorIs(t, VerifySignature(SignedRequest{IdempotencyKey: "form-7", Body: body}, "rahasia", now), domain.ErrBadSignature, "no header")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			err := VerifySignature(SignedRequest{Header: tt.header, IdempotencyKey: tt.key, Body: []byte(tt.body)}, tt.secret, tt.now)
+			err := VerifySignature(SignedRequest{Header: &tt.header, IdempotencyKey: tt.key, Body: []byte(tt.body)}, tt.secret, tt.now)
 			if tt.ok {
 				assert.NoError(t, err)
 			} else {
