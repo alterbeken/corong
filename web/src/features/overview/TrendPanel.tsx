@@ -10,6 +10,7 @@ import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { formatDays, formatDecimal, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { useNearScreen } from '../../lib/useNearScreen'
 import { withFilter } from '../leads/filters'
 import { granularityOf } from '../reports/filters'
 import { axisOf, formats, kinds, metrics, readMetric, type Metric } from '../reports/metrics'
@@ -66,12 +67,17 @@ export function TrendPanel({ api }: { api: Api }) {
   const metric = readMetric(params)
   const granularity = granularityOf(filters)
   const query = useQuery(timeseriesQuery(api, filters, metric))
+  // On a phone the chart is far below the figures, and its code blocks the browser
+  // for longer than the rest of the page together.
+  const { near, ref } = useNearScreen()
   // Asked for here and not where it is drawn, so it loads next to the numbers.
-  const code = useQuery(lineChartCode)
+  const code = useQuery({ ...lineChartCode, enabled: near })
   const name = t(`metric.${metric}`)
   const title = t(granularity === 'day' ? 'trend.perDay' : 'trend.perMonth', { metric: name })
 
   const chart = (report: TimeseriesReport) => {
+    // Nothing is loading yet, so nothing says so either.
+    if (!near) return null
     if (code.data === undefined) return <QueryFallback query={code} loading={t('chart.loading')} />
     const { LineChart } = code.data
     const { current, previous = current } = report
@@ -96,43 +102,45 @@ export function TrendPanel({ api }: { api: Api }) {
   }
 
   return (
-    <ChartPanel
-      title={title}
-      controls={
-        <div className="w-60">
-          <SelectField
-            label={t('trend.metric')}
-            options={metrics.map((one) => ({ value: one, label: t(`metric.${one}`) }))}
-            value={metric}
-            onChange={({ target }) => {
-              const chosen = target.value === 'leads' ? '' : target.value
-              changeParams((current) => withFilter(current, 'metric', chosen))
-            }}
-          />
-        </div>
-      }
-      query={query}
-      loading={t('trend.loading')}
-      empty={(report) =>
-        nothing(report, metric) ? (
-          <EmptyState title={t('trend.empty')}>
-            <p>{t('trend.emptyAdvice')}</p>
-          </EmptyState>
-        ) : undefined
-      }
-      chart={chart}
-      table={(report) => {
-        const points = pointsOf(report, granularity)
-        return (
-          <Table
-            caption={title}
-            columns={tableColumns(metric, granularity, highestOf(points))}
-            rows={points}
-            rowKey={({ title: day, previousTitle }) => day + previousTitle}
-            narrow="table"
-          />
-        )
-      }}
-    />
+    <div ref={ref} className="min-w-0">
+      <ChartPanel
+        title={title}
+        controls={
+          <div className="w-60">
+            <SelectField
+              label={t('trend.metric')}
+              options={metrics.map((one) => ({ value: one, label: t(`metric.${one}`) }))}
+              value={metric}
+              onChange={({ target }) => {
+                const chosen = target.value === 'leads' ? '' : target.value
+                changeParams((current) => withFilter(current, 'metric', chosen))
+              }}
+            />
+          </div>
+        }
+        query={query}
+        loading={t('trend.loading')}
+        empty={(report) =>
+          nothing(report, metric) ? (
+            <EmptyState title={t('trend.empty')}>
+              <p>{t('trend.emptyAdvice')}</p>
+            </EmptyState>
+          ) : undefined
+        }
+        chart={chart}
+        table={(report) => {
+          const points = pointsOf(report, granularity)
+          return (
+            <Table
+              caption={title}
+              columns={tableColumns(metric, granularity, highestOf(points))}
+              rows={points}
+              rowKey={({ title: day, previousTitle }) => day + previousTitle}
+              narrow="table"
+            />
+          )
+        }}
+      />
+    </div>
   )
 }

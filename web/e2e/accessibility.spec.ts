@@ -23,6 +23,9 @@ test.describe.configure({ mode: 'parallel' })
 async function check(page: Page, path: string, name: string) {
   await page.goto(path)
   await title(page, name)
+  // A chart only loads once it is almost on the screen.
+  const chart = page.getByRole('button', { name: 'Lihat sebagai tabel' })
+  if ((await chart.count()) > 0) await chart.first().scrollIntoViewIfNeeded()
   await expect(page.getByText(/^Memuat/)).toHaveCount(0)
   await expectNoViolations(page, path)
 }
