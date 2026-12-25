@@ -5,6 +5,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -156,14 +157,16 @@ func TestPostgresIngestSignature(t *testing.T) {
 	body := ingestBody("WEB-1")
 	raw, err := json.Marshal(body)
 	require.NoError(t, err)
+	unsigned := func(key apiKey, idempotencyKey string) int {
+		return a.ingest(key.key, idempotencyKey, body).Code
+	}
 	send := func(key apiKey, idempotencyKey, signature string) int {
 		return a.ingest(key.key, idempotencyKey, body, func(r *http.Request) {
-			if signature != "" {
-				r.Header.Set("X-Corong-Signature", signature)
-			}
+			r.Header.Set("X-Corong-Signature", signature)
 		}).Code
 	}
 
+	assert.Equal(t, http.StatusUnauthorized, unsigned(strict, "satu"))
 	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ""))
 	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(relaxed.secret, "satu", raw, a.now)), "another key's secret")
 	assert.Equal(t, http.StatusUnauthorized, send(strict, "satu", ingest.Sign(strict.secret, "satu", raw, a.now.Add(-6*time.Minute))), "expired")
@@ -175,8 +178,40 @@ func TestPostgresIngestSignature(t *testing.T) {
 	assert.Equal(t, http.StatusOK, send(strict, "satu", signed), "a retry is not refused")
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM leads"))
 
-	assert.Equal(t, http.StatusOK, send(relaxed, "dua", ""))
+	assert.Equal(t, http.StatusOK, unsigned(relaxed, "dua"))
+	assert.Equal(t, http.StatusUnauthorized, send(relaxed, "tiga", ""), "an empty signature is not the same as none")
 	assert.Equal(t, http.StatusUnauthorized, send(relaxed, "tiga", "t=1,v1=00"), "a signature that is there has to be right")
+}
+
+// unreadable fails the test when the API reads the body.
+type unreadable struct{ t *testing.T }
+
+func (u unreadable) Read([]byte) (int, error) {
+	u.t.Error("the body was read")
+	return 0, io.EOF
+}
+
+func TestPostgresIngestChecksTheKeyBeforeTheBody(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	key := a.newKey(s.access, false)
+	revoked := a.newKey(s.access, false)
+	require.Equal(t, http.StatusNoContent, a.do(http.MethodDelete, keysPath+"/"+revoked.id, nil, withAccess(s.access)).Code)
+
+	for name, token := range map[string]string{
+		"unknown": "corong_aaaaaaaa_bbbb", "no key at all": "x", "wrong secret": key.key + "x", "revoked": revoked.key, "a session": s.access,
+	} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ingestPath, unreadable{t})
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "satu")
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusUnauthorized, rec.Code, name)
+	}
+	assert.Equal(t, http.StatusRequestEntityTooLarge,
+		a.ingest(key.key, "satu", map[string]any{"x": string(make([]byte, 1<<20))}).Code, "a good key still has the limit")
 }
 
 func TestPostgresAPIKeysStaySecret(t *testing.T) {
