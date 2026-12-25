@@ -772,6 +772,50 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/export.csv:
+    get:
+      operationId: exportLeads
+      summary: The list of leads as a CSV file
+      description: |
+        The same leads as listLeads with the same filters, all in one file. Phone
+        numbers are masked for the viewer role here too. Times are in the timezone of
+        the organization. If more leads match than one file may have (EXPORT_MAX_ROWS),
+        the answer is a 422 with too_many_rows and no file.
+
+        The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
+        would run as a formula has an apostrophe in front.
+
+        Every export is written to the audit log, and one user can only make a few per
+        minute.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/Stage"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/LeadSort"
+      responses:
+        "200":
+          description: The file. Only the header if no lead matches.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Always an attachment.
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/leads/{lead_id}:
     get:
       operationId: getLead
@@ -1684,8 +1728,9 @@ components:
           type: string
           description: |
             One of api_key.created, api_key.revoked, invite.accepted, invite.created,
-            invite.restored, invite.revoked, lead.deleted, member.removed,
-            member.role_changed and organization.updated. More may be added.
+            invite.restored, invite.revoked, lead.deleted, leads.exported,
+            member.removed, member.role_changed and organization.updated. More may be
+            added.
           example: member.role_changed
         entity:
           type: string

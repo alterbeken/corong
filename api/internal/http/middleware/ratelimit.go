@@ -100,11 +100,13 @@ type RateLimits struct {
 	User   int
 	// Invite is for each signed-in user and for each address, on top of User.
 	Invite int
+	// Export is for each signed-in user, on top of User.
+	Export int
 }
 
 // Limits keeps count of the requests.
 type Limits struct {
-	signIn, refresh, ingest, user, invite, recipient *limiter
+	signIn, refresh, ingest, user, invite, recipient, export *limiter
 
 	proxies Proxies
 	logger  *slog.Logger
@@ -116,6 +118,7 @@ func NewLimits(rates RateLimits, proxies Proxies, now func() time.Time, logger *
 		signIn: newLimiter(rates.SignIn, now), refresh: newLimiter(rates.Refresh, now),
 		ingest: newLimiter(rates.Ingest, now), user: newLimiter(rates.User, now),
 		invite: newLimiter(rates.Invite, now), recipient: newLimiterPer(time.Hour, invitesPerRecipient, now),
+		export:  newLimiter(rates.Export, now),
 		proxies: proxies, logger: logger,
 	}
 }
@@ -135,16 +138,20 @@ func (l *Limits) takePublic(route string, r *http.Request) error {
 
 // takeUser counts a request of a signed-in user. An invite is an email to someone
 // who did not ask for it, so there are fewer of those. They count for the address
-// too, because one person can register many accounts.
+// too, because one person can register many accounts. An export reads up to
+// thousands of leads at once.
 func (l *Limits) takeUser(route string, id domain.UserID, r *http.Request) error {
 	if err := l.user.take(id.String()); err != nil {
 		return err
 	}
-	if route == "POST /api/v1/org/invites" {
+	switch route {
+	case "POST /api/v1/org/invites":
 		if err := l.invite.take(id.String()); err != nil {
 			return err
 		}
 		return l.invite.take(l.address(r))
+	case "GET /api/v1/leads/export.csv":
+		return l.export.take(id.String())
 	}
 	return nil
 }

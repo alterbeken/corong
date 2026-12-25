@@ -62,6 +62,7 @@ func run() error {
 
 	leads := service.LeadsConfig{
 		Store: store, Secret: auth.DataSecret(cfg.DataSecret), Now: time.Now, NewID: platform.NewID,
+		MaxExportRows: cfg.ExportMaxRows,
 	}
 
 	limits := middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger)

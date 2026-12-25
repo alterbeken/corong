@@ -1,0 +1,49 @@
+# 006. Leads as a CSV file
+
+Status: accepted, December 2026
+
+## Context
+
+People want their leads in a spreadsheet: for a bookkeeper, for a mail merge, or
+because they do not want to depend on Corong. That file leaves the reach of every
+check in the API. It also holds text that strangers typed into a form.
+
+## Decisions
+
+**The export is the list without pages.** `GET /leads/export.csv` takes the filters
+of `GET /leads` and runs the same query with the same checks, so the two cannot
+disagree about what a filter means or who may see what. Every role can export,
+because every role can read the list. Viewers get masked phone numbers in both.
+
+**Too many leads is an error, not a shorter file.** Above `EXPORT_MAX_ROWS` (20,000)
+the answer is a 422. A file that silently stops somewhere would end up in a report as
+if it were complete. The person can choose a shorter period and export twice.
+
+**No file without an entry in the audit log.** Both happen in one transaction, and the
+file is only sent after it. The entry has the filters and the number of rows. Of a
+search it only says that there was one, because the text can be a name or a phone
+number.
+
+**Cells that a spreadsheet would run get an apostrophe in front.** That is any cell
+that starts with `=`, `+`, `-`, `@`, a tab or a line break, also after spaces. Excel
+with Indonesian settings splits a line at semicolons, also inside quotes that started
+in the middle of its cell, so the same goes for what comes after a semicolon. The
+apostrophe is visible in some programs and stays in the text if the file is imported
+again. I prefer that to a formula.
+
+**An import can read the file.** Columns that both know have the same name, and times
+are written the way an import reads them, in the timezone of the organization. The
+stage does not come along: an import wants to know when each one was reached, and the
+file only has the last one.
+The file starts with a byte order mark, or Excel shows names with accents wrong.
+
+## Limits
+
+- The whole file is in memory before it is sent. One of 20,000 leads is about 2.6 MB.
+  A user can make 5 a minute (`RATE_LIMIT_EXPORT`), and the size of the database pool
+  limits how many are read at the same time.
+- The columns are separated by commas. Excel with Indonesian settings expects
+  semicolons and puts everything in one column when the file is opened with a double
+  click. Importing it through Data, From Text/CSV works.
+- What happens to a file after the download is out of reach. The audit log says who
+  has one.
