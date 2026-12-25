@@ -3,9 +3,14 @@
 package seed
 
 import (
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -97,9 +102,16 @@ func TestPostgresReplace(t *testing.T) {
 
 	// Someone else owns the organization with that name.
 	exec("UPDATE users SET email = 'orang@lain.example' WHERE email = 'pemilik@biliar.example'")
+	organizations := func() (ids []uuid.UUID) {
+		t.Helper()
+		require.NoError(t, pool.QueryRow(ctx, "SELECT array_agg(id ORDER BY slug) FROM organizations").Scan(&ids))
+		return ids
+	}
+	before := organizations()
 	_, err = Run(ctx, pool, later)
 	require.ErrorIs(t, err, ErrNotTheDemo)
-	assert.Equal(t, 1_001, count("SELECT count(*) FROM leads"), "neither of the two was replaced")
+	assert.Equal(t, 1_001, count("SELECT count(*) FROM leads"))
+	assert.Equal(t, before, organizations(), "neither of the two was replaced")
 }
 
 func TestPostgresRun(t *testing.T) {
@@ -123,4 +135,52 @@ func TestPostgresRun(t *testing.T) {
 	_, err = Run(t.Context(), pool, opts)
 	require.ErrorIs(t, err, ErrAlreadySeeded)
 	assert.Equal(t, 12_000, count("SELECT count(*) FROM leads"), "a second run changes nothing")
+}
+
+// Making the new data takes most of a run, and visitors are in the demo meanwhile.
+func TestPostgresReplaceKeepsNobodyWaiting(t *testing.T) {
+	t.Parallel()
+	pool := testdb.New(t)
+	ctx := t.Context()
+	opts := options()
+	opts.Replace = true
+	_, err := Run(ctx, pool, opts)
+	require.NoError(t, err)
+
+	replaced := make(chan error, 1)
+	go func() {
+		_, err := Run(ctx, pool, opts)
+		replaced <- err
+	}()
+	// What a sign-in does: it locks the account and its membership.
+	signIn := func() error {
+		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `
+				SET LOCAL lock_timeout = '2s';
+				UPDATE users SET last_login_at = now() WHERE email = 'akuntan@renovasi.example';
+				INSERT INTO sessions (org_id, user_id, expires_at)
+				SELECT org_id, user_id, now() + interval '1 day' FROM memberships JOIN users u ON u.id = user_id
+				WHERE u.email = 'akuntan@renovasi.example'`)
+			return err
+		})
+	}
+	signIns := 0
+	for {
+		select {
+		case err := <-replaced:
+			require.NoError(t, err)
+			assert.Greater(t, signIns, 5)
+			var left int
+			require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM users WHERE email LIKE 'next-%'").Scan(&left))
+			assert.Zero(t, left)
+			return
+		case <-time.After(20 * time.Millisecond):
+			// Exactly while the accounts change places a sign-in can find neither.
+			var pgErr *pgconn.PgError
+			if err := signIn(); errors.As(err, &pgErr) && pgErr.Code == "55P03" {
+				t.Fatal("a sign-in waited for the lock")
+			}
+			signIns++
+		}
+	}
 }
