@@ -12,6 +12,7 @@ import (
 	"time"
 	_ "time/tzdata" // imports need timezones, and the host may not have them
 
+	"github.com/alterbeken/corong/api/db"
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
 	"github.com/alterbeken/corong/api/internal/http/handler"
@@ -45,6 +46,10 @@ func run() error {
 	defer pool.Close()
 
 	store := repo.NewStore(pool)
+	// A host that checks new versions before it switches keeps the old one then.
+	if err := store.CheckMigrations(ctx, db.LatestMigration()); err != nil {
+		return err
+	}
 	timezones, err := store.Timezones(ctx)
 	if err != nil {
 		return err
