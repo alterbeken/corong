@@ -20,7 +20,8 @@ the answer is a 422. A file that silently stops somewhere would end up in a repo
 if it were complete. The person can choose a shorter period and export twice.
 
 **No file without an entry in the audit log.** Both happen in one transaction, and the
-file is only sent after it. The entry has the filters and the number of rows. Of a
+file is only sent after it. The entry has the filters and the number of rows, without the
+IDs of a source or partner that matched nothing, which may be someone else's. Of a
 search it only says that there was one, because the text can be a name or a phone
 number.
 
