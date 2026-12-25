@@ -82,76 +82,112 @@ type Mail struct {
 	From                     mail.Address
 }
 
-// Load builds a Config from getenv, usually os.Getenv. It reports every
-// missing or invalid variable in one error instead of stopping at the first,
+// reader collects what is wrong with the variables instead of stopping at the first,
 // so a broken deploy can be fixed in one pass.
-func Load(getenv func(string) string) (Config, error) {
-	var problems []string
-	get := func(key, fallback string) string {
-		if v := strings.TrimSpace(getenv(key)); v != "" {
-			return v
-		}
-		return fallback
-	}
+type reader struct {
+	getenv   func(string) string
+	env      Env
+	problems []string
+}
 
-	cfg := Config{
-		Env:      Env(get("APP_ENV", "")),
-		HTTPAddr: get("HTTP_ADDR", ":8080"),
-	}
-
+func newReader(getenv func(string) string) *reader {
+	r := &reader{getenv: getenv}
+	r.env = Env(r.get("APP_ENV", ""))
 	// No default: a deployment that forgot it would run as dev and accept the
 	// public secrets.
-	switch cfg.Env {
+	switch r.env {
 	case EnvDev, EnvProd:
 	case "":
-		problems = append(problems, fmt.Sprintf("APP_ENV: required, %q or %q", EnvDev, EnvProd))
+		r.problems = append(r.problems, fmt.Sprintf("APP_ENV: required, %q or %q", EnvDev, EnvProd))
 	default:
-		problems = append(problems, fmt.Sprintf("APP_ENV: must be %q or %q, got %q", EnvDev, EnvProd, cfg.Env))
+		r.problems = append(r.problems, fmt.Sprintf("APP_ENV: must be %q or %q, got %q", EnvDev, EnvProd, r.env))
 	}
+	return r
+}
 
-	if _, _, err := net.SplitHostPort(cfg.HTTPAddr); err != nil {
-		problems = append(problems, fmt.Sprintf("HTTP_ADDR: %v", err))
+func (r *reader) get(key, fallback string) string {
+	if v := strings.TrimSpace(r.getenv(key)); v != "" {
+		return v
 	}
+	return fallback
+}
 
-	cfg.DatabaseURL = get("DATABASE_URL", "")
-	switch u, err := url.Parse(cfg.DatabaseURL); {
-	case cfg.DatabaseURL == "":
-		problems = append(problems, "DATABASE_URL: required")
+func (r *reader) databaseURL() string {
+	value := r.get("DATABASE_URL", "")
+	switch u, err := url.Parse(value); {
+	case value == "":
+		r.problems = append(r.problems, "DATABASE_URL: required")
 	case err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql"):
-		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
+		r.problems = append(r.problems, "DATABASE_URL: must be a postgres:// URL")
 	default:
 		// The driver finds the password wherever it may be, in the URL, among its
 		// parameters or in PGPASSWORD. Its error stays out, it can quote the URL.
-		conn, err := pgconn.ParseConfig(cfg.DatabaseURL)
+		conn, err := pgconn.ParseConfig(value)
 		if err != nil {
-			problems = append(problems, "DATABASE_URL: must be a valid Postgres connection URL")
-		} else if cfg.Env != EnvDev && conn.Password == localDatabasePassword {
-			problems = append(problems, "DATABASE_URL: must not have the password from docker-compose.yml outside dev")
+			r.problems = append(r.problems, "DATABASE_URL: must be a valid Postgres connection URL")
+		} else if r.env != EnvDev && conn.Password == localDatabasePassword {
+			r.problems = append(r.problems, "DATABASE_URL: must not have the password from docker-compose.yml outside dev")
 		}
+	}
+	return value
+}
+
+func (r *reader) secret(key string) []byte {
+	value := r.get(key, "")
+	switch n := len(value); {
+	case n == 0:
+		r.problems = append(r.problems, key+": required")
+	case n < minSecretLen:
+		r.problems = append(r.problems, fmt.Sprintf("%s: must be at least %d bytes, got %d", key, minSecretLen, n))
+	case r.env != EnvDev && (value == localJWTSecret || value == localDataSecret):
+		r.problems = append(r.problems, key+": must not be a value from docker-compose.yml outside dev")
+	}
+	return []byte(value)
+}
+
+func (r *reader) err() error {
+	if len(r.problems) == 0 {
+		return nil
+	}
+	return errors.New("invalid configuration:\n  " + strings.Join(r.problems, "\n  "))
+}
+
+// Seed is what cmd/seed needs. The rest of the settings only exist where the API runs.
+type Seed struct {
+	Env         Env
+	DatabaseURL string
+	DataSecret  []byte
+}
+
+func LoadSeed(getenv func(string) string) (Seed, error) {
+	r := newReader(getenv)
+	cfg := Seed{Env: r.env, DatabaseURL: r.databaseURL(), DataSecret: r.secret("DATA_SECRET")}
+	if err := r.err(); err != nil {
+		return Seed{}, err
+	}
+	return cfg, nil
+}
+
+// Load builds a Config from getenv, usually os.Getenv. It reports every
+// missing or invalid variable in one error.
+func Load(getenv func(string) string) (Config, error) {
+	r := newReader(getenv)
+	get := r.get
+	cfg := Config{Env: r.env, HTTPAddr: get("HTTP_ADDR", ":8080"), DatabaseURL: r.databaseURL()}
+	if _, _, err := net.SplitHostPort(cfg.HTTPAddr); err != nil {
+		r.problems = append(r.problems, fmt.Sprintf("HTTP_ADDR: %v", err))
 	}
 
-	secret := func(key string) []byte {
-		value := get(key, "")
-		switch n := len(value); {
-		case n == 0:
-			problems = append(problems, key+": required")
-		case n < minSecretLen:
-			problems = append(problems, fmt.Sprintf("%s: must be at least %d bytes, got %d", key, minSecretLen, n))
-		case cfg.Env != EnvDev && (value == localJWTSecret || value == localDataSecret):
-			problems = append(problems, key+": must not be a value from docker-compose.yml outside dev")
-		}
-		return []byte(value)
-	}
-	cfg.JWTSecret = secret("JWT_SECRET")
-	cfg.DataSecret = secret("DATA_SECRET")
+	cfg.JWTSecret = r.secret("JWT_SECRET")
+	cfg.DataSecret = r.secret("DATA_SECRET")
 	if len(cfg.DataSecret) > 0 && string(cfg.DataSecret) == string(cfg.JWTSecret) {
-		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
+		r.problems = append(r.problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
 
 	count := func(key, fallback string) int {
 		n, err := strconv.Atoi(get(key, fallback))
 		if err != nil || n < 1 {
-			problems = append(problems, fmt.Sprintf("%s: must be a whole number above 0, such as %s", key, fallback))
+			r.problems = append(r.problems, fmt.Sprintf("%s: must be a whole number above 0, such as %s", key, fallback))
 		}
 		return n
 	}
@@ -160,7 +196,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.ImportMaxUploads = count("IMPORT_MAX_UPLOADS", "8")
 	cfg.ExportMaxRows = count("EXPORT_MAX_ROWS", "20000")
 	if cfg.ExportMaxRows > maxExportRows {
-		problems = append(problems, fmt.Sprintf("EXPORT_MAX_ROWS: must be at most %d", maxExportRows))
+		r.problems = append(r.problems, fmt.Sprintf("EXPORT_MAX_ROWS: must be at most %d", maxExportRows))
 	}
 	cfg.IngestMaxRunning = count("INGEST_MAX_RUNNING", "32")
 	cfg.PasswordHashes = count("PASSWORD_HASHES", "4")
@@ -177,27 +213,27 @@ func Load(getenv func(string) string) (Config, error) {
 		prefix, err := parsePrefix(entry)
 		switch {
 		case err != nil:
-			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q is not an IP address or a range such as 10.0.0.0/8", entry))
+			r.problems = append(r.problems, fmt.Sprintf("TRUSTED_PROXIES: %q is not an IP address or a range such as 10.0.0.0/8", entry))
 		case prefix.Bits() == 0:
 			// Then every visitor could choose the address that is counted.
-			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q trusts everyone", entry))
+			r.problems = append(r.problems, fmt.Sprintf("TRUSTED_PROXIES: %q trusts everyone", entry))
 		}
 		cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
 	}
 
 	if get("PROXY_SECRET", "") != "" {
-		cfg.ProxySecret = secret("PROXY_SECRET")
+		cfg.ProxySecret = r.secret("PROXY_SECRET")
 		if value := string(cfg.ProxySecret); value == string(cfg.JWTSecret) || value == string(cfg.DataSecret) {
-			problems = append(problems, "PROXY_SECRET: must not be the same as JWT_SECRET or DATA_SECRET")
+			r.problems = append(r.problems, "PROXY_SECRET: must not be the same as JWT_SECRET or DATA_SECRET")
 		}
 		if len(cfg.TrustedProxies) > 0 {
-			problems = append(problems, "PROXY_SECRET and TRUSTED_PROXIES: set only one, both say who may name the client")
+			r.problems = append(r.problems, "PROXY_SECRET and TRUSTED_PROXIES: set only one, both say who may name the client")
 		}
 	}
 
 	for _, origin := range list(get("CORS_ALLOWED_ORIGINS", "")) {
 		if !isOrigin(origin) {
-			problems = append(problems, fmt.Sprintf("CORS_ALLOWED_ORIGINS: %q is not an origin such as https://reports.example.com", origin))
+			r.problems = append(r.problems, fmt.Sprintf("CORS_ALLOWED_ORIGINS: %q is not an origin such as https://reports.example.com", origin))
 		}
 		cfg.AllowedOrigins = append(cfg.AllowedOrigins, origin)
 	}
@@ -209,42 +245,42 @@ func Load(getenv func(string) string) (Config, error) {
 	case cfg.AppURL == "" && cfg.Env == EnvDev:
 		cfg.AppURL = localAppURL
 	case cfg.AppURL == "":
-		problems = append(problems, "APP_URL: required outside dev")
+		r.problems = append(r.problems, "APP_URL: required outside dev")
 	case !isOrigin(cfg.AppURL):
-		problems = append(problems, fmt.Sprintf("APP_URL: %q is not an origin such as https://corong.example.com", cfg.AppURL))
+		r.problems = append(r.problems, fmt.Sprintf("APP_URL: %q is not an origin such as https://corong.example.com", cfg.AppURL))
 	case cfg.Env != EnvDev && !strings.HasPrefix(cfg.AppURL, "https://"):
-		problems = append(problems, "APP_URL: must start with https:// outside dev")
+		r.problems = append(r.problems, "APP_URL: must start with https:// outside dev")
 	}
 	switch registration := get("REGISTRATION", "open"); registration {
 	case "open":
 	case "closed":
 		cfg.RegistrationClosed = true
 	default:
-		problems = append(problems, fmt.Sprintf(`REGISTRATION: must be "open" or "closed", got %q`, registration))
+		r.problems = append(r.problems, fmt.Sprintf(`REGISTRATION: must be "open" or "closed", got %q`, registration))
 	}
 	var mailProblems []string
 	cfg.Mail, mailProblems = loadMail(get, cfg.Env != EnvDev && !cfg.RegistrationClosed)
-	problems = append(problems, mailProblems...)
+	r.problems = append(r.problems, mailProblems...)
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
-		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")
+		r.problems = append(r.problems, "LOG_LEVEL: must be debug, info, warn or error")
 	}
 
 	duration := func(key, fallback string) time.Duration {
 		d, err := time.ParseDuration(get(key, fallback))
 		switch {
 		case err != nil:
-			problems = append(problems, fmt.Sprintf("%s: must be a duration such as %s", key, fallback))
+			r.problems = append(r.problems, fmt.Sprintf("%s: must be a duration such as %s", key, fallback))
 		case d <= 0:
-			problems = append(problems, key+": must be positive")
+			r.problems = append(r.problems, key+": must be positive")
 		}
 		return d
 	}
 	cfg.ImportTimeout = duration("IMPORT_TIMEOUT", "50s")
 	cfg.ShutdownTimeout = duration("SHUTDOWN_TIMEOUT", "15s")
 
-	if len(problems) > 0 {
-		return Config{}, errors.New("invalid configuration:\n  " + strings.Join(problems, "\n  "))
+	if err := r.err(); err != nil {
+		return Config{}, err
 	}
 	return cfg, nil
 }

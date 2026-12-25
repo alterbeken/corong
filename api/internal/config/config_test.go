@@ -264,6 +264,24 @@ func TestLoadWantsAMailServerOutsideDev(t *testing.T) {
 	assert.ErrorContains(t, load(map[string]string{"APP_URL": "http://corong.example"}), "APP_URL: must start with https://")
 }
 
+func TestLoadSeed(t *testing.T) {
+	env := map[string]string{
+		"APP_ENV": "prod", "DATABASE_URL": "postgres://corong:x@db.example/corong", "DATA_SECRET": testDataSecret,
+	}
+	cfg, err := LoadSeed(envFrom(env))
+	require.NoError(t, err, "it runs where the API does not")
+	assert.Equal(t, Seed{Env: EnvProd, DatabaseURL: env["DATABASE_URL"], DataSecret: []byte(testDataSecret)}, cfg)
+
+	for key, value := range map[string]string{
+		"APP_ENV": "", "DATABASE_URL": "postgres://corong:corong@db.example/corong", "DATA_SECRET": localDataSecret,
+	} {
+		broken := maps.Clone(env)
+		broken[key] = value
+		_, err := LoadSeed(envFrom(broken))
+		assert.ErrorContains(t, err, key+": ")
+	}
+}
+
 func TestLoadProxySecret(t *testing.T) {
 	env := map[string]string{
 		"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret,

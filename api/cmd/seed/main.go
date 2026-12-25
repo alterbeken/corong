@@ -41,7 +41,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("until: %w", err)
 	}
-	cfg, err := config.Load(os.Getenv)
+	cfg, err := config.LoadSeed(os.Getenv)
 	if err != nil {
 		return err
 	}
