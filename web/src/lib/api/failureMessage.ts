@@ -1,6 +1,6 @@
 import { formatNumber } from '../format'
 import { t } from '../i18n'
-import { ApiError } from './errors'
+import { ApiError, isWaking } from './errors'
 import { SessionChangedError } from './session'
 
 // For failures nobody can correct in a form. Without an ApiError there was no
@@ -17,7 +17,7 @@ export function failureMessage(error: unknown): string {
   }
   // Unlike other trouble of the server, these two pass by themselves.
   if (error.status === 503 && error.retryAfter !== undefined) return t('failure.busy')
-  if (error.status === 502 && error.retryAfter !== undefined) return t('failure.waking')
+  if (isWaking(error)) return t('failure.waking')
   return t('failure.server')
 }
 

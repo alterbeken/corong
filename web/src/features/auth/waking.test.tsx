@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { delay, http } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../../lib/i18n'
+import { createApi } from '../../lib/api/client'
 import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { renderApp } from '../../test/renderApp'
 import { apiUrl, server } from '../../test/server'
@@ -46,6 +47,11 @@ beforeEach(() => {
   limits.askAgainMs = 20
   fake = new FakeApi()
   server.use(...fake.handlers)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
@@ -124,7 +130,69 @@ describe('a server that is still waking up', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.waking'))
     expect(screen.queryByText(t('waking'))).not.toBeInTheDocument()
 
+    server.use(http.post(loginUrl, () => problem(401), { once: true }))
+    fillAndSubmit()
+    expect(await screen.findByText(t('signIn.wrong'))).toBeInTheDocument()
+    expect(screen.queryByText(t('failure.waking'))).not.toBeInTheDocument()
     fillAndSubmit()
     await screen.findByText(owner.organization.name)
+  })
+
+  it('lets whoever has a session through where registration is closed', async () => {
+    vi.stubEnv('VITE_REGISTRATION', 'closed')
+    fake.signedInBefore()
+    sleepAt(refreshUrl)
+    renderApp('/daftar')
+    await heading(t('register.closed'))
+    awake()
+
+    await screen.findByText(owner.organization.name)
+  })
+
+  it('does not keep the other tabs waiting between two tries', async () => {
+    fake.signedInBefore()
+    limits.askAgainMs = 300
+    const asked = sleepAt(refreshUrl)
+    const waiting = createApi().session.start()
+    await waitFor(() => {
+      expect(asked()).toBe(1)
+    })
+    await delay(limits.noticeAfterMs * 3 + 60)
+    let turn = false
+    await navigator.locks.request('corong-session', () => {
+      turn = true
+      return Promise.resolve()
+    })
+    expect(turn).toBe(true)
+    expect(asked()).toBe(1)
+    awake()
+    await waiting
+  })
+
+  // The browser drops the lock of a page that goes away, but not its request.
+  it('does not end the session if the page is reloaded just when it answers', async () => {
+    fake.signedInBefore()
+    limits.askAgainMs = 1_200
+    let tries = 0
+    let arrived: () => void = () => undefined
+    const answering = new Promise<void>((resolve) => {
+      arrived = resolve
+    })
+    server.use(
+      http.post(refreshUrl, () => {
+        tries += 1
+        if (tries === 1) return asleep()
+        arrived()
+        return undefined
+      }),
+    )
+    void createApi().session.start()
+    await answering
+    vi.spyOn(navigator.locks, 'request').mockImplementation(((_: string, call: () => unknown) =>
+      call()) as typeof navigator.locks.request)
+    const { session } = createApi()
+    await session.start()
+
+    expect(session.current().status).toBe('signedIn')
   })
 })

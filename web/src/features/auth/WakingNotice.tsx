@@ -17,7 +17,8 @@ interface WakingNoticeProps {
 // is more to see than an empty page. This waits on, and says so.
 export function WakingNotice({ session, busy }: WakingNoticeProps) {
   const { revalidate } = useRevalidator()
-  const [starting, setStarting] = useState(() => session.current().status === 'starting')
+  // Signed in only happens if the answer came while one page took the place of another.
+  const [starting, setStarting] = useState(() => session.current().status !== 'signedOut')
   const [failure, setFailure] = useState<string>()
   const overdue = useOverdue(busy)
 
@@ -41,6 +42,14 @@ export function WakingNotice({ session, busy }: WakingNoticeProps) {
       shown = false
     }
   }, [session, starting, revalidate])
+
+  // It is about the first request, not about what the form says since.
+  useEffect(() => {
+    if (!busy) return
+    return () => {
+      setFailure(undefined)
+    }
+  }, [busy])
 
   if (starting || overdue) return <Notice>{t('waking')}</Notice>
   if (failure !== undefined && !busy) return <Notice tone="error">{failure}</Notice>

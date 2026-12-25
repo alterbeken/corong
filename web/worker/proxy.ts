@@ -26,6 +26,12 @@ const ownHeaders = {
 
 const wakingSeconds = 5
 
+// Timeouts, from the host or from Cloudflare in between. Unlike a refused connection
+// they do not say that the request never arrived.
+const gaveUpWaiting = [504, 520, 522, 524]
+
+const noAnswer = 'The API did not answer.'
+
 function problem(status: number, title: string, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify({ type: 'about:blank', title, status }), {
     status,
@@ -36,6 +42,9 @@ function problem(status: number, title: string, headers: Record<string, string> 
 async function forward(request: Request, env: Env): Promise<Response> {
   if (!env.API_ORIGIN || !env.PROXY_SECRET) {
     return problem(500, 'API_ORIGIN and PROXY_SECRET are not set for this Worker.')
+  }
+  if (!/^https?:\/\/[^/]+\/?$/.test(env.API_ORIGIN)) {
+    return problem(500, 'API_ORIGIN has to look like https://api.example.com.')
   }
   // Cloudflare sets this one itself, whatever the client sent.
   const client = request.headers.get('CF-Connecting-IP')
@@ -53,12 +62,13 @@ async function forward(request: Request, env: Env): Promise<Response> {
     answer = await fetch(forwarded, { redirect: 'manual' })
   } catch {
     // The request may have arrived, so the page must not send it again by itself.
-    return problem(504, 'The API did not answer.')
+    return problem(504, noAnswer)
   }
   // The API puts this on every answer. Without it the host spoke, which shows a page of
   // its own while it starts the API.
   if (!answer.headers.has('X-Request-Id')) {
     await answer.body?.cancel()
+    if (gaveUpWaiting.includes(answer.status)) return problem(504, noAnswer)
     return problem(502, 'The API is still starting.', { 'Retry-After': String(wakingSeconds) })
   }
   const response = new Response(answer.body, answer)
