@@ -130,8 +130,9 @@ e2e: ## Run the browser tests against the production build, in a stack of their 
 
 .PHONY: e2e-up
 e2e-up: ## Build and start the stack of the browser tests, and leave it running
-	$(E2E_STACK) up --build --detach --wait
+	$(E2E_STACK) up --detach --wait db
 	$(MAKE) migrate DATABASE_URL='$(E2E_DATABASE_URL)'
+	$(E2E_STACK) up --build --detach --wait
 
 # Takes about ten minutes. Not in CI: a shared machine gives a different score every time.
 .PHONY: lighthouse
