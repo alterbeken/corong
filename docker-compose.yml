@@ -40,6 +40,11 @@ services:
       DATA_SECRET: local-stack-only-local-stack-only-1111
       IMPORT_MAX_ROWS: ${IMPORT_MAX_ROWS:-20000}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Behind the dev server every request comes from one address.
+      RATE_LIMIT_SIGN_IN: ${RATE_LIMIT_SIGN_IN:-100}
+      RATE_LIMIT_REFRESH: ${RATE_LIMIT_REFRESH:-600}
+      RATE_LIMIT_INGEST: ${RATE_LIMIT_INGEST:-60}
+      RATE_LIMIT_USER: ${RATE_LIMIT_USER:-300}
     ports:
       - 127.0.0.1:8080:8080
     volumes:

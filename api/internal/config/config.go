@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -41,8 +42,15 @@ type Config struct {
 	JWTSecret       []byte
 	DataSecret      []byte
 	ImportMaxRows   int
+	RateLimits      RateLimits
+	TrustedProxies  []netip.Prefix
 	LogLevel        slog.Level
 	ShutdownTimeout time.Duration
+}
+
+// RateLimits are requests per minute.
+type RateLimits struct {
+	SignIn, Refresh, Ingest, User int
 }
 
 // Load builds a Config from getenv, usually os.Getenv. It reports every
@@ -111,11 +119,32 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
 
-	rows, err := strconv.Atoi(get("IMPORT_MAX_ROWS", "20000"))
-	if err != nil || rows < 1 {
-		problems = append(problems, "IMPORT_MAX_ROWS: must be a whole number above 0, such as 20000")
+	count := func(key, fallback string) int {
+		n, err := strconv.Atoi(get(key, fallback))
+		if err != nil || n < 1 {
+			problems = append(problems, fmt.Sprintf("%s: must be a whole number above 0, such as %s", key, fallback))
+		}
+		return n
 	}
-	cfg.ImportMaxRows = rows
+	cfg.ImportMaxRows = count("IMPORT_MAX_ROWS", "20000")
+	cfg.RateLimits = RateLimits{
+		SignIn:  count("RATE_LIMIT_SIGN_IN", "10"),
+		Refresh: count("RATE_LIMIT_REFRESH", "120"),
+		Ingest:  count("RATE_LIMIT_INGEST", "60"),
+		User:    count("RATE_LIMIT_USER", "300"),
+	}
+
+	for _, entry := range list(get("TRUSTED_PROXIES", "")) {
+		prefix, err := parsePrefix(entry)
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q is not an IP address or a range such as 10.0.0.0/8", entry))
+		case prefix.Bits() == 0:
+			// Then every visitor could choose the address that is counted.
+			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q trusts everyone", entry))
+		}
+		cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")
@@ -134,4 +163,23 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, errors.New("invalid configuration:\n  " + strings.Join(problems, "\n  "))
 	}
 	return cfg, nil
+}
+
+// list splits values separated by commas.
+func list(value string) []string {
+	var entries []string
+	for entry := range strings.SplitSeq(value, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+func parsePrefix(s string) (netip.Prefix, error) {
+	if addr, err := netip.ParseAddr(s); err == nil {
+		return netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+	prefix, err := netip.ParsePrefix(s)
+	return prefix.Masked(), err
 }

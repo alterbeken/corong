@@ -11,6 +11,11 @@ info:
     The web app sends X-Corong-Session with every change: the ID of the session
     the page was loaded in, which is the sid claim of the access token. If the
     request arrives in another session, the API refuses it with a 409.
+
+    Every operation below /api/v1 is limited to a number of requests per minute:
+    sign-in, registration, refresh and sign-out by IP address, ingestion by API
+    key and everything else by user. Beyond it the answer is a 429 with
+    Retry-After.
 servers:
   - url: http://localhost:8080
 # Every operation needs an access token unless it opts out with security: [].
@@ -76,6 +81,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/auth/login:
     post:
       operationId: login
@@ -103,6 +110,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/auth/refresh:
     post:
       operationId: refresh
@@ -121,6 +130,8 @@ paths:
           $ref: "#/components/responses/SignedIn"
         "401":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/auth/logout:
     post:
       operationId: logout
@@ -141,6 +152,8 @@ paths:
               schema:
                 type: string
               description: Clears corong_refresh.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/me:
     get:
       operationId: getMe
@@ -155,6 +168,8 @@ paths:
                 $ref: "#/components/schemas/Me"
         "401":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/org:
     get:
       operationId: getOrganization
@@ -169,6 +184,8 @@ paths:
                 $ref: "#/components/schemas/Organization"
         "401":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     patch:
       operationId: updateOrganization
       summary: Change the organization's name or timezone
@@ -193,6 +210,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/org/members:
     get:
       operationId: listMembers
@@ -210,6 +229,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/org/api-keys:
     get:
       operationId: listApiKeys
@@ -228,6 +249,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createApiKey
       summary: Create an API key for sending leads
@@ -254,6 +277,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/org/api-keys/{api_key_id}:
     delete:
       operationId: revokeApiKey
@@ -272,6 +297,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/sources:
     get:
       operationId: listSources
@@ -286,6 +313,8 @@ paths:
                 $ref: "#/components/schemas/SourceList"
         "401":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createSource
       summary: Add a source
@@ -311,6 +340,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/sources/{source_id}:
     patch:
       operationId: updateSource
@@ -341,6 +372,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/partners:
     get:
       operationId: listPartners
@@ -355,6 +388,8 @@ paths:
                 $ref: "#/components/schemas/PartnerList"
         "401":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createPartner
       summary: Add a partner
@@ -380,6 +415,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/partners/{partner_id}:
     patch:
       operationId: updatePartner
@@ -410,6 +447,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/leads:
     get:
       operationId: listLeads
@@ -441,6 +480,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     post:
       operationId: createLead
       summary: Add a lead by hand
@@ -466,6 +507,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/leads/{lead_id}:
     get:
       operationId: getLead
@@ -484,6 +527,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: deleteLead
       summary: Delete a lead and its events
@@ -501,6 +546,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/leads/{lead_id}/events:
     post:
       operationId: moveLead
@@ -534,6 +581,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/ingest/leads:
     post:
       operationId: ingestLeads
@@ -587,6 +636,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/imports:
     post:
       operationId: createImport
@@ -640,6 +691,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/Busy"
   /api/v1/imports/template.csv:
@@ -660,6 +713,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "403":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/imports/{import_id}:
     get:
       operationId: getImport
@@ -682,6 +737,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "404":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/overview:
     get:
       operationId: getOverview
@@ -713,6 +770,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/funnel:
     get:
       operationId: getFunnel
@@ -742,6 +801,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/timeseries:
     get:
       operationId: getTimeseries
@@ -785,6 +846,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/breakdown:
     get:
       operationId: getBreakdown
@@ -820,6 +883,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/response-time:
     get:
       operationId: getResponseTime
@@ -849,6 +914,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/heatmap:
     get:
       operationId: getHeatmap
@@ -878,6 +945,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/analytics/cohorts:
     get:
       operationId: getCohorts
@@ -912,6 +981,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
   parameters:
     PeriodFrom:
@@ -1101,6 +1172,17 @@ components:
             $ref: "#/components/schemas/AccessToken"
     Problem:
       description: The request was refused.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+    TooManyRequests:
+      description: Too many requests in the last minute. Nothing was changed.
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds until the next request is allowed.
       content:
         application/problem+json:
           schema:

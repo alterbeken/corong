@@ -7,7 +7,7 @@ import { Button } from '../../components/Button'
 import { Confirm } from '../../components/Confirm'
 import { Notice } from '../../components/Notice'
 import type { Api } from '../../lib/api/client'
-import { ApiError } from '../../lib/api/errors'
+import { refusal } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { t } from '../../lib/i18n'
 import type { Lead } from './queries'
@@ -25,7 +25,7 @@ export function DeleteLead({ api, lead }: { api: Api; lead: Lead }) {
         params: { path: { lead_id: lead.id } },
       })
       // Gone already is what was asked for.
-      if (!response.ok && response.status !== 404) throw new ApiError(response.status)
+      if (!response.ok && response.status !== 404) throw refusal(response)
     },
     onSuccess: async () => {
       await navigate('/prospek', { replace: true })

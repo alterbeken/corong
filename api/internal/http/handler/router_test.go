@@ -8,12 +8,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/alterbeken/corong/api/internal/http/middleware"
+	"github.com/alterbeken/corong/api/internal/http/oapi"
 )
 
 type fakeDB struct{ err error }
@@ -80,5 +82,22 @@ func TestUnknownRoutesReturnProblems(t *testing.T) {
 			assert.Equal(t, "application/problem+json", rec.Header().Get("Content-Type"))
 			assert.Equal(t, float64(tt.status), decode(t, rec)["status"])
 		})
+	}
+}
+
+func TestContractNamesTheRateLimitEverywhere(t *testing.T) {
+	spec, err := oapi.GetSpec()
+	require.NoError(t, err)
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			limited := op.Responses.Value("429")
+			if !strings.HasPrefix(path, "/api/v1/") {
+				assert.Nil(t, limited, "%s %s", method, path)
+				continue
+			}
+			if assert.NotNil(t, limited, "%s %s", method, path) {
+				assert.Contains(t, limited.Value.Headers, "Retry-After", "%s %s", method, path)
+			}
+		}
 	}
 }

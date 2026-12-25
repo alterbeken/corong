@@ -13,8 +13,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/alterbeken/corong/api/internal/service"
 )
 
 func TestPostgresImport(t *testing.T) {
@@ -87,7 +85,7 @@ func TestPostgresImportAfterFixingTheSource(t *testing.T) {
 func TestPostgresImportLimits(t *testing.T) {
 	t.Parallel()
 	const maxRows = 1_001
-	a := newTestAPI(t, func(c *service.ImportsConfig) { c.MaxRows = maxRows })
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxRows = maxRows })
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 	const header = "created_at,contact_name,source\n"
@@ -110,7 +108,7 @@ func TestPostgresImportLimits(t *testing.T) {
 
 func TestPostgresImportTimeout(t *testing.T) {
 	t.Parallel()
-	a := newTestAPI(t, func(c *service.ImportsConfig) { c.Timeout = 200 * time.Millisecond })
+	a := newTestAPI(t, func(s *testSettings) { s.imports.Timeout = 200 * time.Millisecond })
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 

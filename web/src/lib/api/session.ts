@@ -1,6 +1,6 @@
 import type { Client } from 'openapi-fetch'
 
-import { ApiError, unwrap } from './errors'
+import { ApiError, refusal, unwrap } from './errors'
 import type { components, paths } from './schema.gen'
 
 type Schemas = components['schemas']
@@ -172,7 +172,7 @@ export function createSession(authApi: Client<paths>): Session {
           keepalive: true,
           signal: AbortSignal.timeout(timeoutMs),
         })
-        if (!response.ok) throw new ApiError(response.status)
+        if (!response.ok) throw refusal(response)
         change({ status: 'signedOut', reason: 'left' })
       }),
 

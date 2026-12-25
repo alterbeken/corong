@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"strings"
+	"time"
 )
 
 var (
@@ -32,6 +33,14 @@ type FieldError struct {
 	Code    string
 	Message string
 }
+
+// RateLimitError means that someone sent too many requests.
+type RateLimitError struct {
+	// Wait is how long until the next one is allowed.
+	Wait time.Duration
+}
+
+func (e *RateLimitError) Error() string { return "too many requests, wait " + e.Wait.String() }
 
 type ValidationError struct {
 	Fields []FieldError

@@ -15,6 +15,7 @@ import (
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
 	"github.com/alterbeken/corong/api/internal/http/handler"
+	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/platform"
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/service"
@@ -72,6 +73,7 @@ func run() error {
 			LeadsConfig: leads, MaxRows: cfg.ImportMaxRows, Timeout: service.ImportTimeout,
 		}),
 		Analytics: service.NewAnalytics(store, time.Now),
+		Limits:    middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger),
 	})
 	if err != nil {
 		return err
