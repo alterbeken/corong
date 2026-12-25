@@ -15,6 +15,7 @@ import { failureMessage } from '../../lib/api/failureMessage'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { ExportLeads } from './ExportLeads'
 import { readFilters } from './filters'
 import { firstContact } from './firstContact'
 import { LeadFilterBar } from './LeadFilterBar'
@@ -145,6 +146,9 @@ export function Leads({ api }: { api: Api }) {
         {canEdit && <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>}
       </div>
       <LeadFilterBar api={api} />
+      {leads?.length !== 0 && (
+        <ExportLeads api={api} filters={filters} ready={leads !== undefined} />
+      )}
       {/* Stays on the page, so screen readers notice when the text changes. */}
       <p role="status" className="sr-only">
         {summary}

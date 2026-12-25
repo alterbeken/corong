@@ -704,6 +704,31 @@ const shots: Shot[] = [
   },
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
   {
+    name: 'prospek-terunduh',
+    path: '/prospek?stage=won',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await page.route('**/api/v1/leads/export.csv*', (route) =>
+        route.fulfill({ contentType: 'text/csv', body: 'contact_name\r\n' }),
+      )
+      await page.getByRole('button', { name: 'Unduh CSV' }).click()
+      await page.getByText('sudah diunduh').waitFor()
+    },
+  },
+  {
+    name: 'prospek-terlalu-banyak',
+    path: '/prospek',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      const errors = [{ field: 'rows', code: 'too_many_rows', message: '' }]
+      await refuse(page, '/api/v1/leads/export.csv', 422, {}, { errors })
+      await page.getByRole('button', { name: 'Unduh CSV' }).click()
+      await page.getByText('terlalu banyak untuk satu berkas').waitFor()
+    },
+  },
+  {
     name: 'prospek-kosong',
     path: '/prospek',
     signedIn: true,
@@ -985,6 +1010,10 @@ const answers: Record<string, unknown> = {
         { role: 'viewer' },
       ),
       activity('2', '2026-11-28T08:14:00Z', 'Bagus Hidayat', 'lead.deleted', null, {}),
+      activity('7', '2026-11-27T09:02:00Z', 'Maria Simbolon', 'leads.exported', 'Renovasi Rapi', {
+        rows: 1284,
+        stage: 'won',
+      }),
       activity(
         '3',
         '2026-11-27T04:36:00Z',

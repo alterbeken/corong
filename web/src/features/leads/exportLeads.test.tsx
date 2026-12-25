@@ -1,0 +1,98 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { saveAs } from '../../lib/download'
+import { t } from '../../lib/i18n'
+import { FakeApi, problem } from '../../test/fakeApi'
+import { darma, instagram, rizal, selaras, whatsapp } from '../../test/leads'
+import { renderApp } from '../../test/renderApp'
+import { apiUrl, server } from '../../test/server'
+
+// jsdom cannot save files.
+vi.mock('../../lib/download', () => ({ saveAs: vi.fn() }))
+
+const leadsUrl = apiUrl('/api/v1/leads')
+const exportUrl = `${leadsUrl}/export.csv`
+
+let fake: FakeApi
+let asked: string[]
+
+const answerWith = (answer: () => Response | Promise<Response>) =>
+  http.get(exportUrl, ({ request }) => {
+    asked.push(new URL(request.url).search)
+    return answer()
+  })
+
+beforeEach(() => {
+  localStorage.clear()
+  vi.mocked(saveAs).mockClear()
+  asked = []
+  fake = new FakeApi()
+  server.use(
+    ...fake.handlers,
+    http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: [instagram, whatsapp] })),
+    http.get(apiUrl('/api/v1/partners'), () => HttpResponse.json({ items: [selaras, darma] })),
+    http.get(leadsUrl, () => HttpResponse.json({ items: [rizal], next_cursor: null })),
+  )
+  fake.signedInBefore()
+})
+
+const download = async () => {
+  await screen.findByRole('table')
+  fireEvent.click(screen.getByRole('button', { name: t('export.action') }))
+}
+
+describe('downloading the leads', () => {
+  it('takes the filters of the address along', async () => {
+    server.use(
+      answerWith(
+        () => new HttpResponse('nama\r\nRizal\r\n', { headers: { 'Content-Type': 'text/csv' } }),
+      ),
+    )
+    renderApp('/prospek?stage=won&from=2026-11-01&q=rizal')
+    await download()
+
+    expect(
+      await screen.findByText(t('export.done', { filename: 'prospek.csv' })),
+    ).toBeInTheDocument()
+    expect(asked).toEqual(['?stage=won&from=2026-11-01&q=rizal'])
+    expect(saveAs).toHaveBeenCalledOnce()
+    const [blob, filename] = vi.mocked(saveAs).mock.calls[0] ?? []
+    expect(filename).toBe('prospek.csv')
+    expect(await blob?.text()).toBe('nama\r\nRizal\r\n')
+
+    fireEvent.change(screen.getByLabelText(t('leads.stage')), { target: { value: 'new' } })
+    await waitFor(() => {
+      expect(
+        screen.queryByText(t('export.done', { filename: 'prospek.csv' })),
+      ).not.toBeInTheDocument()
+    })
+  })
+
+  it('advises a narrower filter when there are too many', async () => {
+    server.use(
+      answerWith(() => problem(422, [{ field: 'rows', code: 'too_many_rows', message: '' }])),
+    )
+    renderApp('/prospek')
+    await download()
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('export.tooMany'))
+    expect(saveAs).not.toHaveBeenCalled()
+  })
+
+  it('says that it was too often, and can be tried again', async () => {
+    server.use(answerWith(() => problem(429)))
+    renderApp('/prospek')
+    await download()
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooManySoon'))
+    expect(saveAs).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: t('export.action') })).toBeEnabled()
+  })
+
+  it('is not offered for a list without leads', async () => {
+    server.use(http.get(leadsUrl, () => HttpResponse.json({ items: [], next_cursor: null })))
+    renderApp('/prospek')
+    await screen.findByText(t('leads.emptyAdvice'))
+    expect(screen.queryByRole('button', { name: t('export.action') })).not.toBeInTheDocument()
+  })
+})
