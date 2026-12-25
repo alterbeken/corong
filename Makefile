@@ -56,6 +56,22 @@ demo: db-up ## Migrate, add the demo data and start everything
 	$(MAKE) seed
 	docker compose up --build
 
+# For the server from docs/deploy.md. Its secrets stay in a file git ignores instead
+# of the history of the shell. Example: make deployed-seed SEEDFLAGS=-replace
+DEPLOYED := set -a && . ./deploy.local && set +a && export APP_ENV=prod
+
+.PHONY: deployed-migrate
+deployed-migrate: ## Apply migrations to the database named in deploy.local
+	@$(DEPLOYED) && $(MAKE) migrate
+
+.PHONY: deployed-migrate-down
+deployed-migrate-down: ## Roll back the last migration there
+	@$(DEPLOYED) && $(MAKE) migrate-down
+
+.PHONY: deployed-seed
+deployed-seed: ## Add the demo there, or renew it with SEEDFLAGS=-replace
+	@$(DEPLOYED) && cd api && go run ./cmd/seed $(SEEDFLAGS)
+
 .PHONY: db-up
 db-up: ## Start only Postgres and wait until it accepts connections
 	docker compose up --detach --wait db
