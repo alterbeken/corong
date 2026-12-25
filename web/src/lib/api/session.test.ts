@@ -1,7 +1,7 @@
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { FakeApi, owner, password } from '../../test/fakeApi'
+import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { apiUrl, server } from '../../test/server'
 import { createApi, type Api } from './client'
 import { ApiError } from './errors'
@@ -166,6 +166,30 @@ describe('an expired access token', () => {
     })
 
     expect(names).toEqual([{ name: 'Renovasi Rapi Bandung' }])
+  })
+
+  it('does not sign anyone out when there were too many refreshes', async () => {
+    fake.signedInBefore()
+    const { api, session } = createApi()
+    await session.start()
+    const changed = vi.fn()
+    session.subscribe(changed)
+    server.use(
+      http.post(
+        apiUrl('/api/v1/auth/refresh'),
+        () => problem(429, undefined, { 'Retry-After': '12' }),
+        { once: true },
+      ),
+    )
+
+    fake.expireAccessTokens()
+    await expect(api.GET('/api/v1/me')).rejects.toEqual(new ApiError(429, [], 12))
+    expect(session.current().status).toBe('signedIn')
+    // It was an answer, so the next one in turn does not have to wait for a cookie.
+    expect(localStorage).toHaveLength(0)
+
+    expect((await api.GET('/api/v1/me')).data).toEqual(owner)
+    expect(changed).not.toHaveBeenCalled()
   })
 
   it('ends in a sign-out when the session is over', async () => {
