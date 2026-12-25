@@ -1,6 +1,7 @@
 import type { Client } from 'openapi-fetch'
 
-import { ApiError, refusal, unwrap, type ApiResult } from './errors'
+import { askAgainMs, wakingMs } from '../patience'
+import { ApiError, isWaking, refusal, unwrap, type ApiResult } from './errors'
 import type { components, paths } from './schema.gen'
 
 type Schemas = components['schemas']
@@ -60,6 +61,20 @@ const cookieDelayMs = 1_000
 const timeoutMs = 15_000
 
 const clientHeader = { header: { 'X-Corong-Client': 'web' } }
+
+// For the calls a visit begins with. The answer that the API is still waking up comes
+// from the proxy in front of it, so the request can be sent again.
+async function patiently<Data>(
+  send: (signal: AbortSignal) => Promise<ApiResult<Data>>,
+): Promise<ApiResult<Data>> {
+  const signal = AbortSignal.timeout(wakingMs)
+  const deadline = Date.now() + wakingMs
+  for (;;) {
+    const result = await send(signal)
+    if (!isWaking(result.response) || Date.now() + askAgainMs > deadline) return result
+    await new Promise((resolve) => setTimeout(resolve, askAgainMs))
+  }
+}
 
 // All tabs share one refresh cookie, and each token in it works once. Two tabs
 // presenting the same token looks like theft and ends the session. So every
@@ -131,16 +146,28 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
     change({ status: 'signedIn', id: sessionId(accessToken), accessToken })
   }
 
+  // The form can be there before the browser's session is known, see WakingNotice.
+  // Its page has to hear about the sign-in too.
+  function acceptFromForm(token: Schemas['AccessToken']) {
+    if (current().status === 'starting') change({ status: 'signedOut', reason: 'none' })
+    accept(token)
+  }
+
   // Only while it is this tab's turn.
   async function renew() {
     // Signed out while this call was waiting.
     if (current().status === 'signedOut') return
-    const result = await authApi.POST('/api/v1/auth/refresh', {
-      params: clientHeader,
-      // Lets the new cookie arrive even if the page is reloaded meanwhile.
-      keepalive: true,
-      signal: AbortSignal.timeout(timeoutMs),
-    })
+    const send = (signal: AbortSignal) =>
+      authApi.POST('/api/v1/auth/refresh', {
+        params: clientHeader,
+        // Lets the new cookie arrive even if the page is reloaded meanwhile.
+        keepalive: true,
+        signal,
+      })
+    const result =
+      current().status === 'starting'
+        ? await patiently(send)
+        : await send(AbortSignal.timeout(timeoutMs))
     if (result.response.status === 401) {
       change({
         status: 'signedOut',
@@ -197,14 +224,17 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
 
     signIn: (credentials) =>
       inTurn(async () => {
-        const signal = AbortSignal.timeout(timeoutMs)
-        accept(unwrap(await authApi.POST('/api/v1/auth/login', { body: credentials, signal })))
+        const send = (signal: AbortSignal) =>
+          authApi.POST('/api/v1/auth/login', { body: credentials, signal })
+        acceptFromForm(unwrap(await patiently(send)))
       }),
 
     register: (registration) =>
       inTurn(async () => {
         const signal = AbortSignal.timeout(timeoutMs)
-        accept(unwrap(await authApi.POST('/api/v1/auth/register', { body: registration, signal })))
+        acceptFromForm(
+          unwrap(await authApi.POST('/api/v1/auth/register', { body: registration, signal })),
+        )
       }),
 
     acceptInvite: (token, answer) =>

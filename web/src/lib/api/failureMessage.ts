@@ -15,8 +15,9 @@ export function failureMessage(error: unknown): string {
       ? t('failure.tooManyMinutes', { minutes: formatNumber(Math.ceil(error.retryAfter / 60)) })
       : t('failure.tooMany', { seconds: formatNumber(error.retryAfter) })
   }
-  // Unlike other trouble of the server, this passes by itself.
+  // Unlike other trouble of the server, these two pass by themselves.
   if (error.status === 503 && error.retryAfter !== undefined) return t('failure.busy')
+  if (error.status === 502 && error.retryAfter !== undefined) return t('failure.waking')
   return t('failure.server')
 }
 
