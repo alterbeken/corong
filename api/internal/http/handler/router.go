@@ -43,6 +43,8 @@ type Deps struct {
 	MaxIngests int
 	// Origins of other web pages that may use the API.
 	Origins []string
+	// ProxySecret closes the API to everyone but the proxy that sends it.
+	ProxySecret []byte
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
@@ -77,7 +79,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
-		middleware.ResponseHeaders, middleware.CORS(d.Origins), sameSite, middleware.UserAgent, middleware.Body(maxBodyBytes, otherBodies))
+		middleware.ResponseHeaders, middleware.Gateway(d.ProxySecret), middleware.CORS(d.Origins), sameSite, middleware.UserAgent, middleware.Body(maxBodyBytes, otherBodies))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.New(http.StatusNotFound, ""))
