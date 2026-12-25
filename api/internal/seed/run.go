@@ -51,6 +51,12 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) ([]Account, erro
 	hashes := passwordHashes{owner: auth.HashPassword(opts.OwnerPassword), viewer: auth.HashPassword(opts.ViewerPassword)}
 	var accounts []Account
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// Every event is checked against its lead. Planned one by one, as the API does
+		// it, those checks read all leads of an organization the statistics do not know
+		// yet, which made the second run five times as slow as the first.
+		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_generic_plan"); err != nil {
+			return fmt.Errorf("set plan_cache_mode: %w", err)
+		}
 		for _, p := range profiles {
 			if opts.Replace {
 				if err := remove(ctx, tx, p); err != nil {
@@ -67,10 +73,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) ([]Account, erro
 	if err != nil {
 		return nil, err
 	}
-	// Otherwise the planner knows nothing about the new rows until autovacuum
-	// comes by.
-	if _, err := pool.Exec(ctx, "ANALYZE leads, lead_events"); err != nil {
-		return nil, fmt.Errorf("analyze: %w", err)
+	// Otherwise the planner knows nothing about the new rows until autovacuum comes by,
+	// and the space of replaced ones is not used again. A database that sleeps when
+	// nobody uses it may never get that far.
+	if _, err := pool.Exec(ctx, "VACUUM (ANALYZE) leads, lead_events"); err != nil {
+		return nil, fmt.Errorf("vacuum: %w", err)
 	}
 	return accounts, nil
 }
