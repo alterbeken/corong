@@ -33,6 +33,8 @@ type InvitesConfig struct {
 	// Auth makes the accounts and sessions of people who accept.
 	Auth   *Auth
 	Mailer Mailer
+	// NoMail means that Mailer has no server. Nothing is stored then.
+	NoMail bool
 	// AppURL is what the links start with.
 	AppURL string
 	// TakeRecipient counts an email to an address, whoever sends it, or returns a
@@ -64,6 +66,9 @@ func (s *Invites) List(ctx context.Context, actor domain.Actor) ([]queries.ListO
 func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, role domain.Role) (queries.ListOpenInvitesRow, error) {
 	if err := actor.Require(domain.PermMembersManage); err != nil {
 		return queries.ListOpenInvitesRow{}, err
+	}
+	if s.NoMail {
+		return queries.ListOpenInvitesRow{}, domain.ErrNoMail
 	}
 	if !role.Valid() {
 		return queries.ListOpenInvitesRow{}, unknownRole()

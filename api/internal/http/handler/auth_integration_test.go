@@ -133,3 +133,13 @@ func TestPostgresLogin(t *testing.T) {
 		assert.Equal(t, http.StatusForbidden, a.login("sari@renovasirapi.id", testPassword).Code)
 	})
 }
+
+func TestPostgresRegistrationClosed(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.registrationClosed = true })
+	rec := a.do(http.MethodPost, "/api/v1/auth/register", registration("sari@renovasirapi.id", "Renovasi Rapi"))
+	body := a.must(http.StatusForbidden, rec)
+	assert.Equal(t, "Registration is closed on this server.", body["detail"])
+	assert.Empty(t, rec.Result().Cookies())
+	assert.Zero(t, a.count("SELECT count(*) FROM users"))
+}

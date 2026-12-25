@@ -50,6 +50,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Zero(t, cfg.Mail)
 	assert.Empty(t, cfg.TrustedProxies)
 	assert.Empty(t, cfg.AllowedOrigins)
+	assert.False(t, cfg.RegistrationClosed)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	assert.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
 }
@@ -85,6 +86,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"SMTP_USERNAME":     "corong",
 		"SMTP_PASSWORD":     "rahasia",
 		"MAIL_FROM":         "Corong <undangan@corong.example>",
+		"REGISTRATION":      "closed",
 	}))
 	require.NoError(t, err)
 
@@ -108,6 +110,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("fd00::/8"),
 	}, cfg.TrustedProxies)
 	assert.Equal(t, []string{"https://laporan.example", "http://localhost:3000"}, cfg.AllowedOrigins)
+	assert.True(t, cfg.RegistrationClosed)
 	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
 	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
 }
@@ -164,6 +167,7 @@ func TestLoadRejects(t *testing.T) {
 		{"mail server without a sender", "SMTP_ADDR", "smtp.example:587", "MAIL_FROM: required"},
 		{"mail password without a user", "SMTP_PASSWORD", "rahasia", "SMTP_USERNAME and SMTP_PASSWORD: set both or neither"},
 		{"sender without a domain", "MAIL_FROM", "Corong", "MAIL_FROM: must be an address"},
+		{"registration by another word", "REGISTRATION", "off", `REGISTRATION: must be "open" or "closed", got "off"`},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},
@@ -247,6 +251,12 @@ func TestLoadWantsAMailServerOutsideDev(t *testing.T) {
 	require.NoError(t, load(nil))
 	assert.ErrorContains(t, load(map[string]string{"SMTP_ADDR": ""}), "SMTP_ADDR: required outside dev")
 	assert.ErrorContains(t, load(map[string]string{"MAIL_FROM": ""}), "MAIL_FROM: required")
+	noMail := map[string]string{"SMTP_ADDR": "", "MAIL_FROM": "", "REGISTRATION": "closed"}
+	assert.NoError(t, load(noMail), "nobody can start an organization here")
+	noMail["REGISTRATION"] = "open"
+	assert.ErrorContains(t, load(noMail), "SMTP_ADDR: required outside dev")
+	assert.ErrorContains(t, load(map[string]string{"MAIL_FROM": "", "REGISTRATION": "closed"}), "MAIL_FROM: required",
+		"a mail server still needs a sender")
 	assert.ErrorContains(t, load(map[string]string{"APP_URL": ""}), "APP_URL: required outside dev")
 	assert.ErrorContains(t, load(map[string]string{"APP_URL": "http://corong.example"}), "APP_URL: must start with https://")
 }
