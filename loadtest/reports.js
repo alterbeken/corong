@@ -120,12 +120,15 @@ const think = () => {
 }
 
 let token
+let signedInAt = 0
 
 export function read({ source }) {
-  if (token === undefined) {
+  // An access token lasts 15 minutes.
+  if (Date.now() - signedInAt > 10 * 60_000) {
     // Not all in the same moment.
     sleep(Math.random() * 3)
     token = signIn()
+    signedInAt = Date.now()
   }
   // Half of the time for one source. Everyone starts somewhere else.
   const turn = exec.vu.idInTest + exec.vu.iterationInScenario
