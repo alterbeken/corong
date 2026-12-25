@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -212,6 +213,63 @@ func TestPostgresIngestChecksTheKeyBeforeTheBody(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusRequestEntityTooLarge,
 		a.ingest(key.key, "satu", map[string]any{"x": string(make([]byte, 1<<20))}).Code, "a good key still has the limit")
+}
+
+func TestPostgresIngestChecksInOrder(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.rates.Ingest = 2 })
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	busy, other := a.newKey(s.access, true), a.newKey(s.access, true)
+	signature := func(values ...string) requestOption {
+		return func(r *http.Request) { r.Header["X-Corong-Signature"] = values }
+	}
+
+	for range 5 {
+		require.Equal(t, http.StatusUnauthorized, a.ingest(busy.key+"x", "satu", ingestBody("WEB-1")).Code)
+	}
+	for range 2 {
+		assert.Equal(t, http.StatusUnauthorized, a.ingest(busy.key, "satu", ingestBody("WEB-1"), signature("t=1,v1=00")).Code,
+			"wrong keys did not use up the limit of the right one")
+	}
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ingestPath, unreadable{t})
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "satu")
+	req.Header.Set("Authorization", "Bearer "+busy.key)
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	a.mustBeLimited(rec, "30") // wrong signatures count, and the body stays unread
+
+	tooLarge := map[string]any{"x": string(make([]byte, 1<<20))}
+	assert.Equal(t, http.StatusRequestEntityTooLarge, a.ingest(other.key, "satu", tooLarge, signature("t=1,v1=00")).Code,
+		"the body comes before the signature")
+
+	raw, err := json.Marshal(ingestBody("WEB-1"))
+	require.NoError(t, err)
+	good := ingest.Sign(other.secret, "satu", raw, a.now)
+	assert.Equal(t, http.StatusBadRequest, a.ingest(other.key, "satu", ingestBody("WEB-1"), signature(good, "t=1,v1=00")).Code, "two signatures")
+	assert.Equal(t, http.StatusBadRequest, a.do(http.MethodPost, ingestPath, ingestBody("WEB-1"), withAccess(other.key), signature(good),
+		func(r *http.Request) { r.Header["Idempotency-Key"] = []string{"satu", "dua"} }).Code, "two Idempotency-Keys")
+	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
+	a.must(http.StatusOK, a.ingest(other.key, "satu", ingestBody("WEB-1"), signature(good)))
+}
+
+func TestPostgresIngestBodyBreaksOff(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false)
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, ingestPath, cutOff{strings.NewReader(`{"leads":[`), func() {}})
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Idempotency-Key", "satu")
+	req.Header.Set("Authorization", "Bearer "+key.key)
+	rec := httptest.NewRecorder()
+	a.router.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "not a fault of the server")
+	assert.NotContains(t, a.logs.String(), "request failed")
+	a.must(http.StatusOK, a.ingest(key.key, "satu", ingestBody("WEB-1"))) // the Idempotency-Key is still free
 }
 
 func TestPostgresAPIKeysStaySecret(t *testing.T) {

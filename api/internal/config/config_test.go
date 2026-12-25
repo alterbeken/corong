@@ -119,11 +119,16 @@ func TestLoadRejects(t *testing.T) {
 		{"a host as proxy", "TRUSTED_PROXIES", "10.0.0.1,caddy", `TRUSTED_PROXIES: "caddy" is not an IP address`},
 		{"everyone as proxy", "TRUSTED_PROXIES", "0.0.0.0/0", "trusts everyone"},
 		{"everyone on IPv6 as proxy", "TRUSTED_PROXIES", "::/0", "trusts everyone"},
+		{"every IPv4 address, written as IPv6", "TRUSTED_PROXIES", "::ffff:0.0.0.0/96", "trusts everyone"},
 		{"every origin", "CORS_ALLOWED_ORIGINS", "*", `CORS_ALLOWED_ORIGINS: "*" is not an origin`},
 		{"the null origin", "CORS_ALLOWED_ORIGINS", "null", `"null" is not an origin`},
 		{"origin with a path", "CORS_ALLOWED_ORIGINS", "https://laporan.example/", "is not an origin"},
 		{"origin in capitals", "CORS_ALLOWED_ORIGINS", "https://Laporan.example", "is not an origin"},
 		{"origin with a sign-in", "CORS_ALLOWED_ORIGINS", "https://a@laporan.example", "is not an origin"},
+		{"origin with the usual port", "CORS_ALLOWED_ORIGINS", "https://laporan.example:443", "is not an origin"},
+		{"http origin with the usual port", "CORS_ALLOWED_ORIGINS", "http://localhost:80", "is not an origin"},
+		{"origin with an empty port", "CORS_ALLOWED_ORIGINS", "https://laporan.example:", "is not an origin"},
+		{"every subdomain", "CORS_ALLOWED_ORIGINS", "https://*.laporan.example", "is not an origin"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},
@@ -203,5 +208,37 @@ func TestLoadReportsAllProblemsAtOnce(t *testing.T) {
 
 	for _, key := range []string{"APP_ENV", "DATABASE_URL", "JWT_SECRET", "DATA_SECRET", "LOG_LEVEL"} {
 		assert.Contains(t, err.Error(), key)
+	}
+}
+
+// Browsers write IPv6 hosts in brackets and leave out only the usual port.
+func TestLoadTakesUnusualOrigins(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{
+		"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret,
+		"CORS_ALLOWED_ORIGINS": "http://[::1]:3000,https://laporan.example:8443,http://laporan.example:443",
+	}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"http://[::1]:3000", "https://laporan.example:8443", "http://laporan.example:443"}, cfg.AllowedOrigins)
+}
+
+// The address of a request is compared without its zone and as plain IPv4. An
+// entry that can never match has to stop the start, or the proxy is ignored.
+func TestLoadTrustedProxiesCanMatch(t *testing.T) {
+	for entry, peer := range map[string]string{
+		"fe80::2%eth0":        "fe80::2",
+		"::ffff:10.0.0.2":     "10.0.0.2",
+		"::ffff:10.0.0.0/104": "10.0.0.2",
+	} {
+		cfg, err := Load(envFrom(map[string]string{
+			"APP_ENV": "dev", "DATABASE_URL": "postgres://localhost/corong", "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret,
+			"TRUSTED_PROXIES": entry,
+		}))
+		if err != nil {
+			assert.ErrorContains(t, err, "TRUSTED_PROXIES", entry)
+			continue
+		}
+		if assert.Len(t, cfg.TrustedProxies, 1, entry) {
+			assert.True(t, cfg.TrustedProxies[0].Contains(netip.MustParseAddr(peer)), "%s does not trust %s", entry, peer)
+		}
 	}
 }

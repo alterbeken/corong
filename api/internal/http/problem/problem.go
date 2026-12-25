@@ -91,6 +91,12 @@ func FromError(err error) (p Problem, ok bool) {
 		p = New(http.StatusServiceUnavailable, "Too many people are signing in. Try again in a moment.")
 		p.RetryAfter = 5
 		return p, true
+	case errors.Is(err, domain.ErrTooManyIngests):
+		p = New(http.StatusServiceUnavailable, "Too many requests are running. Try again in a moment.")
+		p.RetryAfter = 5
+		return p, true
+	case errors.Is(err, domain.ErrIncompleteBody):
+		return New(http.StatusBadRequest, "The request body broke off, or took too long to arrive."), true
 	case errors.As(err, &tooLarge):
 		return New(http.StatusRequestEntityTooLarge, "The request body is too large."), true
 	}

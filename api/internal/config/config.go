@@ -45,6 +45,7 @@ type Config struct {
 	ImportMaxRunning int
 	ImportMaxUploads int
 	ImportTimeout    time.Duration
+	IngestMaxRunning int
 	PasswordHashes   int
 	RateLimits       RateLimits
 	TrustedProxies   []netip.Prefix
@@ -134,6 +135,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.ImportMaxRows = count("IMPORT_MAX_ROWS", "20000")
 	cfg.ImportMaxRunning = count("IMPORT_MAX_RUNNING", "2")
 	cfg.ImportMaxUploads = count("IMPORT_MAX_UPLOADS", "8")
+	cfg.IngestMaxRunning = count("INGEST_MAX_RUNNING", "32")
 	cfg.PasswordHashes = count("PASSWORD_HASHES", "4")
 	cfg.RateLimits = RateLimits{
 		SignIn:  count("RATE_LIMIT_SIGN_IN", "10"),
@@ -155,9 +157,7 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 
 	for _, origin := range list(get("CORS_ALLOWED_ORIGINS", "")) {
-		u, err := url.Parse(origin)
-		// Compared with the Origin header as text, so it has to look just like one.
-		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || origin != u.Scheme+"://"+strings.ToLower(u.Host) {
+		if !isOrigin(origin) {
 			problems = append(problems, fmt.Sprintf("CORS_ALLOWED_ORIGINS: %q is not an origin such as https://reports.example.com", origin))
 		}
 		cfg.AllowedOrigins = append(cfg.AllowedOrigins, origin)
@@ -197,10 +197,27 @@ func list(value string) []string {
 	return entries
 }
 
-func parsePrefix(s string) (netip.Prefix, error) {
-	if addr, err := netip.ParseAddr(s); err == nil {
-		return netip.PrefixFrom(addr, addr.BitLen()), nil
+// isOrigin is strict, because the Origin header is compared as text: browsers
+// write the host in lower case and leave out the usual port. There are no
+// wildcards.
+func isOrigin(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || s != u.Scheme+"://"+strings.ToLower(u.Host) {
+		return false
 	}
+	usual, ok := map[string]string{"https": "443", "http": "80"}[u.Scheme]
+	return ok && u.Port() != usual && !strings.HasSuffix(u.Host, ":") && !strings.Contains(u.Host, "*")
+}
+
+func parsePrefix(s string) (netip.Prefix, error) {
 	prefix, err := netip.ParsePrefix(s)
+	if addr, addrErr := netip.ParseAddr(s); addrErr == nil {
+		addr = addr.WithZone("")
+		prefix, err = netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+	// ::ffff:10.0.0.0/104 means 10.0.0.0/8, which is what clients are compared with.
+	if addr := prefix.Addr(); addr.Is4In6() && prefix.Bits() >= 96 {
+		prefix = netip.PrefixFrom(addr.Unmap(), prefix.Bits()-96)
+	}
 	return prefix.Masked(), err
 }

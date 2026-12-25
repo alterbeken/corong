@@ -28,6 +28,8 @@ func TestClientIP(t *testing.T) {
 		{"a proxy that says nothing", "10.0.0.2:4711", nil, "10.0.0.2"},
 		{"a proxy that says nonsense", "10.0.0.2:4711", []string{"203.0.113.9, unknown"}, "10.0.0.2"},
 		{"only proxies", "10.0.0.2:4711", []string{"10.0.0.4, 10.0.0.3"}, "10.0.0.4"},
+		{"a proxy that names the port", "10.0.0.2:4711", []string{"198.51.100.1, 203.0.113.9:4711"}, "203.0.113.9"},
+		{"a proxy that names the port of IPv6", "10.0.0.2:4711", []string{"[2001:db8::9]:4711"}, "2001:db8::9"},
 		{"IPv6", "[fd00::2]:4711", []string{"2001:db8::9"}, "2001:db8::9"},
 		{"IPv4 written as IPv6", "[::ffff:10.0.0.2]:4711", []string{"::ffff:203.0.113.9"}, "203.0.113.9"},
 	}
@@ -45,4 +47,12 @@ func TestClientIP(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestClientIPWithZones(t *testing.T) {
+	proxies := Proxies{netip.MustParsePrefix("fe80::/10")}
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+	r.RemoteAddr = "[fe80::2%eth0]:4711"
+	r.Header.Set("X-Forwarded-For", "2001:db8::9, fe80::3%eth1")
+	assert.Equal(t, "2001:db8::9", proxies.ClientIP(r).String(), "the range counts on every interface")
 }

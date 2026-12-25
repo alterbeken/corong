@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,13 +60,6 @@ func TestPostgresSignInLimit(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusOK, login(testPassword, fromAddress("10.0.0.2", "203.0.113.10")).Code, "another visitor")
 
-	unread := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/login", unreadable{t})
-	unread.Header.Set("Content-Type", "application/json")
-	direct(unread)
-	rec := httptest.NewRecorder()
-	a.router.ServeHTTP(rec, unread)
-	a.mustBeLimited(rec, "15")
-
 	a.now = a.now.Add(15 * time.Second)
 	assert.Equal(t, http.StatusOK, login(testPassword, direct).Code)
 	a.mustBeLimited(login(testPassword, direct), "15")
@@ -117,4 +111,29 @@ func TestPostgresIngestLimit(t *testing.T) {
 
 	a.now = a.now.Add(30 * time.Second)
 	a.must(http.StatusOK, a.ingest(busy, "tiga", ingestBody("WEB-3")))
+}
+
+// Any page can send an empty POST without asking first. It must not use up the
+// sign-ins of its visitors' address.
+func TestPostgresOtherSitesDoNotUseUpTheLimit(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.rates.SignIn = 2 })
+	a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	for range 5 {
+		rec := a.do(http.MethodPost, "/api/v1/auth/login", nil, func(r *http.Request) {
+			r.Header.Set("Origin", "https://jahat.example")
+			r.Header.Set("Sec-Fetch-Site", "cross-site")
+		})
+		a.must(http.StatusForbidden, rec)
+	}
+	a.must(http.StatusOK, a.login("sari@renovasirapi.id", testPassword))
+	a.must(http.StatusTooManyRequests, a.login("sari@renovasirapi.id", testPassword))
+}
+
+func TestPostgresOnlyIngestTakesLargeBodies(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	large := map[string]string{"name": strings.Repeat("x", 65<<10), "kind": "other"}
+	a.must(http.StatusRequestEntityTooLarge, a.do(http.MethodPost, "/api/v1/sources", large, withAccess(s.access)))
 }

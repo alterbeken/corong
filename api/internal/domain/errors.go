@@ -25,6 +25,8 @@ var (
 	ErrFileImported         = errors.New("this file was imported before")
 	ErrTooManyImports       = errors.New("too many imports are running")
 	ErrTooManySignIns       = errors.New("too many passwords are being checked")
+	ErrTooManyIngests       = errors.New("too many ingest requests are running")
+	ErrIncompleteBody       = errors.New("the request body broke off")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can

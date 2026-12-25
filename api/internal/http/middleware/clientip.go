@@ -19,9 +19,15 @@ func (p Proxies) ClientIP(r *http.Request) netip.Addr {
 	rest := strings.Join(r.Header.Values("X-Forwarded-For"), ",")
 	for rest != "" && p.contain(client) {
 		i := strings.LastIndexByte(rest, ',')
-		hop, err := netip.ParseAddr(strings.TrimSpace(rest[i+1:]))
+		entry := strings.TrimSpace(rest[i+1:])
+		hop, err := netip.ParseAddr(entry)
 		if err != nil {
-			break
+			// Some load balancers add the port.
+			withPort, err := netip.ParseAddrPort(entry)
+			if err != nil {
+				break
+			}
+			hop = withPort.Addr()
 		}
 		client, rest = plain(hop), rest[:max(i, 0)]
 	}

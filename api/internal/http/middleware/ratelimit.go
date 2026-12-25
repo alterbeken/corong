@@ -53,7 +53,8 @@ func (l *limiter) take(key string) error {
 	refilled := now.Sub(b.at).Minutes() * l.perMinute
 	b.tokens = min(l.perMinute, b.tokens+max(0, refilled))
 	b.at = now
-	if b.tokens < 1 {
+	// Adding up fractions can end a hair below a whole request.
+	if b.tokens < 1-1e-9 {
 		l.buckets[key] = b
 		return &domain.RateLimitError{Wait: time.Duration((1 - b.tokens) / l.perMinute * float64(time.Minute))}
 	}

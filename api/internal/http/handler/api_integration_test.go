@@ -53,8 +53,9 @@ type testSettings struct {
 	rates   middleware.RateLimits
 	proxies middleware.Proxies
 
-	maxHashes int
-	hashWait  time.Duration
+	maxIngests int
+	maxHashes  int
+	hashWait   time.Duration
 }
 
 func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
@@ -69,7 +70,8 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 		imports: service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, MaxRunning: 2, MaxUploads: 8, Timeout: 50 * time.Second},
 		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000},
 
-		maxHashes: 4,
+		maxIngests: 32,
+		maxHashes:  4,
 		// The tests run side by side, and hashing is slow with the race detector.
 		hashWait: time.Minute,
 	}
@@ -86,6 +88,8 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 		Imports:   service.NewImports(settings.imports),
 		Analytics: service.NewAnalytics(store, clock),
 		Limits:    middleware.NewLimits(settings.rates, settings.proxies, clock, logger),
+
+		MaxIngests: settings.maxIngests,
 		Auth: service.NewAuth(service.AuthConfig{
 			Store:  store,
 			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),
