@@ -30,7 +30,8 @@ cannot tell which one is the thief, so the session is revoked for both. Other
 sessions of the same user keep working. There is no grace period: a client that
 loses the response to a refresh has to sign in again. Browser tabs share the
 cookie, so in the web app every call that reads or replaces it (refresh, sign-in,
-registration, sign-out) holds a Web Lock. The tabs take turns, and each one sends
+registration, sign-out, accepting an invite, switching the organization) holds a
+Web Lock. The tabs take turns, and each one sends
 the cookie the previous one received. A tab that is closed or reloaded loses its
 lock while its request is still on the way. It leaves a timestamp in
 `localStorage`, and the next tab then waits up to a second for the cookie. That
@@ -59,9 +60,10 @@ valid. That costs one indexed query per request, and in return a logout, a role
 change or a removed member takes effect at once and not up to 15 minutes later.
 
 **Login opens the oldest membership.** One person can belong to several
-organizations, and a session belongs to exactly one of them. Until there is a
-picker, login takes the membership that was created first. It is predictable,
-and for most people it is their own business.
+organizations, and a session belongs to exactly one of them. Login takes the
+membership that was created first. It is predictable, and for most people it is
+their own business. The web app has a picker for the others, see
+[005](005-members-and-invites.md).
 
 **Refresh and logout need an `X-Corong-Client` header.** They are the only
 endpoints that act on a cookie alone. `SameSite=Lax` already keeps the cookie off
@@ -99,8 +101,9 @@ I plan to add row level security later as a second layer, not as a replacement.
 - Registration answers 409 for an email that exists, so it can be used to find
   out who has an account. Hiding that needs email verification, which I left out
   for now. Login does not reveal it, neither in the answer nor by its timing.
-- Three queries run before an organization is known and so do not filter on it:
-  the user by email, their oldest membership, and the session by token hash.
+- Four queries run before an organization is known and so do not filter on it: the
+  user by email, their oldest membership, the session by token hash and the invite
+  by token hash. The list of one's own organizations filters on the user only.
   `refresh_tokens` has no `org_id` of its own. A token is only reached through its
   hash or its session.
 - The refresh cookie is called `__Host-corong_refresh`. When it had no prefix, a

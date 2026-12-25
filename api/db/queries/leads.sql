@@ -99,7 +99,3 @@ WHERE org_id = @org_id AND id = @id;
 -- name: DeleteLead :one
 -- Its events go with it.
 DELETE FROM leads WHERE org_id = @org_id AND id = @id RETURNING current_stage, created_at;
-
--- name: InsertAuditEntry :exec
-INSERT INTO audit_log (id, org_id, actor_user_id, action, entity, entity_id, meta, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8);

@@ -64,11 +64,18 @@ func run() error {
 		Store: store, Secret: auth.DataSecret(cfg.DataSecret), Now: time.Now, NewID: platform.NewID,
 	}
 
+	limits := middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger)
 	router, err := handler.NewRouter(handler.Deps{
-		Logger:    logger,
-		DB:        pool,
-		Auth:      authService,
-		Orgs:      service.NewOrganizations(store, timezones),
+		Logger: logger,
+		DB:     pool,
+		Auth:   authService,
+		Orgs: service.NewOrganizations(service.OrganizationsConfig{
+			Store: store, Timezones: timezones, Now: time.Now, NewID: platform.NewID,
+		}),
+		Invites: service.NewInvites(service.InvitesConfig{
+			Store: store, Auth: authService, Mailer: newMailer(cfg, logger), AppURL: cfg.AppURL,
+			TakeRecipient: limits.TakeRecipient, Logger: logger, Now: time.Now, NewID: platform.NewID,
+		}),
 		Reference: service.NewReference(store, time.Now, platform.NewID),
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
@@ -77,7 +84,7 @@ func run() error {
 			MaxUploads: cfg.ImportMaxUploads, Timeout: cfg.ImportTimeout,
 		}),
 		Analytics: service.NewAnalytics(store, time.Now),
-		Limits:    middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger),
+		Limits:    limits,
 		Origins:   cfg.AllowedOrigins,
 
 		MaxIngests: cfg.IngestMaxRunning,
@@ -107,6 +114,17 @@ func run() error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+func newMailer(cfg config.Config, logger *slog.Logger) platform.Mail {
+	if cfg.Mail.Addr == "" {
+		// Only dev gets this far without one.
+		logger.Warn("SMTP_ADDR is not set, inviting someone will fail")
+	}
+	return platform.Mail{
+		Addr: cfg.Mail.Addr, Username: cfg.Mail.Username, Password: cfg.Mail.Password, From: cfg.Mail.From,
+		RequireTLS: cfg.Env != config.EnvDev,
+	}
 }
 
 // How long a client may take to send a request, a file included.

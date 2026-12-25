@@ -131,6 +131,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue in another organization
+         * @description Starts a session in another organization of the signed-in user and revokes
+         *     the current one. The new session ends when the old one would have. Needs the
+         *     refresh cookie of the current session besides the access token, and gives a
+         *     401 without it. An organization the user does not belong to gives a 404, the
+         *     current one a 422.
+         */
+        post: operations["switchOrganization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join an organization with the token from an invite
+         * @description Works in three ways. With an access token, the signed-in user joins, if the
+         *     invite is for their email. Without one, display_name and password create an
+         *     account for the invited email, and a password alone signs in to the account
+         *     that has it.
+         *
+         *     A signed-in user needs the refresh cookie of their session too, and gets a 401
+         *     without it.
+         *
+         *     The answer is a session in the new organization, and the session the browser
+         *     had before is revoked. An unknown, expired, used or revoked token gives a
+         *     404. A 403 means that the invite is for another email than that of the
+         *     signed-in user, and a 409 that the invited email has an account already.
+         */
+        post: operations["acceptInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -140,6 +195,23 @@ export interface paths {
         };
         /** The signed-in user, their role and organization */
         get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every organization of the signed-in user, the first one joined first */
+        get: operations["listMyOrganizations"];
         put?: never;
         post?: never;
         delete?: never;
@@ -189,6 +261,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/org/members/{member_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove someone from the organization
+         * @description Needs the admin or owner role, and the owner role to remove an owner. Ends
+         *     their sessions here at once and revokes the open invites they sent. The account
+         *     stays, with its other organizations. The last owner cannot be removed, that
+         *     gives a 409.
+         */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        /**
+         * Change the role of a member
+         * @description Needs the admin or owner role, and the owner role to make someone an owner or
+         *     to change one. Applies from their next request on. The last owner cannot get
+         *     another role, that gives a 409. Open invites that the member could not send
+         *     with the new role are revoked.
+         */
+        patch: operations["updateMember"];
+        trace?: never;
+    };
+    "/api/v1/org/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invites nobody has accepted yet, newest first
+         * @description Needs the admin or owner role. Expired invites stay in the list.
+         */
+        get: operations["listInvites"];
+        put?: never;
+        /**
+         * Invite someone by email
+         * @description Needs the admin or owner role, and the owner role to invite an owner. Sends a
+         *     link that works once, for 7 days. The link is only in the email. Inviting the
+         *     same address again replaces the earlier invite. One address gets at most 5 an
+         *     hour, from all organizations together.
+         *
+         *     A 503 without Retry-After means that the mail server did not take the
+         *     message. There is no new invite then, and an earlier one stays valid.
+         */
+        post: operations["createInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/invites/{invite_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an invite
+         * @description Its link stops working at once. Needs the admin or owner role, and the owner
+         *     role for an invite as owner.
+         */
+        delete: operations["revokeInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/org/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who changed what, newest first
+         * @description Needs the admin or owner role.
+         */
+        get: operations["listAuditLog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/org/api-keys": {
         parameters: {
             query?: never;
@@ -205,7 +378,8 @@ export interface paths {
         /**
          * Create an API key for sending leads
          * @description Needs the admin or owner role. The answer is the only time the key and its
-         *     signing secret are shown.
+         *     signing secret are shown. An organization has at most 20 active keys, one
+         *     more gives a 409.
          */
         post: operations["createApiKey"];
         delete?: never;
@@ -400,6 +574,7 @@ export interface paths {
          *     stays as it is.
          *
          *     Send a new Idempotency-Key for every batch and the same one when retrying it.
+         *     Every API key has its own, so two senders cannot get in each other's way.
          *     A retry gets the first answer again, with Idempotency-Replayed: true. The same
          *     key with a different body gives a 409.
          *
@@ -702,6 +877,90 @@ export interface components {
         };
         MemberList: {
             items: components["schemas"]["Member"][];
+        };
+        MemberUpdate: {
+            role: components["schemas"]["Role"];
+        };
+        Invite: {
+            /** Format: uuid */
+            id: string;
+            /** @example dewi@renovasirapi.id */
+            email: string;
+            role: components["schemas"]["Role"];
+            /** Format: date-time */
+            expires_at: string;
+        };
+        InviteList: {
+            items: components["schemas"]["Invite"][];
+        };
+        InviteCreate: {
+            /** @example dewi@renovasirapi.id */
+            email: string;
+            role: components["schemas"]["Role"];
+        };
+        InviteAccept: {
+            /**
+             * @description Only for a new account.
+             * @example Dewi Lestari
+             */
+            display_name?: string;
+            /**
+             * @description Of the new account, or of the one that has the invited email.
+             * @example kopi tubruk pagi
+             */
+            password?: string;
+        };
+        AuditEntry: {
+            /** Format: uuid */
+            id: string;
+            actor: components["schemas"]["NamedRef"];
+            /**
+             * @description One of api_key.created, api_key.revoked, invite.accepted, invite.created,
+             *     invite.restored, invite.revoked, lead.deleted, member.removed,
+             *     member.role_changed and organization.updated. More may be added.
+             * @example member.role_changed
+             */
+            action: string;
+            /** @example member */
+            entity: string;
+            /** Format: uuid */
+            entity_id: string;
+            /**
+             * @description What it is called now: the name of a member or API key, the email of an
+             *     invite. null if it is gone or has no name.
+             */
+            entity_name: string | null;
+            /**
+             * @description Details that depend on the action. Never contact data.
+             * @example {
+             *       "from": "viewer",
+             *       "to": "admin"
+             *     }
+             */
+            meta: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
+        AuditPage: {
+            items: components["schemas"]["AuditEntry"][];
+            /** @description null on the last page. */
+            next_cursor: string | null;
+        };
+        OrganizationSwitch: {
+            /** Format: uuid */
+            organization_id: string;
+        };
+        MyOrganization: {
+            /** Format: uuid */
+            id: string;
+            /** @example Renovasi Rapi */
+            name: string;
+            role: components["schemas"]["Role"];
+        };
+        MyOrganizationList: {
+            items: components["schemas"]["MyOrganization"][];
         };
         Me: {
             user: components["schemas"]["User"];
@@ -1484,6 +1743,10 @@ export interface components {
         LeadId: string;
         SourceId: string;
         PartnerId: string;
+        /** @description ID of the user. */
+        MemberId: string;
+        InviteId: string;
+        InviteToken: string;
         ApiKeyId: string;
         ImportId: string;
         FilterSourceId: string;
@@ -1501,7 +1764,7 @@ export interface components {
         /** @description By created_at. A minus sign means newest first, which is the default. */
         LeadSort: "-created_at" | "created_at";
         Limit: number;
-        /** @description next_cursor of the previous page, with the same filters and sort. */
+        /** @description next_cursor of the previous page, with the same filters and sort, if any. */
         Cursor: string;
         IdempotencyKey: string;
         Signature: string;
@@ -1675,6 +1938,64 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    switchOrganization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                /**
+                 * @description Set by register, login and refresh. Browsers only take a cookie with this
+                 *     prefix from the host itself, so another subdomain cannot plant one.
+                 */
+                "__Host-corong_refresh"?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationSwitch"];
+            };
+        };
+        responses: {
+            200: components["responses"]["SignedIn"];
+            401: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    acceptInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["InviteToken"];
+            };
+            cookie?: {
+                /**
+                 * @description Set by register, login and refresh. Browsers only take a cookie with this
+                 *     prefix from the host itself, so another subdomain cannot plant one.
+                 */
+                "__Host-corong_refresh"?: components["parameters"]["RefreshCookie"];
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteAccept"];
+            };
+        };
+        responses: {
+            200: components["responses"]["SignedIn"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Busy"];
+        };
+    };
     getMe: {
         parameters: {
             query?: never;
@@ -1691,6 +2012,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listMyOrganizations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The organizations and the role in each */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyOrganizationList"];
                 };
             };
             401: components["responses"]["Problem"];
@@ -1770,6 +2113,169 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the user. */
+                member_id: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the user. */
+                member_id: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberUpdate"];
+            };
+        };
+        responses: {
+            /** @description The member after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Member"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All open invites, without their links */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteList"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    createInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteCreate"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invite"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    revokeInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invite_id: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAuditLog: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description next_cursor of the previous page, with the same filters and sort, if any. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of entries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     listApiKeys: {
         parameters: {
             query?: never;
@@ -1817,6 +2323,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -2025,7 +2532,7 @@ export interface operations {
                 /** @description By created_at. A minus sign means newest first, which is the default. */
                 sort?: components["parameters"]["LeadSort"];
                 limit?: components["parameters"]["Limit"];
-                /** @description next_cursor of the previous page, with the same filters and sort. */
+                /** @description next_cursor of the previous page, with the same filters and sort, if any. */
                 cursor?: components["parameters"]["Cursor"];
             };
             header?: never;

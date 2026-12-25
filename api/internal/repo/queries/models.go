@@ -41,6 +41,7 @@ type IdempotencyKey struct {
 	RequestHash  []byte
 	ResponseBody []byte
 	CreatedAt    time.Time
+	ApiKeyID     domain.APIKeyID
 }
 
 type ImportJob struct {
@@ -55,6 +56,16 @@ type ImportJob struct {
 	Errors        []byte
 	CreatedBy     domain.UserID
 	CreatedAt     time.Time
+}
+
+type Invite struct {
+	OrgID      domain.OrgID
+	ID         domain.InviteID
+	Email      string
+	Role       domain.Role
+	TokenHash  []byte
+	ExpiresAt  time.Time
+	AcceptedAt *time.Time
 }
 
 type Lead struct {

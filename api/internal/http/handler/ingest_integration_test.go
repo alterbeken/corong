@@ -75,6 +75,64 @@ func TestPostgresIngestReplay(t *testing.T) {
 	assert.Equal(t, 5, a.count("SELECT count(*) FROM lead_events WHERE actor_kind = 'api_key'"))
 }
 
+// Two systems of one organization may both number their requests from one.
+func TestPostgresIdempotencyKeysBelongToAnAPIKey(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	form, chat := a.newKey(s.access, false).key, a.newKey(s.access, false).key
+
+	first := a.ingest(form, "1", ingestBody("WEB-1"))
+	assert.EqualValues(t, 1, a.must(http.StatusOK, first)["created"])
+	other := a.ingest(chat, "1", ingestBody("WA-1", "WA-2"))
+	assert.EqualValues(t, 2, a.must(http.StatusOK, other)["created"], "not a conflict, and not the answer for the other key")
+	assert.Empty(t, other.Header().Get("Idempotency-Replayed"))
+
+	again := a.ingest(form, "1", ingestBody("WEB-1"))
+	assert.Equal(t, first.Body.String(), again.Body.String())
+	assert.Equal(t, "true", again.Header().Get("Idempotency-Replayed"))
+	assert.Equal(t, 3, a.count("SELECT count(*) FROM leads"))
+}
+
+func TestPostgresAPIKeyLimit(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	other := a.register("budi@biliar88.id", "Biliar 88")
+	create := func() *httptest.ResponseRecorder {
+		return a.post(keysPath, s.access, map[string]any{"name": "Formulir situs"})
+	}
+	revoked := a.newKey(s.access, false)
+	a.must(http.StatusNoContent, a.do(http.MethodDelete, keysPath+"/"+revoked.id, nil, withAccess(s.access)))
+	for range 17 {
+		a.must(http.StatusCreated, create())
+	}
+
+	// Three places are left for eight requests at once.
+	var wg sync.WaitGroup
+	codes := make(chan int, 8)
+	for range 8 {
+		wg.Go(func() { codes <- create().Code })
+	}
+	wg.Wait()
+	close(codes)
+	got := map[int]int{}
+	for code := range codes {
+		got[code]++
+	}
+	assert.Equal(t, map[int]int{http.StatusCreated: 3, http.StatusConflict: 5}, got)
+	const active = "SELECT count(*) FROM api_keys k JOIN organizations o ON o.id = k.org_id WHERE o.slug = 'renovasi-rapi' AND revoked_at IS NULL"
+	assert.Equal(t, 20, a.count(active))
+	assert.NotContains(t, create().Body.String(), "corong_", "a refusal shows no key")
+	a.newKey(other.access, false) // counts for itself
+
+	var id string
+	require.NoError(t, a.pool.QueryRow(t.Context(), "SELECT k.id::text FROM api_keys k JOIN organizations o ON o.id = k.org_id WHERE o.slug = 'renovasi-rapi' AND revoked_at IS NULL LIMIT 1").Scan(&id))
+	a.must(http.StatusNoContent, a.do(http.MethodDelete, keysPath+"/"+id, nil, withAccess(s.access)))
+	a.must(http.StatusCreated, create())
+}
+
 // Two senders with the same leads in another order each hold what the other one
 // waits for, unless both insert in the same order.
 func TestPostgresIngestOverlappingBatches(t *testing.T) {

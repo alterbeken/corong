@@ -13,12 +13,13 @@ info:
     request arrives in another session, the API refuses it with a 409.
 
     Every operation below /api/v1 is limited to a number of requests per minute:
-    sign-in, registration, refresh and sign-out by IP address, ingestion by API
-    key and everything else by user. Beyond it the answer is a 429 with
-    Retry-After.
+    sign-in, registration, accepting an invite, refresh and sign-out by IP
+    address, ingestion by API key and everything else by user. Beyond it the answer
+    is a 429 with Retry-After.
 servers:
   - url: http://localhost:8080
-# Every operation needs an access token unless it opts out with security: [].
+# Every operation needs an access token unless it opts out with security: []. An
+# empty entry in the list makes the token optional.
 security:
   - bearerAuth: []
 paths:
@@ -158,6 +159,85 @@ paths:
               description: Clears __Host-corong_refresh.
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/auth/switch:
+    post:
+      operationId: switchOrganization
+      summary: Continue in another organization
+      description: |
+        Starts a session in another organization of the signed-in user and revokes
+        the current one. The new session ends when the old one would have. Needs the
+        refresh cookie of the current session besides the access token, and gives a
+        401 without it. An organization the user does not belong to gives a 404, the
+        current one a 422.
+      tags: [auth]
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrganizationSwitch"
+      responses:
+        "200":
+          $ref: "#/components/responses/SignedIn"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/invites/{token}/accept:
+    post:
+      operationId: acceptInvite
+      summary: Join an organization with the token from an invite
+      description: |
+        Works in three ways. With an access token, the signed-in user joins, if the
+        invite is for their email. Without one, display_name and password create an
+        account for the invited email, and a password alone signs in to the account
+        that has it.
+
+        A signed-in user needs the refresh cookie of their session too, and gets a 401
+        without it.
+
+        The answer is a session in the new organization, and the session the browser
+        had before is revoked. An unknown, expired, used or revoked token gives a
+        404. A 403 means that the invite is for another email than that of the
+        signed-in user, and a 409 that the invited email has an account already.
+      tags: [auth]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/InviteToken"
+        - $ref: "#/components/parameters/RefreshCookie"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteAccept"
+      responses:
+        "200":
+          $ref: "#/components/responses/SignedIn"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/v1/me:
     get:
       operationId: getMe
@@ -170,6 +250,22 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/me/organizations:
+    get:
+      operationId: listMyOrganizations
+      summary: Every organization of the signed-in user, the first one joined first
+      tags: [auth]
+      responses:
+        "200":
+          description: The organizations and the role in each
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyOrganizationList"
         "401":
           $ref: "#/components/responses/Problem"
         "429":
@@ -235,6 +331,166 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/org/members/{member_id}:
+    patch:
+      operationId: updateMember
+      summary: Change the role of a member
+      description: |
+        Needs the admin or owner role, and the owner role to make someone an owner or
+        to change one. Applies from their next request on. The last owner cannot get
+        another role, that gives a 409. Open invites that the member could not send
+        with the new role are revoked.
+      tags: [organization]
+      parameters:
+        - $ref: "#/components/parameters/MemberId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemberUpdate"
+      responses:
+        "200":
+          description: The member after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: removeMember
+      summary: Remove someone from the organization
+      description: |
+        Needs the admin or owner role, and the owner role to remove an owner. Ends
+        their sessions here at once and revokes the open invites they sent. The account
+        stays, with its other organizations. The last owner cannot be removed, that
+        gives a 409.
+      tags: [organization]
+      parameters:
+        - $ref: "#/components/parameters/MemberId"
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/org/invites:
+    get:
+      operationId: listInvites
+      summary: Invites nobody has accepted yet, newest first
+      description: Needs the admin or owner role. Expired invites stay in the list.
+      tags: [organization]
+      responses:
+        "200":
+          description: All open invites, without their links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InviteList"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      operationId: createInvite
+      summary: Invite someone by email
+      description: |
+        Needs the admin or owner role, and the owner role to invite an owner. Sends a
+        link that works once, for 7 days. The link is only in the email. Inviting the
+        same address again replaces the earlier invite. One address gets at most 5 an
+        hour, from all organizations together.
+
+        A 503 without Retry-After means that the mail server did not take the
+        message. There is no new invite then, and an earlier one stays valid.
+      tags: [organization]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InviteCreate"
+      responses:
+        "201":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Problem"
+  /api/v1/org/invites/{invite_id}:
+    delete:
+      operationId: revokeInvite
+      summary: Revoke an invite
+      description: |
+        Its link stops working at once. Needs the admin or owner role, and the owner
+        role for an invite as owner.
+      tags: [organization]
+      parameters:
+        - $ref: "#/components/parameters/InviteId"
+      responses:
+        "204":
+          description: Revoked
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/org/audit-log:
+    get:
+      operationId: listAuditLog
+      summary: Who changed what, newest first
+      description: Needs the admin or owner role.
+      tags: [organization]
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page of entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/org/api-keys:
     get:
       operationId: listApiKeys
@@ -260,7 +516,8 @@ paths:
       summary: Create an API key for sending leads
       description: |
         Needs the admin or owner role. The answer is the only time the key and its
-        signing secret are shown.
+        signing secret are shown. An organization has at most 20 active keys, one
+        more gives a 409.
       tags: [ingestion]
       requestBody:
         required: true
@@ -278,6 +535,8 @@ paths:
         "401":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"
@@ -598,6 +857,7 @@ paths:
         stays as it is.
         
         Send a new Idempotency-Key for every batch and the same one when retrying it.
+        Every API key has its own, so two senders cannot get in each other's way.
         A retry gets the first answer again, with Idempotency-Replayed: true. The same
         key with a different body gives a 409.
         
@@ -1056,6 +1316,28 @@ components:
       schema:
         type: string
         format: uuid
+    MemberId:
+      name: member_id
+      in: path
+      required: true
+      description: ID of the user.
+      schema:
+        type: string
+        format: uuid
+    InviteId:
+      name: invite_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InviteToken:
+      name: token
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 200
     ApiKeyId:
       name: api_key_id
       in: path
@@ -1133,7 +1415,7 @@ components:
     Cursor:
       name: cursor
       in: query
-      description: next_cursor of the previous page, with the same filters and sort.
+      description: next_cursor of the previous page, with the same filters and sort, if any.
       schema:
         type: string
         maxLength: 200
@@ -1330,6 +1612,138 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Member"
+    MemberUpdate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/Role"
+    Invite:
+      type: object
+      required: [id, email, role, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          example: dewi@renovasirapi.id
+        role:
+          $ref: "#/components/schemas/Role"
+        expires_at:
+          type: string
+          format: date-time
+    InviteList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Invite"
+    InviteCreate:
+      type: object
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          example: dewi@renovasirapi.id
+          x-oapi-codegen-extra-tags:
+            validate: required,max=254,email
+        role:
+          $ref: "#/components/schemas/Role"
+    InviteAccept:
+      type: object
+      properties:
+        display_name:
+          type: string
+          maxLength: 120
+          description: Only for a new account.
+          example: Dewi Lestari
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=120
+        password:
+          type: string
+          description: Of the new account, or of the one that has the invited email.
+          example: kopi tubruk pagi
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=1000
+    AuditEntry:
+      type: object
+      required: [id, actor, action, entity, entity_id, entity_name, meta, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        actor:
+          $ref: "#/components/schemas/NamedRef"
+        action:
+          type: string
+          description: |
+            One of api_key.created, api_key.revoked, invite.accepted, invite.created,
+            invite.restored, invite.revoked, lead.deleted, member.removed,
+            member.role_changed and organization.updated. More may be added.
+          example: member.role_changed
+        entity:
+          type: string
+          example: member
+        entity_id:
+          type: string
+          format: uuid
+        entity_name:
+          type: string
+          nullable: true
+          description: |
+            What it is called now: the name of a member or API key, the email of an
+            invite. null if it is gone or has no name.
+        meta:
+          type: object
+          additionalProperties: true
+          description: Details that depend on the action. Never contact data.
+          example: { from: viewer, to: admin }
+        created_at:
+          type: string
+          format: date-time
+    AuditPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEntry"
+        next_cursor:
+          type: string
+          nullable: true
+          description: null on the last page.
+    OrganizationSwitch:
+      type: object
+      required: [organization_id]
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+    MyOrganization:
+      type: object
+      required: [id, name, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Renovasi Rapi
+        role:
+          $ref: "#/components/schemas/Role"
+    MyOrganizationList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MyOrganization"
     Me:
       type: object
       required: [user, role, organization]

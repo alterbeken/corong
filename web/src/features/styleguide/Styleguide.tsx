@@ -4,7 +4,9 @@ import { Button } from '../../components/Button'
 import { ButtonLink } from '../../components/ButtonLink'
 import { Change } from '../../components/Change'
 import { ChartPanel } from '../../components/ChartPanel'
+import { CheckboxField } from '../../components/CheckboxField'
 import { Confirm } from '../../components/Confirm'
+import { CopyBlock } from '../../components/CopyBlock'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList } from '../../components/FactList'
 import { FileField } from '../../components/FileField'
@@ -659,7 +661,16 @@ export default function Styleguide() {
             error="Pilih salah satu."
           />
           <FileField label="Berkas CSV" hint="Paling besar 10 MB." accept=".csv" />
+          <CheckboxField
+            label="Simpan nomor telepon prospek"
+            hint="Berlaku untuk prospek yang masuk setelah ini."
+            defaultChecked
+          />
         </div>
+      </Section>
+
+      <Section title="Teks untuk disalin">
+        <CopyBlock label="API key" text="corong_k7f2mq9x_0000contohsaja0000contohsaja0000" />
       </Section>
 
       <Section title="Tabel dan baris hasil">

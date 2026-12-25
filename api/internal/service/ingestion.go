@@ -19,6 +19,10 @@ import (
 
 const keyUseInterval = time.Minute
 
+// maxActiveKeys is per organization. Each key has a rate limit of its own, so
+// without it an organization could raise its limit at will.
+const maxActiveKeys = 20
+
 // Ingestion lets other systems add leads with an API key.
 type Ingestion struct{ LeadsConfig }
 
@@ -49,7 +53,20 @@ func (s *Ingestion) CreateKey(ctx context.Context, actor domain.Actor, name stri
 	key, prefix, hash := auth.NewAPIKey()
 	created := CreatedKey{Key: key}
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
-		var err error
+		role, err := lockMembers(ctx, q, actor)
+		if err != nil {
+			return err
+		}
+		if !role.Can(domain.PermAPIKeysManage) {
+			return domain.ErrForbidden
+		}
+		active, err := q.CountActiveAPIKeys(ctx, actor.OrgID)
+		if err != nil {
+			return fmt.Errorf("count api keys: %w", err)
+		}
+		if active >= maxActiveKeys {
+			return domain.ErrTooManyAPIKeys
+		}
 		created.ApiKey, err = q.CreateAPIKey(ctx, queries.CreateAPIKeyParams{
 			OrgID: actor.OrgID, ID: domain.APIKeyID(s.NewID()), Name: strings.TrimSpace(name), KeyPrefix: prefix,
 			KeyHash: hash, RequireSignature: requireSignature, CreatedBy: actor.UserID, CreatedAt: s.Now(),
@@ -60,8 +77,11 @@ func (s *Ingestion) CreateKey(ctx context.Context, actor domain.Actor, name stri
 		return audit(ctx, q, actor, s.NewID(), s.Now(), "api_key.created", "api_key", uuid.UUID(created.ID),
 			map[string]any{"prefix": prefix})
 	})
+	if err != nil {
+		return CreatedKey{}, err
+	}
 	created.SigningSecret = s.Secret.SigningSecret(created.ID)
-	return created, err
+	return created, nil
 }
 
 func (s *Ingestion) RevokeKey(ctx context.Context, actor domain.Actor, id domain.APIKeyID) error {
@@ -141,14 +161,14 @@ func (s *Ingestion) Ingest(ctx context.Context, actor domain.KeyActor, batch Bat
 	now := s.Now()
 	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
 		claimed, err := q.ClaimIdempotencyKey(ctx, queries.ClaimIdempotencyKeyParams{
-			OrgID: actor.OrgID, Key: batch.IdempotencyKey, RequestHash: batch.Hash, CreatedAt: now,
+			OrgID: actor.OrgID, ApiKeyID: actor.KeyID, Key: batch.IdempotencyKey, RequestHash: batch.Hash, CreatedAt: now,
 		})
 		if err != nil {
 			return fmt.Errorf("claim idempotency key: %w", err)
 		}
 		if claimed == 0 {
 			replayed = true
-			result, err = earlierResult(ctx, q, actor.OrgID, batch)
+			result, err = earlierResult(ctx, q, actor, batch)
 			return err
 		}
 
@@ -183,14 +203,16 @@ func (s *Ingestion) Ingest(ctx context.Context, actor domain.KeyActor, batch Bat
 				result.LeadIDs[i] = &id
 			}
 		}
-		return saveResult(ctx, q, actor.OrgID, batch.IdempotencyKey, result)
+		return saveResult(ctx, q, actor, batch.IdempotencyKey, result)
 	})
 	return result, replayed, err
 }
 
-func earlierResult(ctx context.Context, q *queries.Queries, org domain.OrgID, batch Batch) (IngestResult, error) {
+func earlierResult(ctx context.Context, q *queries.Queries, actor domain.KeyActor, batch Batch) (IngestResult, error) {
 	var result IngestResult
-	earlier, err := q.GetIdempotencyKey(ctx, queries.GetIdempotencyKeyParams{OrgID: org, Key: batch.IdempotencyKey})
+	earlier, err := q.GetIdempotencyKey(ctx, queries.GetIdempotencyKeyParams{
+		OrgID: actor.OrgID, ApiKeyID: actor.KeyID, Key: batch.IdempotencyKey,
+	})
 	if err != nil {
 		return result, fmt.Errorf("get idempotency key: %w", err)
 	}
@@ -203,12 +225,14 @@ func earlierResult(ctx context.Context, q *queries.Queries, org domain.OrgID, ba
 	return result, nil
 }
 
-func saveResult(ctx context.Context, q *queries.Queries, org domain.OrgID, key string, result IngestResult) error {
+func saveResult(ctx context.Context, q *queries.Queries, actor domain.KeyActor, key string, result IngestResult) error {
 	body, err := json.Marshal(result)
 	if err != nil {
 		return fmt.Errorf("write response: %w", err)
 	}
-	err = q.SaveIdempotentResponse(ctx, queries.SaveIdempotentResponseParams{OrgID: org, Key: key, ResponseBody: body})
+	err = q.SaveIdempotentResponse(ctx, queries.SaveIdempotentResponseParams{
+		OrgID: actor.OrgID, ApiKeyID: actor.KeyID, Key: key, ResponseBody: body,
+	})
 	if err != nil {
 		return fmt.Errorf("save response: %w", err)
 	}

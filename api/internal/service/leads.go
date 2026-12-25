@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -78,13 +77,11 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 			params.PhoneHash = s.Secret.PhoneHash(actor.OrgID, phone)
 		}
 	}
-	if f.Cursor != "" {
-		at, id, ok := parseCursor(f.Cursor)
-		if !ok {
-			return LeadPage{}, domain.Invalid("cursor", "invalid", "is not a cursor from this list")
-		}
-		params.AfterCreatedAt, params.AfterID = &at, &id
+	after, err := readCursor(f.Cursor)
+	if err != nil {
+		return LeadPage{}, err
 	}
+	params.AfterCreatedAt, params.AfterID = after.at, after.id
 
 	rows, err := s.list(ctx, params, f.Oldest)
 	if err != nil {
@@ -94,7 +91,7 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 	if len(rows) > f.Limit {
 		rows = rows[:f.Limit]
 		last := rows[f.Limit-1].Lead
-		page.Next = cursor(last.CreatedAt, last.ID)
+		page.Next = cursor(last.CreatedAt, uuid.UUID(last.ID))
 	}
 	for i := range rows {
 		maskFor(actor, &rows[i].Lead)
@@ -120,10 +117,27 @@ func (s *Leads) list(ctx context.Context, params queries.ListLeadsNewestParams, 
 	return leads, err
 }
 
-// The cursor is the position of the last lead shown. Postgres keeps
+// The cursor is the position of the last row shown. Postgres keeps
 // microseconds, so nothing is lost.
-func cursor(at time.Time, id domain.LeadID) string {
+func cursor(at time.Time, id uuid.UUID) string {
 	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(at.UnixMicro(), 10) + "." + id.String()))
+}
+
+// position is empty for the first page.
+type position struct {
+	at *time.Time
+	id *uuid.UUID
+}
+
+func readCursor(text string) (position, error) {
+	if text == "" {
+		return position{}, nil
+	}
+	at, id, ok := parseCursor(text)
+	if !ok {
+		return position{}, domain.Invalid("cursor", "invalid", "is not a cursor from this list")
+	}
+	return position{&at, &id}, nil
 }
 
 func parseCursor(text string) (time.Time, uuid.UUID, bool) {
@@ -337,22 +351,6 @@ func (s *Leads) Delete(ctx context.Context, actor domain.Actor, id domain.LeadID
 		return audit(ctx, q, actor, s.NewID(), s.Now(), "lead.deleted", "lead", uuid.UUID(id),
 			map[string]any{"stage": lead.CurrentStage, "created_at": lead.CreatedAt})
 	})
-}
-
-// audit must never get contact data in meta, the log is kept for good.
-func audit(ctx context.Context, q *queries.Queries, actor domain.Actor, entryID uuid.UUID, now time.Time, action, entity string, entityID uuid.UUID, meta map[string]any) error {
-	text, err := json.Marshal(meta)
-	if err != nil {
-		return errors.New("write audit meta")
-	}
-	err = q.InsertAuditEntry(ctx, queries.InsertAuditEntryParams{
-		ID: entryID, OrgID: actor.OrgID, ActorUserID: actor.UserID, Action: action,
-		Entity: entity, EntityID: entityID, Meta: text, CreatedAt: now,
-	})
-	if err != nil {
-		return fmt.Errorf("insert audit entry: %w", err)
-	}
-	return nil
 }
 
 func unknownStage() error {

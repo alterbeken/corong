@@ -68,6 +68,46 @@ func TestGuardReadsTheBodyBeforeItRefuses(t *testing.T) {
 	assert.Zero(t, body.Len())
 }
 
+type oneSession struct{ token string }
+
+func (s oneSession) Authenticate(_ context.Context, token string) (domain.Actor, error) {
+	if token != s.token {
+		return domain.Actor{}, domain.ErrUnauthenticated
+	}
+	return domain.Actor{UserID: domain.UserID(uuid.New()), Role: domain.RoleViewer}, nil
+}
+
+func TestGuardWithAnOptionalToken(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	guard := Guard{
+		Sessions: oneSession{"baik"},
+		Limits:   NewLimits(RateLimits{SignIn: 4, Refresh: 1, Ingest: 1, User: 1, Invite: 1}, nil, newTestClock().read, logger),
+		Access:   map[string]Access{"POST /undangan": Optional},
+		Logger:   logger,
+	}
+	var role domain.Role
+	r := chi.NewRouter()
+	r.With(guard.Middleware).Post("/undangan", func(_ http.ResponseWriter, r *http.Request) { role = ActorFrom(r.Context()).Role })
+	call := func(authorization string) int {
+		role = "none"
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/undangan", nil)
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	assert.Equal(t, http.StatusOK, call(""))
+	assert.Empty(t, role)
+	assert.Equal(t, http.StatusOK, call("Bearer baik"))
+	assert.Equal(t, domain.RoleViewer, role)
+	assert.Equal(t, http.StatusUnauthorized, call("Bearer rusak"), "never on as a stranger")
+	assert.Equal(t, http.StatusUnauthorized, call("Basic baik"))
+	assert.Equal(t, http.StatusTooManyRequests, call("Bearer baik"), "counted by address, with a token too")
+}
+
 type breaksOff struct{ err error }
 
 func (b breaksOff) Read([]byte) (int, error) { return 0, b.err }

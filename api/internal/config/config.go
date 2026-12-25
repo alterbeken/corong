@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/mail"
 	"net/netip"
 	"net/url"
 	"strconv"
@@ -30,6 +31,9 @@ const (
 	localDatabasePassword = "corong"
 )
 
+// Where the dev server runs.
+const localAppURL = "http://localhost:5173"
+
 const (
 	EnvDev  Env = "dev"
 	EnvProd Env = "prod"
@@ -50,13 +54,22 @@ type Config struct {
 	RateLimits       RateLimits
 	TrustedProxies   []netip.Prefix
 	AllowedOrigins   []string
-	LogLevel         slog.Level
-	ShutdownTimeout  time.Duration
+	// AppURL is where people open the web app, without a slash at the end.
+	AppURL          string
+	Mail            Mail
+	LogLevel        slog.Level
+	ShutdownTimeout time.Duration
 }
 
 // RateLimits are requests per minute.
 type RateLimits struct {
-	SignIn, Refresh, Ingest, User int
+	SignIn, Refresh, Ingest, User, Invite int
+}
+
+// Mail is the server that sends invites. Addr is only empty in dev.
+type Mail struct {
+	Addr, Username, Password string
+	From                     mail.Address
 }
 
 // Load builds a Config from getenv, usually os.Getenv. It reports every
@@ -142,6 +155,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Refresh: count("RATE_LIMIT_REFRESH", "120"),
 		Ingest:  count("RATE_LIMIT_INGEST", "60"),
 		User:    count("RATE_LIMIT_USER", "300"),
+		Invite:  count("RATE_LIMIT_INVITE", "10"),
 	}
 
 	for _, entry := range list(get("TRUSTED_PROXIES", "")) {
@@ -162,6 +176,23 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 		cfg.AllowedOrigins = append(cfg.AllowedOrigins, origin)
 	}
+
+	// Links in emails start with it. The Host header of a request would let whoever
+	// sends it choose where they lead.
+	cfg.AppURL = get("APP_URL", "")
+	switch {
+	case cfg.AppURL == "" && cfg.Env == EnvDev:
+		cfg.AppURL = localAppURL
+	case cfg.AppURL == "":
+		problems = append(problems, "APP_URL: required outside dev")
+	case !isOrigin(cfg.AppURL):
+		problems = append(problems, fmt.Sprintf("APP_URL: %q is not an origin such as https://corong.example.com", cfg.AppURL))
+	case cfg.Env != EnvDev && !strings.HasPrefix(cfg.AppURL, "https://"):
+		problems = append(problems, "APP_URL: must start with https:// outside dev")
+	}
+	var mailProblems []string
+	cfg.Mail, mailProblems = loadMail(get, cfg.Env)
+	problems = append(problems, mailProblems...)
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")
@@ -184,6 +215,33 @@ func Load(getenv func(string) string) (Config, error) {
 		return Config{}, errors.New("invalid configuration:\n  " + strings.Join(problems, "\n  "))
 	}
 	return cfg, nil
+}
+
+// loadMail wants a mail server outside dev. Without one every invite would fail,
+// and nobody would notice until someone waits for it.
+func loadMail(get func(key, fallback string) string, env Env) (m Mail, problems []string) {
+	m = Mail{Addr: get("SMTP_ADDR", ""), Username: get("SMTP_USERNAME", ""), Password: get("SMTP_PASSWORD", "")}
+	if m.Addr == "" {
+		if env != EnvDev {
+			problems = append(problems, "SMTP_ADDR: required outside dev, or invites cannot be sent")
+		}
+	} else if host, port, err := net.SplitHostPort(m.Addr); err != nil || host == "" || port == "" {
+		problems = append(problems, "SMTP_ADDR: must be host:port, such as smtp.example.com:587")
+	} else if port == "465" {
+		problems = append(problems, "SMTP_ADDR: port 465 is not supported, use the port for STARTTLS, usually 587")
+	}
+	if (m.Username == "") != (m.Password == "") {
+		problems = append(problems, "SMTP_USERNAME and SMTP_PASSWORD: set both or neither")
+	}
+	switch from, err := mail.ParseAddress(get("MAIL_FROM", "")); {
+	case err == nil:
+		m.From = *from
+	case get("MAIL_FROM", "") != "":
+		problems = append(problems, "MAIL_FROM: must be an address, such as Corong <undangan@corong.example.com>")
+	case m.Addr != "" || env != EnvDev:
+		problems = append(problems, "MAIL_FROM: required to send mail")
+	}
+	return m, problems
 }
 
 // list splits values separated by commas.

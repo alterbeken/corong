@@ -95,36 +95,6 @@ func (q *Queries) GetLead(ctx context.Context, arg GetLeadParams) (GetLeadRow, e
 	return i, err
 }
 
-const insertAuditEntry = `-- name: InsertAuditEntry :exec
-INSERT INTO audit_log (id, org_id, actor_user_id, action, entity, entity_id, meta, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-`
-
-type InsertAuditEntryParams struct {
-	ID          uuid.UUID
-	OrgID       domain.OrgID
-	ActorUserID domain.UserID
-	Action      string
-	Entity      string
-	EntityID    uuid.UUID
-	Meta        []byte
-	CreatedAt   time.Time
-}
-
-func (q *Queries) InsertAuditEntry(ctx context.Context, arg InsertAuditEntryParams) error {
-	_, err := q.db.Exec(ctx, insertAuditEntry,
-		arg.ID,
-		arg.OrgID,
-		arg.ActorUserID,
-		arg.Action,
-		arg.Entity,
-		arg.EntityID,
-		arg.Meta,
-		arg.CreatedAt,
-	)
-	return err
-}
-
 type InsertLeadEventsParams struct {
 	OrgID      domain.OrgID
 	LeadID     domain.LeadID

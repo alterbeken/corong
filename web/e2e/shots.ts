@@ -265,6 +265,57 @@ const importJob = {
   created_at: '2026-12-01T03:20:00Z',
 }
 
+const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulandari' }
+
+const me = {
+  user: sari,
+  role: 'owner',
+  organization: {
+    id: '1',
+    name: 'Renovasi Rapi',
+    slug: 'renovasi-rapi',
+    plan: 'free',
+    timezone: 'Asia/Jakarta',
+    store_contact_phones: true,
+  },
+}
+
+const viewer = { ...me, role: 'viewer' }
+
+const apiKey = {
+  id: 'k1',
+  name: 'Formulir situs',
+  prefix: 'corong_k7f2mq9x',
+  require_signature: false,
+  created_at: '2026-11-05T03:11:00Z',
+  last_used_at: '2026-11-30T01:52:00Z',
+  revoked_at: null,
+}
+
+const createdKey = {
+  api_key: { ...apiKey, id: 'k3', name: 'Aplikasi kasir', require_signature: true },
+  key: 'corong_h3wz8r5t_0000contohsaja0000contohsaja0000contoh',
+  signing_secret: '0000contohrahasia0000contohrahasia0000contohr',
+}
+
+const activity = (
+  id: string,
+  time: string,
+  who: string,
+  action: string,
+  name: string | null,
+  meta: object,
+) => ({
+  id,
+  created_at: time,
+  actor: { id: who, name: who },
+  action,
+  entity: action.split('.')[0],
+  entity_id: id,
+  entity_name: name,
+  meta,
+})
+
 const shots: Shot[] = [
   {
     name: 'styleguide',
@@ -500,17 +551,156 @@ const shots: Shot[] = [
     },
   },
   {
-    name: 'anggota',
-    path: '/anggota',
+    name: 'ganti-usaha',
+    path: '/pengaturan',
     signedIn: true,
-    prepare: (page) => page.getByRole('table').waitFor(),
+    answers: {
+      '/api/v1/me/organizations': {
+        items: [
+          { id: '1', name: 'Renovasi Rapi', role: 'owner' },
+          { id: '2', name: 'Bangun Selaras Interior Nusantara', role: 'viewer' },
+          { id: '3', name: 'Biliar 88', role: 'admin' },
+        ],
+      },
+    },
+    prepare: async (page) => {
+      const open = page.getByRole('button', { name: 'Buka menu' })
+      if (await open.isVisible()) await open.click()
+      await page.getByRole('button', { name: 'Ganti usaha' }).click()
+    },
   },
   {
-    name: 'anggota-gagal',
-    path: '/anggota',
+    name: 'pengaturan',
+    path: '/pengaturan',
     signedIn: true,
-    broken: '/api/v1/org/members',
+    prepare: async (page) => {
+      await page.getByLabel('Nama usaha').fill('')
+      await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+      await page.getByText('Wajib diisi.').waitFor()
+    },
+  },
+  {
+    name: 'pengaturan-ditolak',
+    path: '/pengaturan/api',
+    signedIn: true,
+    answers: { '/api/v1/me': viewer },
+    prepare: (page) => page.getByText('Hanya pemilik dan admin').waitFor(),
+  },
+  {
+    name: 'anggota',
+    path: '/pengaturan/anggota',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('table').nth(1).waitFor()
+      await page.getByRole('button', { name: 'Keluarkan Maria Simbolon' }).click()
+      await page.getByRole('group', { name: 'Keluarkan Maria' }).waitFor()
+    },
+  },
+  {
+    name: 'anggota-ubah-peran',
+    path: '/pengaturan/anggota',
+    signedIn: true,
+    answers: { '/api/v1/org/invites': { items: [] } },
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Ubah peran Bagus Hidayat' }).click()
+      await page.getByText('Tidak ada undangan yang menunggu.').waitFor()
+    },
+  },
+  {
+    name: 'anggota-tidak-terkirim',
+    path: '/pengaturan/anggota',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('table').nth(1).waitFor()
+      // The list is asked for at the same address.
+      await page.route('**/api/v1/org/invites', (route) =>
+        route.request().method() === 'POST' ? route.fulfill({ status: 503 }) : route.fallback(),
+      )
+      await page.getByLabel('Email').fill('putu.wirawan@renovasirapi.id')
+      await page.getByLabel('Peran', { exact: true }).selectOption('viewer')
+      await page.getByRole('button', { name: 'Kirim undangan' }).click()
+      await page.getByRole('alert').waitFor()
+    },
+  },
+  { name: 'anggota-memuat', path: '/pengaturan/anggota', signedIn: true, pending: '/api/v1/org/' },
+  {
+    name: 'anggota-gagal',
+    path: '/pengaturan/anggota',
+    signedIn: true,
+    broken: '/api/v1/org/',
+    prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
+  },
+  { name: 'api-key', path: '/pengaturan/api', signedIn: true, prepare: table },
+  {
+    name: 'api-key-baru',
+    path: '/pengaturan/api',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await page.route('**/api/v1/org/api-keys', (route) =>
+        route.request().method() === 'POST'
+          ? route.fulfill({ status: 201, json: createdKey })
+          : route.fallback(),
+      )
+      await page.getByLabel('Nama', { exact: true }).fill('Aplikasi kasir')
+      await page.getByLabel('Wajibkan tanda tangan').check()
+      await page.getByRole('button', { name: 'Buat API key' }).click()
+      await page.getByRole('button', { name: 'Sudah saya simpan' }).waitFor()
+    },
+  },
+  {
+    name: 'api-key-kosong',
+    path: '/pengaturan/api',
+    signedIn: true,
+    answers: { '/api/v1/org/api-keys': { items: [] }, '/api/v1/sources': { items: [] } },
+    prepare: (page) => page.getByText('Belum ada sumber').waitFor(),
+  },
+  { name: 'aktivitas', path: '/pengaturan/aktivitas', signedIn: true, prepare: table },
+  {
+    name: 'aktivitas-kosong',
+    path: '/pengaturan/aktivitas',
+    signedIn: true,
+    answers: { '/api/v1/org/audit-log': { items: [], next_cursor: null } },
+    prepare: (page) => page.getByText('Belum ada catatan.').waitFor(),
+  },
+  {
+    name: 'aktivitas-gagal',
+    path: '/pengaturan/aktivitas',
+    signedIn: true,
+    broken: '/api/v1/org/',
     prepare: (page) => page.getByRole('alert').waitFor(),
+  },
+  { name: 'undangan', path: '/undangan#contoh' },
+  {
+    name: 'undangan-sudah-punya-akun',
+    path: '/undangan#contoh',
+    prepare: async (page) => {
+      await page.getByLabel('Nama Anda').fill('Putu Wirawan')
+      await page.getByLabel('Kata sandi', { exact: true }).fill('kopi tubruk sore')
+      await refuse(page, '/api/v1/invites/contoh/accept', 409, {}, {})
+      await page.getByRole('button', { name: 'Buat akun dan bergabung' }).click()
+      await page.getByText('sudah punya akun. Masukkan').waitFor()
+    },
+  },
+  {
+    name: 'undangan-sudah-masuk',
+    path: '/undangan#contoh',
+    signedIn: true,
+    prepare: async (page) => {
+      await refuse(page, '/api/v1/invites/contoh/accept', 403, {}, {})
+      await page.getByRole('button', { name: 'Terima undangan' }).click()
+      await page.getByRole('alert').waitFor()
+    },
+  },
+  {
+    name: 'undangan-tidak-berlaku',
+    path: '/undangan#contoh',
+    signedIn: true,
+    prepare: async (page) => {
+      await refuse(page, '/api/v1/invites/contoh/accept', 404, {}, {})
+      await page.getByRole('button', { name: 'Terima undangan' }).click()
+      await page.getByRole('heading', { name: 'Undangan ini tidak berlaku' }).waitFor()
+    },
   },
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
   {
@@ -583,7 +773,6 @@ const shots: Shot[] = [
 ]
 const widths = [375, 768, 1440]
 
-const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulandari' }
 const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
 
 const answers: Record<string, unknown> = {
@@ -751,17 +940,73 @@ const answers: Record<string, unknown> = {
   '/api/v1/imports': importJob,
   '/api/v1/imports/1': { ...importJob, status: 'completed' },
   '/api/v1/auth/refresh': { access_token: `e30.${claims}.`, expires_in: 900 },
-  '/api/v1/me': {
-    user: sari,
-    role: 'owner',
-    organization: {
-      id: '1',
-      name: 'Renovasi Rapi',
-      slug: 'renovasi-rapi',
-      plan: 'free',
-      timezone: 'Asia/Jakarta',
-      store_contact_phones: true,
-    },
+  '/api/v1/me': me,
+  '/api/v1/me/organizations': { items: [{ id: '1', name: 'Renovasi Rapi', role: 'owner' }] },
+  '/api/v1/org/invites': {
+    items: [
+      {
+        id: 'i1',
+        email: 'putu.wirawan@renovasirapi.id',
+        role: 'viewer',
+        expires_at: '2026-12-06T02:20:00Z',
+      },
+      {
+        id: 'i2',
+        email: 'lestari.handayani.pratiwi@bangunselarasinterior.id',
+        role: 'admin',
+        expires_at: '2026-11-24T09:05:00Z',
+      },
+    ],
+  },
+  '/api/v1/org/api-keys': {
+    items: [
+      apiKey,
+      {
+        ...apiKey,
+        id: 'k2',
+        name: 'Uji coba',
+        prefix: 'corong_p4dn6v2c',
+        require_signature: true,
+        last_used_at: null,
+        revoked_at: '2026-11-06T07:30:00Z',
+      },
+    ],
+  },
+  '/api/v1/org/audit-log': {
+    items: [
+      activity(
+        '1',
+        '2026-11-30T02:20:00Z',
+        'Sari Wulandari',
+        'invite.created',
+        'putu.wirawan@renovasirapi.id',
+        { role: 'viewer' },
+      ),
+      activity('2', '2026-11-28T08:14:00Z', 'Bagus Hidayat', 'lead.deleted', null, {}),
+      activity(
+        '3',
+        '2026-11-27T04:36:00Z',
+        'Sari Wulandari',
+        'member.role_changed',
+        'Bagus Hidayat',
+        { from: 'viewer', to: 'admin' },
+      ),
+      activity(
+        '4',
+        '2026-11-17T08:41:00Z',
+        'Bagus Hidayat',
+        'invite.accepted',
+        'bagus.hidayat@renovasirapi.id',
+        { role: 'viewer' },
+      ),
+      activity('5', '2026-11-06T07:30:00Z', 'Sari Wulandari', 'api_key.revoked', 'Uji coba', {}),
+      activity('6', '2026-11-04T10:02:00Z', 'Sari Wulandari', 'organization.updated', null, {
+        name: 'Renovasi Rapi',
+        timezone: 'Asia/Jakarta',
+        store_contact_phones: true,
+      }),
+    ],
+    next_cursor: 'lanjut',
   },
   '/api/v1/org/members': {
     items: [

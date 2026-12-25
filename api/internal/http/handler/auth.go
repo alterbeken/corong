@@ -70,6 +70,30 @@ func (h Auth) Logout(ctx context.Context, req oapi.LogoutRequestObject) (oapi.Lo
 	return oapi.Logout204Response{Headers: oapi.Logout204ResponseHeaders{SetCookie: &cleared}}, nil
 }
 
+func (h Auth) SwitchOrganization(ctx context.Context, req oapi.SwitchOrganizationRequestObject) (oapi.SwitchOrganizationResponseObject, error) {
+	s, err := h.auth.Switch(ctx, middleware.ActorFrom(ctx), domain.OrgID(req.Body.OrganizationId), browser(ctx, req.Params.RefreshToken))
+	if err != nil {
+		return nil, err
+	}
+	return oapi.SwitchOrganization200JSONResponse{SignedInJSONResponse: signedIn(s)}, nil
+}
+
+func (h Auth) ListMyOrganizations(ctx context.Context, _ oapi.ListMyOrganizationsRequestObject) (oapi.ListMyOrganizationsResponseObject, error) {
+	orgs, err := h.auth.Organizations(ctx, middleware.ActorFrom(ctx))
+	if err != nil {
+		return nil, err
+	}
+	items := make([]oapi.MyOrganization, len(orgs))
+	for i, o := range orgs {
+		items[i] = oapi.MyOrganization{Id: uuid.UUID(o.ID), Name: o.Name, Role: oapi.Role(o.Role)}
+	}
+	return oapi.ListMyOrganizations200JSONResponse{Items: items}, nil
+}
+
+func browser(ctx context.Context, cookie *string) service.Browser {
+	return service.Browser{UserAgent: middleware.UserAgentFrom(ctx), PreviousToken: cookieValue(cookie)}
+}
+
 func (h Auth) GetMe(ctx context.Context, _ oapi.GetMeRequestObject) (oapi.GetMeResponseObject, error) {
 	p, err := h.auth.Profile(ctx, middleware.ActorFrom(ctx))
 	if err != nil {

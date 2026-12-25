@@ -1,6 +1,10 @@
 -- name: ListAPIKeys :many
 SELECT * FROM api_keys WHERE org_id = $1 ORDER BY created_at DESC, id DESC;
 
+-- name: CountActiveAPIKeys :one
+-- Read this only after LockOrganization, or two new keys do not see each other.
+SELECT count(*) FROM api_keys WHERE org_id = $1 AND revoked_at IS NULL;
+
 -- name: CreateAPIKey :one
 INSERT INTO api_keys (org_id, id, name, key_prefix, key_hash, require_signature, created_by, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -23,16 +27,16 @@ WHERE org_id = @org_id AND id = @id
 -- name: ClaimIdempotencyKey :execrows
 -- Waits for another request that is using the same key right now. No row means
 -- the key was used before.
-INSERT INTO idempotency_keys (org_id, key, request_hash, created_at)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, key) DO NOTHING;
+INSERT INTO idempotency_keys (org_id, api_key_id, key, request_hash, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_id, api_key_id, key) DO NOTHING;
 
 -- name: GetIdempotencyKey :one
-SELECT * FROM idempotency_keys WHERE org_id = $1 AND key = $2;
+SELECT * FROM idempotency_keys WHERE org_id = $1 AND api_key_id = $2 AND key = $3;
 
 -- name: SaveIdempotentResponse :exec
 UPDATE idempotency_keys SET response_body = @response_body
-WHERE org_id = @org_id AND key = @key;
+WHERE org_id = @org_id AND api_key_id = @api_key_id AND key = @key;
 
 -- name: CreateImportJob :one
 INSERT INTO import_jobs (org_id, id, filename, file_hash, total_rows, ok_rows, duplicate_rows, error_rows,

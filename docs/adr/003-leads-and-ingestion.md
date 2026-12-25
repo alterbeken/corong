@@ -70,5 +70,5 @@ asks for it, and only for leads added after that.
 - Every connection plans its queries anew (`plan_cache_mode`), because the plan
   Postgres caches for lists with optional filters was up to a few thousand times
   slower. That costs about a millisecond per query.
-- Stored idempotency keys are never removed. All API keys of an organization
-  share them, so two senders that pick the same key get in each other's way.
+- Stored idempotency keys are never removed. Each API key has its own, so two
+  senders can pick the same one. A sender that gets a new API key starts over.

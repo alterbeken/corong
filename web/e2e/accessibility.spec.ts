@@ -48,6 +48,7 @@ for (const width of [1280, 375]) {
       for (const [path, name] of [
         ['/masuk', 'Masuk'],
         ['/daftar', 'Daftarkan usaha Anda'],
+        ['/undangan#contoh', 'Terima undangan'],
       ] as const) {
         await check(page, path, name)
       }
@@ -79,10 +80,7 @@ for (const width of [1280, 375]) {
       await expectNoViolations(page, 'comparison with a picked row')
     })
 
-    test('no page about leads or settings has a serious accessibility problem', async ({
-      page,
-      request,
-    }) => {
+    test('no page about leads has a serious accessibility problem', async ({ page, request }) => {
       await signIn(page, await addOrganization(request))
       await check(page, '/prospek', 'Prospek')
       await page.getByRole('link', { name: 'Pelanggan WhatsApp 1', exact: true }).click()
@@ -91,7 +89,20 @@ for (const width of [1280, 375]) {
       await check(page, '/prospek/baru', 'Tambah prospek')
       await check(page, '/sumber', 'Sumber dan mitra')
       await check(page, '/impor', 'Impor prospek')
-      await check(page, '/anggota', 'Anggota')
+    })
+
+    test('no settings page has a serious accessibility problem', async ({ page, request }) => {
+      await signIn(page, await addOrganization(request))
+      await check(page, '/pengaturan', 'Pengaturan usaha')
+      await check(page, '/pengaturan/anggota', 'Anggota dan undangan')
+      await check(page, '/pengaturan/aktivitas', 'Catatan aktivitas')
+      await check(page, '/pengaturan/api', 'API key')
+      await page.getByLabel('Nama', { exact: true }).fill('Formulir situs')
+      await page.getByLabel('Wajibkan tanda tangan').check()
+      await page.getByRole('button', { name: 'Buat API key' }).click()
+      await expect(page.getByText('Rahasia tanda tangan')).toBeVisible()
+      await page.getByRole('button', { name: 'Cabut Formulir situs' }).click()
+      await expectNoViolations(page, 'a new API key and a question')
     })
   })
 }

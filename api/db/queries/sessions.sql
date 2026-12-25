@@ -18,6 +18,11 @@ FOR UPDATE;
 -- used_at could be the value from before the wait.
 SELECT * FROM refresh_tokens WHERE token_hash = $1;
 
+-- name: LockActiveSession :one
+SELECT * FROM sessions
+WHERE id = @id AND org_id = @org_id AND user_id = @user_id AND revoked_at IS NULL AND expires_at > @now::timestamptz
+FOR UPDATE;
+
 -- name: MarkRefreshTokenUsed :exec
 UPDATE refresh_tokens SET used_at = @used_at::timestamptz WHERE id = @id;
 

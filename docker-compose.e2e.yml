@@ -21,6 +21,14 @@ services:
       timeout: 3s
       retries: 60
 
+  # The tests read the invites here, on http://localhost:8026.
+  mail:
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_DISABLE_VERSION_CHECK: "true"
+    ports:
+      - 127.0.0.1:8026:8025
+
   api:
     build:
       context: api
@@ -36,9 +44,14 @@ services:
       # up what is left.
       RATE_LIMIT_SIGN_IN: 60
       RATE_LIMIT_REFRESH: 600
+      APP_URL: http://localhost:8088
+      SMTP_ADDR: mail:1025
+      MAIL_FROM: Corong <undangan@corong.example>
     depends_on:
       db:
         condition: service_healthy
+      mail:
+        condition: service_started
 
   web: &web
     build:
