@@ -265,14 +265,14 @@ func TestLoadWantsAMailServerOutsideDev(t *testing.T) {
 }
 
 func TestLoadSeed(t *testing.T) {
-	env := map[string]string{
+	env := map[string]string{ //nolint:gosec // not a real address
 		"APP_ENV": "prod", "DATABASE_URL": "postgres://corong:x@db.example/corong", "DATA_SECRET": testDataSecret,
 	}
 	cfg, err := LoadSeed(envFrom(env))
 	require.NoError(t, err, "it runs where the API does not")
 	assert.Equal(t, Seed{Env: EnvProd, DatabaseURL: env["DATABASE_URL"], DataSecret: []byte(testDataSecret)}, cfg)
 
-	for key, value := range map[string]string{
+	for key, value := range map[string]string{ //nolint:gosec // not a real address
 		"APP_ENV": "", "DATABASE_URL": "postgres://corong:corong@db.example/corong", "DATA_SECRET": localDataSecret,
 	} {
 		broken := maps.Clone(env)
