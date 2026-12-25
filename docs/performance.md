@@ -65,11 +65,13 @@ p50 / p95 in ms over HTTP, before all changes → after them:
 | Cohorts | 18 months | 565 / 659 → 117 / 159 | 591 / 897 → 135 / 163 | not measured → 113 / 186 | not measured → 104 / 177 |
 
 - Compared over 18 months says little: the data has almost no leads before that.
-- 30 days: every median is below 180 ms.
-- 90 days: below 300 ms, except the overview (345 ms) and the qualified rate (380 ms)
-  when they are compared with the 90 days before.
-- 18 months: the heatmap, the cohorts and two of the three time series are below
-  300 ms. **The overview, the funnel, the qualified rate, both breakdowns and the
+- 30 days: every median is below 180 ms and every p95 below 300 ms.
+- 90 days: the medians are below 300 ms, except the overview (345 ms) and the qualified
+  rate (380 ms) when they are compared with the 90 days before. p95 is also above it for
+  the funnel (389 ms) and the partners (312 ms) when compared, and for the overview
+  (551 ms) and the qualified rate (311 ms) of one source when compared.
+- 18 months: the medians of the heatmap, the cohorts and two of the three time series are
+  below 300 ms. **The overview, the funnel, the qualified rate, both breakdowns and the
   response time are not.** They take 0.3 to 1 second, and the breakdowns hardly
   gained anything.
 
@@ -247,10 +249,11 @@ Desktop:
   scrolls down to the chart. A second round of the new version gave 90 (90, 92, 90) and
   208 ms, so this is more than noise.
 - On a desktop the chart is close enough to the first screen to load at once, as before.
-- **One request less can hardly be seen here.** The other pages only have that change, and
-  they moved by as much as two runs of the same version differ. The browser does ask one
-  time less before its reports, I looked at the requests. The gain is one round trip, so
-  it depends on how far away the API is, and here it was on the same laptop.
+- **What one request less is worth, these numbers do not say.** The other pages only have
+  that change. They moved a little, mostly in the right direction, but the old ones were
+  measured under other conditions, see the next point, and I did not repeat them. The
+  browser does ask one time less before its reports, I looked at the requests. The gain is
+  one round trip, so it depends on how far away the API is.
 - The laptop ran out of memory halfway. The old pages, except the overview, were measured
   after that, with the API in a container instead of directly on the laptop.
 - Asking for the chart library before the page has its numbers made it worse when I tried
