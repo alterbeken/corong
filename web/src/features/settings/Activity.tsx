@@ -23,7 +23,12 @@ const columns = (timeZone: string): Column<AuditEntry>[] => [
   },
   {
     header: t('activity.who'),
-    cell: ({ actor }) => <span className="wrap-anywhere">{actor.name}</span>,
+    // Only a name longer than the column may break inside a word.
+    cell: ({ actor }) => (
+      <span className="max-sm:wrap-anywhere sm:block sm:max-w-60 sm:wrap-break-word">
+        {actor.name}
+      </span>
+    ),
   },
   {
     header: t('activity.when'),
