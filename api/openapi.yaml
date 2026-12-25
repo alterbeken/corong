@@ -1620,7 +1620,7 @@ components:
           $ref: "#/components/schemas/Role"
     Invite:
       type: object
-      required: [id, email, role, expires_at]
+      required: [id, email, role, expires_at, invited_by]
       properties:
         id:
           type: string
@@ -1633,6 +1633,8 @@ components:
         expires_at:
           type: string
           format: date-time
+        invited_by:
+          $ref: "#/components/schemas/NamedRef"
     InviteList:
       type: object
       required: [items]

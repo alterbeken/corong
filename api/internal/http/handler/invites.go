@@ -57,6 +57,10 @@ func (h Invites) AcceptInvite(ctx context.Context, req oapi.AcceptInviteRequestO
 	return oapi.AcceptInvite200JSONResponse{SignedInJSONResponse: signedIn(s)}, nil
 }
 
-func inviteBody(i queries.Invite) oapi.Invite {
-	return oapi.Invite{Id: uuid.UUID(i.ID), Email: i.Email, Role: oapi.Role(i.Role), ExpiresAt: i.ExpiresAt}
+func inviteBody(row queries.ListOpenInvitesRow) oapi.Invite {
+	i := row.Invite
+	return oapi.Invite{
+		Id: uuid.UUID(i.ID), Email: i.Email, Role: oapi.Role(i.Role), ExpiresAt: i.ExpiresAt,
+		InvitedBy: oapi.NamedRef{Id: uuid.UUID(i.InvitedBy), Name: row.SenderName},
+	}
 }

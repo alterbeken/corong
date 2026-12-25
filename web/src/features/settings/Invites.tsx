@@ -169,6 +169,15 @@ function InviteList({ api, invites }: { api: Api; invites: Invite[] }) {
     },
     { header: t('members.role'), cell: (invite) => t(`role.${invite.role}`) },
     {
+      header: t('invites.sender'),
+      // Only a name longer than the column may break inside a word.
+      cell: ({ invited_by: sender }) => (
+        <span className="max-sm:wrap-anywhere sm:block sm:max-w-60 sm:wrap-break-word">
+          {sender.name}
+        </span>
+      ),
+    },
+    {
       header: t('invites.expires'),
       cell: ({ expires_at: expiresAt }) => {
         const time = formatDateTime(expiresAt, organization.timezone)

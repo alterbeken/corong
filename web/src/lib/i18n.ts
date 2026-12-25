@@ -292,6 +292,7 @@ const id = {
   'invites.loading': 'Memuat undangan…',
   'invites.empty': 'Tidak ada undangan yang menunggu.',
   'invites.emptyAdvice': 'Undang orang lewat formulir di bawah. Tautannya dikirim ke email mereka.',
+  'invites.sender': 'Diundang oleh',
   'invites.expires': 'Berlaku sampai',
   'invites.expired': '{time}, sudah lewat',
   'invites.revoke': 'Cabut',
