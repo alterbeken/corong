@@ -14,8 +14,9 @@ reports show the last 30 days next to the 30 before them, for all leads or for o
 source or partner: the main figures, the funnel, how long leads wait for a first
 contact, sources and partners side by side, at which hours leads come in, and how many
 of each week are won within 7, 14 and 30 days. The overview also names the differences
-between sources, partners and response times that are far larger than chance. API keys can
-only be managed through the API so far.
+between sources, partners and response times that are far larger than chance. Owners and
+admins invite people by email, change their roles, manage API keys and see in a log who
+changed what. Someone who belongs to several organizations can switch between them.
 
 ## Stack
 
@@ -31,8 +32,10 @@ leads get in and why their history is kept as events in
 [docs/adr/003-leads-and-ingestion.md](docs/adr/003-leads-and-ingestion.md), what
 the numbers in the reports mean in [docs/analytics.md](docs/analytics.md), how fast
 the reports are in [docs/performance.md](docs/performance.md), who may do what in
-[docs/authz.md](docs/authz.md), and which limits and browser headers there are in
-[docs/adr/004-limits-and-headers.md](docs/adr/004-limits-and-headers.md).
+[docs/authz.md](docs/authz.md), which limits and browser headers there are in
+[docs/adr/004-limits-and-headers.md](docs/adr/004-limits-and-headers.md), and how
+invites and email work in
+[docs/adr/005-members-and-invites.md](docs/adr/005-members-and-invites.md).
 
 ## Running it
 
@@ -47,8 +50,9 @@ Sign in with an account that `make demo` prints. `make dev` starts the same
 without demo data. What the demo data contains, and which findings are planted in
 it, is in [docs/seed-design.md](docs/seed-design.md).
 
-Then open http://localhost:5173. The API is on port 8080 and Postgres on 5432,
-all bound to localhost. Both apply the migrations first. Ctrl+C stops
+Then open http://localhost:5173. The API is on port 8080, Postgres on 5432 and
+[Mailpit](https://mailpit.axllent.org) on 8025, all bound to localhost. No email
+leaves the machine: Mailpit shows them all on http://localhost:8025. Both apply the migrations first. Ctrl+C stops
 it, `make down` removes the containers and keeps the data.
 
 ```sh
@@ -77,6 +81,9 @@ export $(grep -v '^#' .env | xargs)
 make migrate
 cd api && go run ./cmd/api
 ```
+
+Without `SMTP_ADDR` this works in dev, except for inviting people. Outside dev the
+API does not start without a mail server.
 
 `GET /healthz` answers while the process is up. `GET /readyz` answers 200 only
 when the database responds within 2 seconds, and 503 otherwise.

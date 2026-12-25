@@ -13,13 +13,14 @@ import (
 )
 
 const claimIdempotencyKey = `-- name: ClaimIdempotencyKey :execrows
-INSERT INTO idempotency_keys (org_id, key, request_hash, created_at)
-VALUES ($1, $2, $3, $4)
-ON CONFLICT (org_id, key) DO NOTHING
+INSERT INTO idempotency_keys (org_id, api_key_id, key, request_hash, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (org_id, api_key_id, key) DO NOTHING
 `
 
 type ClaimIdempotencyKeyParams struct {
 	OrgID       domain.OrgID
+	ApiKeyID    domain.APIKeyID
 	Key         string
 	RequestHash []byte
 	CreatedAt   time.Time
@@ -30,6 +31,7 @@ type ClaimIdempotencyKeyParams struct {
 func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyKeyParams) (int64, error) {
 	result, err := q.db.Exec(ctx, claimIdempotencyKey,
 		arg.OrgID,
+		arg.ApiKeyID,
 		arg.Key,
 		arg.RequestHash,
 		arg.CreatedAt,
@@ -38,6 +40,18 @@ func (q *Queries) ClaimIdempotencyKey(ctx context.Context, arg ClaimIdempotencyK
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const countActiveAPIKeys = `-- name: CountActiveAPIKeys :one
+SELECT count(*) FROM api_keys WHERE org_id = $1 AND revoked_at IS NULL
+`
+
+// Read this only after LockOrganization, or two new keys do not see each other.
+func (q *Queries) CountActiveAPIKeys(ctx context.Context, orgID domain.OrgID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAPIKeys, orgID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const createAPIKey = `-- name: CreateAPIKey :one
@@ -176,16 +190,17 @@ func (q *Queries) GetAPIKeyByPrefix(ctx context.Context, keyPrefix string) (ApiK
 }
 
 const getIdempotencyKey = `-- name: GetIdempotencyKey :one
-SELECT org_id, key, request_hash, response_body, created_at FROM idempotency_keys WHERE org_id = $1 AND key = $2
+SELECT org_id, key, request_hash, response_body, created_at, api_key_id FROM idempotency_keys WHERE org_id = $1 AND api_key_id = $2 AND key = $3
 `
 
 type GetIdempotencyKeyParams struct {
-	OrgID domain.OrgID
-	Key   string
+	OrgID    domain.OrgID
+	ApiKeyID domain.APIKeyID
+	Key      string
 }
 
 func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyParams) (IdempotencyKey, error) {
-	row := q.db.QueryRow(ctx, getIdempotencyKey, arg.OrgID, arg.Key)
+	row := q.db.QueryRow(ctx, getIdempotencyKey, arg.OrgID, arg.ApiKeyID, arg.Key)
 	var i IdempotencyKey
 	err := row.Scan(
 		&i.OrgID,
@@ -193,6 +208,7 @@ func (q *Queries) GetIdempotencyKey(ctx context.Context, arg GetIdempotencyKeyPa
 		&i.RequestHash,
 		&i.ResponseBody,
 		&i.CreatedAt,
+		&i.ApiKeyID,
 	)
 	return i, err
 }
@@ -310,17 +326,23 @@ func (q *Queries) RevokeAPIKey(ctx context.Context, arg RevokeAPIKeyParams) (int
 
 const saveIdempotentResponse = `-- name: SaveIdempotentResponse :exec
 UPDATE idempotency_keys SET response_body = $1
-WHERE org_id = $2 AND key = $3
+WHERE org_id = $2 AND api_key_id = $3 AND key = $4
 `
 
 type SaveIdempotentResponseParams struct {
 	ResponseBody []byte
 	OrgID        domain.OrgID
+	ApiKeyID     domain.APIKeyID
 	Key          string
 }
 
 func (q *Queries) SaveIdempotentResponse(ctx context.Context, arg SaveIdempotentResponseParams) error {
-	_, err := q.db.Exec(ctx, saveIdempotentResponse, arg.ResponseBody, arg.OrgID, arg.Key)
+	_, err := q.db.Exec(ctx, saveIdempotentResponse,
+		arg.ResponseBody,
+		arg.OrgID,
+		arg.ApiKeyID,
+		arg.Key,
+	)
 	return err
 }
 

@@ -31,6 +31,7 @@ type Deps struct {
 	DB        Pinger
 	Auth      *service.Auth
 	Orgs      *service.Organizations
+	Invites   *service.Invites
 	Reference *service.Reference
 	Leads     *service.Leads
 	Ingestion *service.Ingestion
@@ -49,6 +50,7 @@ type server struct {
 	Health
 	Auth
 	Organization
+	Invites
 	Reference
 	Leads
 	Ingestion
@@ -85,6 +87,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 		Health:       Health{db: d.DB, logger: d.Logger},
 		Auth:         Auth{auth: d.Auth},
 		Organization: Organization{orgs: d.Orgs},
+		Invites:      Invites{invites: d.Invites},
 		Reference:    Reference{reference: d.Reference},
 		Leads:        Leads{leads: d.Leads},
 		Ingestion:    Ingestion{ingestion: d.Ingestion},

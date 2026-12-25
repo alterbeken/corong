@@ -49,6 +49,8 @@ const (
 	BySession Access = iota
 	Public
 	ByAPIKey
+	// Optional is for strangers and signed-in users alike.
+	Optional
 )
 
 // RouteAccess reads the security of every operation in openapi.yaml, by
@@ -62,6 +64,8 @@ func RouteAccess(spec *openapi3.T) map[string]Access {
 			}
 			if len(*op.Security) == 0 {
 				access[method+" "+path] = Public
+			} else if len((*op.Security)[0]) == 0 {
+				access[method+" "+path] = Optional
 			} else if _, ok := (*op.Security)[0]["apiKey"]; ok {
 				access[method+" "+path] = ByAPIKey
 			}
@@ -109,8 +113,15 @@ func (g Guard) Middleware(next http.Handler) http.Handler {
 func (g Guard) admit(route string, r *http.Request) (ctx context.Context, done func(), err error) {
 	done = func() {}
 	access := g.Access[route]
-	if access == Public {
-		return r.Context(), done, g.Limits.takePublic(route, r)
+	if access == Public || access == Optional {
+		if err := g.Limits.takePublic(route, r); err != nil {
+			return nil, done, err
+		}
+		// An access token that does not work is an error here too. Going on as a
+		// stranger would do something else than the sender asked for.
+		if access == Public || r.Header.Get("Authorization") == "" {
+			return r.Context(), done, nil
+		}
 	}
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	if !strings.EqualFold(scheme, "Bearer") || token == "" {
@@ -119,16 +130,16 @@ func (g Guard) admit(route string, r *http.Request) (ctx context.Context, done f
 	if access == ByAPIKey {
 		return g.admitKey(r, token)
 	}
-	ctx, err = g.admitSession(r, token)
+	ctx, err = g.admitSession(route, r, token)
 	return ctx, done, err
 }
 
-func (g Guard) admitSession(r *http.Request, token string) (context.Context, error) {
+func (g Guard) admitSession(route string, r *http.Request, token string) (context.Context, error) {
 	actor, err := g.Sessions.Authenticate(r.Context(), token)
 	if err != nil {
 		return nil, err
 	}
-	if err := g.Limits.user.take(actor.UserID.String()); err != nil {
+	if err := g.Limits.takeUser(route, actor.UserID, r); err != nil {
 		return nil, err
 	}
 	// The web app checks this before it sends anything. Here it also stops a

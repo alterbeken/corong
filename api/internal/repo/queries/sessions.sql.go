@@ -112,6 +112,40 @@ func (q *Queries) GetRefreshToken(ctx context.Context, tokenHash []byte) (Refres
 	return i, err
 }
 
+const lockActiveSession = `-- name: LockActiveSession :one
+SELECT id, org_id, user_id, user_agent, created_at, expires_at, revoked_at, revoke_reason FROM sessions
+WHERE id = $1 AND org_id = $2 AND user_id = $3 AND revoked_at IS NULL AND expires_at > $4::timestamptz
+FOR UPDATE
+`
+
+type LockActiveSessionParams struct {
+	ID     domain.SessionID
+	OrgID  domain.OrgID
+	UserID domain.UserID
+	Now    time.Time
+}
+
+func (q *Queries) LockActiveSession(ctx context.Context, arg LockActiveSessionParams) (Session, error) {
+	row := q.db.QueryRow(ctx, lockActiveSession,
+		arg.ID,
+		arg.OrgID,
+		arg.UserID,
+		arg.Now,
+	)
+	var i Session
+	err := row.Scan(
+		&i.ID,
+		&i.OrgID,
+		&i.UserID,
+		&i.UserAgent,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.RevokeReason,
+	)
+	return i, err
+}
+
 const lockSessionByToken = `-- name: LockSessionByToken :one
 SELECT id, org_id, user_id, user_agent, created_at, expires_at, revoked_at, revoke_reason FROM sessions
 WHERE id = (SELECT session_id FROM refresh_tokens WHERE token_hash = $1)

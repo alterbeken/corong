@@ -13,7 +13,7 @@ import (
 const orgPath = "/api/v1/org"
 
 // addMember puts an existing user into another user's organization and signs
-// them in there. Invites arrive in a later phase.
+// them in there.
 func (a *testAPI) addMember(ownerEmail, email, role string) signIn {
 	a.t.Helper()
 	a.register(email, "Usaha "+email)

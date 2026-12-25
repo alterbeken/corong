@@ -1,9 +1,9 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { t } from '../lib/i18n'
-import { FakeApi, owner, problem } from '../test/fakeApi'
+import { biliar, FakeApi, owner, problem } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 import { apiUrl, server } from '../test/server'
 
@@ -21,16 +21,6 @@ const linkNames = () =>
   within(nav())
     .getAllByRole('link')
     .map((link) => link.textContent)
-
-const members = [
-  { user: owner.user, role: 'owner', joined_at: '2026-12-01T18:30:00Z' },
-  {
-    user: { ...owner.user, id: 'b', email: 'dewi@renovasirapi.id', display_name: 'Dewi Lestari' },
-    role: 'viewer',
-    joined_at: '2026-12-09T03:00:00Z',
-  },
-]
-const membersUrl = apiUrl('/api/v1/org/members')
 
 describe('app shell', () => {
   it('shows the organization, the person and their role', async () => {
@@ -52,7 +42,7 @@ describe('app shell', () => {
       t('leads.title'),
       t('import.title'),
       t('reference.title'),
-      t('members.title'),
+      t('settings.title'),
     ])
     expect(within(nav()).getByRole('link', { current: 'page' })).toHaveTextContent(
       t('overview.title'),
@@ -78,7 +68,6 @@ describe('app shell', () => {
 
   it('closes the menu and moves focus to the title once the new page is there', async () => {
     fake.signedInBefore()
-    server.use(http.get(membersUrl, () => HttpResponse.json({ items: members })))
     renderApp('/')
     await heading(t('overview.title'))
 
@@ -86,15 +75,15 @@ describe('app shell', () => {
     expect(menu).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(menu)
     expect(menu).toHaveAttribute('aria-expanded', 'true')
-    fireEvent.click(within(nav()).getByRole('link', { name: t('members.title') }))
+    fireEvent.click(within(nav()).getByRole('link', { name: t('settings.title') }))
     expect(menu).toHaveFocus()
 
-    const title = await heading(t('members.title'))
+    const title = await heading(t('settings.organizationTitle'))
     expect(menu).toHaveAttribute('aria-expanded', 'false')
     await waitFor(() => {
       expect(title).toHaveFocus()
     })
-    expect(document.title).toContain(t('members.title'))
+    expect(document.title).toContain(t('settings.organizationTitle'))
   })
 
   it('moves focus out of the menu when the page is already open', async () => {
@@ -126,9 +115,8 @@ describe('app shell', () => {
 
   it('goes to a plain sign-in page after signing out', async () => {
     fake.signedInBefore()
-    server.use(http.get(membersUrl, () => HttpResponse.json({ items: members })))
-    const { address } = renderApp('/anggota')
-    await heading(t('members.title'))
+    const { address } = renderApp('/pengaturan')
+    await heading(t('settings.organizationTitle'))
     fireEvent.click(screen.getByRole('button', { name: t('signOut.action') }))
 
     await heading(t('signIn.title'))
@@ -165,57 +153,61 @@ describe('signing out too often', () => {
   })
 })
 
-describe('member list', () => {
-  it('lists members with dates in the timezone of the organization', async () => {
+describe('several organizations', () => {
+  const picker = () => screen.findByRole('button', { name: t('organizations.switch') })
+
+  it('offers no switch to someone with one organization', async () => {
     fake.signedInBefore()
-    server.use(http.get(membersUrl, () => HttpResponse.json({ items: members })))
-    renderApp('/anggota')
-
-    const row = await screen.findByRole('row', { name: /Sari Wulandari/ })
-    // 18.30 UTC is already the next day in Jakarta.
-    expect(row).toHaveTextContent('2 Des 2026')
-    expect(screen.getByRole('row', { name: /Dewi Lestari/ })).toHaveTextContent(t('role.viewer'))
-  })
-
-  it('explains the refusal to a viewer who opens the address', async () => {
-    fake.signedInBefore({ ...owner, role: 'viewer' })
-    server.use(http.get(membersUrl, () => problem(403)))
-    renderApp('/anggota')
-
-    expect(await screen.findByText(t('members.forbidden'))).toBeInTheDocument()
-  })
-
-  it('disappears when the role no longer allows it', async () => {
-    fake.signedInBefore()
-    let role = 'admin'
-    server.use(
-      http.get(membersUrl, () =>
-        role === 'admin' ? HttpResponse.json({ items: members }) : problem(403),
-      ),
-    )
-    const { queryClient } = renderApp('/anggota')
-    await screen.findByRole('table')
-
-    role = 'viewer'
-    await act(() => queryClient.invalidateQueries({ queryKey: ['members'] }))
-
-    expect(await screen.findByText(t('members.forbidden'))).toBeInTheDocument()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-  })
-
-  it('can be loaded again after a failure', async () => {
-    fake.signedInBefore()
-    let broken = true
-    server.use(
-      http.get(membersUrl, () => (broken ? problem(404) : HttpResponse.json({ items: members }))),
-    )
-    renderApp('/anggota')
-    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
-
-    broken = false
-    fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
+    const { queryClient } = renderApp('/')
+    await heading(t('overview.title'))
     await waitFor(() => {
-      expect(screen.getByRole('table')).toBeInTheDocument()
+      expect(queryClient.getQueryData(['organizations'])).toHaveLength(1)
     })
+    expect(screen.queryByText(t('organizations.switch'))).not.toBeInTheDocument()
+  })
+
+  it('switches, forgets the data of the previous one and opens the first page', async () => {
+    fake.signedInBefore()
+    fake.others = [biliar]
+    const { address, queryClient } = renderApp('/pengaturan')
+    await heading(t('settings.organizationTitle'))
+    queryClient.setQueryData(['leads', 'detail', 'x'], 'milik Renovasi Rapi')
+    fireEvent.click(await picker())
+    fireEvent.click(await screen.findByRole('button', { name: /Biliar 88/ }))
+
+    await heading(t('overview.title'))
+    expect(address()).toBe('/')
+    const header = within(screen.getByRole('banner'))
+    expect(header.getAllByText('Biliar 88')[0]).toBeInTheDocument()
+    expect(header.getByText(t('role.admin'))).toBeInTheDocument()
+    expect(queryClient.getQueryData(['leads', 'detail', 'x'])).toBeUndefined()
+    fireEvent.click(await picker())
+    expect(await screen.findByRole('button', { name: /Renovasi Rapi/ })).toBeInTheDocument()
+  })
+
+  it('says so when the person was removed there meanwhile', async () => {
+    fake.signedInBefore()
+    fake.others = [biliar]
+    renderApp('/')
+    fireEvent.click(await picker())
+    const other = await screen.findByRole('button', { name: /Biliar 88/ })
+    fake.others = []
+    fireEvent.click(other)
+
+    expect(await screen.findByText(t('organizations.gone'))).toBeInTheDocument()
+    expect(within(screen.getByRole('banner')).getByText('Renovasi Rapi')).toBeInTheDocument()
+  })
+
+  it('asks for a sign-in when the session has ended', async () => {
+    fake.signedInBefore()
+    fake.others = [biliar]
+    renderApp('/')
+    fireEvent.click(await picker())
+    const other = await screen.findByRole('button', { name: /Biliar 88/ })
+    fake.revokeSessions()
+    fireEvent.click(other)
+
+    await heading(t('signIn.title'))
+    expect(await screen.findByText(t('signIn.expired'))).toBeInTheDocument()
   })
 })

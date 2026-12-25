@@ -13,11 +13,11 @@ import {
 import { Button } from '../components/Button'
 import { Notice } from '../components/Notice'
 import type { Api } from '../lib/api/client'
-import { ApiError } from '../lib/api/errors'
-import { failureMessage } from '../lib/api/failureMessage'
+import { signOutFailure } from '../lib/api/failureMessage'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
 import { reportSearch } from '../features/reports/filters'
+import { OrganizationPicker } from './OrganizationPicker'
 import { meQuery } from './queries'
 import { pageLayout } from './pageLayout'
 import { Loading } from './StatusPages'
@@ -42,7 +42,7 @@ const destinations: Destination[] = [
   { path: '/prospek', label: 'leads.title' },
   { path: '/impor', label: 'import.title', roles: ['owner', 'admin'] },
   { path: '/sumber', label: 'reference.title' },
-  { path: '/anggota', label: 'members.title', roles: ['owner', 'admin'] },
+  { path: '/pengaturan', label: 'settings.title', roles: ['owner', 'admin'] },
 ]
 
 const contentId = 'isi'
@@ -64,8 +64,7 @@ function SignOut({ session }: { session: Session }) {
     try {
       await session.signOut()
     } catch (error) {
-      const tooMany = error instanceof ApiError && error.status === 429
-      setFailure(tooMany ? failureMessage(error) : t('signOut.failed'))
+      setFailure(signOutFailure(error))
       setBusy(false)
     }
   }
@@ -165,38 +164,46 @@ function Shell({
           id={menuId}
           className={`${menuOpen ? 'flex' : 'hidden'} flex-col gap-6 pt-4 lg:flex lg:grow lg:justify-between lg:pt-0`}
         >
-          <nav aria-label={t('nav.label')}>
-            <ul className="flex flex-col gap-1">
-              {destinations
-                .filter(({ roles }) => roles?.includes(me.role) ?? true)
-                .map(({ path, label, report }) => (
-                  <li key={path}>
-                    <NavLink
-                      to={{
-                        pathname: path,
-                        search: report === true && onReport ? reportSearch(search) : '',
-                      }}
-                      end={path === '/'}
-                      onClick={() => {
-                        if (!menuOpen) return
-                        setMenuOpen(false)
-                        // The link disappears with the menu. The focus waits on the
-                        // button until the page is there: going to the content now
-                        // would read out the page that is about to go.
-                        if (path === pathname) focusTitle(content.current)
-                        else menuButton.current?.focus({ preventScroll: true })
-                      }}
-                      // Dashed while the code of the page is on its way, like a busy button.
-                      className={({ isPending }) =>
-                        `flex min-h-9 max-md:min-h-11 items-center border-l-2 px-2.5 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold ${isPending ? 'border-dashed border-karbon' : 'border-transparent'}`
-                      }
-                    >
-                      {t(label)}
-                    </NavLink>
-                  </li>
-                ))}
-            </ul>
-          </nav>
+          <div className="flex flex-col gap-6">
+            <OrganizationPicker
+              api={api}
+              session={session}
+              sessionId={sessionId}
+              organizationId={me.organization.id}
+            />
+            <nav aria-label={t('nav.label')}>
+              <ul className="flex flex-col gap-1">
+                {destinations
+                  .filter(({ roles }) => roles?.includes(me.role) ?? true)
+                  .map(({ path, label, report }) => (
+                    <li key={path}>
+                      <NavLink
+                        to={{
+                          pathname: path,
+                          search: report === true && onReport ? reportSearch(search) : '',
+                        }}
+                        end={path === '/'}
+                        onClick={() => {
+                          if (!menuOpen) return
+                          setMenuOpen(false)
+                          // The link disappears with the menu. The focus waits on the
+                          // button until the page is there: going to the content now
+                          // would read out the page that is about to go.
+                          if (path === pathname) focusTitle(content.current)
+                          else menuButton.current?.focus({ preventScroll: true })
+                        }}
+                        // Dashed while the code of the page is on its way, like a busy button.
+                        className={({ isPending }) =>
+                          `flex min-h-9 max-md:min-h-11 items-center border-l-2 px-2.5 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold ${isPending ? 'border-dashed border-karbon' : 'border-transparent'}`
+                        }
+                      >
+                        {t(label)}
+                      </NavLink>
+                    </li>
+                  ))}
+              </ul>
+            </nav>
+          </div>
           <div className="flex flex-col gap-3">
             <div>
               <p className="font-semibold wrap-break-word">{me.user.display_name}</p>
