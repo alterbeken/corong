@@ -1,4 +1,4 @@
-import { formatList } from '../../lib/format'
+import { formatList, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { roles, type AuditEntry } from './queries'
 
@@ -31,6 +31,10 @@ export function describeEntry({ action, entity_name: entityName, meta }: AuditEn
   switch (action) {
     case 'lead.deleted':
       return t('activity.lead.deleted')
+    case 'leads.exported':
+      return t('activity.leads.exported', {
+        count: typeof meta.rows === 'number' ? formatNumber(meta.rows) : '?',
+      })
     case 'api_key.created':
       return t('activity.api_key.created', { name })
     case 'api_key.revoked':

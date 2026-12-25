@@ -435,6 +435,7 @@ describe('activity', () => {
       }),
       entry('6', 'invite.revoked', null, { role: 'owner', reason: 'sender' }),
       entry('7', 'invite.restored', null, { role: 'admin' }),
+      entry('8', 'leads.exported', 'x', { rows: 1284, searched: true }),
     ]
     const second = [entry('4', 'something.new', null, {}), entry('5', 'invite.created', null, {})]
     server.use(
@@ -448,7 +449,8 @@ describe('activity', () => {
     expect(
       await screen.findByText('Mengubah peran Dewi Lestari dari Hanya lihat ke Admin'),
     ).toBeInTheDocument()
-    expect(screen.getAllByText('10 Des 2026, 01.30')).toHaveLength(5)
+    expect(screen.getAllByText('10 Des 2026, 01.30')).toHaveLength(6)
+    expect(screen.getByText('Mengunduh 1.284 prospek sebagai CSV')).toBeInTheDocument()
     expect(
       screen.getByText(
         'Undangan batal karena pengirimnya tidak berhak lagi mengundang, perannya Pemilik',
@@ -470,7 +472,7 @@ describe('activity', () => {
 
     press(t('leads.more'))
     expect(await screen.findByText('something.new')).toBeInTheDocument()
-    const all = screen.getByText(t('activity.shownAll', { count: 7 }))
+    const all = screen.getByText(t('activity.shownAll', { count: 8 }))
     await waitFor(() => {
       expect(all).toHaveFocus()
     })
