@@ -58,6 +58,8 @@ type Config struct {
 	RateLimits       RateLimits
 	TrustedProxies   []netip.Prefix
 	AllowedOrigins   []string
+	// RegistrationClosed leaves invites as the only way to get an account.
+	RegistrationClosed bool
 	// AppURL is where people open the web app, without a slash at the end.
 	AppURL          string
 	Mail            Mail
@@ -70,7 +72,8 @@ type RateLimits struct {
 	SignIn, Refresh, Ingest, User, Invite, Export int
 }
 
-// Mail is the server that sends invites. Addr is only empty in dev.
+// Mail is the server that sends invites. Without Addr nobody can be invited, which
+// is only allowed in dev and while registration is closed.
 type Mail struct {
 	Addr, Username, Password string
 	From                     mail.Address
@@ -199,8 +202,15 @@ func Load(getenv func(string) string) (Config, error) {
 	case cfg.Env != EnvDev && !strings.HasPrefix(cfg.AppURL, "https://"):
 		problems = append(problems, "APP_URL: must start with https:// outside dev")
 	}
+	switch registration := get("REGISTRATION", "open"); registration {
+	case "open":
+	case "closed":
+		cfg.RegistrationClosed = true
+	default:
+		problems = append(problems, fmt.Sprintf(`REGISTRATION: must be "open" or "closed", got %q`, registration))
+	}
 	var mailProblems []string
-	cfg.Mail, mailProblems = loadMail(get, cfg.Env)
+	cfg.Mail, mailProblems = loadMail(get, cfg.Env != EnvDev && !cfg.RegistrationClosed)
 	problems = append(problems, mailProblems...)
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
@@ -226,13 +236,13 @@ func Load(getenv func(string) string) (Config, error) {
 	return cfg, nil
 }
 
-// loadMail wants a mail server outside dev. Without one every invite would fail,
-// and nobody would notice until someone waits for it.
-func loadMail(get func(key, fallback string) string, env Env) (m Mail, problems []string) {
+// loadMail reports a missing mail server if one is required. Without it every
+// invite would fail, and nobody would notice until someone waits for theirs.
+func loadMail(get func(key, fallback string) string, required bool) (m Mail, problems []string) {
 	m = Mail{Addr: get("SMTP_ADDR", ""), Username: get("SMTP_USERNAME", ""), Password: get("SMTP_PASSWORD", "")}
 	if m.Addr == "" {
-		if env != EnvDev {
-			problems = append(problems, "SMTP_ADDR: required outside dev, or invites cannot be sent")
+		if required {
+			problems = append(problems, "SMTP_ADDR: required outside dev while REGISTRATION is open, or invites cannot be sent")
 		}
 	} else if host, port, err := net.SplitHostPort(m.Addr); err != nil || host == "" || port == "" {
 		problems = append(problems, "SMTP_ADDR: must be host:port, such as smtp.example.com:587")
@@ -247,7 +257,7 @@ func loadMail(get func(key, fallback string) string, env Env) (m Mail, problems 
 		m.From = *from
 	case get("MAIL_FROM", "") != "":
 		problems = append(problems, "MAIL_FROM: must be an address, such as Corong <undangan@corong.example.com>")
-	case m.Addr != "" || env != EnvDev:
+	case m.Addr != "" || required:
 		problems = append(problems, "MAIL_FROM: required to send mail")
 	}
 	return m, problems

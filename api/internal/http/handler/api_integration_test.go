@@ -59,6 +59,9 @@ type testSettings struct {
 	maxIngests int
 	maxHashes  int
 	hashWait   time.Duration
+
+	registrationClosed bool
+	noMail             bool
 }
 
 func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
@@ -93,6 +96,8 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 
 		MaxHashes: settings.maxHashes,
 		HashWait:  settings.hashWait,
+
+		RegistrationClosed: settings.registrationClosed,
 	})
 	limits := middleware.NewLimits(settings.rates, settings.proxies, clock, logger)
 	router, err := NewRouter(Deps{
@@ -104,7 +109,7 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 		}),
 		Invites: service.NewInvites(service.InvitesConfig{
 			Store: store, Auth: authService, Mailer: a.outbox, AppURL: testAppURL, TakeRecipient: limits.TakeRecipient,
-			Logger: logger, Now: clock, NewID: platform.NewID,
+			NoMail: settings.noMail, Logger: logger, Now: clock, NewID: platform.NewID,
 		}),
 		Reference: service.NewReference(store, clock, platform.NewID),
 		Leads:     service.NewLeads(leads),
