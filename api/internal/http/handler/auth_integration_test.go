@@ -22,8 +22,9 @@ func TestPostgresRegister(t *testing.T) {
 	assert.EqualValues(t, 900, decode(t, rec)["expires_in"])
 
 	cookie := a.signedIn(rec).refresh
-	assert.Equal(t, "corong_refresh", cookie.Name)
-	assert.Equal(t, "/api/v1/auth", cookie.Path)
+	assert.Equal(t, "__Host-corong_refresh", cookie.Name)
+	assert.Equal(t, "/", cookie.Path)
+	assert.Empty(t, cookie.Domain, "a browser refuses the prefix with a domain")
 	assert.Equal(t, 30*24*60*60, cookie.MaxAge)
 	assert.True(t, cookie.HttpOnly)
 	assert.True(t, cookie.Secure)

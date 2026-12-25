@@ -1424,7 +1424,7 @@ export interface components {
         /** @description Signed in. The cookie holds the refresh token. */
         SignedIn: {
             headers: {
-                /** @description corong_refresh, HttpOnly, limited to /api/v1/auth. */
+                /** @description __Host-corong_refresh, HttpOnly, Secure and SameSite=Lax. */
                 "Set-Cookie"?: string;
                 [name: string]: unknown;
             };
@@ -1476,7 +1476,10 @@ export interface components {
          *     without a CORS preflight, which the API never approves.
          */
         Client: string;
-        /** @description Set by register, login and refresh. */
+        /**
+         * @description Set by register, login and refresh. Browsers only take a cookie with this
+         *     prefix from the host itself, so another subdomain cannot plant one.
+         */
         RefreshCookie: string;
         LeadId: string;
         SourceId: string;
@@ -1566,8 +1569,11 @@ export interface operations {
             header?: never;
             path?: never;
             cookie?: {
-                /** @description Set by register, login and refresh. */
-                corong_refresh?: components["parameters"]["RefreshCookie"];
+                /**
+                 * @description Set by register, login and refresh. Browsers only take a cookie with this
+                 *     prefix from the host itself, so another subdomain cannot plant one.
+                 */
+                "__Host-corong_refresh"?: components["parameters"]["RefreshCookie"];
             };
         };
         requestBody: {
@@ -1589,8 +1595,11 @@ export interface operations {
             header?: never;
             path?: never;
             cookie?: {
-                /** @description Set by register, login and refresh. */
-                corong_refresh?: components["parameters"]["RefreshCookie"];
+                /**
+                 * @description Set by register, login and refresh. Browsers only take a cookie with this
+                 *     prefix from the host itself, so another subdomain cannot plant one.
+                 */
+                "__Host-corong_refresh"?: components["parameters"]["RefreshCookie"];
             };
         };
         requestBody: {
@@ -1619,8 +1628,11 @@ export interface operations {
             };
             path?: never;
             cookie?: {
-                /** @description Set by register, login and refresh. */
-                corong_refresh?: components["parameters"]["RefreshCookie"];
+                /**
+                 * @description Set by register, login and refresh. Browsers only take a cookie with this
+                 *     prefix from the host itself, so another subdomain cannot plant one.
+                 */
+                "__Host-corong_refresh"?: components["parameters"]["RefreshCookie"];
             };
         };
         requestBody?: never;
@@ -1642,8 +1654,11 @@ export interface operations {
             };
             path?: never;
             cookie?: {
-                /** @description Set by register, login and refresh. */
-                corong_refresh?: components["parameters"]["RefreshCookie"];
+                /**
+                 * @description Set by register, login and refresh. Browsers only take a cookie with this
+                 *     prefix from the host itself, so another subdomain cannot plant one.
+                 */
+                "__Host-corong_refresh"?: components["parameters"]["RefreshCookie"];
             };
         };
         requestBody?: never;
@@ -1651,7 +1666,7 @@ export interface operations {
             /** @description Signed out. */
             204: {
                 headers: {
-                    /** @description Clears corong_refresh. */
+                    /** @description Clears __Host-corong_refresh. */
                     "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
