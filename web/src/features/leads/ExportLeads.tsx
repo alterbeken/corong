@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 
 import { Button } from '../../components/Button'
 import { Notice } from '../../components/Notice'
@@ -21,36 +22,59 @@ interface ExportLeadsProps {
   ready: boolean
 }
 
+// Needs the filters as its key. With other filters it starts over, and a file that was
+// still on its way is not saved: it would look like the one for the list on the screen.
+
 export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
+  const running = useRef<AbortController>(undefined)
+  useEffect(
+    () => () => {
+      running.current?.abort()
+    },
+    [],
+  )
   const download = useMutation({
-    mutationFn: async (query: LeadFilters) =>
-      unwrap(await api.GET('/api/v1/leads/export.csv', { params: { query }, parseAs: 'blob' })),
-    onSuccess: (blob) => {
-      saveAs(blob, filename)
+    mutationFn: async () => {
+      const { signal } = (running.current = new AbortController())
+      const blob = unwrap(
+        await api.GET('/api/v1/leads/export.csv', {
+          params: { query: filters },
+          parseAs: 'blob',
+          signal,
+        }),
+      )
+      if (!signal.aborted) saveAs(blob, filename)
     },
   })
-  // What came of it says nothing about a list with other filters.
-  const current = JSON.stringify(download.variables) === JSON.stringify(filters)
 
   return (
-    <div className="flex flex-col items-start gap-3">
+    <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <Button
           variant="secondary"
           busy={!ready || download.isPending}
           onClick={() => {
-            download.mutate(filters)
+            download.mutate()
           }}
         >
           {t(download.isPending ? 'export.busy' : 'export.action')}
         </Button>
         <p className="text-label text-karbon">{t('export.what')}</p>
       </div>
-      {current && download.isSuccess && <Notice>{t('export.done', { filename })}</Notice>}
-      {current && download.error !== null && (
-        <Notice tone="error">
-          {tooMany(download.error) ? t('export.tooMany') : failureMessage(download.error)}
-        </Notice>
+      {/* Always there: screen readers miss a text that arrives together with its region. */}
+      <div aria-live="polite">
+        {download.isSuccess && (
+          <p className="mt-3 w-fit rounded-nota border border-tinta px-2.5 py-1.5">
+            {t('export.done', { filename })}
+          </p>
+        )}
+      </div>
+      {download.error !== null && (
+        <div className="mt-3">
+          <Notice tone="error">
+            {tooMany(download.error) ? t('export.tooMany') : failureMessage(download.error)}
+          </Notice>
+        </div>
       )}
     </div>
   )

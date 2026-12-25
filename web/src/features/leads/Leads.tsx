@@ -147,7 +147,12 @@ export function Leads({ api }: { api: Api }) {
       </div>
       <LeadFilterBar api={api} />
       {leads?.length !== 0 && (
-        <ExportLeads api={api} filters={filters} ready={leads !== undefined} />
+        <ExportLeads
+          key={JSON.stringify(filters)}
+          api={api}
+          filters={filters}
+          ready={leads !== undefined || query.isError}
+        />
       )}
       {/* Stays on the page, so screen readers notice when the text changes. */}
       <p role="status" className="sr-only">
