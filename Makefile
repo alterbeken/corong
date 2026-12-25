@@ -123,7 +123,9 @@ E2E_DATABASE_URL := postgres://corong:corong@localhost:55433/corong?sslmode=disa
 e2e: ## Run the browser tests against the production build, in a stack of their own
 	cd web && npx playwright install --only-shell chromium
 	$(MAKE) e2e-up
-	cd web && npm run e2e; status=$$?; cd .. && $(E2E_STACK) down; exit $$status
+	cd web && npm run e2e; status=$$?; cd ..; \
+	  test $$status -eq 0 || $(E2E_STACK) logs --no-color > web/test-results/containers.log; \
+	  $(E2E_STACK) down; exit $$status
 
 .PHONY: e2e-up
 e2e-up: ## Build and start the stack of the browser tests, and leave it running

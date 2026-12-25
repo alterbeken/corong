@@ -22,6 +22,16 @@ const table = (page: Page) => page.getByRole('table').first().waitFor()
 
 const chart = (page: Page) => page.locator('.recharts-line-curve').first().waitFor()
 
+// Goes before the usual answers from now on.
+const refuse = (page: Page, path: string, status: number, headers: object, problem: object) =>
+  page.route(`**${path}`, (route) =>
+    route.fulfill({
+      status,
+      headers: { 'Content-Type': 'application/problem+json', ...headers },
+      body: JSON.stringify({ type: 'about:blank', title: '', status, ...problem }),
+    }),
+  )
+
 // The day the pages are looked at, noon in Jakarta.
 const now = '2026-11-30T05:00:00Z'
 const adsId = '0197a1c0-0000-7000-8000-0000000000a2'
@@ -270,6 +280,17 @@ const shots: Shot[] = [
       await page.getByLabel('Kata sandi', { exact: true }).fill('kopi tubruk sore')
       await page.getByRole('button', { name: 'Masuk' }).click()
       await page.getByRole('alert').waitFor()
+    },
+  },
+  {
+    name: 'masuk-dibatasi',
+    path: '/masuk',
+    prepare: async (page) => {
+      await refuse(page, '/api/v1/auth/login', 429, { 'Retry-After': '18' }, {})
+      await page.getByLabel('Email').fill('sari@renovasirapi.id')
+      await page.getByLabel('Kata sandi', { exact: true }).fill('kopi tubruk sore')
+      await page.getByRole('button', { name: 'Masuk' }).click()
+      await page.getByText('Coba lagi dalam 18 detik.').waitFor()
     },
   },
   { name: 'daftar', path: '/daftar' },
@@ -537,6 +558,20 @@ const shots: Shot[] = [
         .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
       await page.getByRole('button', { name: 'Periksa berkas' }).click()
       await page.getByText('Belum ada yang disimpan.').waitFor()
+    },
+  },
+  {
+    name: 'impor-terlalu-lama',
+    path: '/impor',
+    signedIn: true,
+    prepare: async (page) => {
+      const errors = [{ field: 'file', code: 'took_too_long', message: '' }]
+      await refuse(page, '/api/v1/imports', 422, {}, { errors })
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.locator('[aria-invalid=true]').waitFor()
     },
   },
   { name: 'impor-selesai', path: '/impor/1', signedIn: true, prepare: table },
