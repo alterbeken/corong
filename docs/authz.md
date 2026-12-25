@@ -6,9 +6,11 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 
 | Permission        | Endpoint                                               | owner | admin | viewer |
 | ----------------- | ------------------------------------------------------ | ----- | ----- | ------ |
-| `org:read`        | `GET /me`, `GET /org`                                  | yes   | yes   | yes    |
+| `org:read`        | `GET /me`, `GET /org`, `GET /me/organizations`, `POST /auth/switch` | yes | yes | yes |
 | `org:update`      | `PATCH /org`                                           | yes   | yes   | no     |
 | `members:read`    | `GET /org/members`                                     | yes   | yes   | no     |
+| `members:manage`  | `PATCH` and `DELETE /org/members/{member_id}`, everything below `/org/invites` | yes | not owners | no |
+| `audit:read`      | `GET /org/audit-log`                                   | yes   | yes   | no     |
 | `reference:read`  | `GET /sources`, `GET /partners`                        | yes   | yes   | yes    |
 | `reference:write` | `POST` and `PATCH` on `/sources` and `/partners`       | yes   | yes   | no     |
 | `leads:read`      | `GET /leads`, `GET /leads/{lead_id}`                   | yes   | yes   | yes    |
@@ -29,11 +31,27 @@ masked number by trying.
 to its own organization and do nothing else, and a session cannot use that
 endpoint.
 
-Rules for the endpoints that change members and plans, which do not exist yet:
+Rules for members and invites, in `Role.MayAppoint` and `service/members.go`:
 
-- An admin manages data, members and settings.
-- Only an owner can change another owner or the plan.
-- An organization always keeps at least one owner.
+- An admin can invite, change and remove admins and viewers. Making someone an owner,
+  and changing, removing or inviting an owner, takes an owner. The same goes for
+  revoking the invite of an owner, or replacing it by inviting the address again.
+- An organization always keeps at least one owner. A request that would leave none
+  gets a 409, also if two of them arrive at the same moment.
+- The role of whoever asks is read again once it is their turn, so an owner who was
+  demoted a moment ago cannot demote someone in return.
+- People can leave or give up their own role through the API. The web app does not
+  offer it.
+
+No endpoint changes the plan yet. Only an owner will be able to.
+
+`GET /me/organizations` and `POST /auth/switch` are about the person and not about
+one organization. They only show and open organizations the person belongs to, and
+anything else is a 404.
+
+`POST /invites/{token}/accept` works without a session. The token says which
+organization and which role, and the invite which email. A token that is unknown,
+expired, used or revoked gives the same 404.
 
 A role change applies from the next request on, because the role is read from
 the database each time and is not part of the access token.

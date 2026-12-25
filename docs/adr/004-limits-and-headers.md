@@ -14,9 +14,10 @@ browser should refuse what the app never asks for.
 
 | Requests                    | Counted by         | Default | Setting              |
 | --------------------------- | ------------------ | ------- | -------------------- |
-| Sign-in and registration    | IP address         | 10      | `RATE_LIMIT_SIGN_IN` |
+| Sign-in, registration and accepting an invite | IP address | 10 | `RATE_LIMIT_SIGN_IN` |
 | Refresh and sign-out        | IP address         | 120     | `RATE_LIMIT_REFRESH` |
 | `POST /ingest/leads`        | API key            | 60      | `RATE_LIMIT_INGEST`  |
+| Sending an invite           | User               | 10      | `RATE_LIMIT_INVITE`  |
 | Everything else in `/api/v1`| User, all sessions | 300     | `RATE_LIMIT_USER`    |
 
 Each sender has a bucket that starts full and fills up again evenly, so after a
@@ -102,8 +103,8 @@ cookies, so it cannot refresh or end a session.
   file again then gives a 409, because a file is only imported once.
 - An upload has 30 seconds. Above that it gets the same `took_too_long`, but the
   browser may show a lost connection instead, since it is still sending.
-- An organization can make many API keys and each has a limit of its own. The
-  places are what bounds the load then.
+- An organization can have 20 active API keys and each has a limit of its own, so
+  1,200 requests a minute. The places are what bounds the load then.
 - Providers give some customers a /56 or /48, which is hundreds or thousands of
   /64. Such a customer gets that many times the sign-ins. The limit for hashing
   holds, but others may see the 503 meanwhile.
