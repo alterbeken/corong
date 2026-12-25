@@ -82,7 +82,8 @@ This would be the worst one, because all of them share the same tables.
   `TestPostgresMemberChangesApplyAtOnce`. Their open invites are revoked with it, by
   `invited_by` and not by a log: `TestPostgresInviteEndsWithTheRoleOfItsSender`.
 - Who changed members, keys, invites or settings, deleted a lead or exported leads is in
-  the audit log: `TestPostgresAuditLog`, `TestPostgresExportsAreLogged`.
+  the audit log: `TestPostgresAuditLog`, `TestPostgresMemberChangesApplyAtOnce`,
+  `TestPostgresDeleteLead`, `TestPostgresExportsAreLogged`.
 - **Not done:** API keys made by someone who was removed keep working. The question
   before the removal says so.
 
@@ -135,7 +136,8 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
 
 - Bodies, files, rows and the number of uploads at the same time are limited:
   `TestBody`, `TestPostgresOnlyIngestTakesLargeBodies`, `TestPostgresImportLimits`,
-  `TestPostgresUploadsAtOnce`.
+  `TestPostgresUploadsAtOnce`. So are exported files in memory:
+  `TestGuardExportPlaces`.
 - Requests are limited per address, user or API key: `TestPostgresUserLimit`,
   `TestPostgresAPIKeyLimit`, `TestLimitForExports`.
 - One user and one address can send 10 invites a minute, and one recipient gets 5 an

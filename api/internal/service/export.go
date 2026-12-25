@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -87,7 +88,7 @@ func exportFile(rows []queries.GetLeadRow, loc *time.Location) ([]byte, error) {
 			value = strconv.FormatInt(*l.ValueIdr, 10)
 		}
 		cells := []string{
-			textOf(l.ExternalID), at(&l.CreatedAt), l.ContactName, textOf(l.ContactPhone), row.SourceName, textOf(row.PartnerName),
+			textOf(l.ExternalID), at(&l.CreatedAt), l.ContactName, phoneOf(l.ContactPhone), row.SourceName, textOf(row.PartnerName),
 			value, string(l.CurrentStage), at(l.FirstContactedAt), at(l.ClosedAt),
 		}
 		for i := range cells {
@@ -102,6 +103,17 @@ func exportFile(rows []queries.GetLeadRow, loc *time.Location) ([]byte, error) {
 	return file.Bytes(), nil
 }
 
+// phoneOf writes numbers from other countries with 00. An import takes one that starts
+// with 8 for an Indonesian one that lost its zero, and 81 is also Japan.
+func phoneOf(phone *string) string {
+	digits := textOf(phone)
+	// A masked number does not start with a digit.
+	if digits == "" || digits[0] < '0' || digits[0] > '9' || strings.HasPrefix(digits, "62") {
+		return digits
+	}
+	return "00" + digits
+}
+
 func textOf(s *string) string {
 	if s == nil {
 		return ""
@@ -109,10 +121,11 @@ func textOf(s *string) string {
 	return *s
 }
 
-// A spreadsheet runs a cell that starts like this as a formula. One that is set
-// to Indonesian also starts a new cell at every semicolon, quoted or not, because
-// that is its separator.
-var formula = regexp.MustCompile(`(^|;)(\s*[=+\-@]|[\t\r\n])`)
+// A spreadsheet runs a cell that starts like this as a formula, and may look past
+// spaces, quotes and characters nobody sees. One that is set to Indonesian also
+// starts a new cell at every semicolon, quoted or not, because that is its
+// separator. The last four signs are the wide ones of Asian keyboards.
+var formula = regexp.MustCompile(`(^|;|[\r\n]+)([\s"\p{Z}\p{Cf}]*[=+\-@＝＋－＠]|[\t\r\n])`)
 
 // harmless puts an apostrophe before anything a spreadsheet would run. Names come
 // from forms that strangers fill in.

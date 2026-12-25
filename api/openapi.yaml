@@ -828,6 +828,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/v1/leads/{lead_id}:
     get:
       operationId: getLead

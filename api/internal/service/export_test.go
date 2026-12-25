@@ -34,8 +34,32 @@ func TestHarmless(t *testing.T) {
 		"Wahyu;=1+1;Rizal":  "Wahyu;'=1+1;Rizal",
 		"=1;-2;;@A1; +3":    "'=1;'-2;;'@A1;' +3",
 		`=HYPERLINK("a";1)`: `'=HYPERLINK("a";1)`,
+		`x;"=1+1;`:          `x;'"=1+1;`,
+		`"=1+1`:             `'"=1+1`,
+		"x;\u00a0=1+1":      "x;'\u00a0=1+1",
+		"\u200b=1+1":        "'\u200b=1+1",
+		"＝1+1":              "'＝1+1",
+		"Wahyu\n=1+1":       "Wahyu\n'=1+1",
+		"Wahyu\r\n=1+1":     "Wahyu\r\n'=1+1",
 	} {
 		assert.Equal(t, want, harmless(cell), "%q", cell)
+	}
+}
+
+// This is how Excel with Indonesian settings takes the file apart.
+func TestExportFileSplitAtSemicolons(t *testing.T) {
+	names := []string{`x;=1+1`, `x;"=cmd|' /C calc'!A0;`, `x;""=1+1`, `";=1+1`, "x;\u00a0\"=1+1"}
+	rows := make([]queries.GetLeadRow, len(names))
+	for i, name := range names {
+		rows[i] = queries.GetLeadRow{Lead: queries.Lead{ContactName: name}, SourceName: "Website"}
+	}
+	file, err := exportFile(rows, time.UTC)
+	require.NoError(t, err)
+	parts := strings.FieldsFunc(string(file), func(r rune) bool { return r == ';' || r == '\n' })
+	assert.Greater(t, len(parts), 2*len(names))
+	for _, part := range parts {
+		start := strings.TrimLeft(part, "\" \u00a0")
+		assert.False(t, strings.HasPrefix(start, "="), "%q", part)
 	}
 }
 
@@ -46,7 +70,7 @@ func TestExportFile(t *testing.T) {
 	require.NoError(t, err)
 	created := time.Date(2026, 2, 1, 17, 0, 0, 0, time.UTC)
 	contacted, value := created.Add(90*time.Minute), int64(1_275_000)
-	formula, phone := "=1+1", "+1"
+	formula, phone := "=1+1", "81312345678"
 	rows := []queries.GetLeadRow{
 		{
 			Lead: queries.Lead{
@@ -66,8 +90,8 @@ func TestExportFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, [][]string{
 		exportColumns,
-		{"'=1+1", "2026-02-02 00:00:00", "'=1+1", "'+1", "'=1+1", "'=1+1", "1275000", "contacted", "2026-02-02 01:30:00", ""},
+		{"'=1+1", "2026-02-02 00:00:00", "'=1+1", "0081312345678", "'=1+1", "'=1+1", "1275000", "contacted", "2026-02-02 01:30:00", ""},
 		// The reader makes one character of a line break in a cell.
-		{"", "2026-02-02 00:00:00", "Wahyu, \"Bengkel\"\n=1+1", "", "Website", "", "", "new", "", ""},
+		{"", "2026-02-02 00:00:00", "Wahyu, \"Bengkel\"\n'=1+1", "", "Website", "", "", "new", "", ""},
 	}, got)
 }
