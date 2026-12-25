@@ -31,7 +31,7 @@ type Options struct {
 	// OwnerPassword opens the accounts that can change things, ViewerPassword the
 	// read-only ones.
 	OwnerPassword, ViewerPassword string
-	// Replace deletes the demo organizations first, with everything in them.
+	// Replace deletes the demo organizations that are there, with everything in them.
 	Replace bool
 }
 
@@ -57,16 +57,37 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) ([]Account, erro
 		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_generic_plan"); err != nil {
 			return fmt.Errorf("set plan_cache_mode: %w", err)
 		}
-		for _, p := range profiles {
-			if opts.Replace {
-				if err := remove(ctx, tx, p); err != nil {
+		old := make([]uuid.UUID, len(profiles))
+		if opts.Replace {
+			// A second one waits here for the first.
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('corong seed -replace'))"); err != nil {
+				return fmt.Errorf("wait for another run: %w", err)
+			}
+			for i, p := range profiles {
+				var err error
+				if old[i], err = findDemo(ctx, tx, p); err != nil {
 					return fmt.Errorf("replace %s: %w", p.name, err)
 				}
 			}
+		}
+		for _, p := range profiles {
 			if err := addOrganization(ctx, tx, p, opts, loc, hashes); err != nil {
 				return fmt.Errorf("%s: %w", p.name, err)
 			}
 			accounts = append(accounts, Account{p.name, "owner", p.owner.email}, Account{p.name, "viewer", p.viewer.email})
+		}
+		if !opts.Replace {
+			return nil
+		}
+		for i, p := range profiles {
+			if err := removeLeads(ctx, tx, old[i]); err != nil {
+				return fmt.Errorf("replace %s: %w", p.name, err)
+			}
+		}
+		for i, p := range profiles {
+			if err := takeOver(ctx, tx, p, old[i]); err != nil {
+				return fmt.Errorf("replace %s: %w", p.name, err)
+			}
 		}
 		return nil
 	})
@@ -88,18 +109,24 @@ func addOrganization(ctx context.Context, tx pgx.Tx, p profile, opts Options, lo
 	q := queries.New(tx)
 	start := opts.Until.AddDate(0, 0, -historyDays)
 	org := domain.OrgID(uuid.New())
-	created, err := q.CreateOrganization(ctx, queries.CreateOrganizationParams{ID: org, Name: p.name, Slug: p.slug, CreatedAt: start})
+	slug, ownerAccount, viewerAccount := p.slug, p.owner, p.viewer
+	if opts.Replace {
+		slug = nextSlug + slug
+		ownerAccount.email = nextEmail + ownerAccount.email
+		viewerAccount.email = nextEmail + viewerAccount.email
+	}
+	created, err := q.CreateOrganization(ctx, queries.CreateOrganizationParams{ID: org, Name: p.name, Slug: slug, CreatedAt: start})
 	if err != nil {
 		return fmt.Errorf("create organization: %w", err)
 	}
 	if created == 0 {
 		return ErrAlreadySeeded
 	}
-	owner, err := addMember(ctx, q, org, p.owner, domain.RoleOwner, start, hashes.owner)
+	owner, err := addMember(ctx, q, org, ownerAccount, domain.RoleOwner, start, hashes.owner)
 	if err != nil {
 		return err
 	}
-	if _, err := addMember(ctx, q, org, p.viewer, domain.RoleViewer, start, hashes.viewer); err != nil {
+	if _, err := addMember(ctx, q, org, viewerAccount, domain.RoleViewer, start, hashes.viewer); err != nil {
 		return err
 	}
 
