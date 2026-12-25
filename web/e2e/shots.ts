@@ -24,7 +24,7 @@ const chart = (page: Page) => page.locator('.recharts-line-curve').first().waitF
 
 // Goes before the usual answers from now on.
 const refuse = (page: Page, path: string, status: number, headers: object, problem: object) =>
-  page.route(`**${path}`, (route) =>
+  page.route(`**${path}*`, (route) =>
     route.fulfill({
       status,
       headers: { 'Content-Type': 'application/problem+json', ...headers },
