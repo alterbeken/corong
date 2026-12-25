@@ -24,6 +24,8 @@ type LeadsConfig struct {
 	Secret auth.DataSecret
 	Now    func() time.Time
 	NewID  func() uuid.UUID
+	// MaxExportRows is how many leads one exported file may have.
+	MaxExportRows int
 }
 
 type Leads struct{ LeadsConfig }
@@ -56,34 +58,19 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 	if f.Limit == 0 {
 		f.Limit = defaultPageSize
 	}
-	if f.From != nil && f.To != nil && f.To.Before(*f.From) {
-		return LeadPage{}, domain.Invalid("to", "before_from", "must not be before from")
+	params, err := s.listParams(actor, f)
+	if err != nil {
+		return LeadPage{}, err
 	}
 	// One row more than asked for tells whether there is another page.
-	params := queries.ListLeadsNewestParams{
-		OrgID: actor.OrgID, SourceID: (*uuid.UUID)(f.SourceID), PartnerID: (*uuid.UUID)(f.PartnerID),
-		FromDate: f.From, ToDate: f.To, MaxRows: int32(f.Limit) + 1, //nolint:gosec // at most 100
-	}
-	if f.Stage != nil {
-		if !f.Stage.Valid() {
-			return LeadPage{}, unknownStage()
-		}
-		params.Stage = (*string)(f.Stage)
-	}
-	if search := strings.TrimSpace(f.Search); search != "" {
-		params.Search = &search
-		// Someone who gets numbers masked could otherwise try out the rest.
-		if phone, ok := domain.NormalizePhone(search); ok && actor.Role.Can(domain.PermPhonesRead) {
-			params.PhoneHash = s.Secret.PhoneHash(actor.OrgID, phone)
-		}
-	}
+	params.MaxRows = int32(f.Limit) + 1 //nolint:gosec // at most 100
 	after, err := readCursor(f.Cursor)
 	if err != nil {
 		return LeadPage{}, err
 	}
 	params.AfterCreatedAt, params.AfterID = after.at, after.id
 
-	rows, err := s.list(ctx, params, f.Oldest)
+	rows, err := listLeads(ctx, s.Store.Queries, params, f.Oldest)
 	if err != nil {
 		return LeadPage{}, fmt.Errorf("list leads: %w", err)
 	}
@@ -100,16 +87,41 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 	return page, nil
 }
 
-func (s *Leads) list(ctx context.Context, params queries.ListLeadsNewestParams, oldest bool) ([]queries.GetLeadRow, error) {
+// listParams checks the filter. It leaves out where the page starts and ends.
+func (s *Leads) listParams(actor domain.Actor, f LeadFilter) (queries.ListLeadsNewestParams, error) {
+	params := queries.ListLeadsNewestParams{
+		OrgID: actor.OrgID, SourceID: (*uuid.UUID)(f.SourceID), PartnerID: (*uuid.UUID)(f.PartnerID),
+		FromDate: f.From, ToDate: f.To,
+	}
+	if f.From != nil && f.To != nil && f.To.Before(*f.From) {
+		return params, domain.Invalid("to", "before_from", "must not be before from")
+	}
+	if f.Stage != nil {
+		if !f.Stage.Valid() {
+			return params, unknownStage()
+		}
+		params.Stage = (*string)(f.Stage)
+	}
+	if search := strings.TrimSpace(f.Search); search != "" {
+		params.Search = &search
+		// Someone who gets numbers masked could otherwise try out the rest.
+		if phone, ok := domain.NormalizePhone(search); ok && actor.Role.Can(domain.PermPhonesRead) {
+			params.PhoneHash = s.Secret.PhoneHash(actor.OrgID, phone)
+		}
+	}
+	return params, nil
+}
+
+func listLeads(ctx context.Context, q *queries.Queries, params queries.ListLeadsNewestParams, oldest bool) ([]queries.GetLeadRow, error) {
 	if oldest {
-		rows, err := s.Store.ListLeadsOldest(ctx, queries.ListLeadsOldestParams(params))
+		rows, err := q.ListLeadsOldest(ctx, queries.ListLeadsOldestParams(params))
 		leads := make([]queries.GetLeadRow, len(rows))
 		for i, row := range rows {
 			leads[i] = queries.GetLeadRow(row)
 		}
 		return leads, err
 	}
-	rows, err := s.Store.ListLeadsNewest(ctx, params)
+	rows, err := q.ListLeadsNewest(ctx, params)
 	leads := make([]queries.GetLeadRow, len(rows))
 	for i, row := range rows {
 		leads[i] = queries.GetLeadRow(row)

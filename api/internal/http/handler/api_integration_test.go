@@ -54,6 +54,8 @@ type testSettings struct {
 	rates   middleware.RateLimits
 	proxies middleware.Proxies
 
+	maxExportRows int
+
 	maxIngests int
 	maxHashes  int
 	hashWait   time.Duration
@@ -69,7 +71,9 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 	leads := service.LeadsConfig{Store: store, Secret: []byte(strings.Repeat("d", 32)), Now: clock, NewID: platform.NewID}
 	settings := testSettings{
 		imports: service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, MaxRunning: 2, MaxUploads: 8, Timeout: 50 * time.Second},
-		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000, Invite: 10_000},
+		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000, Invite: 10_000, Export: 10_000},
+
+		maxExportRows: 20_000,
 
 		maxIngests: 32,
 		maxHashes:  4,
@@ -79,6 +83,7 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 	for _, opt := range opts {
 		opt(&settings)
 	}
+	leads.MaxExportRows = settings.maxExportRows
 	authService := service.NewAuth(service.AuthConfig{
 		Store:  store,
 		Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),

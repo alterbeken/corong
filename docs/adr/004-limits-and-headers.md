@@ -19,6 +19,7 @@ browser should refuse what the app never asks for.
 | `POST /ingest/leads`        | API key            | 60      | `RATE_LIMIT_INGEST`  |
 | Sending an invite           | User, and IP address | 10    | `RATE_LIMIT_INVITE`  |
 | Getting an invite           | Recipient          | 5 an hour | none               |
+| Downloading leads as CSV    | User, all sessions | 5       | `RATE_LIMIT_EXPORT`  |
 | Everything else in `/api/v1`| User, all sessions | 300     | `RATE_LIMIT_USER`    |
 
 Each of them has a bucket that starts full and fills up again evenly, so after a

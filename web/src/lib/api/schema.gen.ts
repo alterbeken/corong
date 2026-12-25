@@ -515,6 +515,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/leads/export.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The list of leads as a CSV file
+         * @description The same leads as listLeads with the same filters, all in one file. Phone
+         *     numbers are masked for the viewer role here too. Times are in the timezone of
+         *     the organization. If more leads match than one file may have (EXPORT_MAX_ROWS),
+         *     the answer is a 422 with too_many_rows and no file.
+         *
+         *     The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
+         *     would run as a formula has an apostrophe in front.
+         *
+         *     Every export is written to the audit log, and one user can only make a few per
+         *     minute.
+         */
+        get: operations["exportLeads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/leads/{lead_id}": {
         parameters: {
             query?: never;
@@ -917,8 +946,9 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             /**
              * @description One of api_key.created, api_key.revoked, invite.accepted, invite.created,
-             *     invite.restored, invite.revoked, lead.deleted, member.removed,
-             *     member.role_changed and organization.updated. More may be added.
+             *     invite.restored, invite.revoked, lead.deleted, leads.exported,
+             *     member.removed, member.role_changed and organization.updated. More may be
+             *     added.
              * @example member.role_changed
              */
             action: string;
@@ -2581,6 +2611,47 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    exportLeads: {
+        parameters: {
+            query?: {
+                stage?: components["parameters"]["Stage"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description First day to include, in the organization's timezone. */
+                from?: components["parameters"]["FromDate"];
+                /** @description Last day to include, in the organization's timezone. */
+                to?: components["parameters"]["ToDate"];
+                /**
+                 * @description Part of a contact name or external ID, or a whole phone number. Viewers cannot
+                 *     search by phone number, because they only see part of it.
+                 */
+                q?: components["parameters"]["Search"];
+                /** @description By created_at. A minus sign means newest first, which is the default. */
+                sort?: components["parameters"]["LeadSort"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. Only the header if no lead matches. */
+            200: {
+                headers: {
+                    /** @description Always an attachment. */
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
         };

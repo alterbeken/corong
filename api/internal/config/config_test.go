@@ -44,7 +44,8 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, 8, cfg.ImportMaxUploads)
 	assert.Equal(t, 50*time.Second, cfg.ImportTimeout)
 	assert.Equal(t, 4, cfg.PasswordHashes)
-	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300, Invite: 10}, cfg.RateLimits)
+	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300, Invite: 10, Export: 5}, cfg.RateLimits)
+	assert.Equal(t, 20_000, cfg.ExportMaxRows)
 	assert.Equal(t, "http://localhost:5173", cfg.AppURL)
 	assert.Zero(t, cfg.Mail)
 	assert.Empty(t, cfg.TrustedProxies)
@@ -77,6 +78,8 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"CORS_ALLOWED_ORIGINS": "https://laporan.example, http://localhost:3000",
 
 		"RATE_LIMIT_INVITE": "5",
+		"RATE_LIMIT_EXPORT": "6",
+		"EXPORT_MAX_ROWS":   "7",
 		"APP_URL":           "https://corong.example",
 		"SMTP_ADDR":         "smtp.example:587",
 		"SMTP_USERNAME":     "corong",
@@ -94,7 +97,8 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, 6, cfg.ImportMaxUploads)
 	assert.Equal(t, 2*time.Minute, cfg.ImportTimeout)
 	assert.Equal(t, 7, cfg.PasswordHashes)
-	assert.Equal(t, RateLimits{SignIn: 1, Refresh: 2, Ingest: 3, User: 4, Invite: 5}, cfg.RateLimits)
+	assert.Equal(t, RateLimits{SignIn: 1, Refresh: 2, Ingest: 3, User: 4, Invite: 5, Export: 6}, cfg.RateLimits)
+	assert.Equal(t, 7, cfg.ExportMaxRows)
 	assert.Equal(t, "https://corong.example", cfg.AppURL)
 	assert.Equal(t, Mail{
 		Addr: "smtp.example:587", Username: "corong", Password: "rahasia",
@@ -151,6 +155,8 @@ func TestLoadRejects(t *testing.T) {
 		{"origin with an empty port", "CORS_ALLOWED_ORIGINS", "https://laporan.example:", "is not an origin"},
 		{"every subdomain", "CORS_ALLOWED_ORIGINS", "https://*.laporan.example", "is not an origin"},
 		{"no invites", "RATE_LIMIT_INVITE", "0", "RATE_LIMIT_INVITE: must be a whole number above 0"},
+		{"no exports", "RATE_LIMIT_EXPORT", "0", "RATE_LIMIT_EXPORT: must be a whole number above 0"},
+		{"endless export", "EXPORT_MAX_ROWS", "1000001", "EXPORT_MAX_ROWS: must be at most 1000000"},
 		{"app url with a slash", "APP_URL", "https://corong.example/", "APP_URL:"},
 		{"mail server without a port", "SMTP_ADDR", "smtp.example", "SMTP_ADDR: must be host:port"},
 		{"mail server without a host", "SMTP_ADDR", ":587", "SMTP_ADDR: must be host:port"},

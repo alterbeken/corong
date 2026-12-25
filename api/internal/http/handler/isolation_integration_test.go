@@ -42,6 +42,17 @@ type tenantRequest struct {
 	// lead may be in it, and leads says how many there are.
 	foreign int
 	leads   func(answer map[string]any) float64
+	// The answer is a CSV file instead, with a line for each lead. The audit log of
+	// the caller says so, even if there are none.
+	lines bool
+}
+
+func (r tenantRequest) leadsIn(t *testing.T, rec *httptest.ResponseRecorder) float64 {
+	t.Helper()
+	if r.lines {
+		return float64(len(csvRows(t, rec)) - 1)
+	}
+	return r.leads(decode(t, rec))
 }
 
 // tenantRequests has every tenant operation that takes an ID, a body or an API
@@ -75,6 +86,12 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 		return tenantRequest{
 			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
 			leads: func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
+		}
+	},
+	"ExportLeads": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
+			lines: true,
 		}
 	},
 	"CreateLead": func(own fixtures) tenantRequest {
@@ -305,15 +322,22 @@ func (a *testAPI) checkIsolation(t *testing.T, tenants []tenant, method, path st
 				ownBefore := a.tenantRows(own.id)
 				rec := a.sendAs(t, own, other, method, path, mixed)
 				require.Equal(t, mixed.foreign, rec.Code, rec.Body)
-				assert.Equal(t, ownBefore, a.tenantRows(own.id), "rows of the caller's organization changed")
+				ownAfter := a.tenantRows(own.id)
+				if mixed.lines {
+					added := slices.DeleteFunc(slices.Clone(ownAfter), func(row string) bool { return slices.Contains(ownBefore, row) })
+					require.Len(t, added, 1)
+					assert.Contains(t, added[0], "leads.exported")
+					ownAfter = slices.DeleteFunc(ownAfter, func(row string) bool { return row == added[0] })
+				}
+				assert.Equal(t, ownBefore, ownAfter, "rows of the caller's organization changed")
 				if mixed.foreign == http.StatusOK {
-					assert.Zero(t, mixed.leads(decode(t, rec)))
+					assert.Zero(t, mixed.leadsIn(t, rec))
 				}
 
 				control := a.send(method, path, theirs, other.access)
 				assert.Less(t, control.Code, 300, "the ID has to work for its own organization: %s", control.Body)
 				if mixed.foreign == http.StatusOK {
-					assert.Positive(t, mixed.leads(decode(t, control)), "the ID has to match something for its own organization")
+					assert.Positive(t, mixed.leadsIn(t, control), "the ID has to match something for its own organization")
 				}
 			})
 		}
