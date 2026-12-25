@@ -33,7 +33,7 @@ for what comes after a semicolon. The apostrophe is visible in some programs and
 in the text if the file is imported again. I prefer that to a formula.
 
 **An import can read the file.** Columns that both know have the same name, and times
-are written the way an import reads them, in the timezone of the organization. The Phone
+are written the way an import reads them, in the timezone of the organization. Phone
 numbers from other countries start with 00, or an import would take a Japanese one for
 an Indonesian one. The stage does not come along: an import wants to know when each one
 was reached, and the file only has the last one. The file starts with a byte order mark,
