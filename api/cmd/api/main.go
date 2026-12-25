@@ -90,7 +90,8 @@ func run() error {
 		Limits:    limits,
 		Origins:   cfg.AllowedOrigins,
 
-		MaxIngests: cfg.IngestMaxRunning,
+		MaxIngests:  cfg.IngestMaxRunning,
+		ProxySecret: cfg.ProxySecret,
 	})
 	if err != nil {
 		return err

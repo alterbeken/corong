@@ -57,7 +57,10 @@ type Config struct {
 	PasswordHashes   int
 	RateLimits       RateLimits
 	TrustedProxies   []netip.Prefix
-	AllowedOrigins   []string
+	// ProxySecret is what the only proxy that may use the API sends along. Empty if
+	// the API is not reachable from outside anyway.
+	ProxySecret    []byte
+	AllowedOrigins []string
 	// RegistrationClosed leaves invites as the only way to get an account.
 	RegistrationClosed bool
 	// AppURL is where people open the web app, without a slash at the end.
@@ -180,6 +183,16 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q trusts everyone", entry))
 		}
 		cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+	}
+
+	if get("PROXY_SECRET", "") != "" {
+		cfg.ProxySecret = secret("PROXY_SECRET")
+		if value := string(cfg.ProxySecret); value == string(cfg.JWTSecret) || value == string(cfg.DataSecret) {
+			problems = append(problems, "PROXY_SECRET: must not be the same as JWT_SECRET or DATA_SECRET")
+		}
+		if len(cfg.TrustedProxies) > 0 {
+			problems = append(problems, "PROXY_SECRET and TRUSTED_PROXIES: set only one, both say who may name the client")
+		}
 	}
 
 	for _, origin := range list(get("CORS_ALLOWED_ORIGINS", "")) {
