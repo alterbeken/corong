@@ -65,7 +65,7 @@ const id = {
   'export.what': 'Semua prospek yang cocok dengan filter di atas, bukan hanya yang tampil.',
   'export.done': 'Berkas {filename} sudah diunduh.',
   'export.tooMany':
-    'Prospeknya terlalu banyak untuk satu berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh satu per satu.',
+    'Prospeknya terlalu banyak untuk satu berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh tiap bagiannya.',
   'filter.label': 'Filter prospek',
   'filter.search': 'Cari',
   'filter.searchHint': 'Nama, kode, atau nomor telepon lengkap.',

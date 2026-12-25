@@ -89,6 +89,53 @@ describe('downloading the leads', () => {
     expect(screen.getByRole('button', { name: t('export.action') })).toBeEnabled()
   })
 
+  it('does not save a file for filters that are gone', async () => {
+    let arrive = () => undefined as unknown
+    const held = new Promise((resolve) => {
+      arrive = () => {
+        resolve(undefined)
+      }
+    })
+    server.use(
+      answerWith(async () => {
+        await held
+        return new HttpResponse('nama\r\n', { headers: { 'Content-Type': 'text/csv' } })
+      }),
+    )
+    renderApp('/prospek?stage=won')
+    await download()
+    expect(await screen.findByRole('button', { name: t('export.busy') })).toBeInTheDocument()
+    await waitFor(() => {
+      expect(asked).toEqual(['?stage=won'])
+    })
+
+    fireEvent.change(screen.getByLabelText(t('leads.stage')), { target: { value: 'new' } })
+    expect(await screen.findByRole('button', { name: t('export.action') })).toBeInTheDocument()
+    arrive()
+    // The next one goes through, so the first had its chance.
+    server.use(answerWith(() => new HttpResponse('baru\r\n')))
+    await download()
+    expect(
+      await screen.findByText(t('export.done', { filename: 'prospek.csv' })),
+    ).toBeInTheDocument()
+    expect(saveAs).toHaveBeenCalledOnce()
+    expect(await vi.mocked(saveAs).mock.calls[0]?.[0].text()).toBe('baru\r\n')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('works although the list could not be loaded', async () => {
+    server.use(
+      http.get(leadsUrl, () => problem(429)),
+      answerWith(() => new HttpResponse('nama\r\n')),
+    )
+    renderApp('/prospek')
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: t('export.action') }))
+    expect(
+      await screen.findByText(t('export.done', { filename: 'prospek.csv' })),
+    ).toBeInTheDocument()
+  })
+
   it('is not offered for a list without leads', async () => {
     server.use(http.get(leadsUrl, () => HttpResponse.json({ items: [], next_cursor: null })))
     renderApp('/prospek')
