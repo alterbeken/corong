@@ -39,7 +39,8 @@ import holds a database connection until it is done, so two may run at a time in
 one API process and the next one gets a 503 with `Retry-After`. The limit is for
 all organizations together, because they share the connections. The price is that
 one organization can use both places. A place is taken only once the file has
-arrived, so a slow upload does not block others.
+arrived, so a slow upload does not block a running import. Uploads have places of
+their own, see [004](004-limits-and-headers.md).
 
 **Ingestion is all or nothing and safe to repeat.** A batch has up to 500 leads.
 The `Idempotency-Key` is stored in the same transaction as the leads, so a retry
@@ -69,5 +70,5 @@ asks for it, and only for leads added after that.
 - Every connection plans its queries anew (`plan_cache_mode`), because the plan
   Postgres caches for lists with optional filters was up to a few thousand times
   slower. That costs about a millisecond per query.
-- There is no rate limit on ingestion yet, and stored idempotency
-  keys are never removed.
+- Stored idempotency keys are never removed. All API keys of an organization
+  share them, so two senders that pick the same key get in each other's way.

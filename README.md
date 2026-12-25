@@ -30,8 +30,9 @@ How sessions and tenant isolation work is in
 leads get in and why their history is kept as events in
 [docs/adr/003-leads-and-ingestion.md](docs/adr/003-leads-and-ingestion.md), what
 the numbers in the reports mean in [docs/analytics.md](docs/analytics.md), how fast
-the reports are in [docs/performance.md](docs/performance.md), and who may do what in
-[docs/authz.md](docs/authz.md).
+the reports are in [docs/performance.md](docs/performance.md), who may do what in
+[docs/authz.md](docs/authz.md), and which limits and browser headers there are in
+[docs/adr/004-limits-and-headers.md](docs/adr/004-limits-and-headers.md).
 
 ## Running it
 
@@ -57,7 +58,7 @@ make test-integration   # Go tests that start their own Postgres in Docker
 make lint               # golangci-lint, ESLint, tsc, Prettier
 make gen                # query code, Go server and TS client (sqlc runs in Docker)
 make shots              # page screenshots at 375, 768 and 1440 px, in web/.shots
-make e2e                # browser tests, also for accessibility, against a running stack (make dev)
+make e2e                # browser tests, also for accessibility and the CSP, against the production build
 make lighthouse         # Lighthouse scores of a production build, see docs/performance.md
 make build              # api/bin/api and web/dist
 make seed               # the demo data alone; SEEDFLAGS=-scale=large for 1,000,000 leads
