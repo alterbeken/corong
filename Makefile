@@ -115,11 +115,20 @@ shots: ## Save screenshots of the web pages at three widths to web/.shots
 	cd web && npx playwright install --only-shell chromium
 	cd web && npm run shots
 
-# Adds an organization of its own to the database behind the stack.
+# The production build with a database in memory, on http://localhost:8088.
+E2E_STACK        := docker compose -f docker-compose.e2e.yml
+E2E_DATABASE_URL := postgres://corong:corong@localhost:55433/corong?sslmode=disable
+
 .PHONY: e2e
-e2e: ## Run the browser tests against a running stack (make dev, or E2E_BASE_URL)
+e2e: ## Run the browser tests against the production build, in a stack of their own
 	cd web && npx playwright install --only-shell chromium
-	cd web && npm run e2e
+	$(MAKE) e2e-up
+	cd web && npm run e2e; status=$$?; cd .. && $(E2E_STACK) down; exit $$status
+
+.PHONY: e2e-up
+e2e-up: ## Build and start the stack of the browser tests, and leave it running
+	$(E2E_STACK) up --build --detach --wait
+	$(MAKE) migrate DATABASE_URL='$(E2E_DATABASE_URL)'
 
 # Takes about ten minutes. Not in CI: a shared machine gives a different score every time.
 .PHONY: lighthouse
