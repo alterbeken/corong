@@ -1,0 +1,55 @@
+# The production images behind Caddy, for the browser tests: make e2e. The dev
+# server cannot stand in for them, because it needs inline scripts and so runs
+# without a Content-Security-Policy. The database lives in memory.
+name: corong-e2e
+
+services:
+  db:
+    image: postgres:18.7-trixie
+    environment:
+      POSTGRES_USER: corong
+      POSTGRES_PASSWORD: corong
+      POSTGRES_DB: corong
+    ports:
+      - 127.0.0.1:55433:5432
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      # Over TCP, see docker-compose.yml.
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, corong, -d, corong]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  api:
+    build:
+      context: api
+      target: runtime
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgres://corong:corong@db:5432/corong?sslmode=disable
+      JWT_SECRET: local-stack-only-local-stack-only-0000
+      DATA_SECRET: local-stack-only-local-stack-only-1111
+      # The networks Docker makes. Caddy is in one of them.
+      TRUSTED_PROXIES: 172.16.0.0/12,192.168.0.0/16
+      # Enough for all tests, which come from one address. e2e/limits.spec.ts uses
+      # up what is left.
+      RATE_LIMIT_SIGN_IN: 60
+      RATE_LIMIT_REFRESH: 600
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: web
+      target: runtime
+    ports:
+      - 127.0.0.1:8088:8080
+    depends_on:
+      - api
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/]
+      interval: 1s
+      timeout: 3s
+      retries: 60
