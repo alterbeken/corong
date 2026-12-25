@@ -204,7 +204,7 @@ measure again.
 
 ## How fast the pages are
 
-Lighthouse 13.9.1, performance and accessibility, on 24 December 2026. Three runs per
+Lighthouse 13.9.1, performance and accessibility, on 25 December 2026. Three runs per
 page with the last 30 days of Biliar 88 from `make seed`, signed in. The score is the
 median, with the three runs in brackets. The other columns are medians too.
 
@@ -212,40 +212,49 @@ The phone is simulated: a slow 4G connection and a CPU four times slower than th
 laptop, which has a Pentium Gold 7505 and 8 GB of memory. The browser, the web server, the
 API and Postgres all ran on it.
 
+Each cell is before → after two changes: the code of the chart loads once the chart is
+almost on the screen, and the answer to a refresh says who is signed in, so the page does
+not ask for that separately. Before is the web app of commit 3f922ba. Both had the same,
+new API and the same data.
+
 Phone:
 
-| Page | Performance | Accessibility | FCP | LCP | TBT | CLS | Transferred |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Overview | 74 (82, 71, 74) | 100 | 0.8 s | 3.3 s | 808 ms | 0.012 | 375 kB |
-| Funnel, first time | 66 (51, 66, 93) | 100 | 0.8 s | 3.6 s | 1279 ms | 0.012 | 248 kB |
-| Funnel, again | 94 (94, 95, 93) | 100 | 0.8 s | 3.0 s | 110 ms | 0.012 | 248 kB |
-| Speed | 93 (94, 93, 92) | 100 | 0.8 s | 3.0 s | 145 ms | 0.006 | 250 kB |
-| Comparison | 91 (90, 92, 91) | 100 | 0.8 s | 3.2 s | 186 ms | 0.012 | 261 kB |
-| Timing | 94 (93, 94, 95) | 100 | 0.8 s | 2.9 s | 101 ms | 0.014 | 251 kB |
-| Cohorts | 94 (94, 94, 93) | 100 | 0.8 s | 2.9 s | 134 ms | 0.016 | 250 kB |
+| Page | Performance | LCP | TBT | CLS | Transferred |
+| --- | --- | --- | --- | --- | --- |
+| Overview | 75 (68, 75, 78) → 91 (91, 92, 90) | 3.4 s → 3.1 s | 790 ms → 201 ms | 0.012 | 387 kB → 267 kB |
+| Funnel | 89 (88, 93, 89) → 93 (90, 95, 93) | 3.1 s → 2.9 s | 239 ms → 169 ms | 0.012 | 257 kB |
+| Speed | 92 (89, 92, 92) → 92 (92, 93, 92) | 3.1 s | 172 ms → 136 ms | 0.006 | 260 kB |
+| Comparison | 93 (92, 93, 94) → 94 (92, 94, 94) | 3.0 s | 158 ms → 112 ms | 0.012 | 270 kB → 269 kB |
+| Timing | 93 (94, 93, 93) → 94 (94, 93, 94) | 2.9 s → 3.0 s | 123 ms → 117 ms | 0.014 | 261 kB → 260 kB |
+| Cohorts | 93 (94, 93, 91) → 94 (94, 91, 94) | 3.1 s → 2.9 s | 148 ms → 146 ms | 0.005 → 0.012 | 259 kB |
 
 Desktop:
 
-| Page | Performance | Accessibility | FCP | LCP | TBT | CLS | Transferred |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Overview | 97 (95, 98, 97) | 100 | 0.3 s | 1.2 s | 40 ms | 0.015 | 375 kB |
-| Funnel, first time | 99 (99, 99, 100) | 100 | 0.3 s | 0.8 s | 0 ms | 0.007 | 248 kB |
-| Funnel, again | 100 (100, 100, 100) | 100 | 0.2 s | 0.8 s | 0 ms | 0.007 | 248 kB |
-| Speed | 99 (100, 99, 99) | 100 | 0.3 s | 0.9 s | 0 ms | 0.007 | 250 kB |
-| Comparison | 100 (100, 100, 100) | 100 | 0.3 s | 0.8 s | 0 ms | 0.011 | 261 kB |
-| Timing | 98 (98, 90, 99) | 100 | 0.3 s | 1.1 s | 0 ms | 0.008 | 251 kB |
-| Cohorts | 100 (100, 99, 100) | 100 | 0.2 s | 0.8 s | 0 ms | 0.014 | 250 kB |
+| Page | Performance | LCP | TBT | CLS | Transferred |
+| --- | --- | --- | --- | --- | --- |
+| Overview | 98 (98, 98, 98) → 99 (98, 99, 99) | 1.1 s → 0.9 s | 20 ms → 21 ms | 0.013 | 387 kB |
+| Funnel | 100 (100, 99, 100) → 100 (99, 100, 100) | 0.8 s | 0 ms → 5 ms | 0.007 | 257 kB |
+| Speed | 100 (100, 100, 100) → 100 (100, 99, 100) | 0.8 s | 0 ms → 2 ms | 0.007 | 260 kB |
+| Comparison | 100 (100, 100, 100) | 0.7 s | 0 ms | 0.011 | 270 kB → 269 kB |
+| Timing | 100 (100, 99, 100) → 100 (100, 100, 100) | 0.8 s | 0 ms | 0.008 | 261 kB → 260 kB |
+| Cohorts | 100 (99, 100, 100) → 100 (100, 100, 100) | 0.8 s | 0 ms | 0.007 | 259 kB |
 
-- The funnel was measured among the first pages, right after I had built the image. I
-  think the laptop was still busy, and measured it again later.
-- The overview is the slow one on a phone. It is the only page with the chart library, and
-  the browser is blocked for 0.8 seconds. I did not look into where exactly.
-- Asking for the chart library before the page has its numbers made it worse: LCP 4.0
-  and 4.1 s in two rounds against 3.3 s in one without. So it is asked for with the numbers.
-- All pages wait for the session, then for the user, whose timezone sets the dates, and
-  only then ask for their reports. One request less would need a change in the API.
-- 100 for accessibility only means that the automatic checks found nothing. I did not try
-  a real screen reader or a real phone.
+- Accessibility is 100 everywhere, before and after. That only means that the automatic
+  checks found nothing. I did not try a real screen reader or a real phone. FCP is 0.8 or
+  0.9 s on the phone and 0.2 or 0.3 s on the desktop for all of them.
+- **The overview on a phone gained the most.** Nothing scrolls while Lighthouse measures,
+  so the chart library is not loaded at all. That work is not gone, it comes when someone
+  scrolls down to the chart. A second round of the new version gave 90 (90, 92, 90) and
+  208 ms, so this is more than noise.
+- On a desktop the chart is close enough to the first screen to load at once, as before.
+- **One request less can hardly be seen here.** The other pages only have that change, and
+  they moved by as much as two runs of the same version differ. The browser does ask one
+  time less before its reports, I looked at the requests. The gain is one round trip, so
+  it depends on how far away the API is, and here it was on the same laptop.
+- The laptop ran out of memory halfway. The old pages, except the overview, were measured
+  after that, with the API in a container instead of directly on the laptop.
+- Asking for the chart library before the page has its numbers made it worse when I tried
+  that on 24 December: LCP 4.0 and 4.1 s in two rounds against 3.3 s in one without.
 
 To repeat it, with the API and the demo data running on port 8081:
 
