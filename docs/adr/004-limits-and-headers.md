@@ -24,9 +24,15 @@ quiet minute the whole number is available at once, and up to twice as many fit
 into the first minute. Beyond it the answer is a 429 with `Retry-After`, and the
 web app says how many seconds are left. Refreshing has a looser limit because
 every loaded page needs one, a whole office can share an address, and nobody can
-guess a refresh token. The count comes before the body is read. A new public
+guess a refresh token. The count comes before the body is looked at. A new public
 operation gets the strict limit unless the code says otherwise. An IPv6 address
-counts as its /64, because that is the least a customer gets.
+counts as its /64, because a single customer can use all of one.
+
+**Pages of other sites are refused before anything is counted.** Browsers let
+every page send an empty `POST` without asking first, and ten of them would have
+used up the sign-ins of the visitor's address. Now they get a 403, by
+`Sec-Fetch-Site` or the `Origin` header. Clients that are not browsers send
+neither and are not affected.
 
 **The buckets are in the memory of the process.** That needs no other service,
 and I run one instance. The price:
@@ -43,9 +49,10 @@ lists them, and by default there are none. The API reads the header from its end
 and stops at the first address that is not a trusted proxy, because whatever
 comes before that was sent by the client. Caddy replaces the header with the one
 address it believes in. If a load balancer stands in front of Caddy, its
-addresses go into `CADDY_TRUSTED_PROXIES`. A deployment that forgets these
-settings is safe but strict: all visitors share one limit. The API then writes a
-warning, once.
+addresses go into `CADDY_TRUSTED_PROXIES`. A deployment that forgets one
+of these settings is safe but strict: all visitors share one limit. The API writes
+a warning, once, if `TRUSTED_PROXIES` is what is missing. It cannot tell when
+`CADDY_TRUSTED_PROXIES` is.
 
 **At most four passwords are hashed at a time** (`PASSWORD_HASHES`). Each hash
 takes 19 MiB and a processor core. A limit per address does not help against
@@ -55,14 +62,21 @@ gets a 503 with `Retry-After`.
 **Uploads and imports have places.** Eight files may be on their way
 (`IMPORT_MAX_UPLOADS`), because each can take up 10 MB of memory, and two imports
 may run (`IMPORT_MAX_RUNNING`). One organization gets at most half of the places
-for uploads, since a slow upload can hold one for 30 seconds. An upload without a
-place is read to its end and thrown away before the 503: browsers report a lost
-connection if the answer comes while they are still sending. An import that takes
+for uploads, since a slow upload can hold one for 30 seconds. Whenever a browser
+is refused, with a 401, a 429 or this 503, the rest of its body is read and thrown
+away first: browsers report a lost connection if the answer comes while they are
+still sending. An import that takes
 longer than `IMPORT_TIMEOUT` gets a 422 with `took_too_long`, not a 503, because
 the same file would most likely take as long again.
 
-**For ingestion the API key comes first, then the limit, the body and the
-signature.** A stranger cannot make the API read a megabyte. An empty
+**Only ingestion and imports take large bodies.** Everywhere else 64 KiB is the
+limit, or one user could make the API hold several hundred megabytes with
+requests that never end.
+
+**For ingestion the API key comes first, then the limit, a place, the body and
+the signature.** A stranger cannot make the API read a megabyte. 32 requests may
+run at once (`INGEST_MAX_RUNNING`), again at most half of them for one
+organization, and one more gets a 503. An empty
 `X-Corong-Signature` counts as a wrong one, so a sender whose signing broke finds
 out.
 
@@ -83,6 +97,16 @@ cookies, so it cannot refresh or end a session.
 - The limit for sign-ins does not see one account being tried from many
   addresses. Locking the account would let anyone lock out its owner. The 10
   character minimum and the list of common passwords have to hold there.
+- If the time of an import runs out in the very moment it is being committed, the
+  answer says that nothing was saved although it may have been. Sending the same
+  file again then gives a 409, because a file is only imported once.
+- An upload has 30 seconds. Above that it gets the same `took_too_long`, but the
+  browser may show a lost connection instead, since it is still sending.
+- An organization can make many API keys and each has a limit of its own. The
+  places are what bounds the load then.
+- Providers give some customers a /56 or /48, which is hundreds or thousands of
+  /64. Such a customer gets that many times the sign-ins. The limit for hashing
+  holds, but others may see the 503 meanwhile.
 - Requests with a wrong API key or an invalid access token are not counted. They
   cost at most one indexed query.
 - Everyone behind one address shares its limit. An office where more than ten
