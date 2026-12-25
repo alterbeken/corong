@@ -128,12 +128,32 @@ func TestLimitsForUsers(t *testing.T) {
 	limits := NewLimits(RateLimits{SignIn: 1, Refresh: 1, Ingest: 1, User: 4, Invite: 2}, nil, newTestClock().read, slog.New(slog.DiscardHandler))
 	sari, budi := domain.UserID(uuid.New()), domain.UserID(uuid.New())
 
-	require.NoError(t, limits.takeUser(invite, sari))
-	require.NoError(t, limits.takeUser(invite, sari))
-	assert.Error(t, limits.takeUser(invite, sari))
-	assert.NoError(t, limits.takeUser(invite, budi), "someone else")
-	assert.NoError(t, limits.takeUser("GET /api/v1/org/invites", sari), "looking is not inviting")
-	assert.Error(t, limits.takeUser("GET /api/v1/org/invites", sari), "invites count as requests too")
+	from := func(address string) *http.Request {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+		r.RemoteAddr = address + ":40000"
+		return r
+	}
+	home, office := from("203.0.113.9"), from("203.0.113.10")
+
+	require.NoError(t, limits.takeUser(invite, sari, home))
+	require.NoError(t, limits.takeUser(invite, sari, home))
+	assert.Error(t, limits.takeUser(invite, sari, office), "the same user from elsewhere")
+	assert.Error(t, limits.takeUser(invite, budi, home), "another account at the same address")
+	assert.NoError(t, limits.takeUser(invite, budi, office), "someone else")
+	assert.NoError(t, limits.takeUser("GET /api/v1/org/invites", sari, home), "looking is not inviting")
+	assert.Error(t, limits.takeUser("GET /api/v1/org/invites", sari, home), "invites count as requests too")
+}
+
+func TestLimitForRecipients(t *testing.T) {
+	clock := newTestClock()
+	limits := NewLimits(RateLimits{}, nil, clock.read, slog.New(slog.DiscardHandler))
+	for range invitesPerRecipient {
+		require.NoError(t, limits.TakeRecipient("dewi@renovasirapi.id"))
+	}
+	var limited *domain.RateLimitError
+	require.ErrorAs(t, limits.TakeRecipient("Dewi@RenovasiRapi.id"), &limited)
+	assert.Equal(t, 12*time.Minute, limited.Wait)
+	assert.NoError(t, limits.TakeRecipient("budi@renovasirapi.id"))
 }
 
 func TestLimiterOfOne(t *testing.T) {

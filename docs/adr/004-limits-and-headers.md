@@ -17,10 +17,11 @@ browser should refuse what the app never asks for.
 | Sign-in, registration and accepting an invite | IP address | 10 | `RATE_LIMIT_SIGN_IN` |
 | Refresh and sign-out        | IP address         | 120     | `RATE_LIMIT_REFRESH` |
 | `POST /ingest/leads`        | API key            | 60      | `RATE_LIMIT_INGEST`  |
-| Sending an invite           | User               | 10      | `RATE_LIMIT_INVITE`  |
+| Sending an invite           | User, and IP address | 10    | `RATE_LIMIT_INVITE`  |
+| Getting an invite           | Recipient          | 5 an hour | none               |
 | Everything else in `/api/v1`| User, all sessions | 300     | `RATE_LIMIT_USER`    |
 
-Each sender has a bucket that starts full and fills up again evenly, so after a
+Each of them has a bucket that starts full and fills up again evenly, so after a
 quiet minute the whole number is available at once, and up to twice as many fit
 into the first minute. Beyond it the answer is a 429 with `Retry-After`, and the
 web app says how many seconds are left. Refreshing has a looser limit because

@@ -47,8 +47,12 @@ func (s *Organizations) SetRole(ctx context.Context, actor domain.Actor, id doma
 		}
 		from := member.Role
 		member.Role = role
-		return audit(ctx, q, actor, s.NewID(), s.Now(), "member.role_changed", "member", uuid.UUID(id),
+		err = audit(ctx, q, actor, s.NewID(), s.Now(), "member.role_changed", "member", uuid.UUID(id),
 			map[string]any{"from": from, "to": role})
+		if err != nil {
+			return err
+		}
+		return dropOrphanedInvites(ctx, q, actor, s.NewID, s.Now())
 	})
 	return member, err
 }
@@ -70,8 +74,12 @@ func (s *Organizations) Remove(ctx context.Context, actor domain.Actor, id domai
 		if err := keepAnOwner(ctx, q, actor.OrgID); err != nil {
 			return err
 		}
-		return audit(ctx, q, actor, s.NewID(), s.Now(), "member.removed", "member", uuid.UUID(id),
+		err = audit(ctx, q, actor, s.NewID(), s.Now(), "member.removed", "member", uuid.UUID(id),
 			map[string]any{"role": member.Role})
+		if err != nil {
+			return err
+		}
+		return dropOrphanedInvites(ctx, q, actor, s.NewID, s.Now())
 	})
 }
 
@@ -95,8 +103,8 @@ func lockMember(ctx context.Context, q *queries.Queries, actor domain.Actor, id 
 	return member, nil
 }
 
-// lockMembers makes changes to members and invites of one organization take
-// turns. It returns the role the actor has now: the one from the start of the
+// lockMembers makes changes to members, invites and API keys of one organization
+// take turns. It returns the role the actor has now: the one from the start of the
 // request may have been taken away while this one waited.
 func lockMembers(ctx context.Context, q *queries.Queries, actor domain.Actor) (domain.Role, error) {
 	if _, err := q.LockOrganization(ctx, actor.OrgID); err != nil {

@@ -143,8 +143,10 @@ export interface paths {
         /**
          * Continue in another organization
          * @description Starts a session in another organization of the signed-in user and revokes
-         *     the current one. The new session ends when the old one would have. An
-         *     organization the user does not belong to gives a 404.
+         *     the current one. The new session ends when the old one would have. Needs the
+         *     refresh cookie of the current session besides the access token, and gives a
+         *     401 without it. An organization the user does not belong to gives a 404, the
+         *     current one a 422.
          */
         post: operations["switchOrganization"];
         delete?: never;
@@ -168,6 +170,9 @@ export interface paths {
          *     invite is for their email. Without one, display_name and password create an
          *     account for the invited email, and a password alone signs in to the account
          *     that has it.
+         *
+         *     A signed-in user needs the refresh cookie of their session too, and gets a 401
+         *     without it.
          *
          *     The answer is a session in the new organization, and the session the browser
          *     had before is revoked. An unknown, expired, used or revoked token gives a
@@ -269,8 +274,9 @@ export interface paths {
         /**
          * Remove someone from the organization
          * @description Needs the admin or owner role, and the owner role to remove an owner. Ends
-         *     their sessions here at once. The account stays, with its other organizations.
-         *     The last owner cannot be removed, that gives a 409.
+         *     their sessions here at once and revokes the open invites they sent. The account
+         *     stays, with its other organizations. The last owner cannot be removed, that
+         *     gives a 409.
          */
         delete: operations["removeMember"];
         options?: never;
@@ -279,7 +285,8 @@ export interface paths {
          * Change the role of a member
          * @description Needs the admin or owner role, and the owner role to make someone an owner or
          *     to change one. Applies from their next request on. The last owner cannot get
-         *     another role, that gives a 409.
+         *     another role, that gives a 409. Open invites that the member could not send
+         *     with the new role are revoked.
          */
         patch: operations["updateMember"];
         trace?: never;
@@ -301,10 +308,11 @@ export interface paths {
          * Invite someone by email
          * @description Needs the admin or owner role, and the owner role to invite an owner. Sends a
          *     link that works once, for 7 days. The link is only in the email. Inviting the
-         *     same address again replaces the earlier invite.
+         *     same address again replaces the earlier invite. One address gets at most 5 an
+         *     hour, from all organizations together.
          *
          *     A 503 without Retry-After means that the mail server did not take the
-         *     message. There is no invite then.
+         *     message. There is no new invite then, and an earlier one stays valid.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -908,8 +916,8 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             /**
              * @description One of api_key.created, api_key.revoked, invite.accepted, invite.created,
-             *     invite.revoked, lead.deleted, member.removed, member.role_changed and
-             *     organization.updated. More may be added.
+             *     invite.restored, invite.revoked, lead.deleted, member.removed,
+             *     member.role_changed and organization.updated. More may be added.
              * @example member.role_changed
              */
             action: string;

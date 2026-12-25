@@ -139,7 +139,7 @@ func (g Guard) admitSession(route string, r *http.Request, token string) (contex
 	if err != nil {
 		return nil, err
 	}
-	if err := g.Limits.takeUser(route, actor.UserID); err != nil {
+	if err := g.Limits.takeUser(route, actor.UserID, r); err != nil {
 		return nil, err
 	}
 	// The web app checks this before it sends anything. Here it also stops a

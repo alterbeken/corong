@@ -190,8 +190,8 @@ func bucketsWithValue(current map[string]any) float64 {
 }
 
 type tenant struct {
+	signIn
 	id, slug string
-	access   string
 }
 
 // fixtures are fresh rows of one organization. Some operations use them up.
@@ -449,7 +449,7 @@ func twoTenants(a *testAPI) []tenant {
 	require.NoError(a.t, err)
 	second := a.signedIn(a.login("sari@renovasirapi.id", testPassword))
 
-	tenants := []tenant{{slug: "renovasi-rapi", access: first.access}, {slug: "biliar-88", access: second.access}}
+	tenants := []tenant{{slug: "renovasi-rapi", signIn: first}, {slug: "biliar-88", signIn: second}}
 	for i := range tenants {
 		require.NoError(a.t, a.pool.QueryRow(ctx,
 			"SELECT id::text FROM organizations WHERE slug = $1", tenants[i].slug).Scan(&tenants[i].id))

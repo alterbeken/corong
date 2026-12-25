@@ -27,6 +27,8 @@ type fakeMailServer struct {
 	tls *tls.Config
 	// Answers that differ from the usual ones, by command.
 	answers map[string]string
+	// The answer to the message itself, if it is not taken.
+	refusal string
 	// What arrived, once the connection is closed.
 	commands chan []string
 	message  chan string
@@ -86,6 +88,10 @@ func (s *fakeMailServer) serve(conn net.Conn) {
 			body, err := textproto.NewReader(reader).ReadDotBytes()
 			if err != nil {
 				return
+			}
+			if s.refusal != "" {
+				say(s.refusal)
+				continue
 			}
 			s.message <- string(body)
 			say("250 queued")
@@ -168,6 +174,17 @@ func TestMailFailures(t *testing.T) {
 		require.ErrorContains(t, err, verb+": the server answered "+answer[:3])
 		assert.NotContains(t, err.Error(), recipient)
 	}
+
+	// Spam filters only refuse once they have read the message.
+	filter := startMailServer(t, &fakeMailServer{refusal: "554 5.7.1 no mail for <" + recipient + ">"})
+	err := mailTo(filter).Send(t.Context(), recipient, "Undangan", "Halo\n")
+	require.ErrorContains(t, err, "DATA: the server answered 554")
+	assert.NotContains(t, err.Error(), recipient)
+
+	// By then it has the message, so the invite in it has to stay.
+	hasty := startMailServer(t, &fakeMailServer{answers: map[string]string{"QUIT": "421 closing"}})
+	require.NoError(t, mailTo(hasty).Send(t.Context(), recipient, "Undangan", "Halo\n"))
+	assert.NotEmpty(t, <-hasty.message)
 
 	// Takes the connection and never says anything.
 	silent, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")

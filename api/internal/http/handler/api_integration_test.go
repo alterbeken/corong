@@ -89,6 +89,7 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 		MaxHashes: settings.maxHashes,
 		HashWait:  settings.hashWait,
 	})
+	limits := middleware.NewLimits(settings.rates, settings.proxies, clock, logger)
 	router, err := NewRouter(Deps{
 		Logger: logger,
 		DB:     a.pool,
@@ -97,14 +98,15 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 			Store: store, Timezones: timezones, Now: clock, NewID: platform.NewID,
 		}),
 		Invites: service.NewInvites(service.InvitesConfig{
-			Store: store, Auth: authService, Mailer: a.outbox, AppURL: testAppURL, Logger: logger, Now: clock, NewID: platform.NewID,
+			Store: store, Auth: authService, Mailer: a.outbox, AppURL: testAppURL, TakeRecipient: limits.TakeRecipient,
+			Logger: logger, Now: clock, NewID: platform.NewID,
 		}),
 		Reference: service.NewReference(store, clock, platform.NewID),
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
 		Imports:   service.NewImports(settings.imports),
 		Analytics: service.NewAnalytics(store, clock),
-		Limits:    middleware.NewLimits(settings.rates, settings.proxies, clock, logger),
+		Limits:    limits,
 
 		MaxIngests: settings.maxIngests,
 	})

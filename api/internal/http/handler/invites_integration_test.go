@@ -5,6 +5,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -30,11 +31,17 @@ type outbox struct {
 	mu   sync.Mutex
 	sent []message
 	fail error
+	// Answers for the next message instead, if set, and can do something before.
+	next func(message) error
 }
 
 type message struct{ to, subject, text string }
 
 func (o *outbox) Send(_ context.Context, to, subject, text string) error {
+	if next := o.next; next != nil {
+		o.next = nil
+		return next(message{to, subject, text})
+	}
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.fail != nil {
@@ -86,7 +93,8 @@ func TestPostgresInviteANewAccount(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), token, "whoever invites must not be able to accept")
 	assert.Equal(t, "Dewi@RenovasiRapi.id", mail.to)
 	assert.Equal(t, "Undangan ke Renovasi Rapi di Corong", mail.subject)
-	assert.Contains(t, mail.text, "Sari Wulandari (sari@renovasirapi.id) mengundang Anda ke Renovasi Rapi di Corong, sebagai admin.")
+	assert.Contains(t, mail.text, "Sari Wulandari mengundang Anda ke Renovasi Rapi di Corong, sebagai admin.")
+	assert.NotContains(t, mail.text, ownerEmail, "nobody has checked that it is hers")
 	assert.Equal(t, a.now.AddDate(0, 0, 7).Format(time.RFC3339), created["expires_at"])
 	assert.Zero(t, a.count("SELECT count(*) FROM invites t WHERE t::text LIKE '%' || $1 || '%'", token), "the database only has the hash")
 
@@ -338,4 +346,281 @@ func TestPostgresInviteUsedTwiceAtOnce(t *testing.T) {
 			assert.Equal(t, accepted, members == 2)
 		})
 	}
+}
+
+func TestPostgresInviteUntilTheLastSecond(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	owner := a.register(ownerEmail, "Renovasi Rapi")
+	token := a.invite(owner.access, dewiEmail, "viewer").token
+
+	a.now = a.now.AddDate(0, 0, 7).Add(-time.Second)
+	a.signedIn(a.accept(token, newAccount("Dewi Lestari")))
+	assert.Equal(t, "viewer", a.role(dewiEmail))
+
+	owner = a.signedIn(a.login(ownerEmail, testPassword))
+	again := a.post(invitesPath, owner.access, map[string]string{"email": "DEWI@RenovasiRapi.id", "role": "admin"})
+	assert.Equal(t, []string{"email already_member"}, a.fieldCodes(again), "in capitals too")
+}
+
+func TestPostgresInviteWhoComesFirst(t *testing.T) {
+	t.Parallel()
+	type call func(a *testAPI, owner signIn, i invite) *httptest.ResponseRecorder
+	accept := func(a *testAPI, _ signIn, i invite) *httptest.ResponseRecorder {
+		return a.accept(i.token, newAccount("Dewi Lestari"))
+	}
+	revoke := func(a *testAPI, owner signIn, i invite) *httptest.ResponseRecorder {
+		return a.do(http.MethodDelete, invitesPath+"/"+i.id, nil, withAccess(owner.access))
+	}
+	replace := func(a *testAPI, owner signIn, _ invite) *httptest.ResponseRecorder {
+		return a.post(invitesPath, owner.access, map[string]string{"email": dewiEmail, "role": "admin"})
+	}
+
+	for name, tt := range map[string]struct {
+		calls [2]call
+		codes []int
+		role  string
+	}{
+		"accepted, then revoked":  {[2]call{accept, revoke}, []int{http.StatusOK, http.StatusNotFound}, "viewer"},
+		"accepted, then replaced": {[2]call{accept, replace}, []int{http.StatusOK, http.StatusUnprocessableEntity}, "viewer"},
+		"revoked, then accepted":  {[2]call{revoke, accept}, []int{http.StatusNoContent, http.StatusNotFound}, ""},
+		"replaced, then accepted": {[2]call{replace, accept}, []int{http.StatusCreated, http.StatusNotFound}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newTestAPI(t)
+			owner := a.register(ownerEmail, "Renovasi Rapi")
+			i := a.invite(owner.access, dewiEmail, "viewer")
+			assert.Equal(t, tt.codes, a.inTurn(
+				func() *httptest.ResponseRecorder { return tt.calls[0](a, owner, i) },
+				func() *httptest.ResponseRecorder { return tt.calls[1](a, owner, i) },
+			))
+			assert.Equal(t, tt.role, a.role(dewiEmail))
+			accounts := a.count("SELECT count(*) FROM users WHERE email = $1", dewiEmail)
+			assert.Equal(t, tt.role != "", accounts == 1, "a refusal leaves no account behind")
+		})
+	}
+}
+
+// Both find that there is no account for the email yet.
+func TestPostgresInvitesOfTwoOrganizationsAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	sari := a.register(ownerEmail, "Renovasi Rapi")
+	budi := a.register("budi@biliar88.id", "Biliar 88")
+	tokens := []string{a.invite(sari.access, dewiEmail, "viewer").token, a.invite(budi.access, "Dewi@RenovasiRapi.id", "admin").token}
+
+	codes := a.inTurn(
+		func() *httptest.ResponseRecorder { return a.accept(tokens[0], newAccount("Dewi Lestari")) },
+		func() *httptest.ResponseRecorder { return a.accept(tokens[1], newAccount("Dewi Lestari")) },
+	)
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, codes)
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM users WHERE email = $1", dewiEmail))
+
+	// The refusal did not use the other invite up.
+	left := tokens[0]
+	if codes[0] == http.StatusOK {
+		left = tokens[1]
+	}
+	dewi := a.signedIn(a.accept(left, map[string]string{"password": testPassword}))
+	assert.Len(t, a.must(http.StatusOK, a.get(myOrgsPath, dewi.access))["items"], 2)
+}
+
+func TestPostgresInviteAcceptedWhileSigningOut(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	owner := a.register(ownerEmail, "Renovasi Rapi")
+	dewi := a.register(dewiEmail, "Dewi Interior")
+	token := a.invite(owner.access, dewiEmail, "viewer").token
+
+	waitFor, release := a.holdOrganizations()
+	answer := make(chan int, 1)
+	go func() {
+		answer <- a.accept(token, map[string]string{}, withAccess(dewi.access), withRefresh(dewi.refresh)).Code
+	}()
+	waitFor(1)
+	assert.Equal(t, http.StatusNoContent, a.do(http.MethodPost, "/api/v1/auth/logout", nil, withRefresh(dewi.refresh)).Code)
+	release()
+	assert.Equal(t, http.StatusUnauthorized, <-answer, "the session is over")
+	assert.Empty(t, a.role(dewiEmail))
+	a.signedIn(a.accept(token, map[string]string{"password": testPassword})) // the invite is still there
+}
+
+// Or an admin could invite a second address before being removed and come back.
+func TestPostgresInviteEndsWithTheRoleOfItsSender(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	owner := a.register(ownerEmail, "Renovasi Rapi")
+	budi := a.addMember(ownerEmail, "budi@renovasirapi.id", "admin")
+	tono := a.addMember(ownerEmail, "tono@renovasirapi.id", "owner")
+	other := a.register("budi@biliar88.id", "Biliar 88")
+	elsewhere := a.invite(other.access, dewiEmail, "viewer").token
+	fromBudi := a.invite(budi.access, dewiEmail, "admin").token
+	ownerFromTono := a.invite(tono.access, "made@renovasirapi.id", "owner").token
+	viewerFromTono := a.invite(tono.access, "wayan@renovasirapi.id", "viewer").token
+	fromSari := a.invite(owner.access, "ketut@renovasirapi.id", "owner").token
+
+	a.now = a.now.Add(time.Minute)
+	a.must(http.StatusNoContent, a.removeMember(owner.access, "budi@renovasirapi.id"))
+	assert.Equal(t, http.StatusNotFound, a.accept(fromBudi, newAccount("Dewi Lestari")).Code)
+
+	a.must(http.StatusOK, a.setRole(owner.access, "tono@renovasirapi.id", "admin"))
+	assert.Equal(t, http.StatusNotFound, a.accept(ownerFromTono, newAccount("I Made Arnawa")).Code)
+	a.signedIn(a.accept(viewerFromTono, newAccount("Wayan Sudira"))) // an admin may still send that one
+	a.signedIn(a.accept(fromSari, newAccount("Ketut Rai")))
+	a.signedIn(a.accept(elsewhere, newAccount("Dewi Lestari")))
+	assert.Equal(t, []string{
+		`member.removed {"role": "admin"}`, `invite.revoked {"role": "admin", "reason": "sender"}`,
+		`member.role_changed {"to": "admin", "from": "owner"}`, `invite.revoked {"role": "owner", "reason": "sender"}`,
+	}, a.actions()[5:9])
+}
+
+func TestPostgresInvitesForOneAddress(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	for i := range 5 {
+		sender := a.register(fmt.Sprintf("pemilik%d@usaha.example", i), "Renovasi Rapi")
+		a.invite(sender.access, dewiEmail, "viewer")
+	}
+	another := a.register(ownerEmail, "Biliar 88")
+	rec := a.post(invitesPath, another.access, map[string]string{"email": "DEWI@renovasirapi.id", "role": "viewer"})
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.Equal(t, "720", rec.Header().Get("Retry-After"))
+	assert.Empty(t, a.must(http.StatusOK, a.get(invitesPath, another.access))["items"])
+	a.invite(another.access, "budi@renovasirapi.id", "viewer")
+}
+
+func TestPostgresInviteBySomeoneDemotedMeanwhile(t *testing.T) {
+	t.Parallel()
+	const budiEmail = "budi@renovasirapi.id"
+	for name, tt := range map[string]struct {
+		change func(a *testAPI, owner signIn) *httptest.ResponseRecorder
+		then   func(a *testAPI, budi signIn, waiting invite) *httptest.ResponseRecorder
+		codes  []int
+	}{
+		"demoted, then invites": {
+			func(a *testAPI, owner signIn) *httptest.ResponseRecorder {
+				return a.setRole(owner.access, budiEmail, "viewer")
+			},
+			func(a *testAPI, budi signIn, _ invite) *httptest.ResponseRecorder {
+				return a.post(invitesPath, budi.access, map[string]string{"email": dewiEmail, "role": "admin"})
+			},
+			[]int{http.StatusOK, http.StatusForbidden},
+		},
+		"removed, then revokes": {
+			func(a *testAPI, owner signIn) *httptest.ResponseRecorder {
+				return a.removeMember(owner.access, budiEmail)
+			},
+			func(a *testAPI, budi signIn, waiting invite) *httptest.ResponseRecorder {
+				return a.do(http.MethodDelete, invitesPath+"/"+waiting.id, nil, withAccess(budi.access))
+			},
+			[]int{http.StatusNoContent, http.StatusForbidden},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newTestAPI(t)
+			owner := a.register(ownerEmail, "Renovasi Rapi")
+			budi := a.addMember(ownerEmail, budiEmail, "admin")
+			waiting := a.invite(owner.access, "tono@renovasirapi.id", "viewer")
+
+			assert.Equal(t, tt.codes, a.inTurn(
+				func() *httptest.ResponseRecorder { return tt.change(a, owner) },
+				func() *httptest.ResponseRecorder { return tt.then(a, budi, waiting) },
+			))
+			assert.Len(t, a.outbox.sent, 1, "nothing was sent for him")
+			assert.Len(t, a.must(http.StatusOK, a.get(invitesPath, owner.access))["items"], 1)
+		})
+	}
+}
+
+// The email goes out after the invite was saved, so something can happen to the
+// invite before the mail server turns out to have failed.
+func TestPostgresInviteChangesBeforeTheMailFails(t *testing.T) {
+	t.Parallel()
+	broken := errors.New("the server answered 451")
+	body := map[string]string{"email": dewiEmail, "role": "viewer"}
+	open := func(a *testAPI, owner signIn) []any {
+		return a.must(http.StatusOK, a.get(invitesPath, owner.access))["items"].([]any)
+	}
+
+	t.Run("accepted", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAPI(t)
+		owner := a.register(ownerEmail, "Renovasi Rapi")
+		a.outbox.next = func(m message) error {
+			a.signedIn(a.accept(inviteLink.FindStringSubmatch(m.text)[1], newAccount("Dewi Lestari")))
+			return broken
+		}
+		assert.Equal(t, http.StatusServiceUnavailable, a.post(invitesPath, owner.access, body).Code)
+		assert.Equal(t, "viewer", a.role(dewiEmail), "whoever joined stays")
+		assert.Equal(t, []string{`invite.created {"role": "viewer"}`, `invite.accepted {"role": "viewer"}`}, a.actions())
+		assert.NotContains(t, a.logs.String(), "unsent invite not removed")
+	})
+
+	t.Run("replaced", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAPI(t)
+		owner := a.register(ownerEmail, "Renovasi Rapi")
+		var second invite
+		a.outbox.next = func(message) error {
+			second = a.invite(owner.access, dewiEmail, "admin")
+			return broken
+		}
+		assert.Equal(t, http.StatusServiceUnavailable, a.post(invitesPath, owner.access, body).Code)
+		assert.Len(t, open(a, owner), 1, "only its own invite is taken back")
+		a.signedIn(a.accept(second.token, newAccount("Dewi Lestari")))
+		assert.Equal(t, "admin", a.role(dewiEmail))
+	})
+
+	t.Run("abandoned", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAPI(t)
+		owner := a.register(ownerEmail, "Renovasi Rapi")
+		ctx, closeTab := context.WithCancel(t.Context())
+		defer closeTab()
+		a.outbox.next = func(message) error {
+			closeTab()
+			return broken
+		}
+		a.do(http.MethodPost, invitesPath, body, withAccess(owner.access), func(r *http.Request) { *r = *r.WithContext(ctx) })
+		require.Error(t, ctx.Err())
+		assert.Empty(t, open(a, owner))
+		assert.Equal(t, `invite.revoked {"role": "viewer", "reason": "not_sent"}`, a.actions()[1])
+	})
+
+	t.Run("sent again", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAPI(t)
+		owner := a.register(ownerEmail, "Renovasi Rapi")
+		earlier := a.invite(owner.access, dewiEmail, "viewer")
+		before := open(a, owner)
+		var second string
+		a.outbox.next = func(m message) error {
+			second = inviteLink.FindStringSubmatch(m.text)[1]
+			return broken
+		}
+		admin := map[string]string{"email": dewiEmail, "role": "admin"}
+		assert.Equal(t, http.StatusServiceUnavailable, a.post(invitesPath, owner.access, admin).Code)
+		assert.Equal(t, before, open(a, owner), "the earlier one is back")
+		assert.Equal(t, []string{`invite.revoked {"role": "admin", "reason": "not_sent"}`, `invite.restored {"role": "viewer"}`}, a.actions()[3:])
+		assert.Equal(t, http.StatusNotFound, a.accept(second, newAccount("Dewi Lestari")).Code)
+		a.signedIn(a.accept(earlier.token, newAccount("Dewi Lestari")))
+		assert.Equal(t, "viewer", a.role(dewiEmail))
+	})
+
+	t.Run("sent again while its first sender is removed", func(t *testing.T) {
+		t.Parallel()
+		a := newTestAPI(t)
+		owner := a.register(ownerEmail, "Renovasi Rapi")
+		budi := a.addMember(ownerEmail, "budi@renovasirapi.id", "admin")
+		earlier := a.invite(budi.access, dewiEmail, "admin")
+		a.outbox.next = func(message) error {
+			a.must(http.StatusNoContent, a.removeMember(owner.access, "budi@renovasirapi.id"))
+			return broken
+		}
+		assert.Equal(t, http.StatusServiceUnavailable, a.post(invitesPath, owner.access, body).Code)
+		assert.Empty(t, open(a, owner))
+		assert.Equal(t, http.StatusNotFound, a.accept(earlier.token, newAccount("Dewi Lestari")).Code)
+	})
 }

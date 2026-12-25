@@ -40,6 +40,8 @@ Rules for members and invites, in `Role.MayAppoint` and `service/members.go`:
   gets a 409, also if two of them arrive at the same moment.
 - The role of whoever asks is read again once it is their turn, so an owner who was
   demoted a moment ago cannot demote someone in return.
+- Open invites that their sender could not send anymore are revoked when the sender
+  is removed or gets another role.
 - People can leave or give up their own role through the API. The web app does not
   offer it.
 
@@ -47,7 +49,7 @@ No endpoint changes the plan yet. Only an owner will be able to.
 
 `GET /me/organizations` and `POST /auth/switch` are about the person and not about
 one organization. They only show and open organizations the person belongs to, and
-anything else is a 404.
+anything else is a 404. Switching needs the refresh cookie too.
 
 `POST /invites/{token}/accept` works without a session. The token says which
 organization and which role, and the invite which email. A token that is unknown,

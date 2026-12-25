@@ -180,6 +180,43 @@ func (q *Queries) IsMemberEmail(ctx context.Context, arg IsMemberEmailParams) (b
 	return exists, err
 }
 
+const listOpenInviteSenders = `-- name: ListOpenInviteSenders :many
+SELECT i.id, i.role, COALESCE(m.role, '')::text AS sender_role
+FROM invites i
+JOIN audit_log a ON a.org_id = i.org_id AND a.entity = 'invite' AND a.entity_id = i.id AND a.action = 'invite.created'
+LEFT JOIN memberships m ON m.org_id = a.org_id AND m.user_id = a.actor_user_id
+WHERE i.org_id = $1 AND i.accepted_at IS NULL
+ORDER BY i.id
+`
+
+type ListOpenInviteSendersRow struct {
+	ID         domain.InviteID
+	Role       domain.Role
+	SenderRole string
+}
+
+// The audit log says who sent an invite. The role is the one they have now, and
+// empty if they are no longer a member.
+func (q *Queries) ListOpenInviteSenders(ctx context.Context, orgID domain.OrgID) ([]ListOpenInviteSendersRow, error) {
+	rows, err := q.db.Query(ctx, listOpenInviteSenders, orgID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListOpenInviteSendersRow{}
+	for rows.Next() {
+		var i ListOpenInviteSendersRow
+		if err := rows.Scan(&i.ID, &i.Role, &i.SenderRole); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenInvites = `-- name: ListOpenInvites :many
 SELECT org_id, id, email, role, token_hash, expires_at, accepted_at FROM invites
 WHERE org_id = $1 AND accepted_at IS NULL
