@@ -26,6 +26,39 @@ test('the policy stops scripts and styles that are not files of the app', async 
   }
 })
 
+// Browsers send this without asking the API first, and it would count as a sign-in.
+test('a page of another site cannot use up sign-ins', async ({ browser, baseURL }) => {
+  // The other site is this stack under another name, without its policy.
+  const context = await browser.newContext({ bypassCSP: true })
+  const page = await context.newPage()
+  const other = new URL('/assets/tidak-ada', baseURL)
+  other.hostname = `jahat.${other.hostname}`
+  await page.goto(other.href)
+  const login = new URL('/api/v1/auth/login', baseURL).href
+  const answer = page.waitForResponse(login)
+  await page.evaluate((url) => fetch(url, { method: 'POST', mode: 'no-cors' }), login)
+  expect((await answer).status()).toBe(403)
+  await context.close()
+})
+
+// Without care the browser is still sending when the answer comes, and then
+// reports a lost connection.
+test('a large file that is refused still gets its answer', async ({ page }) => {
+  await page.goto('/masuk')
+  const statuses = await page.evaluate(async () => {
+    const answers: number[] = []
+    for (let i = 0; i < 8; i++) {
+      const form = new FormData()
+      form.append('file', new Blob([new Uint8Array(9_000_000)]), 'besar.csv')
+      const headers = { Authorization: 'Bearer kedaluwarsa' }
+      const response = await fetch('/api/v1/imports', { method: 'POST', headers, body: form })
+      answers.push(response.status)
+    }
+    return answers
+  })
+  expect(statuses).toEqual(Array(8).fill(401))
+})
+
 test('pages, files and API answers all have the security headers', async ({ request, page }) => {
   await page.goto('/masuk')
   const asset = await page.locator('script[src]').first().getAttribute('src')

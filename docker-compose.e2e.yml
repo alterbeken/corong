@@ -40,7 +40,7 @@ services:
       db:
         condition: service_healthy
 
-  web:
+  web: &web
     build:
       context: web
       target: runtime
@@ -53,3 +53,11 @@ services:
       interval: 1s
       timeout: 3s
       retries: 60
+
+  # The same behind a load balancer, played by the tests.
+  web-behind-proxy:
+    <<: *web
+    ports:
+      - 127.0.0.1:8089:8080
+    environment:
+      CADDY_TRUSTED_PROXIES: 172.16.0.0/12 192.168.0.0/16
