@@ -34,9 +34,9 @@ func (q *Queries) AcceptInvite(ctx context.Context, arg AcceptInviteParams) (int
 }
 
 const createInvite = `-- name: CreateInvite :one
-INSERT INTO invites (org_id, id, email, role, token_hash, expires_at)
-VALUES ($1, $2, $3, $4, $5, $6)
-RETURNING org_id, id, email, role, token_hash, expires_at, accepted_at
+INSERT INTO invites (org_id, id, email, role, token_hash, expires_at, invited_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING org_id, id, email, role, token_hash, expires_at, accepted_at, invited_by
 `
 
 type CreateInviteParams struct {
@@ -46,6 +46,7 @@ type CreateInviteParams struct {
 	Role      domain.Role
 	TokenHash []byte
 	ExpiresAt time.Time
+	InvitedBy domain.UserID
 }
 
 func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Invite, error) {
@@ -56,6 +57,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Inv
 		arg.Role,
 		arg.TokenHash,
 		arg.ExpiresAt,
+		arg.InvitedBy,
 	)
 	var i Invite
 	err := row.Scan(
@@ -66,6 +68,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Inv
 		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.AcceptedAt,
+		&i.InvitedBy,
 	)
 	return i, err
 }
@@ -88,7 +91,7 @@ func (q *Queries) DeleteOpenInvite(ctx context.Context, arg DeleteOpenInvitePara
 }
 
 const getInviteByToken = `-- name: GetInviteByToken :one
-SELECT org_id, id, email, role, token_hash, expires_at, accepted_at FROM invites
+SELECT org_id, id, email, role, token_hash, expires_at, accepted_at, invited_by FROM invites
 WHERE token_hash = $1 AND accepted_at IS NULL AND expires_at > $2::timestamptz
 `
 
@@ -109,12 +112,13 @@ func (q *Queries) GetInviteByToken(ctx context.Context, arg GetInviteByTokenPara
 		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.AcceptedAt,
+		&i.InvitedBy,
 	)
 	return i, err
 }
 
 const getOpenInvite = `-- name: GetOpenInvite :one
-SELECT org_id, id, email, role, token_hash, expires_at, accepted_at FROM invites WHERE org_id = $1 AND id = $2 AND accepted_at IS NULL
+SELECT org_id, id, email, role, token_hash, expires_at, accepted_at, invited_by FROM invites WHERE org_id = $1 AND id = $2 AND accepted_at IS NULL
 `
 
 type GetOpenInviteParams struct {
@@ -133,12 +137,13 @@ func (q *Queries) GetOpenInvite(ctx context.Context, arg GetOpenInviteParams) (I
 		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.AcceptedAt,
+		&i.InvitedBy,
 	)
 	return i, err
 }
 
 const getOpenInviteByEmail = `-- name: GetOpenInviteByEmail :one
-SELECT org_id, id, email, role, token_hash, expires_at, accepted_at FROM invites WHERE org_id = $1 AND email = $2 AND accepted_at IS NULL
+SELECT org_id, id, email, role, token_hash, expires_at, accepted_at, invited_by FROM invites WHERE org_id = $1 AND email = $2 AND accepted_at IS NULL
 `
 
 type GetOpenInviteByEmailParams struct {
@@ -157,6 +162,7 @@ func (q *Queries) GetOpenInviteByEmail(ctx context.Context, arg GetOpenInviteByE
 		&i.TokenHash,
 		&i.ExpiresAt,
 		&i.AcceptedAt,
+		&i.InvitedBy,
 	)
 	return i, err
 }
@@ -183,8 +189,7 @@ func (q *Queries) IsMemberEmail(ctx context.Context, arg IsMemberEmailParams) (b
 const listOpenInviteSenders = `-- name: ListOpenInviteSenders :many
 SELECT i.id, i.role, COALESCE(m.role, '')::text AS sender_role
 FROM invites i
-JOIN audit_log a ON a.org_id = i.org_id AND a.entity = 'invite' AND a.entity_id = i.id AND a.action = 'invite.created'
-LEFT JOIN memberships m ON m.org_id = a.org_id AND m.user_id = a.actor_user_id
+LEFT JOIN memberships m ON m.org_id = i.org_id AND m.user_id = i.invited_by
 WHERE i.org_id = $1 AND i.accepted_at IS NULL
 ORDER BY i.id
 `
@@ -195,8 +200,8 @@ type ListOpenInviteSendersRow struct {
 	SenderRole string
 }
 
-// The audit log says who sent an invite. The role is the one they have now, and
-// empty if they are no longer a member.
+// The role is the one the sender has now, and empty if they are no longer a
+// member.
 func (q *Queries) ListOpenInviteSenders(ctx context.Context, orgID domain.OrgID) ([]ListOpenInviteSendersRow, error) {
 	rows, err := q.db.Query(ctx, listOpenInviteSenders, orgID)
 	if err != nil {
@@ -218,29 +223,38 @@ func (q *Queries) ListOpenInviteSenders(ctx context.Context, orgID domain.OrgID)
 }
 
 const listOpenInvites = `-- name: ListOpenInvites :many
-SELECT org_id, id, email, role, token_hash, expires_at, accepted_at FROM invites
-WHERE org_id = $1 AND accepted_at IS NULL
-ORDER BY expires_at DESC, id DESC
+SELECT i.org_id, i.id, i.email, i.role, i.token_hash, i.expires_at, i.accepted_at, i.invited_by, u.display_name AS sender_name
+FROM invites i
+JOIN users u ON u.id = i.invited_by
+WHERE i.org_id = $1 AND i.accepted_at IS NULL
+ORDER BY i.expires_at DESC, i.id DESC
 `
 
+type ListOpenInvitesRow struct {
+	Invite     Invite
+	SenderName string
+}
+
 // Expired ones too, so that someone notices and sends a new one.
-func (q *Queries) ListOpenInvites(ctx context.Context, orgID domain.OrgID) ([]Invite, error) {
+func (q *Queries) ListOpenInvites(ctx context.Context, orgID domain.OrgID) ([]ListOpenInvitesRow, error) {
 	rows, err := q.db.Query(ctx, listOpenInvites, orgID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Invite{}
+	items := []ListOpenInvitesRow{}
 	for rows.Next() {
-		var i Invite
+		var i ListOpenInvitesRow
 		if err := rows.Scan(
-			&i.OrgID,
-			&i.ID,
-			&i.Email,
-			&i.Role,
-			&i.TokenHash,
-			&i.ExpiresAt,
-			&i.AcceptedAt,
+			&i.Invite.OrgID,
+			&i.Invite.ID,
+			&i.Invite.Email,
+			&i.Invite.Role,
+			&i.Invite.TokenHash,
+			&i.Invite.ExpiresAt,
+			&i.Invite.AcceptedAt,
+			&i.Invite.InvitedBy,
+			&i.SenderName,
 		); err != nil {
 			return nil, err
 		}

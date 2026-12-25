@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 
 	"github.com/google/uuid"
@@ -18,29 +19,14 @@ type Leads struct {
 
 func (h Leads) ListLeads(ctx context.Context, req oapi.ListLeadsRequestObject) (oapi.ListLeadsResponseObject, error) {
 	p := req.Params
-	filter := service.LeadFilter{
-		Stage:     (*domain.Stage)(p.Stage),
-		SourceID:  (*domain.SourceID)(p.SourceId),
-		PartnerID: (*domain.PartnerID)(p.PartnerId),
-		Search:    valueOr(p.Q, ""),
-		Limit:     valueOr(p.Limit, 0),
-		Cursor:    valueOr(p.Cursor, ""),
+	filter, err := leadFilter(oapi.ExportLeadsParams{
+		Stage: p.Stage, SourceId: p.SourceId, PartnerId: p.PartnerId, From: p.From, To: p.To, Q: p.Q,
+		Sort: (*oapi.ExportLeadsParamsSort)(p.Sort),
+	})
+	if err != nil {
+		return nil, err
 	}
-	if p.From != nil {
-		filter.From = &p.From.Time
-	}
-	if p.To != nil {
-		filter.To = &p.To.Time
-	}
-	if p.Sort != nil {
-		switch *p.Sort {
-		case "created_at":
-			filter.Oldest = true
-		case "-created_at":
-		default:
-			return nil, domain.Invalid("sort", "unknown_sort", "must be created_at or -created_at")
-		}
-	}
+	filter.Limit, filter.Cursor = valueOr(p.Limit, 0), valueOr(p.Cursor, "")
 
 	page, err := h.leads.List(ctx, middleware.ActorFrom(ctx), filter)
 	if err != nil {
@@ -54,6 +40,48 @@ func (h Leads) ListLeads(ctx context.Context, req oapi.ListLeadsRequestObject) (
 		body.NextCursor = &page.Next
 	}
 	return oapi.ListLeads200JSONResponse(body), nil
+}
+
+func (h Leads) ExportLeads(ctx context.Context, req oapi.ExportLeadsRequestObject) (oapi.ExportLeadsResponseObject, error) {
+	filter, err := leadFilter(req.Params)
+	if err != nil {
+		return nil, err
+	}
+	file, err := h.leads.Export(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	disposition := `attachment; filename="prospek.csv"`
+	return oapi.ExportLeads200TextcsvResponse{
+		Body: bytes.NewReader(file), ContentLength: int64(len(file)),
+		Headers: oapi.ExportLeads200ResponseHeaders{ContentDisposition: &disposition},
+	}, nil
+}
+
+// leadFilter reads what the list and the export have in common.
+func leadFilter(p oapi.ExportLeadsParams) (service.LeadFilter, error) {
+	filter := service.LeadFilter{
+		Stage:     (*domain.Stage)(p.Stage),
+		SourceID:  (*domain.SourceID)(p.SourceId),
+		PartnerID: (*domain.PartnerID)(p.PartnerId),
+		Search:    valueOr(p.Q, ""),
+	}
+	if p.From != nil {
+		filter.From = &p.From.Time
+	}
+	if p.To != nil {
+		filter.To = &p.To.Time
+	}
+	if p.Sort != nil {
+		switch *p.Sort {
+		case "created_at":
+			filter.Oldest = true
+		case "-created_at":
+		default:
+			return filter, domain.Invalid("sort", "unknown_sort", "must be created_at or -created_at")
+		}
+	}
+	return filter, nil
 }
 
 func (h Leads) CreateLead(ctx context.Context, req oapi.CreateLeadRequestObject) (oapi.CreateLeadResponseObject, error) {

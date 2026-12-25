@@ -144,6 +144,18 @@ func TestLimitsForUsers(t *testing.T) {
 	assert.Error(t, limits.takeUser("GET /api/v1/org/invites", sari, home), "invites count as requests too")
 }
 
+func TestLimitForExports(t *testing.T) {
+	limits := NewLimits(RateLimits{User: 10, Export: 2}, nil, newTestClock().read, slog.New(slog.DiscardHandler))
+	sari, budi := domain.UserID(uuid.New()), domain.UserID(uuid.New())
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+
+	require.NoError(t, limits.takeUser(exportRoute, sari, r))
+	require.NoError(t, limits.takeUser(exportRoute, sari, r))
+	assert.Equal(t, 30*time.Second, waitOf(t, limits.takeUser(exportRoute, sari, r)))
+	assert.NoError(t, limits.takeUser("GET /api/v1/leads", sari, r), "the list goes on")
+	assert.NoError(t, limits.takeUser(exportRoute, budi, r))
+}
+
 func TestLimitForRecipients(t *testing.T) {
 	clock := newTestClock()
 	limits := NewLimits(RateLimits{}, nil, clock.read, slog.New(slog.DiscardHandler))

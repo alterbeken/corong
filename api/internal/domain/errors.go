@@ -26,6 +26,7 @@ var (
 	ErrTooManyImports       = errors.New("too many imports are running")
 	ErrTooManySignIns       = errors.New("too many passwords are being checked")
 	ErrTooManyIngests       = errors.New("too many ingest requests are running")
+	ErrTooManyExports       = errors.New("too many exports are running")
 	ErrIncompleteBody       = errors.New("the request body broke off")
 	ErrTooManyAPIKeys       = errors.New("too many active api keys")
 	ErrLastOwner            = errors.New("an organization needs an owner")

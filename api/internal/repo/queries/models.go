@@ -66,6 +66,7 @@ type Invite struct {
 	TokenHash  []byte
 	ExpiresAt  time.Time
 	AcceptedAt *time.Time
+	InvitedBy  domain.UserID
 }
 
 type Lead struct {

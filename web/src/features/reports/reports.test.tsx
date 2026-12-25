@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
@@ -239,6 +239,47 @@ describe('overview', () => {
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
     expect(await screen.findByText(t('trend.empty'))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: t('chart.asTable') })).toBeDisabled()
+  })
+})
+
+describe('chart below the edge of the screen', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is drawn once it is almost in view, its numbers are there before', async () => {
+    let scrollThere: () => void = () => undefined
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+          callback([{ isIntersecting: false }])
+          scrollThere = () => {
+            callback([{ isIntersecting: true }])
+          }
+        }
+        observe = () => undefined
+        disconnect = () => undefined
+      },
+    )
+    renderApp('/')
+    const name = t('trend.perDay', { metric: t('metric.leads') })
+    const panel = await screen.findByRole('region', { name })
+    const asTable = within(panel).getByRole('button', { name: t('chart.asTable') })
+    await waitFor(() => {
+      expect(asTable).not.toHaveAttribute('aria-disabled')
+    })
+    expect(within(panel).queryByRole('list')).not.toBeInTheDocument()
+    expect(panel).not.toHaveTextContent(t('chart.loading'))
+
+    fireEvent.click(asTable)
+    expect(within(panel).getByRole('table')).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: t('chart.asChart') }))
+
+    act(() => {
+      scrollThere()
+    })
+    expect(await within(panel).findByRole('list')).toBeInTheDocument()
   })
 })
 

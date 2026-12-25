@@ -20,7 +20,12 @@ interface Shot {
 
 const table = (page: Page) => page.getByRole('table').first().waitFor()
 
-const chart = (page: Page) => page.locator('.recharts-line-curve').first().waitFor()
+// The code of the chart only loads once it is almost on the screen.
+const chart = async (page: Page) => {
+  await page.locator('section', { hasText: 'Lihat sebagai tabel' }).last().scrollIntoViewIfNeeded()
+  await page.locator('.recharts-line-curve').first().waitFor()
+  await page.evaluate('window.scrollTo(0, 0)')
+}
 
 // Goes before the usual answers from now on.
 const refuse = (page: Page, path: string, status: number, headers: object, problem: object) =>
@@ -281,6 +286,14 @@ const me = {
 }
 
 const viewer = { ...me, role: 'viewer' }
+
+const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
+
+const refreshed = (who: typeof me) => ({
+  access_token: `e30.${claims}.`,
+  expires_in: 900,
+  me: who,
+})
 
 const apiKey = {
   id: 'k1',
@@ -583,7 +596,7 @@ const shots: Shot[] = [
     name: 'pengaturan-ditolak',
     path: '/pengaturan/api',
     signedIn: true,
-    answers: { '/api/v1/me': viewer },
+    answers: { '/api/v1/auth/refresh': refreshed(viewer) },
     prepare: (page) => page.getByText('Hanya pemilik dan admin').waitFor(),
   },
   {
@@ -704,6 +717,31 @@ const shots: Shot[] = [
   },
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
   {
+    name: 'prospek-terunduh',
+    path: '/prospek?stage=won',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await page.route('**/api/v1/leads/export.csv*', (route) =>
+        route.fulfill({ contentType: 'text/csv', body: 'contact_name\r\n' }),
+      )
+      await page.getByRole('button', { name: 'Unduh CSV' }).click()
+      await page.getByText('sudah diunduh').waitFor()
+    },
+  },
+  {
+    name: 'prospek-terlalu-banyak',
+    path: '/prospek',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      const errors = [{ field: 'rows', code: 'too_many_rows', message: '' }]
+      await refuse(page, '/api/v1/leads/export.csv', 422, {}, { errors })
+      await page.getByRole('button', { name: 'Unduh CSV' }).click()
+      await page.getByText('terlalu banyak untuk satu berkas').waitFor()
+    },
+  },
+  {
     name: 'prospek-kosong',
     path: '/prospek',
     signedIn: true,
@@ -772,8 +810,6 @@ const shots: Shot[] = [
   },
 ]
 const widths = [375, 768, 1440]
-
-const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
 
 const answers: Record<string, unknown> = {
   '/api/v1/analytics/overview': {
@@ -939,7 +975,7 @@ const answers: Record<string, unknown> = {
   },
   '/api/v1/imports': importJob,
   '/api/v1/imports/1': { ...importJob, status: 'completed' },
-  '/api/v1/auth/refresh': { access_token: `e30.${claims}.`, expires_in: 900 },
+  '/api/v1/auth/refresh': refreshed(me),
   '/api/v1/me': me,
   '/api/v1/me/organizations': { items: [{ id: '1', name: 'Renovasi Rapi', role: 'owner' }] },
   '/api/v1/org/invites': {
@@ -949,12 +985,14 @@ const answers: Record<string, unknown> = {
         email: 'putu.wirawan@renovasirapi.id',
         role: 'viewer',
         expires_at: '2026-12-06T02:20:00Z',
+        invited_by: { id: 'u1', name: 'Sari Wulandari' },
       },
       {
         id: 'i2',
         email: 'lestari.handayani.pratiwi@bangunselarasinterior.id',
         role: 'admin',
         expires_at: '2026-11-24T09:05:00Z',
+        invited_by: { id: 'u2', name: 'Bagus Hidayat' },
       },
     ],
   },
@@ -983,6 +1021,10 @@ const answers: Record<string, unknown> = {
         { role: 'viewer' },
       ),
       activity('2', '2026-11-28T08:14:00Z', 'Bagus Hidayat', 'lead.deleted', null, {}),
+      activity('7', '2026-11-27T09:02:00Z', 'Maria Simbolon', 'leads.exported', 'Renovasi Rapi', {
+        rows: 1284,
+        stage: 'won',
+      }),
       activity(
         '3',
         '2026-11-27T04:36:00Z',

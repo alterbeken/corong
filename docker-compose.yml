@@ -5,6 +5,9 @@ name: corong
 services:
   db:
     image: postgres:18.7-trixie
+    # Docker gives 64 MB. Reports that several people open at once need more to work
+    # in parallel, and fail without it.
+    shm_size: 256mb
     command:
       - postgres
       - -c
@@ -54,6 +57,8 @@ services:
       RATE_LIMIT_INGEST: ${RATE_LIMIT_INGEST:-60}
       RATE_LIMIT_USER: ${RATE_LIMIT_USER:-300}
       RATE_LIMIT_INVITE: ${RATE_LIMIT_INVITE:-10}
+      RATE_LIMIT_EXPORT: ${RATE_LIMIT_EXPORT:-5}
+      EXPORT_MAX_ROWS: ${EXPORT_MAX_ROWS:-20000}
       APP_URL: http://localhost:5173
       SMTP_ADDR: mail:1025
       MAIL_FROM: Corong <undangan@corong.example>

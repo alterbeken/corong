@@ -58,6 +58,9 @@ type server struct {
 	Analytics
 }
 
+// How many exported files may be in memory at once, for all organizations together.
+const maxExports = 4
+
 func NewRouter(d Deps) (http.Handler, error) {
 	spec, err := oapi.GetSpec()
 	if err != nil {
@@ -65,7 +68,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 	}
 	guard := middleware.Guard{
 		Sessions: d.Auth, Keys: d.Ingestion, Limits: d.Limits, Access: middleware.RouteAccess(spec), Logger: d.Logger,
-		Ingests: places.New(d.MaxIngests),
+		Ingests: places.New(d.MaxIngests), Exports: places.New(maxExports),
 	}
 	sameSite, err := middleware.SameSite(d.Origins)
 	if err != nil {

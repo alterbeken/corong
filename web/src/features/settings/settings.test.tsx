@@ -34,8 +34,20 @@ beforeEach(() => {
     person('tono', 'Tono Hartono', 'owner'),
   ]
   invites = [
-    { id: 'i1', email: 'made@renovasirapi.id', role: 'admin', expires_at: '2099-01-01T03:00:00Z' },
-    { id: 'i2', email: 'lama@renovasirapi.id', role: 'owner', expires_at: '2020-01-01T03:00:00Z' },
+    {
+      id: 'i1',
+      email: 'made@renovasirapi.id',
+      role: 'admin',
+      expires_at: '2099-01-01T03:00:00Z',
+      invited_by: { id: 'tono', name: 'Tono Hartono' },
+    },
+    {
+      id: 'i2',
+      email: 'lama@renovasirapi.id',
+      role: 'owner',
+      expires_at: '2020-01-01T03:00:00Z',
+      invited_by: { id: owner.user.id, name: owner.user.display_name },
+    },
   ]
   server.use(
     ...fake.handlers,
@@ -82,14 +94,14 @@ describe('members', () => {
     renderApp('/pengaturan/anggota')
     // 18.30 UTC is already the next day in Jakarta.
     expect(await rowOf(/Sari Wulandari \(Anda\)/)).toHaveTextContent('2 Des 2026')
-    expect(within(await rowOf(/Sari Wulandari/)).queryByRole('button')).toBeNull()
-    expect(within(await rowOf(/Tono Hartono/)).getAllByRole('button')).toHaveLength(2)
+    expect(within(await rowOf(/^Sari Wulandari/)).queryByRole('button')).toBeNull()
+    expect(within(await rowOf(/^Tono Hartono/)).getAllByRole('button')).toHaveLength(2)
   })
 
   it('that are owners cannot be changed by an admin', async () => {
     fake.signedInBefore({ ...owner, role: 'admin', user: { ...owner.user, id: 'admin' } })
     renderApp('/pengaturan/anggota')
-    expect(within(await rowOf(/Tono Hartono/)).queryByRole('button')).toBeNull()
+    expect(within(await rowOf(/^Tono Hartono/)).queryByRole('button')).toBeNull()
     press(roleOfDewi())
     const options = within(screen.getByLabelText(t('members.newRole'))).getAllByRole('option')
     expect(options.map(({ textContent }) => textContent)).toEqual([
@@ -202,6 +214,8 @@ describe('invites', () => {
     )
     renderApp('/pengaturan/anggota')
     expect(await rowOf(/lama@renovasirapi.id/)).toHaveTextContent('sudah lewat')
+    expect(await rowOf(/lama@renovasirapi.id/)).toHaveTextContent('Sari Wulandari')
+    expect(await rowOf(/made@renovasirapi.id/)).toHaveTextContent('Tono Hartono')
     expect(await rowOf(/made@renovasirapi.id/)).not.toHaveTextContent('sudah lewat')
 
     press(`${t('invites.revoke')} made@renovasirapi.id`)
@@ -217,7 +231,12 @@ describe('invites', () => {
     server.use(
       http.post(invitesUrl, async ({ request }) => {
         const body = (await request.json()) as Schemas['InviteCreate']
-        const sent = { ...body, id: 'i3', expires_at: '2099-01-08T03:00:00Z' }
+        const sent = {
+          ...body,
+          id: 'i3',
+          expires_at: '2099-01-08T03:00:00Z',
+          invited_by: { id: owner.user.id, name: owner.user.display_name },
+        }
         invites = [sent, ...invites]
         return HttpResponse.json(sent, { status: 201 })
       }),
@@ -416,6 +435,7 @@ describe('activity', () => {
       }),
       entry('6', 'invite.revoked', null, { role: 'owner', reason: 'sender' }),
       entry('7', 'invite.restored', null, { role: 'admin' }),
+      entry('8', 'leads.exported', 'x', { rows: 1284, searched: true }),
     ]
     const second = [entry('4', 'something.new', null, {}), entry('5', 'invite.created', null, {})]
     server.use(
@@ -429,7 +449,8 @@ describe('activity', () => {
     expect(
       await screen.findByText('Mengubah peran Dewi Lestari dari Hanya lihat ke Admin'),
     ).toBeInTheDocument()
-    expect(screen.getAllByText('10 Des 2026, 01.30')).toHaveLength(5)
+    expect(screen.getAllByText('10 Des 2026, 01.30')).toHaveLength(6)
+    expect(screen.getByText('Mengunduh 1.284 prospek sebagai CSV')).toBeInTheDocument()
     expect(
       screen.getByText(
         'Undangan batal karena pengirimnya tidak berhak lagi mengundang, perannya Pemilik',
@@ -451,7 +472,7 @@ describe('activity', () => {
 
     press(t('leads.more'))
     expect(await screen.findByText('something.new')).toBeInTheDocument()
-    const all = screen.getByText(t('activity.shownAll', { count: 7 }))
+    const all = screen.getByText(t('activity.shownAll', { count: 8 }))
     await waitFor(() => {
       expect(all).toHaveFocus()
     })
