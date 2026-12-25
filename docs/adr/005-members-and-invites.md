@@ -39,8 +39,8 @@ never more than one link that works.
 **An invite does not outlive the role of its sender.** When someone is removed or
 gets a lower role, the open invites they could not send anymore are revoked.
 Otherwise an admin who expects to be removed could invite a second address of their
-own and come back. The audit log says who sent an invite, so the table did not need
-another column.
+own and come back. The invite itself says who sent it, in `invited_by`. Until phase 5c
+only the audit log did, and access should not depend on a log.
 
 **An invite that cannot be sent does not exist.** The email goes out after the
 transaction, because a slow mail server would otherwise hold a database connection

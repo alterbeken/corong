@@ -3,6 +3,8 @@
 package repo_test
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -83,6 +85,37 @@ func TestPostgresSchemaRules(t *testing.T) {
 		require.NoError(t, lose())
 		assertViolates(t, lose(), "lead_events_lost_idx")
 	})
+}
+
+// Invites from before the column get their sender from the audit log.
+func TestPostgresInvitedByOfEarlierInvites(t *testing.T) {
+	pool := testdb.New(t)
+	ctx := t.Context()
+	file, err := os.ReadFile("../../db/migrations/00009_invited_by.sql")
+	require.NoError(t, err)
+	up, down, found := strings.Cut(string(file), "-- +goose Down")
+	require.True(t, found)
+
+	_, err = pool.Exec(ctx, down)
+	require.NoError(t, err)
+	// The later entry is of someone else, who only revoked and restored it.
+	_, err = pool.Exec(ctx, `
+		INSERT INTO organizations (id, name, slug) VALUES ('0197a1c0-0000-7000-8000-000000000001', 'Renovasi Rapi', 'renovasi-rapi');
+		INSERT INTO users (id, email, password_hash, display_name) VALUES
+			('0197a1c0-0000-7000-8000-00000000000a', 'sari@renovasirapi.id', 'x', 'Sari'),
+			('0197a1c0-0000-7000-8000-00000000000b', 'budi@renovasirapi.id', 'x', 'Budi');
+		INSERT INTO invites (org_id, id, email, role, token_hash, expires_at) VALUES
+			('0197a1c0-0000-7000-8000-000000000001', '0197a1c0-0000-7000-8000-0000000000c1', 'dewi@renovasirapi.id', 'viewer', sha256('1'), now());
+		INSERT INTO audit_log (org_id, actor_user_id, action, entity, entity_id, created_at) VALUES
+			('0197a1c0-0000-7000-8000-000000000001', '0197a1c0-0000-7000-8000-00000000000a', 'invite.created', 'invite', '0197a1c0-0000-7000-8000-0000000000c1', now()),
+			('0197a1c0-0000-7000-8000-000000000001', '0197a1c0-0000-7000-8000-00000000000b', 'invite.restored', 'invite', '0197a1c0-0000-7000-8000-0000000000c1', now())`)
+	require.NoError(t, err)
+
+	_, err = pool.Exec(ctx, up)
+	require.NoError(t, err)
+	var sender string
+	require.NoError(t, pool.QueryRow(ctx, "SELECT u.display_name FROM invites i JOIN users u ON u.id = i.invited_by").Scan(&sender))
+	assert.Equal(t, "Sari", sender)
 }
 
 func assertViolates(t *testing.T, err error, constraint string) {

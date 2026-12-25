@@ -889,6 +889,7 @@ export interface components {
             role: components["schemas"]["Role"];
             /** Format: date-time */
             expires_at: string;
+            invited_by: components["schemas"]["NamedRef"];
         };
         InviteList: {
             items: components["schemas"]["Invite"][];
