@@ -103,6 +103,20 @@ describe('a request for the API', () => {
     expect(answer.headers.get('Content-Security-Policy')).toContain("default-src 'none'")
   })
 
+  // A sign-out is answered with 204. A Response with one of these must not have a body.
+  it.each([204, 304])('gets an answer without a body: %i', async (status) => {
+    upstream.mockResolvedValue(
+      new Response(null, { status, headers: { 'X-Request-Id': 'a1', ETag: '"satu"' } }),
+    )
+    const answer = await ask('/api/v1/leads/a%2Fb', { headers: { 'If-None-Match': '"satu"' } })
+
+    expect(sent().url).toBe('https://corong-api.example/api/v1/leads/a%2Fb')
+    expect(sent().headers.get('If-None-Match')).toBe('"satu"')
+    expect(answer.status).toBe(status)
+    expect(answer.body).toBeNull()
+    expect(answer.headers.get('ETag')).toBe('"satu"')
+  })
+
   it.each([
     ['its loading page', new Response('<html>Starting</html>', { status: 200 })],
     ['an error page', new Response('Bad Gateway', { status: 502 })],
@@ -116,8 +130,12 @@ describe('a request for the API', () => {
     expect(await answer.text()).not.toContain('Starting')
   })
 
-  it('is not to be repeated when nobody knows whether it arrived', async () => {
-    upstream.mockRejectedValue(new TypeError('connection lost'))
+  it.each([
+    ['the connection broke', () => Promise.reject(new TypeError('connection lost'))],
+    ['the host gave up', () => Promise.resolve(new Response('Timeout', { status: 504 }))],
+    ['Cloudflare gave up', () => Promise.resolve(new Response('Timeout', { status: 524 }))],
+  ])('is not to be repeated when it may have arrived: %s', async (_, answers) => {
+    upstream.mockImplementation(answers)
     const answer = await ask('/api/v1/auth/login', { method: 'POST' })
 
     expect(answer.status).toBe(504)
@@ -127,6 +145,7 @@ describe('a request for the API', () => {
   it.each([
     ['the address is not set', { ...env, API_ORIGIN: undefined }, 500],
     ['the secret is not set', { ...env, PROXY_SECRET: undefined }, 500],
+    ['the address has no https://', { ...env, API_ORIGIN: 'corong-api.example' }, 500],
     ['the client is unknown', env, 400],
   ])('is not sent while %s', async (_, own, status) => {
     const answer = await proxy.fetch(new Request(`${site}/api/v1/me`), own)

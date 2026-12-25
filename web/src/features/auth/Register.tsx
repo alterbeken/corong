@@ -42,13 +42,14 @@ type Registration = z.infer<typeof schema>
 const names = ['organization_name', 'display_name', 'email', 'password'] as const
 
 export function Register({ session }: { session: Session }) {
-  return registrationClosed() ? <Closed /> : <RegisterForm session={session} />
+  return registrationClosed() ? <Closed session={session} /> : <RegisterForm session={session} />
 }
 
-function Closed() {
+function Closed({ session }: { session: Session }) {
   const { search } = useLocation()
   return (
     <AuthLayout title={t('register.closed')}>
+      <WakingNotice session={session} busy={false} />
       <p className="max-w-prose">{t('register.closedAdvice')}</p>
       <p>
         <TextLink to={{ pathname: '/masuk', search }}>{t('register.signIn')}</TextLink>

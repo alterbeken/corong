@@ -62,20 +62,6 @@ const timeoutMs = 15_000
 
 const clientHeader = { header: { 'X-Corong-Client': 'web' } }
 
-// For the calls a visit begins with. The answer that the API is still waking up comes
-// from the proxy in front of it, so the request can be sent again.
-async function patiently<Data>(
-  send: (signal: AbortSignal) => Promise<ApiResult<Data>>,
-): Promise<ApiResult<Data>> {
-  const signal = AbortSignal.timeout(wakingMs)
-  const deadline = Date.now() + wakingMs
-  for (;;) {
-    const result = await send(signal)
-    if (!isWaking(result.response) || Date.now() + askAgainMs > deadline) return result
-    await new Promise((resolve) => setTimeout(resolve, askAgainMs))
-  }
-}
-
 // All tabs share one refresh cookie, and each token in it works once. Two tabs
 // presenting the same token looks like theft and ends the session. So every
 // call that reads or replaces the cookie waits for its turn across tabs.
@@ -95,6 +81,23 @@ function inTurn(call: () => Promise<void>): Promise<void> {
     }
     localStorage.removeItem(sentAtKey)
   })
+}
+
+// For the calls a visit begins with. The answer that the API is still waking up comes
+// from the proxy in front of it, so the request can be sent again. Each try is a turn of
+// its own: other tabs get theirs in between, and the note says when the last one began.
+async function patiently(call: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const signal = AbortSignal.timeout(wakingMs)
+  const deadline = Date.now() + wakingMs
+  for (;;) {
+    try {
+      await inTurn(() => call(signal))
+      return
+    } catch (error) {
+      if (!isWaking(error) || Date.now() + askAgainMs > deadline) throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, askAgainMs))
+  }
 }
 
 // A page that is closed or reloaded gives up its lock at once, but its request
@@ -154,20 +157,15 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
   }
 
   // Only while it is this tab's turn.
-  async function renew() {
+  async function renew(signal: AbortSignal) {
     // Signed out while this call was waiting.
     if (current().status === 'signedOut') return
-    const send = (signal: AbortSignal) =>
-      authApi.POST('/api/v1/auth/refresh', {
-        params: clientHeader,
-        // Lets the new cookie arrive even if the page is reloaded meanwhile.
-        keepalive: true,
-        signal,
-      })
-    const result =
-      current().status === 'starting'
-        ? await patiently(send)
-        : await send(AbortSignal.timeout(timeoutMs))
+    const result = await authApi.POST('/api/v1/auth/refresh', {
+      params: clientHeader,
+      // Lets the new cookie arrive even if the page is reloaded meanwhile.
+      keepalive: true,
+      signal,
+    })
     if (result.response.status === 401) {
       change({
         status: 'signedOut',
@@ -182,7 +180,14 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
   }
 
   function refresh(): Promise<void> {
-    refreshing ??= inTurn(renew).finally(() => {
+    refreshing ??= (
+      current().status === 'starting'
+        ? patiently(async (signal) => {
+            // The form may have signed in between two tries.
+            if (current().status === 'starting') await renew(signal)
+          })
+        : inTurn(() => renew(AbortSignal.timeout(timeoutMs)))
+    ).finally(() => {
       refreshing = undefined
     })
     return refreshing
@@ -206,7 +211,7 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
       }
       let result = await attempt()
       if (result.response.status === 401 && page !== undefined) {
-        await renew()
+        await renew(AbortSignal.timeout(timeoutMs))
         result = await attempt()
       }
       accept(unwrap(result))
@@ -223,15 +228,14 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
     start,
 
     signIn: (credentials) =>
-      inTurn(async () => {
-        const send = (signal: AbortSignal) =>
-          authApi.POST('/api/v1/auth/login', { body: credentials, signal })
-        acceptFromForm(unwrap(await patiently(send)))
+      patiently(async (signal) => {
+        acceptFromForm(
+          unwrap(await authApi.POST('/api/v1/auth/login', { body: credentials, signal })),
+        )
       }),
 
     register: (registration) =>
-      inTurn(async () => {
-        const signal = AbortSignal.timeout(timeoutMs)
+      patiently(async (signal) => {
         acceptFromForm(
           unwrap(await authApi.POST('/api/v1/auth/register', { body: registration, signal })),
         )
