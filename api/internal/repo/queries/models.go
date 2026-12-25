@@ -41,6 +41,7 @@ type IdempotencyKey struct {
 	RequestHash  []byte
 	ResponseBody []byte
 	CreatedAt    time.Time
+	ApiKeyID     domain.APIKeyID
 }
 
 type ImportJob struct {

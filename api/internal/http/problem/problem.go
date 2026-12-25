@@ -81,6 +81,8 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusUnauthorized, "The signature is missing, wrong or more than 5 minutes off."), true
 	case errors.Is(err, domain.ErrIdempotencyKeyReused):
 		return New(http.StatusConflict, "This Idempotency-Key was used for a request with a different body."), true
+	case errors.Is(err, domain.ErrTooManyAPIKeys):
+		return New(http.StatusConflict, "There are 20 active API keys already. Revoke one that is not used."), true
 	case errors.Is(err, domain.ErrFileImported):
 		return New(http.StatusConflict, "This file was imported before."), true
 	case errors.Is(err, domain.ErrTooManyImports):

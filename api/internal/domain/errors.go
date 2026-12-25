@@ -27,6 +27,7 @@ var (
 	ErrTooManySignIns       = errors.New("too many passwords are being checked")
 	ErrTooManyIngests       = errors.New("too many ingest requests are running")
 	ErrIncompleteBody       = errors.New("the request body broke off")
+	ErrTooManyAPIKeys       = errors.New("too many active api keys")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can

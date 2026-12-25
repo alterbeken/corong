@@ -146,6 +146,28 @@ func (q *Queries) ListMembers(ctx context.Context, orgID domain.OrgID) ([]ListMe
 	return items, nil
 }
 
+const lockOrganization = `-- name: LockOrganization :one
+SELECT id, name, slug, plan, timezone, created_at, store_contact_phones FROM organizations WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Everything that counts rows of an organization before it changes them starts
+// here, so that two of them take turns. Adding rows that point at the
+// organization does not have to wait for it.
+func (q *Queries) LockOrganization(ctx context.Context, id domain.OrgID) (Organization, error) {
+	row := q.db.QueryRow(ctx, lockOrganization, id)
+	var i Organization
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Plan,
+		&i.Timezone,
+		&i.CreatedAt,
+		&i.StoreContactPhones,
+	)
+	return i, err
+}
+
 const updateOrganization = `-- name: UpdateOrganization :one
 UPDATE organizations
 SET name     = COALESCE($1, name),
