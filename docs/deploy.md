@@ -213,7 +213,7 @@ Cloudflare. In between, the demo does not answer.
 
 | Limit | Enough for |
 | --- | --- |
-| Neon: 1 GB of data | The demo data takes 99 MB. After renewing it three times it was 235 MB, because Postgres keeps the freed space for the next time |
+| Neon: 1 GB of data | The demo data takes 100 MB. After renewing it three times it was 237 MB, because Postgres keeps the freed space for the next time |
 | Neon: 100 hours of a full processor a month | 400 hours at the smallest size. It sleeps after 5 minutes without queries |
 | Neon: 5 GB sent to the API a month | Normal use. A visitor could use it up on purpose, by loading lists and files all day. `render.yaml` has lower limits than usual to make that slow. The database then stops until the next month |
 | Render: 750 hours a month | One service that never sleeps |
