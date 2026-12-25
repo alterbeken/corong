@@ -195,7 +195,7 @@ function MemberList({ api, members }: { api: Api; members: Member[] }) {
   const Action = open?.action === 'role' ? RoleForm : RemoveMember
   return (
     <section className="flex flex-col gap-5">
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold outline-none">
+      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
         {t('members.title')}
       </h2>
       <Table
