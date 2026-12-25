@@ -68,39 +68,51 @@ func RouteAccess(spec *openapi3.T) map[string]Access {
 	return access
 }
 
-// Authenticate requires a valid access token on every route, except where access
-// says otherwise. An API key does not open the routes for sessions, nor an
-// access token the ones for API keys.
-func Authenticate(sessions Authenticator, keys KeyAuthenticator, access map[string]Access, logger *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			route := access[r.Method+" "+chi.RouteContext(r.Context()).RoutePattern()]
-			if route == Public {
-				next.ServeHTTP(w, r)
-				return
-			}
-			scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-			if !strings.EqualFold(scheme, "Bearer") || token == "" {
-				WriteError(logger, w, r, domain.ErrUnauthenticated)
-				return
-			}
-			identify := sessionContext
-			if route == ByAPIKey {
-				identify = keyContext
-			}
-			ctx, err := identify(sessions, keys, r, token)
-			if err != nil {
-				WriteError(logger, w, r, err)
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(ctx))
-		})
-	}
+// Guard decides who gets in and how often.
+type Guard struct {
+	Sessions Authenticator
+	Keys     KeyAuthenticator
+	Limits   *Limits
+	Access   map[string]Access
+	Logger   *slog.Logger
 }
 
-func sessionContext(sessions Authenticator, _ KeyAuthenticator, r *http.Request, token string) (context.Context, error) {
-	actor, err := sessions.Authenticate(r.Context(), token)
+// Middleware requires a valid access token on every route, except where Access
+// says otherwise. An API key does not open the routes for sessions, nor an
+// access token the ones for API keys. Requests are counted before the body is
+// read, by address where nobody signs in and otherwise by user or API key.
+func (g Guard) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
+		ctx, err := g.admit(route, r)
+		if err != nil {
+			WriteError(g.Logger, w, r, err)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func (g Guard) admit(route string, r *http.Request) (context.Context, error) {
+	access := g.Access[route]
+	if access == Public {
+		return r.Context(), g.Limits.takePublic(route, r)
+	}
+	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") || token == "" {
+		return nil, domain.ErrUnauthenticated
+	}
+	if access == ByAPIKey {
+		return g.admitKey(r, token)
+	}
+	return g.admitSession(r, token)
+}
+func (g Guard) admitSession(r *http.Request, token string) (context.Context, error) {
+	actor, err := g.Sessions.Authenticate(r.Context(), token)
 	if err != nil {
+		return nil, err
+	}
+	if err := g.Limits.user.take(actor.UserID.String()); err != nil {
 		return nil, err
 	}
 	// The web app checks this before it sends anything. Here it also stops a
@@ -111,13 +123,16 @@ func sessionContext(sessions Authenticator, _ KeyAuthenticator, r *http.Request,
 	return context.WithValue(r.Context(), actorKey{}, actor), nil
 }
 
-// keyContext checks the key before it reads the body, so a stranger cannot make
+// admitKey checks the key before it reads the body, so a stranger cannot make
 // the API hold a megabyte. The signature comes last, because it covers the exact
 // bytes of the body. The generated code has already refused a request with two
 // signatures or two Idempotency-Keys.
-func keyContext(_ Authenticator, keys KeyAuthenticator, r *http.Request, token string) (context.Context, error) {
-	actor, err := keys.AuthenticateKey(r.Context(), token)
+func (g Guard) admitKey(r *http.Request, token string) (context.Context, error) {
+	actor, err := g.Keys.AuthenticateKey(r.Context(), token)
 	if err != nil {
+		return nil, err
+	}
+	if err := g.Limits.ingest.take(actor.KeyID.String()); err != nil {
 		return nil, err
 	}
 	body, err := io.ReadAll(r.Body)
@@ -129,7 +144,7 @@ func keyContext(_ Authenticator, keys KeyAuthenticator, r *http.Request, token s
 	if signature := r.Header.Values("X-Corong-Signature"); len(signature) > 0 {
 		req.Header = &signature[0]
 	}
-	if err := keys.CheckRequest(r.Context(), actor, req); err != nil {
+	if err := g.Keys.CheckRequest(r.Context(), actor, req); err != nil {
 		return nil, err
 	}
 	return context.WithValue(r.Context(), keyActorKey{}, keyRequest{actor: actor, body: body}), nil

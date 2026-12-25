@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/alterbeken/corong/api/internal/domain"
 )
@@ -53,7 +54,13 @@ func FromError(err error) (p Problem, ok bool) {
 	}
 
 	var tooLarge *http.MaxBytesError
+	var limited *domain.RateLimitError
 	switch {
+	case errors.As(err, &limited):
+		p = New(http.StatusTooManyRequests, "Too many requests. Wait as long as Retry-After says.")
+		// Rounded up, or the next try would come a moment too early.
+		p.RetryAfter = int((limited.Wait + time.Second - 1) / time.Second)
+		return p, true
 	case errors.Is(err, domain.ErrInvalidCredentials):
 		return New(http.StatusUnauthorized, "Email or password is wrong."), true
 	case errors.Is(err, domain.ErrUnauthenticated):

@@ -30,6 +30,7 @@ type Deps struct {
 	Ingestion *service.Ingestion
 	Imports   *service.Imports
 	Analytics *service.Analytics
+	Limits    *middleware.Limits
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
@@ -49,7 +50,9 @@ func NewRouter(d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load openapi spec: %w", err)
 	}
-	authenticate := middleware.Authenticate(d.Auth, d.Ingestion, middleware.RouteAccess(spec), d.Logger)
+	guard := middleware.Guard{
+		Sessions: d.Auth, Keys: d.Ingestion, Limits: d.Limits, Access: middleware.RouteAccess(spec), Logger: d.Logger,
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
@@ -89,7 +92,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 	})
 	return oapi.HandlerWithOptions(strict, oapi.ChiServerOptions{
 		BaseRouter:  r,
-		Middlewares: []oapi.MiddlewareFunc{authenticate},
+		Middlewares: []oapi.MiddlewareFunc{guard.Middleware},
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			problem.Write(w, problem.New(http.StatusBadRequest, err.Error()))
 		},

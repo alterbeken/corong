@@ -24,10 +24,14 @@ export const owner: Schemas['Me'] = {
 
 export const password = 'kopi tubruk pagi'
 
-export function problem(status: number, errors?: Schemas['FieldError'][]) {
+export function problem(
+  status: number,
+  errors?: Schemas['FieldError'][],
+  headers?: Record<string, string>,
+) {
   return HttpResponse.json(
     { type: 'about:blank', title: 'Refused', status, errors },
-    { status, headers: { 'Content-Type': 'application/problem+json' } },
+    { status, headers: { 'Content-Type': 'application/problem+json', ...headers } },
   )
 }
 

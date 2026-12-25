@@ -140,6 +140,23 @@ describe('app shell', () => {
   })
 })
 
+describe('signing out too often', () => {
+  it('says how long to wait and stays signed in', async () => {
+    fake.signedInBefore()
+    renderApp('/')
+    await heading(t('overview.title'))
+    server.use(
+      http.post(apiUrl('/api/v1/auth/logout'), () =>
+        problem(429, undefined, { 'Retry-After': '3' }),
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('signOut.action') }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooMany', { seconds: 3 }))
+    expect(screen.getByRole('button', { name: t('signOut.action') })).toBeEnabled()
+  })
+})
+
 describe('member list', () => {
   it('lists members with dates in the timezone of the organization', async () => {
     fake.signedInBefore()

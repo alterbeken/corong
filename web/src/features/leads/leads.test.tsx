@@ -141,7 +141,7 @@ describe('list of leads', () => {
     fake.signedInBefore()
     server.use(http.get(leadsUrl, () => problem(429), { once: true }))
     renderApp('/prospek')
-    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooManySoon'))
     click(t('action.retry'))
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })

@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
@@ -32,6 +33,8 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, EnvDev, cfg.Env)
 	assert.Equal(t, ":8080", cfg.HTTPAddr)
 	assert.Equal(t, 20_000, cfg.ImportMaxRows)
+	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300}, cfg.RateLimits)
+	assert.Empty(t, cfg.TrustedProxies)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	assert.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
 }
@@ -46,6 +49,12 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"IMPORT_MAX_ROWS":  "5000",
 		"LOG_LEVEL":        "warn",
 		"SHUTDOWN_TIMEOUT": "30s",
+
+		"RATE_LIMIT_SIGN_IN": "1",
+		"RATE_LIMIT_REFRESH": "2",
+		"RATE_LIMIT_INGEST":  "3",
+		"RATE_LIMIT_USER":    "4",
+		"TRUSTED_PROXIES":    "10.1.2.3/8, 192.0.2.7,,fd00::/8",
 	}))
 	require.NoError(t, err)
 
@@ -54,6 +63,10 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, []byte(testSecret), cfg.JWTSecret)
 	assert.Equal(t, []byte(testDataSecret), cfg.DataSecret)
 	assert.Equal(t, 5_000, cfg.ImportMaxRows)
+	assert.Equal(t, RateLimits{SignIn: 1, Refresh: 2, Ingest: 3, User: 4}, cfg.RateLimits)
+	assert.Equal(t, []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("fd00::/8"),
+	}, cfg.TrustedProxies)
 	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
 	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
 }
@@ -79,6 +92,13 @@ func TestLoadRejects(t *testing.T) {
 		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
 		{"import rows with a separator", "IMPORT_MAX_ROWS", "20.000", "IMPORT_MAX_ROWS: must be a whole number"},
 		{"no import rows", "IMPORT_MAX_ROWS", "0", "IMPORT_MAX_ROWS: must be a whole number above 0"},
+		{"no sign-ins", "RATE_LIMIT_SIGN_IN", "0", "RATE_LIMIT_SIGN_IN: must be a whole number above 0"},
+		{"refreshes in words", "RATE_LIMIT_REFRESH", "many", "RATE_LIMIT_REFRESH: must be a whole number"},
+		{"negative ingest limit", "RATE_LIMIT_INGEST", "-1", "RATE_LIMIT_INGEST: must be a whole number above 0"},
+		{"user limit with a unit", "RATE_LIMIT_USER", "5/s", "RATE_LIMIT_USER: must be a whole number"},
+		{"a host as proxy", "TRUSTED_PROXIES", "10.0.0.1,caddy", `TRUSTED_PROXIES: "caddy" is not an IP address`},
+		{"everyone as proxy", "TRUSTED_PROXIES", "0.0.0.0/0", "trusts everyone"},
+		{"everyone on IPv6 as proxy", "TRUSTED_PROXIES", "::/0", "trusts everyone"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},

@@ -3,7 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { t } from '../lib/i18n'
-import { FakeApi, owner, password } from '../test/fakeApi'
+import { FakeApi, owner, password, problem } from '../test/fakeApi'
 import { renderApp } from '../test/renderApp'
 import { apiUrl, server } from '../test/server'
 
@@ -115,6 +115,23 @@ describe('routes', () => {
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
     // The unanswered request makes the next one wait for a second.
     await screen.findByText(owner.organization.name, undefined, { timeout: 3_000 })
+  })
+
+  it('says how long to wait when too many pages were loaded', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(
+        apiUrl('/api/v1/auth/refresh'),
+        () => problem(429, undefined, { 'Retry-After': '12' }),
+        { once: true },
+      ),
+    )
+    renderApp('/')
+
+    await heading(t('loadFailed.title'))
+    expect(screen.getByText(t('failure.tooMany', { seconds: 12 }))).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
+    await screen.findByText(owner.organization.name)
   })
 
   it('keeps the navigation around a page that does not exist', async () => {

@@ -15,6 +15,9 @@ const id = {
   'failure.network': 'Server tidak menjawab. Periksa koneksi internet, lalu coba lagi.',
   'failure.server': 'Server sedang bermasalah. Coba lagi dalam beberapa menit.',
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
+  'failure.tooMany':
+    'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
+  'failure.tooManySoon': 'Terlalu banyak permintaan dalam waktu singkat. Coba lagi sebentar lagi.',
   'failure.sessionChanged':
     'Belum disimpan, karena Anda sudah masuk dengan sesi lain. Muat ulang halaman ini.',
   'action.cancel': 'Batal',
