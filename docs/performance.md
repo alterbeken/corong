@@ -1,7 +1,8 @@
 # How fast the reports are
 
-Measured on 24 December 2026 with a million leads, to find out which reports get
-slow and why. The target is 300 ms.
+Measured on 24 and 25 December 2026 with a million leads, to find out which reports get
+slow and why. The target is 300 ms for p95. One request at a time stays below it for 30
+days. Several people at once do not, see [below](#several-people-at-once).
 
 ## How I measured
 
@@ -108,6 +109,79 @@ workers then need more shared memory than the 64 MB Docker gives a container.
 What the two indexes cost when leads are added I could not tell. Adding 20,000 leads
 took between 8 and 40 seconds with and without the first one, and I did not try it with
 the second.
+
+## Several people at once
+
+Measured on 25 December 2026 with k6 2.4.0. **The target of 300 ms for p95 is missed, by
+a lot.** With ten people reading, p95 of the reports is 4.8 s in one run and 8.4 s in
+another. With one person it is met by no period either.
+
+The script is `loadtest/reports.js`. Each reader signs in and then repeats this: open the
+overview, wait 1 to 3 seconds, and read three pages of 50 leads with a pause after each.
+The overview asks for the same six reports as the web app, all at the same moment and each
+compared with the period before. The periods are 30 days, 90 days and 12 months, and half
+of the time there is a filter for one source. Next to them someone signs in every five
+seconds. Everything is read twice before the measurement starts.
+
+The data is the same as above: a million leads, 600,000 of them in the organization that
+is read. k6, the API and Postgres shared the 4 CPUs and 4 GB that Docker has on this
+laptop, so k6 took a part of what it measured.
+
+p50 / p95 in seconds, and how many requests that is:
+
+| Requests | One reader, 3 minutes | Ten readers, 5 minutes | Ten readers, more shared memory |
+| --- | --- | --- | --- |
+| Reports, 30 days | 0.14 / 0.58 (42) | 0.98 / 3.86 (498) | 0.85 / 6.38 (396) |
+| Reports, 90 days | 0.60 / 1.00 (42) | 0.94 / 4.97 (498) | 2.52 / 9.61 (402) |
+| Reports, 12 months | 1.49 / 6.28 (36) | 2.15 / 5.04 (492) | 3.37 / 8.06 (390) |
+| All reports | 0.55 / 3.79 (120) | 1.35 / 4.80 (1488) | 2.17 / 8.37 (1188) |
+| List of leads | 0.005 / 0.017 (60) | 0.23 / 2.44 (744) | 0.42 / 5.10 (594) |
+| Sign-in | 0.05 / 1.20 (39) | 1.12 / 4.14 (71) | 2.28 / 10.16 (68) |
+| Failed | 0 of 292 | 7 of 2376 | 0 of 1923 |
+
+- **Six reports at once are not six times one report.** The tables above are for one
+  request after the other. Here the six share 4 CPUs, and Postgres starts several workers
+  for most of them. The list of leads takes 5 ms by itself and has to wait in the same
+  queue.
+- **Some reports failed.** With the 64 MB of shared memory that Docker gives a container,
+  7 overviews and funnels ended in a 500, "could not resize shared memory segment". Postgres
+  needs that memory when workers share their results. With 256 MB nothing failed, and
+  `docker-compose.yml` has that now. Any other host needs it too.
+- The run with more shared memory was slower. The database had been restarted before it,
+  and the laptop had been working for longer. I did not find out which of that, or
+  something else, was the reason, so I would not read more into the two columns than that
+  the numbers vary a lot.
+- One reader is only 6 or 7 overviews per period. That is too few for a p95 worth the name.
+
+What I would try next, and have not: fewer parallel workers per query, so that several
+reports get in each other's way less, a limit of reports that run at the same time, and
+the numbers per day from the section above.
+
+To repeat it, with about 4 GB of free disk space. The database takes 1.8 GB, and adding the
+leads took 36 minutes here, with other work going on:
+
+```sh
+docker network create corong-loadtest
+docker run --rm -d --name corong-loadtest-db --network corong-loadtest --shm-size 256m \
+  -e POSTGRES_USER=corong -e POSTGRES_PASSWORD=corong -e POSTGRES_DB=corong \
+  -p 127.0.0.1:5544:5432 postgres:18.7-trixie
+export DATABASE_URL='postgres://corong:corong@localhost:5544/corong?sslmode=disable'
+export APP_ENV=dev JWT_SECRET=local-stack-only-local-stack-only-0000 \
+  DATA_SECRET=local-stack-only-local-stack-only-1111
+make migrate
+(cd api && go run ./cmd/seed -scale=large)
+docker exec corong-loadtest-db psql -U corong -c 'VACUUM ANALYZE'
+
+docker build --target runtime -t corong-api-loadtest api
+docker run --rm -d --name corong-loadtest-api --network corong-loadtest \
+  -e DATABASE_URL='postgres://corong:corong@corong-loadtest-db:5432/corong?sslmode=disable' \
+  -e HTTP_ADDR=:8080 -e APP_ENV -e JWT_SECRET -e DATA_SECRET \
+  -e RATE_LIMIT_SIGN_IN=1000000 -e RATE_LIMIT_USER=1000000 corong-api-loadtest
+make loadtest                      # or VUS=1 DURATION=3m make loadtest
+
+docker stop corong-loadtest-api corong-loadtest-db
+docker network rm corong-loadtest
+```
 
 ## How long the largest import takes
 
