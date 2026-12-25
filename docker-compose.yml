@@ -5,6 +5,9 @@ name: corong
 services:
   db:
     image: postgres:18.7-trixie
+    # Docker gives 64 MB. Reports that several people open at once need more to work
+    # in parallel, and fail without it.
+    shm_size: 256mb
     command:
       - postgres
       - -c
