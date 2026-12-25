@@ -39,6 +39,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, 4, cfg.PasswordHashes)
 	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300}, cfg.RateLimits)
 	assert.Empty(t, cfg.TrustedProxies)
+	assert.Empty(t, cfg.AllowedOrigins)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
 	assert.Equal(t, 15*time.Second, cfg.ShutdownTimeout)
 }
@@ -63,6 +64,8 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"RATE_LIMIT_INGEST":  "3",
 		"RATE_LIMIT_USER":    "4",
 		"TRUSTED_PROXIES":    "10.1.2.3/8, 192.0.2.7,,fd00::/8",
+
+		"CORS_ALLOWED_ORIGINS": "https://laporan.example, http://localhost:3000",
 	}))
 	require.NoError(t, err)
 
@@ -79,6 +82,7 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, []netip.Prefix{
 		netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("fd00::/8"),
 	}, cfg.TrustedProxies)
+	assert.Equal(t, []string{"https://laporan.example", "http://localhost:3000"}, cfg.AllowedOrigins)
 	assert.Equal(t, slog.LevelWarn, cfg.LogLevel)
 	assert.Equal(t, 30*time.Second, cfg.ShutdownTimeout)
 }
@@ -115,6 +119,11 @@ func TestLoadRejects(t *testing.T) {
 		{"a host as proxy", "TRUSTED_PROXIES", "10.0.0.1,caddy", `TRUSTED_PROXIES: "caddy" is not an IP address`},
 		{"everyone as proxy", "TRUSTED_PROXIES", "0.0.0.0/0", "trusts everyone"},
 		{"everyone on IPv6 as proxy", "TRUSTED_PROXIES", "::/0", "trusts everyone"},
+		{"every origin", "CORS_ALLOWED_ORIGINS", "*", `CORS_ALLOWED_ORIGINS: "*" is not an origin`},
+		{"the null origin", "CORS_ALLOWED_ORIGINS", "null", `"null" is not an origin`},
+		{"origin with a path", "CORS_ALLOWED_ORIGINS", "https://laporan.example/", "is not an origin"},
+		{"origin in capitals", "CORS_ALLOWED_ORIGINS", "https://Laporan.example", "is not an origin"},
+		{"origin with a sign-in", "CORS_ALLOWED_ORIGINS", "https://a@laporan.example", "is not an origin"},
 		{"bad log level", "LOG_LEVEL", "loud", "LOG_LEVEL:"},
 		{"bad timeout", "SHUTDOWN_TIMEOUT", "soon", "SHUTDOWN_TIMEOUT: must be a duration"},
 		{"negative timeout", "SHUTDOWN_TIMEOUT", "-1s", "SHUTDOWN_TIMEOUT: must be positive"},

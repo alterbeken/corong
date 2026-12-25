@@ -31,6 +31,8 @@ type Deps struct {
 	Imports   *service.Imports
 	Analytics *service.Analytics
 	Limits    *middleware.Limits
+	// Origins of other web pages that may use the API.
+	Origins []string
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
@@ -56,7 +58,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
-		middleware.NoStore, middleware.UserAgent, middleware.Body(maxBodyBytes, uploads))
+		middleware.ResponseHeaders, middleware.CORS(d.Origins), middleware.UserAgent, middleware.Body(maxBodyBytes, uploads))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.New(http.StatusNotFound, ""))

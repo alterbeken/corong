@@ -85,6 +85,61 @@ func TestUnknownRoutesReturnProblems(t *testing.T) {
 	}
 }
 
+func TestEveryAnswerHasTheSecurityHeaders(t *testing.T) {
+	for _, path := range []string{"/healthz", "/nope", "/api/v1/me"} {
+		header := serve(t, fakeDB{}, http.MethodGet, path).Header()
+		assert.Equal(t, "nosniff", header.Get("X-Content-Type-Options"), path)
+		assert.Equal(t, "no-referrer", header.Get("Referrer-Policy"), path)
+		assert.Equal(t, "no-store", header.Get("Cache-Control"), path)
+	}
+}
+
+func TestOtherOrigins(t *testing.T) {
+	const allowed = "https://laporan.example"
+	ask := func(origins []string, method, origin string) *httptest.ResponseRecorder {
+		router, err := NewRouter(Deps{Logger: slog.New(slog.DiscardHandler), DB: fakeDB{}, Origins: origins})
+		require.NoError(t, err)
+		req := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/me", nil)
+		req.Header.Set("Origin", origin)
+		if method == http.MethodOptions {
+			req.Header.Set("Access-Control-Request-Method", http.MethodGet)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+	cors := func(rec *httptest.ResponseRecorder) []string {
+		var names []string
+		for name := range rec.Header() {
+			if strings.HasPrefix(name, "Access-Control-") {
+				names = append(names, name)
+			}
+		}
+		return names
+	}
+
+	preflight := ask([]string{allowed}, http.MethodOptions, allowed)
+	assert.Equal(t, http.StatusNoContent, preflight.Code)
+	assert.Equal(t, allowed, preflight.Header().Get("Access-Control-Allow-Origin"))
+	assert.Contains(t, preflight.Header().Get("Access-Control-Allow-Headers"), "Authorization")
+	assert.NotContains(t, preflight.Header().Get("Access-Control-Allow-Headers"), "X-Corong-Client")
+
+	answer := ask([]string{allowed}, http.MethodGet, allowed)
+	assert.Equal(t, http.StatusUnauthorized, answer.Code, "an origin is not a sign-in")
+	assert.Equal(t, allowed, answer.Header().Get("Access-Control-Allow-Origin"))
+	for _, rec := range []*httptest.ResponseRecorder{preflight, answer} {
+		assert.Empty(t, rec.Header().Get("Access-Control-Allow-Credentials"), "never with cookies")
+		assert.Equal(t, "Origin", rec.Header().Get("Vary"))
+	}
+
+	for _, origin := range []string{"https://jahat.example", "https://laporan.example.jahat.example", "http://laporan.example", "null", ""} {
+		for _, method := range []string{http.MethodOptions, http.MethodGet} {
+			assert.Empty(t, cors(ask([]string{allowed}, method, origin)), "%s from %q", method, origin)
+		}
+	}
+	assert.Empty(t, cors(ask(nil, http.MethodOptions, allowed)), "none unless configured")
+}
+
 func TestContractNamesTheRateLimitEverywhere(t *testing.T) {
 	spec, err := oapi.GetSpec()
 	require.NoError(t, err)
