@@ -139,8 +139,8 @@ one is the reason for the other. Here I know, because I made it so.
 
 ![Partners: Bangun Selaras has the longest waiting time and the lowest win rate](docs/images/partners.png)
 
-**Speed pays.** Of the leads contacted after 5 minutes to an hour, 17% were won. After four
-hours it is 9.1%, and after a day 5.5%. The first row looks like an exception, with 10.2% for
+**Speed pays.** Of the leads contacted after 5 minutes to an hour, 17% were won. Between four
+hours and a day it is 9.1%, and after that 5.5%. The first row looks like an exception, with 10.2% for
 less than 5 minutes. It is 49 leads, too few to say anything, which is why the number of leads
 is next to every rate.
 
@@ -149,8 +149,8 @@ is next to every rate.
 **A campaign that doubled the leads and made the business look worse.** From 17 August to 9
 September an ad campaign brought the leads from 929 to 1,894, compared with the 24 days before.
 Won leads went from 126 to 172, and the win rate fell from 13.6% to 9.1%. Whoever only looks at
-leads sees a success, whoever only looks at the rate a failure. The breakdown shows that the
-other sources did what they always do.
+leads sees a success, whoever only looks at the rate a failure. The breakdown shows that almost
+all of the new leads came from ads, of which 4.7% were won.
 
 ![Sources during the campaign: five times as many leads from ads](docs/images/campaign.png)
 

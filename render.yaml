@@ -26,9 +26,13 @@ services:
         value: :10000
       - key: REGISTRATION
         value: closed
-      # The free database may send 5 GB a month, and a visitor can download files.
+      # The free database may send 5 GB a month. These make it slow to use that up.
       - key: EXPORT_MAX_ROWS
         value: "5000"
+      - key: RATE_LIMIT_EXPORT
+        value: "2"
+      - key: RATE_LIMIT_USER
+        value: "120"
       # Asked for when the service is created. DATA_SECRET is also in deploy.local.
       - key: DATABASE_URL
         sync: false

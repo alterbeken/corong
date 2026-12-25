@@ -59,8 +59,11 @@ the last 30 days are not empty. A scheduled job would need the database password
 ## Consequences
 
 - The first visitor after a quiet quarter of an hour waits about a minute.
-- Someone who wants to can use up the traffic of the database with downloads, and the demo is
-  gone until the next month. The limits per address make it slow, not impossible.
+- Someone who wants to can use up the traffic of the database, by loading lists and files all
+  day, and the demo is gone until the next month. The limits per address make it slow, not
+  impossible. A budget per day for the whole organization would stop it.
+- The daily requests of the Worker can be used up without an account, since refused ones count
+  too. Stopping that takes a domain of my own with a rule at Cloudflare.
 - At most two downloads run at the same time for one organization, so a third visitor gets a
   503 and has to try again.
 - Sessions of visitors and their entries in the audit log stay until the data is renewed.
