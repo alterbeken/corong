@@ -125,10 +125,11 @@ func exportMeta(f LeadFilter, rows int) map[string]any {
 	if f.Stage != nil {
 		meta["stage"] = *f.Stage
 	}
-	if f.SourceID != nil {
+	// Without a lead there is no telling whether the ID belongs to this organization.
+	if f.SourceID != nil && rows > 0 {
 		meta["source_id"] = f.SourceID.String()
 	}
-	if f.PartnerID != nil {
+	if f.PartnerID != nil && rows > 0 {
 		meta["partner_id"] = f.PartnerID.String()
 	}
 	if f.From != nil {

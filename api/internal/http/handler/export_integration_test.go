@@ -147,7 +147,8 @@ func TestPostgresExportsAreLogged(t *testing.T) {
 	s := a.register(ownerEmail, "Renovasi Rapi")
 	viewer := a.addMember(ownerEmail, "budi@renovasirapi.id", "viewer")
 	source := a.newSource(s.access, "Website")
-	a.newLead(s.access, source, nil)
+	partner := a.newPartner(s.access, "Darma")
+	a.newLead(s.access, source, map[string]any{"partner_id": partner})
 
 	a.get(exportPath+"?stage=menang", s.access)
 	csvRows(t, a.get(exportPath, viewer.access))
@@ -157,13 +158,20 @@ func TestPostgresExportsAreLogged(t *testing.T) {
 	assert.Equal(t, map[string]any{"rows": 1.0}, entry["meta"])
 
 	a.now = a.now.Add(time.Minute)
-	query := "?q=wahyu&stage=new&from=2026-03-01&to=2026-03-02&source_id=" + source + "&partner_id=" + noSuchUserID
-	csvRows(t, a.get(exportPath+query, s.access))
+	query := "?q=wahyu&stage=new&from=2026-03-01&to=2026-03-02&source_id=" + source + "&partner_id="
+	csvRows(t, a.get(exportPath+query+partner, s.access))
 	entry = a.must(http.StatusOK, a.get(auditPath, s.access))["items"].([]any)[0].(map[string]any)
 	assert.Equal(t, map[string]any{
-		"rows": 0.0, "searched": true, "stage": "new", "from": "2026-03-01", "to": "2026-03-02", "source_id": source, "partner_id": noSuchUserID,
+		"rows": 1.0, "searched": true, "stage": "new", "from": "2026-03-01", "to": "2026-03-02", "source_id": source, "partner_id": partner,
 	}, entry["meta"], "that there was a search, but not for whom")
-	assert.Equal(t, 2, a.count("SELECT count(*) FROM audit_log WHERE action = 'leads.exported'"), "a refused one is no export")
+
+	a.now = a.now.Add(time.Minute)
+	csvRows(t, a.get(exportPath+query+noSuchUserID, s.access))
+	entry = a.must(http.StatusOK, a.get(auditPath, s.access))["items"].([]any)[0].(map[string]any)
+	assert.Equal(t, map[string]any{
+		"rows": 0.0, "searched": true, "stage": "new", "from": "2026-03-01", "to": "2026-03-02",
+	}, entry["meta"], "an ID that matches nothing may be someone else's")
+	assert.Equal(t, 3, a.count("SELECT count(*) FROM audit_log WHERE action = 'leads.exported'"), "a refused one is no export")
 	assert.NotContains(t, strings.ToLower(a.logs.String()), "wahyu")
 
 	_, err := a.pool.Exec(t.Context(), "ALTER TABLE audit_log ADD CONSTRAINT closed CHECK (action <> 'leads.exported') NOT VALID")
