@@ -97,12 +97,12 @@ type RateLimits struct {
 	// Refresh counts refreshes and sign-outs of one address. Every page that is
 	// loaded needs one, and a whole office can share an address.
 	Refresh int
-	// Ingest is for each API key and User for each signed-in user.
+	// Ingest is for each API key and User for each signed-in user at one address.
 	Ingest int
 	User   int
 	// Invite is for each signed-in user and for each address, on top of User.
 	Invite int
-	// Export is for each signed-in user, on top of User.
+	// Export is counted like User, on top of it.
 	Export int
 }
 
@@ -138,12 +138,15 @@ func (l *Limits) takePublic(route string, r *http.Request) error {
 	}
 }
 
-// takeUser counts a request of a signed-in user. An invite is an email to someone
-// who did not ask for it, so there are fewer of those. They count for the address
-// too, because one person can register many accounts. An export reads up to
-// thousands of leads at once.
+// takeUser counts a request of a signed-in user. Each address has a count of its
+// own, because everyone who tries the demo uses the same account, and one of them
+// could otherwise lock out the rest. An invite is an email to someone who did not
+// ask for it, so there are fewer of those, and moving to another address does not
+// give anyone more. They count for the address too, because one person can register
+// many accounts. An export reads up to thousands of leads at once.
 func (l *Limits) takeUser(route string, id domain.UserID, r *http.Request) error {
-	if err := l.user.take(id.String()); err != nil {
+	visitor := id.String() + " " + l.address(r)
+	if err := l.user.take(visitor); err != nil {
 		return err
 	}
 	switch route {
@@ -153,7 +156,7 @@ func (l *Limits) takeUser(route string, id domain.UserID, r *http.Request) error
 		}
 		return l.invite.take(l.address(r))
 	case exportRoute:
-		return l.export.take(id.String())
+		return l.export.take(visitor)
 	}
 	return nil
 }
