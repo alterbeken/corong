@@ -20,7 +20,12 @@ interface Shot {
 
 const table = (page: Page) => page.getByRole('table').first().waitFor()
 
-const chart = (page: Page) => page.locator('.recharts-line-curve').first().waitFor()
+// The code of the chart only loads once it is almost on the screen.
+const chart = async (page: Page) => {
+  await page.locator('section', { hasText: 'Lihat sebagai tabel' }).last().scrollIntoViewIfNeeded()
+  await page.locator('.recharts-line-curve').first().waitFor()
+  await page.evaluate('window.scrollTo(0, 0)')
+}
 
 // Goes before the usual answers from now on.
 const refuse = (page: Page, path: string, status: number, headers: object, problem: object) =>
@@ -281,6 +286,14 @@ const me = {
 }
 
 const viewer = { ...me, role: 'viewer' }
+
+const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
+
+const refreshed = (who: typeof me) => ({
+  access_token: `e30.${claims}.`,
+  expires_in: 900,
+  me: who,
+})
 
 const apiKey = {
   id: 'k1',
@@ -583,7 +596,7 @@ const shots: Shot[] = [
     name: 'pengaturan-ditolak',
     path: '/pengaturan/api',
     signedIn: true,
-    answers: { '/api/v1/me': viewer },
+    answers: { '/api/v1/auth/refresh': refreshed(viewer) },
     prepare: (page) => page.getByText('Hanya pemilik dan admin').waitFor(),
   },
   {
@@ -798,8 +811,6 @@ const shots: Shot[] = [
 ]
 const widths = [375, 768, 1440]
 
-const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
-
 const answers: Record<string, unknown> = {
   '/api/v1/analytics/overview': {
     timezone: 'Asia/Jakarta',
@@ -964,7 +975,7 @@ const answers: Record<string, unknown> = {
   },
   '/api/v1/imports': importJob,
   '/api/v1/imports/1': { ...importJob, status: 'completed' },
-  '/api/v1/auth/refresh': { access_token: `e30.${claims}.`, expires_in: 900 },
+  '/api/v1/auth/refresh': refreshed(me),
   '/api/v1/me': me,
   '/api/v1/me/organizations': { items: [{ id: '1', name: 'Renovasi Rapi', role: 'owner' }] },
   '/api/v1/org/invites': {

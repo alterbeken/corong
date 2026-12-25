@@ -225,13 +225,14 @@ func (s *Auth) Login(ctx context.Context, c Credentials) (IssuedTokens, error) {
 
 // Refresh replaces a refresh token with a new one. A token that was already
 // used means two parties hold copies of it, so the session ends for both.
-func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) {
+func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, queries.GetProfileRow, error) {
 	ctx, cancel := detach(ctx)
 	defer cancel()
 
 	hash := auth.HashOpaqueToken(token)
 	now := s.Now()
 	var issued IssuedTokens
+	var profile queries.GetProfileRow
 	var reused *queries.Session
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
 		session, err := q.LockSessionByToken(ctx, hash)
@@ -258,20 +259,25 @@ func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) 
 		if err := q.MarkRefreshTokenUsed(ctx, queries.MarkRefreshTokenUsedParams{ID: current.ID, UsedAt: now}); err != nil {
 			return fmt.Errorf("mark refresh token used: %w", err)
 		}
+		// The token proves who it is, and everyone may see their own profile.
+		profile, err = q.GetProfile(ctx, queries.GetProfileParams{OrgID: session.OrgID, UserID: session.UserID})
+		if err != nil {
+			return fmt.Errorf("get profile: %w", err)
+		}
 		issued, err = s.issueTokens(ctx, q, session, now)
 		return err
 	})
 	if err != nil {
-		return IssuedTokens{}, err
+		return IssuedTokens{}, queries.GetProfileRow{}, err
 	}
 	if reused != nil {
 		s.Logger.WarnContext(ctx, "refresh token reused, session revoked",
 			slog.String("session_id", reused.ID.String()),
 			slog.String("user_id", reused.UserID.String()),
 		)
-		return IssuedTokens{}, domain.ErrUnauthenticated
+		return IssuedTokens{}, queries.GetProfileRow{}, domain.ErrUnauthenticated
 	}
-	return issued, nil
+	return issued, profile, nil
 }
 
 // Authenticate turns an access token into an Actor. The token only says which
