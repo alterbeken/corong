@@ -41,12 +41,12 @@ openssl rand -base64 32
 | `DATA_SECRET` | Hashes phone numbers and signs for API keys. It can never change | Render and `deploy.local` |
 | `PROXY_SECRET` | Proves to the API that a request came through Cloudflare | Render and Cloudflare, the same value |
 
-Then think of two passwords with at least 10 characters:
+Then two passwords:
 
-| Name | Who knows it |
-| --- | --- |
-| `SEED_PASSWORD` | Only you. It opens the owner accounts, which can change and delete things |
-| `SEED_VIEWER_PASSWORD` | Everyone. It ends up in the web page, for the "Coba demo" button |
+| Name | Who knows it | How to make it |
+| --- | --- | --- |
+| `SEED_PASSWORD` | Only you. It opens the owner accounts, which can change and delete things. Their email addresses are public | `openssl rand -base64 24`. Do not think of one yourself: nothing stops someone with many addresses from guessing for weeks |
+| `SEED_VIEWER_PASSWORD` | Everyone. It ends up in the web page, for the "Coba demo" button | Any words, at least 10 characters |
 
 They must differ, and the seed refuses to run if they do not. Keep the first three in a
 password manager. Never put any of them in a file that git knows, in an issue or in a pull
@@ -198,8 +198,8 @@ make deployed-seed SEEDFLAGS=-replace
 ```
 
 It deletes the two demo organizations with everything in them and makes them again, in one
-transaction. Visitors see the old data until the new one is complete, and then have to sign
-in again. Other organizations are not touched. If someone else owns an organization with
+transaction. Visitors can use the old data until the new one is complete, and then have to
+sign in again. Other organizations are not touched. If someone else owns an organization with
 the same name in the address, nothing changes at all.
 
 ### A different password
@@ -215,10 +215,10 @@ Cloudflare. In between, the demo does not answer.
 | --- | --- |
 | Neon: 1 GB of data | The demo data takes 99 MB. After renewing it three times it was 235 MB, because Postgres keeps the freed space for the next time |
 | Neon: 100 hours of a full processor a month | 400 hours at the smallest size. It sleeps after 5 minutes without queries |
-| Neon: 5 GB sent to the API a month | Normal use. A visitor could use it up on purpose with downloads, which is why `EXPORT_MAX_ROWS` is 5,000. The database then stops until the next month |
+| Neon: 5 GB sent to the API a month | Normal use. A visitor could use it up on purpose, by loading lists and files all day. `render.yaml` has lower limits than usual to make that slow. The database then stops until the next month |
 | Render: 750 hours a month | One service that never sleeps |
 | Render: 5 GB of traffic a month | Reports are a few kilobytes each |
-| Cloudflare: 100,000 requests a day to the Worker | Requests for the API and for pages other than the first. Files do not count |
+| Cloudflare: 100,000 requests a day to the Worker | Requests for the API and for pages other than the first. Files do not count. Someone with a script can use them up, and the demo is back the next day |
 
 Do not let a monitor ping the API to keep it awake. If it asks for more than `/healthz`, it
 keeps the database awake too, and 400 hours are not a whole month.

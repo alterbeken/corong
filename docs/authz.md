@@ -26,7 +26,8 @@ contains email addresses.
 
 `TestPostgresNobodyCanSpoilASharedViewer` calls every operation as a viewer whose account
 is used by several people at once, as in a public demo, and checks that nothing changes
-except the entry about an export.
+except the entry about an export. It does not cover what is shared in other ways: the places
+for downloads, and the traffic of the server.
 
 Viewers cannot search by phone number either. They could otherwise work out a
 masked number by trying. The exported file has the same masked numbers and the same

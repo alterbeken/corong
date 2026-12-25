@@ -169,7 +169,6 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
 | Confirming an email address | Before anyone can register on the internet |
 | A limit of invites per day | Before anyone can register on the internet |
 | Resetting a password | Before anyone can register on the internet |
-
 | Deleting accounts and organizations, deleting old sessions and leads | Not planned yet |
 | Row level security | Not planned yet |
 | A second factor, a limit per account, a list of one's sessions | Not planned yet |

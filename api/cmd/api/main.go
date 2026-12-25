@@ -45,6 +45,10 @@ func run() error {
 	}
 	defer pool.Close()
 
+	if cfg.Env == config.EnvProd && len(cfg.ProxySecret) == 0 && len(cfg.TrustedProxies) == 0 {
+		logger.Warn("neither PROXY_SECRET nor TRUSTED_PROXIES is set, behind a proxy all visitors share one rate limit")
+	}
+
 	store := repo.NewStore(pool)
 	// A host that checks new versions before it switches keeps the old one then.
 	if err := store.CheckMigrations(ctx, db.LatestMigration()); err != nil {
