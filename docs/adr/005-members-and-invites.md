@@ -93,6 +93,9 @@ so an invite that was deleted has none anymore.
   address then has to wait, up to 12 minutes for the next one.
 - If the mail server takes the message but its answer is lost, the person gets a
   link that does not work and has to be invited again.
+- If an invite is replaced twice, or its sender is removed, exactly while an email
+  fails, the one that had arrived does not come back. The person has to be invited
+  again. Nobody gets in who should not.
 - The API sends while the request waits, 10 seconds at most. There is no queue and
   no second try.
 - The link alone is not enough to get into an account that exists. It asks for the
