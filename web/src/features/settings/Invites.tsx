@@ -32,7 +32,14 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>
 
-function InviteForm({ api, onSent }: { api: Api; onSent: (email: string) => Promise<void> }) {
+interface InviteFormProps {
+  api: Api
+  onSend: () => void
+  onSent: (email: string) => Promise<void>
+  onFailed: () => Promise<void>
+}
+
+function InviteForm({ api, onSend, onSent, onFailed }: InviteFormProps) {
   const headers = useChangeHeaders()
   const roles = rolesFor(useMe().role)
   const { register, handleSubmit, setError, reset, formState } = useForm<Values>({
@@ -44,6 +51,7 @@ function InviteForm({ api, onSent }: { api: Api; onSent: (email: string) => Prom
   async function submit({ email, role: chosen }: Values) {
     const role = roles.find((value) => value === chosen)
     if (role === undefined) return
+    onSend()
     try {
       const invite = unwrap(
         await api.POST('/api/v1/org/invites', { headers, body: { email, role } }),
@@ -58,6 +66,7 @@ function InviteForm({ api, onSent }: { api: Api; onSent: (email: string) => Prom
       setError('root.server', {
         message: notSent ? t('invites.notSent') : failureMessage(error),
       })
+      await onFailed()
     }
   }
 
@@ -221,8 +230,13 @@ function InviteList({ api, invites }: { api: Api; invites: Invite[] }) {
       )}
       <InviteForm
         api={api}
-        onSent={async (email) => {
+        onSend={() => {
+          setDone(undefined)
           setRevoking(undefined)
+        }}
+        // Without an answer nobody knows whether there is a new one.
+        onFailed={refresh}
+        onSent={async (email) => {
           await refresh()
           setDone(t('invites.sent', { email }))
         }}

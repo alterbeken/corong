@@ -18,6 +18,8 @@ const id = {
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
   'failure.tooMany':
     'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
+  'failure.tooManyMinutes':
+    'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {minutes} menit.',
   'failure.tooManySoon': 'Terlalu banyak permintaan dalam waktu singkat. Coba lagi sebentar lagi.',
   'failure.sessionChanged':
     'Belum disimpan, karena Anda sudah masuk dengan sesi lain. Muat ulang halaman ini.',
@@ -280,7 +282,7 @@ const id = {
   'members.remove': 'Keluarkan',
   'members.removeQuestion': 'Keluarkan {name} dari {organization}?',
   'members.removeWarning':
-    'Aksesnya langsung berhenti. Akunnya dan catatan yang pernah dibuatnya tetap ada. API key yang dibuatnya tetap jalan, jadi cabut kalau tidak dipakai lagi.',
+    'Aksesnya langsung berhenti. Akunnya dan catatan yang pernah dibuatnya tetap ada, tapi undangan darinya yang belum diterima ikut batal. API key yang dibuatnya tetap jalan, jadi cabut kalau tidak dipakai lagi.',
   'members.removing': 'Mengeluarkan…',
   'members.removed': '{name} sudah dikeluarkan.',
   'members.lastOwner': 'Ini pemilik terakhir. Jadikan orang lain pemilik dulu.',
@@ -389,6 +391,10 @@ const id = {
   'activity.invite.created': 'Mengundang {name}, perannya {role}',
   'activity.invite.createdGone': 'Mengirim undangan, perannya {role}. Sudah tidak berlaku.',
   'activity.invite.accepted': 'Menerima undangan, perannya {role}',
+  'activity.invite.restored':
+    'Mengembalikan undangan sebelumnya, perannya {role}, karena yang baru gagal dikirim',
+  'activity.invite.sender':
+    'Undangan batal karena pengirimnya tidak berhak lagi mengundang, perannya {role}',
   'activity.invite.revoked': 'Mencabut undangan, perannya {role}',
   'activity.invite.replaced': 'Mengganti undangan dengan yang baru, peran sebelumnya {role}',
   'activity.invite.not_sent': 'Undangan batal karena emailnya gagal dikirim, perannya {role}',

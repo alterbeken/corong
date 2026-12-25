@@ -15,8 +15,10 @@ describe('failureMessage', () => {
     expect(answered(500, { 'Retry-After': '5' })).toBe(t('failure.server'))
   })
 
-  it('names the seconds only for too many requests', () => {
+  it('names the time only for too many requests', () => {
     expect(answered(429, { 'Retry-After': '1' })).toBe(t('failure.tooMany', { seconds: 1 }))
+    expect(answered(429, { 'Retry-After': '90' })).toBe(t('failure.tooMany', { seconds: 90 }))
+    expect(answered(429, { 'Retry-After': '91' })).toBe(t('failure.tooManyMinutes', { minutes: 2 }))
     expect(answered(403, { 'Retry-After': '1' })).toBe(t('failure.forbidden'))
   })
 })

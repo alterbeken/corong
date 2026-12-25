@@ -49,7 +49,10 @@ export function describeEntry({ action, entity_name: entityName, meta }: AuditEn
         : t('activity.invite.created', { name, role })
     case 'invite.accepted':
       return t('activity.invite.accepted', { role })
+    case 'invite.restored':
+      return t('activity.invite.restored', { role })
     case 'invite.revoked':
+      if (meta.reason === 'sender') return t('activity.invite.sender', { role })
       if (meta.reason === 'replaced') return t('activity.invite.replaced', { role })
       if (meta.reason === 'not_sent') return t('activity.invite.not_sent', { role })
       return t('activity.invite.revoked', { role })

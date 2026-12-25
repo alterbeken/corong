@@ -153,6 +153,28 @@ describe('members', () => {
     expect(screen.getByRole('heading', { name: t('members.title') })).toHaveFocus()
   })
 
+  it('that someone else removed meanwhile count as removed, but get no role', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.patch(`${membersUrl}/:id`, () => problem(404)),
+      http.delete(`${membersUrl}/:id`, () => problem(404)),
+    )
+    renderApp('/pengaturan/anggota')
+    await rowOf(/Dewi Lestari/)
+    press(roleOfDewi())
+    fireEvent.change(screen.getByLabelText(t('members.newRole')), { target: { value: 'admin' } })
+    press(t('action.save'))
+    expect(await screen.findByText(t('members.gone'))).toBeInTheDocument()
+
+    members = members.filter(({ user }) => user.id !== 'dewi')
+    press(removeDewi())
+    press(t('members.remove'))
+    expect(
+      await screen.findByText(t('members.removed', { name: 'Dewi Lestari' })),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('row', { name: /Dewi Lestari/ })).not.toBeInTheDocument()
+  })
+
   it('can be loaded again after a failure', async () => {
     fake.signedInBefore()
     server.use(http.get(membersUrl, () => problem(404), { once: true }))
@@ -215,6 +237,24 @@ describe('invites', () => {
     })
   })
 
+  it('are loaded again when sending one fails', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(invitesUrl, () => {
+        // Someone else revoked it meanwhile.
+        invites = invites.filter(({ email }) => email !== 'made@renovasirapi.id')
+        return problem(503)
+      }),
+    )
+    renderApp('/pengaturan/anggota')
+    await rowOf(/made@/)
+    invite('made@renovasirapi.id', 'admin')
+    expect(await screen.findByText(t('invites.notSent'))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.queryByRole('row', { name: /made@/ })).not.toBeInTheDocument()
+    })
+  })
+
   it('that fail say why', async () => {
     fake.signedInBefore()
     let answer = () =>
@@ -247,7 +287,10 @@ describe('organization settings', () => {
     )
     renderApp('/pengaturan')
     await heading(t('settings.organizationTitle'))
-    expect(screen.getByLabelText(t('settings.timezone'))).toHaveValue('Asia/Jakarta')
+    const timezone = screen.getByLabelText(t('settings.timezone'))
+    expect(timezone).toHaveValue('Asia/Jakarta')
+    expect(within(timezone).getByRole('option', { name: 'Asia/Kolkata' })).toBeInTheDocument()
+    expect(within(timezone).queryByRole('option', { name: 'Asia/Calcutta' })).toBeNull()
     fireEvent.change(screen.getByLabelText(t('settings.timezone')), {
       target: { value: 'Asia/Makassar' },
     })
@@ -371,6 +414,8 @@ describe('activity', () => {
         timezone: 'Asia/Makassar',
         store_contact_phones: false,
       }),
+      entry('6', 'invite.revoked', null, { role: 'owner', reason: 'sender' }),
+      entry('7', 'invite.restored', null, { role: 'admin' }),
     ]
     const second = [entry('4', 'something.new', null, {}), entry('5', 'invite.created', null, {})]
     server.use(
@@ -384,7 +429,17 @@ describe('activity', () => {
     expect(
       await screen.findByText('Mengubah peran Dewi Lestari dari Hanya lihat ke Admin'),
     ).toBeInTheDocument()
-    expect(screen.getAllByText('10 Des 2026, 01.30')).toHaveLength(3)
+    expect(screen.getAllByText('10 Des 2026, 01.30')).toHaveLength(5)
+    expect(
+      screen.getByText(
+        'Undangan batal karena pengirimnya tidak berhak lagi mengundang, perannya Pemilik',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Mengembalikan undangan sebelumnya, perannya Admin, karena yang baru gagal dikirim',
+      ),
+    ).toBeInTheDocument()
     expect(
       screen.getByText('Undangan batal karena emailnya gagal dikirim, perannya Hanya lihat'),
     ).toBeInTheDocument()
@@ -396,7 +451,7 @@ describe('activity', () => {
 
     press(t('leads.more'))
     expect(await screen.findByText('something.new')).toBeInTheDocument()
-    const all = screen.getByText(t('activity.shownAll', { count: 5 }))
+    const all = screen.getByText(t('activity.shownAll', { count: 7 }))
     await waitFor(() => {
       expect(all).toHaveFocus()
     })

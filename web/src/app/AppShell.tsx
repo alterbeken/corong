@@ -13,8 +13,7 @@ import {
 import { Button } from '../components/Button'
 import { Notice } from '../components/Notice'
 import type { Api } from '../lib/api/client'
-import { ApiError } from '../lib/api/errors'
-import { failureMessage } from '../lib/api/failureMessage'
+import { signOutFailure } from '../lib/api/failureMessage'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
 import { reportSearch } from '../features/reports/filters'
@@ -65,8 +64,7 @@ function SignOut({ session }: { session: Session }) {
     try {
       await session.signOut()
     } catch (error) {
-      const tooMany = error instanceof ApiError && error.status === 429
-      setFailure(tooMany ? failureMessage(error) : t('signOut.failed'))
+      setFailure(signOutFailure(error))
       setBusy(false)
     }
   }

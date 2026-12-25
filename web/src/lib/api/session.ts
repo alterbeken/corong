@@ -70,7 +70,9 @@ function inTurn(call: () => Promise<void>): Promise<void> {
     } catch (error) {
       // Without an answer the note stays. A page that is going away sees its
       // request fail too, although the API still handles it.
-      if (error instanceof ApiError) localStorage.removeItem(sentAtKey)
+      if (error instanceof ApiError || error instanceof SessionChangedError) {
+        localStorage.removeItem(sentAtKey)
+      }
       throw error
     }
     localStorage.removeItem(sentAtKey)
@@ -205,6 +207,7 @@ export function createSession(authApi: Client<paths>): Session {
           headers,
           params: { path: { token } },
           body: answer,
+          keepalive: true,
           signal: AbortSignal.timeout(timeoutMs),
         }),
       ),
@@ -214,6 +217,7 @@ export function createSession(authApi: Client<paths>): Session {
         authApi.POST('/api/v1/auth/switch', {
           headers,
           body: { organization_id: organizationId },
+          keepalive: true,
           signal: AbortSignal.timeout(timeoutMs),
         }),
       ),
