@@ -36,16 +36,20 @@ const (
 )
 
 type Config struct {
-	Env             Env
-	HTTPAddr        string
-	DatabaseURL     string
-	JWTSecret       []byte
-	DataSecret      []byte
-	ImportMaxRows   int
-	RateLimits      RateLimits
-	TrustedProxies  []netip.Prefix
-	LogLevel        slog.Level
-	ShutdownTimeout time.Duration
+	Env              Env
+	HTTPAddr         string
+	DatabaseURL      string
+	JWTSecret        []byte
+	DataSecret       []byte
+	ImportMaxRows    int
+	ImportMaxRunning int
+	ImportMaxUploads int
+	ImportTimeout    time.Duration
+	PasswordHashes   int
+	RateLimits       RateLimits
+	TrustedProxies   []netip.Prefix
+	LogLevel         slog.Level
+	ShutdownTimeout  time.Duration
 }
 
 // RateLimits are requests per minute.
@@ -127,6 +131,9 @@ func Load(getenv func(string) string) (Config, error) {
 		return n
 	}
 	cfg.ImportMaxRows = count("IMPORT_MAX_ROWS", "20000")
+	cfg.ImportMaxRunning = count("IMPORT_MAX_RUNNING", "2")
+	cfg.ImportMaxUploads = count("IMPORT_MAX_UPLOADS", "8")
+	cfg.PasswordHashes = count("PASSWORD_HASHES", "4")
 	cfg.RateLimits = RateLimits{
 		SignIn:  count("RATE_LIMIT_SIGN_IN", "10"),
 		Refresh: count("RATE_LIMIT_REFRESH", "120"),
@@ -150,14 +157,18 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")
 	}
 
-	timeout, err := time.ParseDuration(get("SHUTDOWN_TIMEOUT", "15s"))
-	switch {
-	case err != nil:
-		problems = append(problems, "SHUTDOWN_TIMEOUT: must be a duration such as 15s")
-	case timeout <= 0:
-		problems = append(problems, "SHUTDOWN_TIMEOUT: must be positive")
+	duration := func(key, fallback string) time.Duration {
+		d, err := time.ParseDuration(get(key, fallback))
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("%s: must be a duration such as %s", key, fallback))
+		case d <= 0:
+			problems = append(problems, key+": must be positive")
+		}
+		return d
 	}
-	cfg.ShutdownTimeout = timeout
+	cfg.ImportTimeout = duration("IMPORT_TIMEOUT", "50s")
+	cfg.ShutdownTimeout = duration("SHUTDOWN_TIMEOUT", "15s")
 
 	if len(problems) > 0 {
 		return Config{}, errors.New("invalid configuration:\n  " + strings.Join(problems, "\n  "))

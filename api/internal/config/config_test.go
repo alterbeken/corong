@@ -33,6 +33,10 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, EnvDev, cfg.Env)
 	assert.Equal(t, ":8080", cfg.HTTPAddr)
 	assert.Equal(t, 20_000, cfg.ImportMaxRows)
+	assert.Equal(t, 2, cfg.ImportMaxRunning)
+	assert.Equal(t, 8, cfg.ImportMaxUploads)
+	assert.Equal(t, 50*time.Second, cfg.ImportTimeout)
+	assert.Equal(t, 4, cfg.PasswordHashes)
 	assert.Equal(t, RateLimits{SignIn: 10, Refresh: 120, Ingest: 60, User: 300}, cfg.RateLimits)
 	assert.Empty(t, cfg.TrustedProxies)
 	assert.Equal(t, slog.LevelInfo, cfg.LogLevel)
@@ -50,6 +54,10 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 		"LOG_LEVEL":        "warn",
 		"SHUTDOWN_TIMEOUT": "30s",
 
+		"IMPORT_MAX_RUNNING": "5",
+		"IMPORT_MAX_UPLOADS": "6",
+		"IMPORT_TIMEOUT":     "2m",
+		"PASSWORD_HASHES":    "7",
 		"RATE_LIMIT_SIGN_IN": "1",
 		"RATE_LIMIT_REFRESH": "2",
 		"RATE_LIMIT_INGEST":  "3",
@@ -63,6 +71,10 @@ func TestLoadReadsEveryVariable(t *testing.T) {
 	assert.Equal(t, []byte(testSecret), cfg.JWTSecret)
 	assert.Equal(t, []byte(testDataSecret), cfg.DataSecret)
 	assert.Equal(t, 5_000, cfg.ImportMaxRows)
+	assert.Equal(t, 5, cfg.ImportMaxRunning)
+	assert.Equal(t, 6, cfg.ImportMaxUploads)
+	assert.Equal(t, 2*time.Minute, cfg.ImportTimeout)
+	assert.Equal(t, 7, cfg.PasswordHashes)
 	assert.Equal(t, RateLimits{SignIn: 1, Refresh: 2, Ingest: 3, User: 4}, cfg.RateLimits)
 	assert.Equal(t, []netip.Prefix{
 		netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("192.0.2.7/32"), netip.MustParsePrefix("fd00::/8"),
@@ -92,6 +104,10 @@ func TestLoadRejects(t *testing.T) {
 		{"addr without port", "HTTP_ADDR", "localhost", "HTTP_ADDR:"},
 		{"import rows with a separator", "IMPORT_MAX_ROWS", "20.000", "IMPORT_MAX_ROWS: must be a whole number"},
 		{"no import rows", "IMPORT_MAX_ROWS", "0", "IMPORT_MAX_ROWS: must be a whole number above 0"},
+		{"no running imports", "IMPORT_MAX_RUNNING", "0", "IMPORT_MAX_RUNNING: must be a whole number above 0"},
+		{"no uploads", "IMPORT_MAX_UPLOADS", "0", "IMPORT_MAX_UPLOADS: must be a whole number above 0"},
+		{"import timeout without a unit", "IMPORT_TIMEOUT", "50", "IMPORT_TIMEOUT: must be a duration such as 50s"},
+		{"no password hashes", "PASSWORD_HASHES", "0", "PASSWORD_HASHES: must be a whole number above 0"},
 		{"no sign-ins", "RATE_LIMIT_SIGN_IN", "0", "RATE_LIMIT_SIGN_IN: must be a whole number above 0"},
 		{"refreshes in words", "RATE_LIMIT_REFRESH", "many", "RATE_LIMIT_REFRESH: must be a whole number"},
 		{"negative ingest limit", "RATE_LIMIT_INGEST", "-1", "RATE_LIMIT_INGEST: must be a whole number above 0"},

@@ -1,10 +1,15 @@
 package main
 
 import (
+	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
+
+	"github.com/alterbeken/corong/api/internal/config"
 )
 
 func TestDoesNotStartWithoutAppEnv(t *testing.T) {
@@ -19,4 +24,10 @@ func TestDoesNotStartWithoutAppEnv(t *testing.T) {
 
 	t.Setenv("APP_ENV", "dev")
 	assert.ErrorContains(t, run(), "ping database", "with APP_ENV it gets as far as the database")
+}
+
+func TestSlowImportsStillGetAnAnswer(t *testing.T) {
+	srv := newServer(config.Config{ImportTimeout: 2 * time.Minute}, http.NotFoundHandler(), slog.New(slog.DiscardHandler))
+	assert.Greater(t, srv.WriteTimeout, srv.ReadTimeout+2*time.Minute)
+	assert.Positive(t, srv.ReadTimeout)
 }

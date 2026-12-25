@@ -24,6 +24,7 @@ var (
 	ErrIdempotencyKeyReused = errors.New("idempotency key was used for another request")
 	ErrFileImported         = errors.New("this file was imported before")
 	ErrTooManyImports       = errors.New("too many imports are running")
+	ErrTooManySignIns       = errors.New("too many passwords are being checked")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can

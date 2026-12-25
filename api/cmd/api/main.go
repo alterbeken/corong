@@ -55,6 +55,9 @@ func run() error {
 		Logger: logger,
 		Now:    time.Now,
 		NewID:  platform.NewID,
+
+		MaxHashes: cfg.PasswordHashes,
+		HashWait:  service.HashWait,
 	})
 
 	leads := service.LeadsConfig{
@@ -70,7 +73,8 @@ func run() error {
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
 		Imports: service.NewImports(service.ImportsConfig{
-			LeadsConfig: leads, MaxRows: cfg.ImportMaxRows, Timeout: service.ImportTimeout,
+			LeadsConfig: leads, MaxRows: cfg.ImportMaxRows, MaxRunning: cfg.ImportMaxRunning,
+			MaxUploads: cfg.ImportMaxUploads, Timeout: cfg.ImportTimeout,
 		}),
 		Analytics: service.NewAnalytics(store, time.Now),
 		Limits:    middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger),
@@ -79,15 +83,7 @@ func run() error {
 		return err
 	}
 
-	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           router,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      60 * time.Second,
-		IdleTimeout:       120 * time.Second,
-		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
-	}
+	srv := newServer(cfg, router, logger)
 
 	serveErr := make(chan error, 1)
 	go func() {
@@ -108,4 +104,21 @@ func run() error {
 		return fmt.Errorf("shutdown: %w", err)
 	}
 	return nil
+}
+
+// How long a client may take to send a request, a file included.
+const readTimeout = 30 * time.Second
+
+func newServer(cfg config.Config, router http.Handler, logger *slog.Logger) *http.Server {
+	return &http.Server{
+		Addr:              cfg.HTTPAddr,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       readTimeout,
+		// Counted from the start of the request. The slowest one uploads a file, runs
+		// into the timeout for imports and still has to get its answer.
+		WriteTimeout: readTimeout + cfg.ImportTimeout + 10*time.Second,
+		IdleTimeout:  120 * time.Second,
+		ErrorLog:     slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
 }

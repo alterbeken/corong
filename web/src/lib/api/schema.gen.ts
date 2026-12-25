@@ -434,8 +434,11 @@ export interface paths {
          *
          *     A file that added leads before gives a 409.
          *
-         *     Two imports can run at a time, previews included, for all organizations
-         *     together. Another one gives a 503 with Retry-After, and nothing was saved.
+         *     Two imports can run at a time, previews included, and eight files can be on
+         *     their way, for all organizations together. One more gives a 503 with
+         *     Retry-After. An import that takes longer than 50 seconds is stopped and gives
+         *     a 422 with took_too_long for file. Nothing was saved in either case. A server
+         *     can be set to other numbers.
          */
         post: operations["createImport"];
         delete?: never;
@@ -1577,6 +1580,7 @@ export interface operations {
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Busy"];
         };
     };
     login: {
@@ -1600,6 +1604,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Busy"];
         };
     };
     refresh: {
