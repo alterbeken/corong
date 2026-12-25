@@ -82,6 +82,6 @@ foundation phase: the schema arrives with the features that need it.
 - `go run tool@version` downloads and builds each tool on first use, which is
   slow once and cached afterwards.
 - Hosting has to support a path-based proxy or a shared parent domain for the
-  API. That narrows the choice a little and is settled before deploy.
+  API. That narrows the choice a little, see [007](007-free-demo.md).
 - `go test -race` needs cgo. It runs in CI on Linux; on a Windows machine
   without a C compiler the local tests run without it.

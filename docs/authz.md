@@ -24,6 +24,10 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 Paths are below `/api/v1`. Viewers do not see the member list because it
 contains email addresses.
 
+`TestPostgresNobodyCanSpoilASharedViewer` calls every operation as a viewer whose account
+is used by several people at once, as in a public demo, and checks that nothing changes
+except the entry about an export.
+
 Viewers cannot search by phone number either. They could otherwise work out a
 masked number by trying. The exported file has the same masked numbers and the same
 search as the list, and every export is in the audit log.
