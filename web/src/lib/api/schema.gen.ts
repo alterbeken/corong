@@ -102,6 +102,9 @@ export interface paths {
          * @description Every refresh token works once. Using one a second time revokes the
          *     whole session, because it means someone else has a copy. Refreshing
          *     does not extend the session past 30 days from the login.
+         *
+         *     The answer also has what getMe would say now, which saves a page that just
+         *     opened a second request before it can show anything.
          */
         post: operations["refresh"];
         delete?: never;
@@ -997,6 +1000,16 @@ export interface components {
             user: components["schemas"]["User"];
             role: components["schemas"]["Role"];
             organization: components["schemas"]["Organization"];
+        };
+        RefreshedSession: {
+            /** @description Send as a bearer token. Keep it in memory only. */
+            access_token: string;
+            /**
+             * @description Seconds until the access token expires.
+             * @example 900
+             */
+            expires_in: number;
+            me: components["schemas"]["Me"];
         };
         AccessToken: {
             /** @description Send as a bearer token. Keep it in memory only. */
@@ -1931,7 +1944,17 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["SignedIn"];
+            /** @description Signed in. The cookie holds the next refresh token. */
+            200: {
+                headers: {
+                    /** @description __Host-corong_refresh, HttpOnly, Secure and SameSite=Lax. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RefreshedSession"];
+                };
+            };
             401: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
         };

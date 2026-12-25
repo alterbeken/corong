@@ -10,6 +10,7 @@ import (
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/http/oapi"
+	"github.com/alterbeken/corong/api/internal/repo/queries"
 	"github.com/alterbeken/corong/api/internal/service"
 )
 
@@ -54,11 +55,17 @@ func (h Auth) Refresh(ctx context.Context, req oapi.RefreshRequestObject) (oapi.
 	if req.Params.RefreshToken == nil {
 		return nil, domain.ErrUnauthenticated
 	}
-	s, err := h.auth.Refresh(ctx, *req.Params.RefreshToken)
+	s, profile, err := h.auth.Refresh(ctx, *req.Params.RefreshToken)
 	if err != nil {
 		return nil, err
 	}
-	return oapi.Refresh200JSONResponse{SignedInJSONResponse: signedIn(s)}, nil
+	tokens := signedIn(s)
+	return oapi.Refresh200JSONResponse{
+		Body: oapi.RefreshedSession{
+			AccessToken: tokens.Body.AccessToken, ExpiresIn: tokens.Body.ExpiresIn, Me: meBody(profile),
+		},
+		Headers: oapi.Refresh200ResponseHeaders{SetCookie: tokens.Headers.SetCookie},
+	}, nil
 }
 
 func (h Auth) Logout(ctx context.Context, req oapi.LogoutRequestObject) (oapi.LogoutResponseObject, error) {
@@ -99,7 +106,11 @@ func (h Auth) GetMe(ctx context.Context, _ oapi.GetMeRequestObject) (oapi.GetMeR
 	if err != nil {
 		return nil, err
 	}
-	return oapi.GetMe200JSONResponse{
+	return oapi.GetMe200JSONResponse(meBody(p)), nil
+}
+
+func meBody(p queries.GetProfileRow) oapi.Me {
+	return oapi.Me{
 		User: oapi.User{Id: uuid.UUID(p.ID), Email: p.Email, DisplayName: p.DisplayName},
 		Role: oapi.Role(p.Role),
 		Organization: oapi.Organization{
@@ -111,7 +122,7 @@ func (h Auth) GetMe(ctx context.Context, _ oapi.GetMeRequestObject) (oapi.GetMeR
 
 			StoreContactPhones: p.OrgStoreContactPhones,
 		},
-	}, nil
+	}
 }
 
 func cookieValue(v *string) string {

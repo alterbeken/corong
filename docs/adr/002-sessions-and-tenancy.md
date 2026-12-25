@@ -37,6 +37,11 @@ lock while its request is still on the way. It leaves a timestamp in
 `localStorage`, and the next tab then waits up to a second for the cookie. That
 makes a lost session rare, not impossible.
 
+**A refresh also says who is signed in.** Its answer has the same profile as `GET /me`,
+read in the same transaction. Every page starts with a refresh, because the access token
+is only in memory, and used to ask for the profile next before it could ask for
+anything else. Signing in and switching do not have it, they are rare.
+
 **A tab notices when the session changed elsewhere.** The web app reads the
 session ID from the access token. If a refresh returns a different session,
 another tab signed in, maybe as someone else. The tab then drops everything it

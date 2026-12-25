@@ -125,6 +125,9 @@ paths:
         Every refresh token works once. Using one a second time revokes the
         whole session, because it means someone else has a copy. Refreshing
         does not extend the session past 30 days from the login.
+
+        The answer also has what getMe would say now, which saves a page that just
+        opened a second request before it can show anything.
       tags: [auth]
       security: []
       parameters:
@@ -132,7 +135,16 @@ paths:
         - $ref: "#/components/parameters/RefreshCookie"
       responses:
         "200":
-          $ref: "#/components/responses/SignedIn"
+          description: Signed in. The cookie holds the next refresh token.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: __Host-corong_refresh, HttpOnly, Secure and SameSite=Lax.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshedSession"
         "401":
           $ref: "#/components/responses/Problem"
         "429":
@@ -1801,6 +1813,19 @@ components:
           $ref: "#/components/schemas/Role"
         organization:
           $ref: "#/components/schemas/Organization"
+    RefreshedSession:
+      type: object
+      required: [access_token, expires_in, me]
+      properties:
+        access_token:
+          type: string
+          description: Send as a bearer token. Keep it in memory only.
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+          example: 900
+        me:
+          $ref: "#/components/schemas/Me"
     AccessToken:
       type: object
       required: [access_token, expires_in]

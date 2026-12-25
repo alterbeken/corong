@@ -80,6 +80,10 @@ export class FakeApi {
     this.accessTokens.clear()
   }
 
+  changeRole(role: Schemas['Role']) {
+    for (const session of this.sessions.values()) session.me = { ...session.me, role }
+  }
+
   revokeSessions() {
     for (const session of this.sessions.values()) session.revoked = true
   }
@@ -104,7 +108,7 @@ export class FakeApi {
         return problem(401)
       }
       presented.used = true
-      return HttpResponse.json(this.issue(presented.sid))
+      return HttpResponse.json({ ...this.issue(presented.sid), me: session.me })
     }),
 
     http.post(apiUrl('/api/v1/auth/login'), async ({ request }) => {
