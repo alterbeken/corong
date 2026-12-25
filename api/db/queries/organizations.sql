@@ -17,6 +17,12 @@ SET name     = COALESCE(sqlc.narg(name), name),
 WHERE id = @id
 RETURNING *;
 
+-- name: LockOrganization :one
+-- Everything that counts rows of an organization before it changes them starts
+-- here, so that two of them take turns. Adding rows that point at the
+-- organization does not have to wait for it.
+SELECT * FROM organizations WHERE id = $1 FOR NO KEY UPDATE;
+
 -- name: CreateMembership :exec
 INSERT INTO memberships (org_id, user_id, role, created_at)
 VALUES ($1, $2, $3, $4);

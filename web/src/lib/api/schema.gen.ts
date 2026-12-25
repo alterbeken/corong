@@ -205,7 +205,8 @@ export interface paths {
         /**
          * Create an API key for sending leads
          * @description Needs the admin or owner role. The answer is the only time the key and its
-         *     signing secret are shown.
+         *     signing secret are shown. An organization has at most 20 active keys, one
+         *     more gives a 409.
          */
         post: operations["createApiKey"];
         delete?: never;
@@ -400,6 +401,7 @@ export interface paths {
          *     stays as it is.
          *
          *     Send a new Idempotency-Key for every batch and the same one when retrying it.
+         *     Every API key has its own, so two senders cannot get in each other's way.
          *     A retry gets the first answer again, with Idempotency-Replayed: true. The same
          *     key with a different body gives a 409.
          *
@@ -1817,6 +1819,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
         };

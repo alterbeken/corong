@@ -185,6 +185,9 @@ type fixtures struct {
 func (a *testAPI) newFixtures(own tenant) fixtures {
 	a.t.Helper()
 	mark := own.slug + " " + uuid.NewString()
+	// Every call makes a key, and an organization can only have so many.
+	_, err := a.pool.Exec(a.t.Context(), "UPDATE api_keys SET revoked_at = now() WHERE org_id = $1 AND revoked_at IS NULL", own.id)
+	require.NoError(a.t, err)
 	f := fixtures{tenant: own, source: a.newSource(own.access, "Sumber "+mark), partner: a.newPartner(own.access, "Mitra "+mark)}
 	f.lead = a.newLead(own.access, f.source, map[string]any{
 		"contact_name": "Prospek " + mark, "partner_id": f.partner, "external_id": mark, "contact_phone": "0812-3456-7890",
