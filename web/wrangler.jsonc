@@ -1,0 +1,12 @@
+// The web app at Cloudflare: the files of dist, and worker/proxy.ts for /api.
+// docs/deploy.md says how to set it up.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "corong",
+  "main": "worker/proxy.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // The Worker only runs for addresses that are no file here.
+  "assets": { "directory": "dist", "binding": "ASSETS", "not_found_handling": "none" },
+}

@@ -2,6 +2,7 @@ node_modules/
 dist/
 coverage/
 .shots/
+.wrangler/
 test-results/
 playwright-report/
 .env
