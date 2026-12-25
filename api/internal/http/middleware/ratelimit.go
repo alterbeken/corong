@@ -87,6 +87,8 @@ func (l *limiter) makeRoom(now time.Time) {
 	}
 }
 
+const exportRoute = "GET /api/v1/leads/export.csv"
+
 // RateLimits says how many requests per minute are allowed.
 type RateLimits struct {
 	// SignIn counts sign-ins, registrations and accepted invites of one address
@@ -150,7 +152,7 @@ func (l *Limits) takeUser(route string, id domain.UserID, r *http.Request) error
 			return err
 		}
 		return l.invite.take(l.address(r))
-	case "GET /api/v1/leads/export.csv":
+	case exportRoute:
 		return l.export.take(id.String())
 	}
 	return nil

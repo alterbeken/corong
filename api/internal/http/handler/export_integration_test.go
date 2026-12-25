@@ -106,6 +106,31 @@ func TestPostgresExportMasksPhoneNumbers(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, a.do(http.MethodGet, exportPath, nil).Code)
 }
 
+// Changing a file and importing it again must not turn a number into another one.
+func TestPostgresExportedPhoneNumbersCanBeImported(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	phones := func(s signIn) (found []string) {
+		for _, row := range csvRows(t, a.get(exportPath, s.access))[1:] {
+			found = append(found, row[3])
+		}
+		return found
+	}
+	from, to := a.register(ownerEmail, "Renovasi Rapi"), a.register("budi@biliar88.id", "Biliar 88")
+	source := a.newSource(from.access, "Website")
+	a.newSource(to.access, "Website")
+	for _, s := range []signIn{from, to} {
+		a.must(http.StatusOK, a.do(http.MethodPatch, orgPath, map[string]any{"store_contact_phones": true}, withAccess(s.access)))
+	}
+	for _, phone := range []string{"0812 3456 7890", "+65 6123 4567", "+81 3 1234 5678"} {
+		a.newLead(from.access, source, map[string]any{"contact_phone": phone})
+	}
+	assert.ElementsMatch(t, []string{"6281234567890", "006561234567", "0081312345678"}, phones(from))
+	file := a.get(exportPath, from.access).Body.String()
+	a.must(http.StatusCreated, a.post(importsPath, to.access, csvFile{"prospek.csv", file}))
+	assert.ElementsMatch(t, phones(from), phones(to))
+}
+
 func TestPostgresExportRunsNoFormulas(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t)

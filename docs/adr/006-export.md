@@ -25,24 +25,26 @@ IDs of a source or partner that matched nothing, which may be someone else's. Of
 search it only says that there was one, because the text can be a name or a phone
 number.
 
-**Cells that a spreadsheet would run get an apostrophe in front.** That is any cell
-that starts with `=`, `+`, `-`, `@`, a tab or a line break, also after spaces. Excel
-with Indonesian settings splits a line at semicolons, also inside quotes that started
-in the middle of its cell, so the same goes for what comes after a semicolon. The
-apostrophe is visible in some programs and stays in the text if the file is imported
-again. I prefer that to a formula.
+**Cells that a spreadsheet would run get an apostrophe in front.** That is any cell that
+starts with `=`, `+`, `-`, `@`, their wide forms, a tab or a line break, also after
+spaces, quotes and invisible characters. Excel with Indonesian settings splits a line at
+semicolons, also inside quotes that started in the middle of its cell, so the same goes
+for what comes after a semicolon. The apostrophe is visible in some programs and stays
+in the text if the file is imported again. I prefer that to a formula.
 
 **An import can read the file.** Columns that both know have the same name, and times
-are written the way an import reads them, in the timezone of the organization. The
-stage does not come along: an import wants to know when each one was reached, and the
-file only has the last one.
-The file starts with a byte order mark, or Excel shows names with accents wrong.
+are written the way an import reads them, in the timezone of the organization. The Phone
+numbers from other countries start with 00, or an import would take a Japanese one for
+an Indonesian one. The stage does not come along: an import wants to know when each one
+was reached, and the file only has the last one. The file starts with a byte order mark,
+or Excel shows names with accents wrong.
 
 ## Limits
 
-- The whole file is in memory before it is sent. One of 20,000 leads is about 2.6 MB.
-  A user can make 5 a minute (`RATE_LIMIT_EXPORT`), and the size of the database pool
-  limits how many are read at the same time.
+- The whole file is in memory until the client has read it. One of 20,000 leads is about
+  2.6 MB, with the longest names possible it can be more than ten times that. So a user
+  can make 5 a minute (`RATE_LIMIT_EXPORT`), and only 4 files are there at the same time,
+  at most 2 of one organization. One more gets a 503.
 - The columns are separated by commas. Excel with Indonesian settings expects
   semicolons and puts everything in one column when the file is opened with a double
   click. Importing it through Data, From Text/CSV works.
