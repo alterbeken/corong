@@ -1,0 +1,4 @@
+# Made-up API keys in the web tests and screenshot fixtures, never issued by any server.
+64cbca8fdf7a507740add0d88437cdfbd402ac41:web/src/features/settings/curl.test.ts:generic-api-key:6
+64cbca8fdf7a507740add0d88437cdfbd402ac41:web/src/features/settings/settings.test.tsx:generic-api-key:290
+64cbca8fdf7a507740add0d88437cdfbd402ac41:web/e2e/shots.ts:generic-api-key:297
