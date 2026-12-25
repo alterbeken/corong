@@ -248,7 +248,7 @@ describe('chart below the edge of the screen', () => {
   })
 
   it('is drawn once it is almost in view, its numbers are there before', async () => {
-    let scrollThere = () => undefined as void
+    let scrollThere: () => void = () => undefined
     vi.stubGlobal(
       'IntersectionObserver',
       class {
