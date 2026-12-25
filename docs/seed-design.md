@@ -10,6 +10,11 @@ values. Only the IDs of the organizations, people, sources and partners differ
 between runs. The default end of the history is today, so two runs on different
 days differ.
 
+A second run changes nothing. With `-replace` it deletes the two businesses and makes
+them again, so that the history ends today. Each has an owner and a read-only account.
+Outside dev these need two different passwords, `SEED_PASSWORD` and
+`SEED_VIEWER_PASSWORD`.
+
 ## The businesses
 
 |                           | Renovasi Rapi       | Biliar 88          |

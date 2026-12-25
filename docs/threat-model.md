@@ -1,7 +1,8 @@
 # Threat model
 
 What could go wrong with the data in Corong, what is done about it, and what is not done
-yet. Written in December 2026, before the first deploy. Go tests are named by their
+yet. Written in December 2026, for a public demo in which nobody can register
+([deploy.md](deploy.md)). Go tests are named by their
 function, `make test` and `make test-integration` run them. Those that start with
 `TestPostgres` use a real database.
 
@@ -25,6 +26,8 @@ function, `make test` and `make test-integration` run them. Those that start wit
 - **Someone who fills in a form.** Their name and text end up in the pages and files of
   the business.
 - **Someone with a stolen device, cookie or API key.**
+- **A visitor of the demo.** Its password is public, so they are signed in, as a viewer of
+  made-up data.
 
 Not covered: whoever controls the server or the database, a malicious owner of an
 organization, and malware on the computer of a user.
@@ -49,9 +52,12 @@ This would be the worst one, because all of them share the same tables.
 - Passwords have at least 10 characters, are not on a list of common ones and are stored
   with argon2id: `TestCheckPassword`, `TestHashAndVerify`.
 - 10 tries a minute per address, whatever `X-Forwarded-For` says:
-  `TestPostgresSignInLimit`, `web/e2e/limits.spec.ts`. Few passwords are checked at the
-  same time, so trying them does not use up the memory:
+  `TestPostgresSignInLimit`, `web/e2e/limits.spec.ts`. If the API has a public address of
+  its own, only the proxy with the secret gets in: `TestGateway`, `TestOnlyTheProxyGetsIn`.
+- Few passwords are checked at the same time, so trying them does not use up the memory:
   `TestPostgresTooManyPasswordsAtOnce`.
+- The public password of the demo does not open an owner account: `TestReadPasswords`,
+  `TestPostgresPasswords`.
 - A wrong email and a wrong password get the same answer: `TestPostgresLogin`.
 - **Not done:** a limit per account, so someone with many addresses can keep trying. A
   second factor. A way to reset a forgotten password.
@@ -78,6 +84,8 @@ This would be the worst one, because all of them share the same tables.
   `TestRoleMatrix`, `TestPostgresViewerChangesNothing`, `TestPostgresMemberRoles`.
 - An admin cannot make themselves an owner, also not with an invite:
   `TestMayAppoint`, `TestPostgresInviteRoles`.
+- Someone in the demo cannot change what the next visitor sees, or sign them out:
+  `TestPostgresNobodyCanSpoilASharedViewer`.
 - Removing someone or changing their role applies from the next request on:
   `TestPostgresMemberChangesApplyAtOnce`. Their open invites are revoked with it, by
   `invited_by` and not by a log: `TestPostgresInviteEndsWithTheRoleOfItsSender`.
@@ -142,9 +150,12 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
   `TestPostgresAPIKeyLimit`, `TestLimitForExports`.
 - One user and one address can send 10 invites a minute, and one recipient gets 5 an
   hour at most: `TestPostgresInviteLimits`, `TestPostgresInvitesForOneAddress`.
+- In the demo each address has its own count, so one visitor cannot use up the requests of
+  the others: `TestLimitsOfASharedAccount`. Two slow downloads at once still hold up a third.
 - **Not done, and needed before strangers can register: confirming an email address.**
-  Today anyone can register with an address that is not theirs, and invite people from
-  there.
+  Until then `REGISTRATION=closed` keeps them out: `TestPostgresRegistrationClosed`. Where
+  it is open, anyone can register with an address that is not theirs, and invite people
+  from there.
 - **Not done:** a limit of invites per day. Limits that several instances of the API
   share, each one counts by itself. Protection against a flood from many addresses, which
   has to come from whoever hosts it.
@@ -158,7 +169,7 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
 | Confirming an email address | Before anyone can register on the internet |
 | A limit of invites per day | Before anyone can register on the internet |
 | Resetting a password | Before anyone can register on the internet |
-| Automatic pull requests for outdated dependencies. `make vuln` in CI finds known vulnerabilities, but only when CI runs | Not planned yet |
+
 | Deleting accounts and organizations, deleting old sessions and leads | Not planned yet |
 | Row level security | Not planned yet |
 | A second factor, a limit per account, a list of one's sessions | Not planned yet |
