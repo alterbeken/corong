@@ -9,6 +9,8 @@ interface Shot {
   name: string
   path: string
   signedIn?: boolean
+  // As on a server that shows the demo and takes no registrations.
+  demo?: boolean
   // API paths that start like this answer 500, or do not answer at all.
   broken?: string
   pending?: string
@@ -357,6 +359,24 @@ const shots: Shot[] = [
       await page.getByText('Coba lagi dalam 18 detik.').waitFor()
     },
   },
+  { name: 'masuk-demo', path: '/masuk', demo: true },
+  {
+    name: 'masuk-demo-ditolak',
+    path: '/masuk',
+    demo: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Coba demo' }).click()
+      await page.getByRole('alert').waitFor()
+    },
+  },
+  {
+    name: 'masuk-menunggu',
+    path: '/masuk',
+    demo: true,
+    pending: '/api/v1/auth/refresh',
+    prepare: (page) => page.getByText('Server belum menjawab.').waitFor(),
+  },
+  { name: 'daftar-ditutup', path: '/daftar', demo: true },
   { name: 'daftar', path: '/daftar' },
   {
     name: 'daftar-galat',
@@ -1087,10 +1107,22 @@ async function playApi(page: Page, { signedIn = false, broken, pending, answers:
   })
 }
 
-const server = await createServer({ server: { port: 0 }, logLevel: 'warn' })
-await server.listen()
-const origin = server.resolvedUrls?.local[0]
-if (origin === undefined) throw new Error('Vite did not report a local URL')
+async function serve() {
+  const server = await createServer({ server: { port: 0 }, logLevel: 'warn' })
+  await server.listen()
+  const origin = server.resolvedUrls?.local[0]
+  if (origin === undefined) throw new Error('Vite did not report a local URL')
+  return { server, origin }
+}
+
+const usual = await serve()
+// Vite reads these when it starts.
+Object.assign(process.env, {
+  VITE_REGISTRATION: 'closed',
+  VITE_DEMO_EMAIL: 'akuntan@renovasi.example',
+  VITE_DEMO_PASSWORD: 'lihat lihat saja dulu',
+})
+const demo = await serve()
 
 const browser = await chromium.launch()
 const problems: string[] = []
@@ -1102,7 +1134,7 @@ async function take(shot: Shot, width: number) {
   await page.clock.setFixedTime(now)
   await playApi(page, shot)
 
-  await page.goto(new URL(shot.path, origin).href)
+  await page.goto(new URL(shot.path, shot.demo === true ? demo.origin : usual.origin).href)
   await page.getByRole('heading', { level: 1 }).waitFor()
   await shot.prepare?.(page)
   const { contentWidth, fontLoaded } = await page.evaluate<{
@@ -1134,7 +1166,7 @@ try {
   await Promise.all([work(), work(), work()])
 } finally {
   await browser.close()
-  await server.close()
+  await Promise.all([usual.server.close(), demo.server.close()])
 }
 
 if (problems.length > 0) {

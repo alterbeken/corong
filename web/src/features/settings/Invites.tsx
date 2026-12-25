@@ -63,9 +63,11 @@ function InviteForm({ api, onSend, onSent, onFailed }: InviteFormProps) {
       // A busy server says when to come back. This one has no mail server.
       const notSent =
         error instanceof ApiError && error.status === 503 && error.retryAfter === undefined
-      setError('root.server', {
-        message: notSent ? t('invites.notSent') : failureMessage(error),
-      })
+      const noMail = error instanceof ApiError && error.status === 409
+      let message = failureMessage(error)
+      if (notSent) message = t('invites.notSent')
+      if (noMail) message = t('invites.noMail')
+      setError('root.server', { message })
       await onFailed()
     }
   }

@@ -36,6 +36,11 @@ export function refusal(response: Response, body?: unknown): ApiError {
   )
 }
 
+// web/worker/proxy.ts answers like this while the host starts the API. A 502 of another
+// proxy does not say when to come back.
+export const isWaking = (response: Response) =>
+  response.status === 502 && response.headers.has('Retry-After')
+
 export interface ApiResult<Data> {
   data?: Data
   error?: unknown

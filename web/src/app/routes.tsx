@@ -3,6 +3,7 @@ import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'reac
 
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
+import { noticeAfterMs } from '../lib/patience'
 import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
 import { page } from './page'
@@ -16,6 +17,7 @@ export interface Services {
 }
 
 export function createRoutes({ api, session, queryClient }: Services): RouteObject[] {
+  let patience: Promise<void> | undefined
   async function requireSession({ request }: LoaderFunctionArgs) {
     await session.start()
     try {
@@ -45,8 +47,11 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     return session.current().status === 'signedIn' ? requireSession(args) : null
   }
 
+  // Does not wait for a server that takes long to wake up. The page shows its form and
+  // WakingNotice then. Only the first of these pages takes that time.
   async function requireNoSession({ request }: LoaderFunctionArgs) {
-    await session.start()
+    patience ??= new Promise((resolve) => setTimeout(resolve, noticeAfterMs))
+    await Promise.race([session.start(), patience])
     if (session.current().status === 'signedIn') {
       return replace(returnPath(new URL(request.url).searchParams))
     }
