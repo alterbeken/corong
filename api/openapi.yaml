@@ -125,6 +125,9 @@ paths:
         Every refresh token works once. Using one a second time revokes the
         whole session, because it means someone else has a copy. Refreshing
         does not extend the session past 30 days from the login.
+
+        The answer also has what getMe would say now, which saves a page that just
+        opened a second request before it can show anything.
       tags: [auth]
       security: []
       parameters:
@@ -132,7 +135,16 @@ paths:
         - $ref: "#/components/parameters/RefreshCookie"
       responses:
         "200":
-          $ref: "#/components/responses/SignedIn"
+          description: Signed in. The cookie holds the next refresh token.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: __Host-corong_refresh, HttpOnly, Secure and SameSite=Lax.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshedSession"
         "401":
           $ref: "#/components/responses/Problem"
         "429":
@@ -772,6 +784,52 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/export.csv:
+    get:
+      operationId: exportLeads
+      summary: The list of leads as a CSV file
+      description: |
+        The same leads as listLeads with the same filters, all in one file. Phone
+        numbers are masked for the viewer role here too. Times are in the timezone of
+        the organization. If more leads match than one file may have (EXPORT_MAX_ROWS),
+        the answer is a 422 with too_many_rows and no file.
+
+        The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
+        would run as a formula has an apostrophe in front.
+
+        Every export is written to the audit log, and one user can only make a few per
+        minute.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/Stage"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FromDate"
+        - $ref: "#/components/parameters/ToDate"
+        - $ref: "#/components/parameters/Search"
+        - $ref: "#/components/parameters/LeadSort"
+      responses:
+        "200":
+          description: The file. Only the header if no lead matches.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Always an attachment.
+          content:
+            text/csv:
+              schema:
+                type: string
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/v1/leads/{lead_id}:
     get:
       operationId: getLead
@@ -1620,7 +1678,7 @@ components:
           $ref: "#/components/schemas/Role"
     Invite:
       type: object
-      required: [id, email, role, expires_at]
+      required: [id, email, role, expires_at, invited_by]
       properties:
         id:
           type: string
@@ -1633,6 +1691,8 @@ components:
         expires_at:
           type: string
           format: date-time
+        invited_by:
+          $ref: "#/components/schemas/NamedRef"
     InviteList:
       type: object
       required: [items]
@@ -1682,8 +1742,9 @@ components:
           type: string
           description: |
             One of api_key.created, api_key.revoked, invite.accepted, invite.created,
-            invite.restored, invite.revoked, lead.deleted, member.removed,
-            member.role_changed and organization.updated. More may be added.
+            invite.restored, invite.revoked, lead.deleted, leads.exported,
+            member.removed, member.role_changed and organization.updated. More may be
+            added.
           example: member.role_changed
         entity:
           type: string
@@ -1754,6 +1815,19 @@ components:
           $ref: "#/components/schemas/Role"
         organization:
           $ref: "#/components/schemas/Organization"
+    RefreshedSession:
+      type: object
+      required: [access_token, expires_in, me]
+      properties:
+        access_token:
+          type: string
+          description: Send as a bearer token. Keep it in memory only.
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+          example: 900
+        me:
+          $ref: "#/components/schemas/Me"
     AccessToken:
       type: object
       required: [access_token, expires_in]

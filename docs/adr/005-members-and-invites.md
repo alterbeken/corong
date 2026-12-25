@@ -39,8 +39,8 @@ never more than one link that works.
 **An invite does not outlive the role of its sender.** When someone is removed or
 gets a lower role, the open invites they could not send anymore are revoked.
 Otherwise an admin who expects to be removed could invite a second address of their
-own and come back. The audit log says who sent an invite, so the table did not need
-another column.
+own and come back. The invite itself says who sent it, in `invited_by`. Until phase 5c
+only the audit log did, and access should not depend on a log.
 
 **An invite that cannot be sent does not exist.** The email goes out after the
 transaction, because a slow mail server would otherwise hold a database connection
@@ -93,6 +93,9 @@ so an invite that was deleted has none anymore.
   address then has to wait, up to 12 minutes for the next one.
 - If the mail server takes the message but its answer is lost, the person gets a
   link that does not work and has to be invited again.
+- If an invite is replaced twice, or its sender is removed, exactly while an email
+  fails, the one that had arrived does not come back. The person has to be invited
+  again. Nobody gets in who should not.
 - The API sends while the request waits, 10 seconds at most. There is no queue and
   no second try.
 - The link alone is not enough to get into an account that exists. It asks for the

@@ -47,7 +47,7 @@ type Invites struct{ InvitesConfig }
 
 func NewInvites(cfg InvitesConfig) *Invites { return &Invites{cfg} }
 
-func (s *Invites) List(ctx context.Context, actor domain.Actor) ([]queries.Invite, error) {
+func (s *Invites) List(ctx context.Context, actor domain.Actor) ([]queries.ListOpenInvitesRow, error) {
 	if err := actor.Require(domain.PermMembersManage); err != nil {
 		return nil, err
 	}
@@ -61,12 +61,12 @@ func (s *Invites) List(ctx context.Context, actor domain.Actor) ([]queries.Invit
 // Create stores an invite and sends it. The token goes into the email and
 // nowhere else, not even back to whoever sends the invite: having it is what
 // proves that someone can read the mailbox.
-func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, role domain.Role) (queries.Invite, error) {
+func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, role domain.Role) (queries.ListOpenInvitesRow, error) {
 	if err := actor.Require(domain.PermMembersManage); err != nil {
-		return queries.Invite{}, err
+		return queries.ListOpenInvitesRow{}, err
 	}
 	if !role.Valid() {
-		return queries.Invite{}, unknownRole()
+		return queries.ListOpenInvitesRow{}, unknownRole()
 	}
 	token, hash := auth.NewOpaqueToken()
 	var invite queries.Invite
@@ -84,7 +84,7 @@ func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, 
 		return nil
 	})
 	if err != nil {
-		return queries.Invite{}, err
+		return queries.ListOpenInvitesRow{}, err
 	}
 
 	// After the transaction, because a slow mail server would hold its connection
@@ -95,9 +95,9 @@ func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, 
 	if err := s.Mailer.Send(ctx, invite.Email, subject, text); err != nil {
 		s.Logger.ErrorContext(ctx, "invite not sent", slog.String("invite_id", invite.ID.String()), slog.Any("error", err))
 		s.takeBack(ctx, actor, invite, earlier)
-		return queries.Invite{}, domain.ErrMailNotSent
+		return queries.ListOpenInvitesRow{}, domain.ErrMailNotSent
 	}
-	return invite, nil
+	return queries.ListOpenInvitesRow{Invite: invite, SenderName: sender.DisplayName}, nil
 }
 
 // store returns the new invite and the earlier one for the same address, if there
@@ -137,7 +137,7 @@ func (s *Invites) store(ctx context.Context, q *queries.Queries, actor domain.Ac
 
 	invite, err = q.CreateInvite(ctx, queries.CreateInviteParams{
 		OrgID: actor.OrgID, ID: domain.InviteID(s.NewID()), Email: email, Role: role, TokenHash: hash,
-		ExpiresAt: s.Now().AddDate(0, 0, inviteDays),
+		ExpiresAt: s.Now().AddDate(0, 0, inviteDays), InvitedBy: actor.UserID,
 	})
 	if err != nil {
 		return invite, nil, fmt.Errorf("create invite: %w", err)
@@ -166,7 +166,7 @@ func (s *Invites) takeBack(ctx context.Context, actor domain.Actor, invite queri
 		}
 		_, err := q.CreateInvite(ctx, queries.CreateInviteParams{
 			OrgID: earlier.OrgID, ID: earlier.ID, Email: earlier.Email, Role: earlier.Role, TokenHash: earlier.TokenHash,
-			ExpiresAt: earlier.ExpiresAt,
+			ExpiresAt: earlier.ExpiresAt, InvitedBy: earlier.InvitedBy,
 		})
 		if err != nil {
 			return fmt.Errorf("restore invite: %w", err)

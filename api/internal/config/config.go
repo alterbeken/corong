@@ -31,6 +31,9 @@ const (
 	localDatabasePassword = "corong"
 )
 
+// What a spreadsheet can open. An export is in memory as a whole.
+const maxExportRows = 1_000_000
+
 // Where the dev server runs.
 const localAppURL = "http://localhost:5173"
 
@@ -49,6 +52,7 @@ type Config struct {
 	ImportMaxRunning int
 	ImportMaxUploads int
 	ImportTimeout    time.Duration
+	ExportMaxRows    int
 	IngestMaxRunning int
 	PasswordHashes   int
 	RateLimits       RateLimits
@@ -63,7 +67,7 @@ type Config struct {
 
 // RateLimits are requests per minute.
 type RateLimits struct {
-	SignIn, Refresh, Ingest, User, Invite int
+	SignIn, Refresh, Ingest, User, Invite, Export int
 }
 
 // Mail is the server that sends invites. Addr is only empty in dev.
@@ -148,6 +152,10 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.ImportMaxRows = count("IMPORT_MAX_ROWS", "20000")
 	cfg.ImportMaxRunning = count("IMPORT_MAX_RUNNING", "2")
 	cfg.ImportMaxUploads = count("IMPORT_MAX_UPLOADS", "8")
+	cfg.ExportMaxRows = count("EXPORT_MAX_ROWS", "20000")
+	if cfg.ExportMaxRows > maxExportRows {
+		problems = append(problems, fmt.Sprintf("EXPORT_MAX_ROWS: must be at most %d", maxExportRows))
+	}
 	cfg.IngestMaxRunning = count("INGEST_MAX_RUNNING", "32")
 	cfg.PasswordHashes = count("PASSWORD_HASHES", "4")
 	cfg.RateLimits = RateLimits{
@@ -156,6 +164,7 @@ func Load(getenv func(string) string) (Config, error) {
 		Ingest:  count("RATE_LIMIT_INGEST", "60"),
 		User:    count("RATE_LIMIT_USER", "300"),
 		Invite:  count("RATE_LIMIT_INVITE", "10"),
+		Export:  count("RATE_LIMIT_EXPORT", "5"),
 	}
 
 	for _, entry := range list(get("TRUSTED_PROXIES", "")) {

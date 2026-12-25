@@ -49,6 +49,9 @@ export class SessionChangedError extends Error {
   }
 }
 
+// Gets the profile that comes with every new access token.
+export type OnMe = (me: Schemas['Me']) => void
+
 const lockName = 'corong-session'
 const sentAtKey = 'corong-session-sent-at'
 const cookieDelayMs = 1_000
@@ -106,7 +109,7 @@ function withToken(request: Request, accessToken: string): Request {
 }
 
 // authApi sends requests as they are, without going through Session.fetch.
-export function createSession(authApi: Client<paths>): Session {
+export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
   let state: SessionState = { status: 'starting' }
   let refreshing: Promise<void> | undefined
   const listeners = new Set<() => void>()
@@ -145,7 +148,10 @@ export function createSession(authApi: Client<paths>): Session {
       })
       return
     }
-    accept(unwrap(result))
+    const refreshed = unwrap(result)
+    accept(refreshed)
+    // After accept: if this is another session, its listeners empty the cache first.
+    onMe?.(refreshed.me)
   }
 
   function refresh(): Promise<void> {

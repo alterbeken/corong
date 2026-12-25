@@ -134,6 +134,44 @@ func TestGuardIngestPlaces(t *testing.T) {
 	assert.NotContains(t, logs.String(), "level=ERROR")
 }
 
+type oneActor struct{ domain.Actor }
+
+func (a oneActor) Authenticate(context.Context, string) (domain.Actor, error) { return a.Actor, nil }
+
+// The place is kept until the file is written, not only until it is made.
+func TestGuardExportPlaces(t *testing.T) {
+	logger := slog.New(slog.DiscardHandler)
+	guard := Guard{
+		Sessions: oneActor{domain.Actor{OrgID: domain.OrgID(uuid.New()), UserID: domain.UserID(uuid.New())}},
+		Limits:   NewLimits(RateLimits{User: 100, Export: 100}, nil, newTestClock().read, logger),
+		Logger:   logger,
+		Exports:  places.New(2),
+	}
+	var h http.Handler
+	export := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/leads/export.csv", nil)
+		req.Header.Set("Authorization", "Bearer x")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	first := true
+	r := chi.NewRouter()
+	r.With(guard.Middleware).Get("/api/v1/leads/export.csv", func(w http.ResponseWriter, _ *http.Request) {
+		if first {
+			first = false
+			// One organization gets half of the two places.
+			second := export()
+			assert.Equal(t, http.StatusServiceUnavailable, second.Code)
+			assert.Equal(t, "5", second.Header().Get("Retry-After"))
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	h = r
+	assert.Equal(t, http.StatusOK, export().Code)
+	assert.Equal(t, http.StatusOK, export().Code, "the place is free again")
+}
+
 func TestWriteErrorWhenTheClientIsGone(t *testing.T) {
 	for name, tt := range map[string]struct {
 		gone  bool

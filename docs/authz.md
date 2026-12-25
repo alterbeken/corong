@@ -13,7 +13,7 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 | `audit:read`      | `GET /org/audit-log`                                   | yes   | yes   | no     |
 | `reference:read`  | `GET /sources`, `GET /partners`                        | yes   | yes   | yes    |
 | `reference:write` | `POST` and `PATCH` on `/sources` and `/partners`       | yes   | yes   | no     |
-| `leads:read`      | `GET /leads`, `GET /leads/{lead_id}`                   | yes   | yes   | yes    |
+| `leads:read`      | `GET /leads`, `GET /leads/{lead_id}`, `GET /leads/export.csv` | yes   | yes   | yes    |
 | `leads:write`     | `POST /leads`, `POST /leads/{lead_id}/events`          | yes   | yes   | no     |
 | `leads:delete`    | `DELETE /leads/{lead_id}`                              | yes   | yes   | no     |
 | `leads:import`    | everything below `/imports`                            | yes   | yes   | no     |
@@ -25,7 +25,8 @@ Paths are below `/api/v1`. Viewers do not see the member list because it
 contains email addresses.
 
 Viewers cannot search by phone number either. They could otherwise work out a
-masked number by trying.
+masked number by trying. The exported file has the same masked numbers and the same
+search as the list, and every export is in the audit log.
 
 `POST /ingest/leads` takes an API key instead of a session. A key can add leads
 to its own organization and do nothing else, and a session cannot use that

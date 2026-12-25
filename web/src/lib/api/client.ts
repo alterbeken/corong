@@ -1,7 +1,7 @@
 import createClient, { type Client } from 'openapi-fetch'
 
 import type { paths } from './schema.gen'
-import { createSession, type Session } from './session'
+import { createSession, type OnMe, type Session } from './session'
 
 // Resolved against the page origin so a relative default works everywhere a
 // Request is built, including the test environment.
@@ -12,7 +12,7 @@ const baseUrl = new URL(
 
 export type Api = Client<paths>
 
-export function createApi(): { api: Api; session: Session } {
-  const session = createSession(createClient<paths>({ baseUrl }))
+export function createApi(onMe?: OnMe): { api: Api; session: Session } {
+  const session = createSession(createClient<paths>({ baseUrl }), onMe)
   return { api: createClient<paths>({ baseUrl, fetch: session.fetch }), session }
 }

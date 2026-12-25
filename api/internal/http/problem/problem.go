@@ -101,7 +101,7 @@ func FromError(err error) (p Problem, ok bool) {
 		p = New(http.StatusServiceUnavailable, "Too many people are signing in. Try again in a moment.")
 		p.RetryAfter = 5
 		return p, true
-	case errors.Is(err, domain.ErrTooManyIngests):
+	case errors.Is(err, domain.ErrTooManyIngests), errors.Is(err, domain.ErrTooManyExports):
 		p = New(http.StatusServiceUnavailable, "Too many requests are running. Try again in a moment.")
 		p.RetryAfter = 5
 		return p, true

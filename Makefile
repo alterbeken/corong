@@ -6,6 +6,7 @@ GOVULNCHECK_VERSION   := v1.11.0
 GITLEAKS_VERSION      := v8.30.1
 SQLC_VERSION          := 1.31.1
 LIGHTHOUSE_VERSION    := 13.9.1
+K6_VERSION            := 2.4.0
 
 GOOSE         := go run github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
@@ -137,6 +138,15 @@ e2e-up: ## Build and start the stack of the browser tests, and leave it running
 lighthouse: ## Measure the reports of a production build, see docs/performance.md
 	cd web && npx playwright install --only-shell chromium
 	cd web && LIGHTHOUSE_VERSION=$(LIGHTHOUSE_VERSION) node e2e/lighthouse.ts $(PAGES)
+
+# Needs an API with a million leads in the network corong-loadtest, see
+# docs/performance.md. Fails if a report is slower than its target. Not in CI, for the
+# same reason. DURATION=30s VUS=3 make loadtest is a quick try.
+.PHONY: loadtest
+loadtest: ## Read reports and leads as several people at once, see docs/performance.md
+	MSYS_NO_PATHCONV=1 docker run --rm --network corong-loadtest -v "$(CURDIR)/loadtest:/loadtest:ro" \
+	  -e DURATION -e VUS -e BASE_URL -e EMAIL -e PASSWORD \
+	  grafana/k6:$(K6_VERSION) run --quiet --no-usage-report /loadtest/reports.js
 
 .PHONY: lint
 lint: lint-api lint-web ## Lint and typecheck both sides, check formatting

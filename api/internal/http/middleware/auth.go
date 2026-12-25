@@ -84,6 +84,9 @@ type Guard struct {
 	// Ingests are the places for requests with an API key. Each can hold a
 	// megabyte until it is answered.
 	Ingests *places.Places
+	// Exports are the places for files with leads. Each is in memory until the client
+	// has read it.
+	Exports *places.Places
 }
 
 // Middleware requires a valid access token on every route, except where Access
@@ -130,24 +133,31 @@ func (g Guard) admit(route string, r *http.Request) (ctx context.Context, done f
 	if access == ByAPIKey {
 		return g.admitKey(r, token)
 	}
-	ctx, err = g.admitSession(route, r, token)
-	return ctx, done, err
+	return g.admitSession(route, r, token)
 }
 
-func (g Guard) admitSession(route string, r *http.Request, token string) (context.Context, error) {
+func (g Guard) admitSession(route string, r *http.Request, token string) (ctx context.Context, done func(), err error) {
+	done = func() {}
 	actor, err := g.Sessions.Authenticate(r.Context(), token)
 	if err != nil {
-		return nil, err
+		return nil, done, err
 	}
 	if err := g.Limits.takeUser(route, actor.UserID, r); err != nil {
-		return nil, err
+		return nil, done, err
 	}
 	// The web app checks this before it sends anything. Here it also stops a
 	// change if that check has a fault.
 	if page := r.Header.Get(SessionHeader); page != "" && page != actor.SessionID.String() {
-		return nil, domain.ErrSessionChanged
+		return nil, done, domain.ErrSessionChanged
 	}
-	return context.WithValue(r.Context(), actorKey{}, actor), nil
+	if route == exportRoute {
+		leave, ok := g.Exports.Take(actor.OrgID)
+		if !ok {
+			return nil, done, domain.ErrTooManyExports
+		}
+		done = leave
+	}
+	return context.WithValue(r.Context(), actorKey{}, actor), done, nil
 }
 
 // admitKey checks the key before it reads the body, so a stranger cannot make

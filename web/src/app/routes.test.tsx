@@ -32,6 +32,21 @@ describe('routes', () => {
     renderApp('/')
 
     await screen.findByText(owner.organization.name)
+    expect(fake.authorized, 'the refresh already said who it is').toEqual([])
+  })
+
+  it('takes over a role that changed while the page was open', async () => {
+    fake.signedInBefore()
+    const { api } = renderApp('/')
+    await screen.findByText(t('role.owner'))
+
+    fake.changeRole('viewer')
+    fake.expireAccessTokens()
+    // The next request of any page gets a new access token.
+    await act(() => api.GET('/api/v1/me/organizations'))
+
+    expect(await screen.findByText(t('role.viewer'))).toBeInTheDocument()
+    expect(fake.authorized).toEqual([])
   })
 
   it('goes back to the requested page after signing in', async () => {

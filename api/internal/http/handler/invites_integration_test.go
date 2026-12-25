@@ -96,6 +96,7 @@ func TestPostgresInviteANewAccount(t *testing.T) {
 	assert.Contains(t, mail.text, "Sari Wulandari mengundang Anda ke Renovasi Rapi di Corong, sebagai admin.")
 	assert.NotContains(t, mail.text, ownerEmail, "nobody has checked that it is hers")
 	assert.Equal(t, a.now.AddDate(0, 0, 7).Format(time.RFC3339), created["expires_at"])
+	assert.Equal(t, map[string]any{"id": a.userID(ownerEmail), "name": "Sari Wulandari"}, created["invited_by"])
 	assert.Zero(t, a.count("SELECT count(*) FROM invites t WHERE t::text LIKE '%' || $1 || '%'", token), "the database only has the hash")
 
 	listed := a.get(invitesPath, owner.access)
@@ -459,6 +460,10 @@ func TestPostgresInviteEndsWithTheRoleOfItsSender(t *testing.T) {
 	ownerFromTono := a.invite(tono.access, "made@renovasirapi.id", "owner").token
 	viewerFromTono := a.invite(tono.access, "wayan@renovasirapi.id", "viewer").token
 	fromSari := a.invite(owner.access, "ketut@renovasirapi.id", "owner").token
+	before := a.actions()
+	// Who sent an invite is not looked up there.
+	_, err := a.pool.Exec(t.Context(), "DELETE FROM audit_log")
+	require.NoError(t, err)
 
 	a.now = a.now.Add(time.Minute)
 	a.must(http.StatusNoContent, a.removeMember(owner.access, "budi@renovasirapi.id"))
@@ -469,10 +474,39 @@ func TestPostgresInviteEndsWithTheRoleOfItsSender(t *testing.T) {
 	a.signedIn(a.accept(viewerFromTono, newAccount("Wayan Sudira"))) // an admin may still send that one
 	a.signedIn(a.accept(fromSari, newAccount("Ketut Rai")))
 	a.signedIn(a.accept(elsewhere, newAccount("Dewi Lestari")))
+	require.Len(t, before, 5)
 	assert.Equal(t, []string{
 		`member.removed {"role": "admin"}`, `invite.revoked {"role": "admin", "reason": "sender"}`,
 		`member.role_changed {"to": "admin", "from": "owner"}`, `invite.revoked {"role": "owner", "reason": "sender"}`,
-	}, a.actions()[5:9])
+	}, a.actions()[:4])
+}
+
+func TestPostgresInvitesNameTheirSender(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	owner := a.register(ownerEmail, "Renovasi Rapi")
+	budi := a.addMember(ownerEmail, "budi@renovasirapi.id", "admin")
+	_, err := a.pool.Exec(t.Context(), "UPDATE users SET display_name = 'Budi Santoso' WHERE email = 'budi@renovasirapi.id'")
+	require.NoError(t, err)
+	senders := func() map[string]string {
+		found := map[string]string{}
+		for _, item := range a.must(http.StatusOK, a.get(invitesPath, owner.access))["items"].([]any) {
+			invite := item.(map[string]any)
+			found[invite["email"].(string)] = invite["invited_by"].(map[string]any)["name"].(string)
+		}
+		return found
+	}
+
+	a.invite(owner.access, dewiEmail, "viewer")
+	a.invite(budi.access, "tono@renovasirapi.id", "viewer")
+	assert.Equal(t, map[string]string{dewiEmail: "Sari Wulandari", "tono@renovasirapi.id": "Budi Santoso"}, senders())
+
+	a.outbox.next = func(message) error { return errors.New("the server answered 451") }
+	assert.Equal(t, http.StatusServiceUnavailable, a.post(invitesPath, budi.access, map[string]string{"email": dewiEmail, "role": "admin"}).Code)
+	assert.Equal(t, "Sari Wulandari", senders()[dewiEmail], "the earlier invite is back with its own sender")
+
+	a.invite(budi.access, dewiEmail, "admin")
+	assert.Equal(t, "Budi Santoso", senders()[dewiEmail], "whoever replaces an invite is its sender")
 }
 
 func TestPostgresInvitesForOneAddress(t *testing.T) {

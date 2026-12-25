@@ -32,6 +32,28 @@ func TestPostgresRefreshRotates(t *testing.T) {
 	})
 }
 
+func TestPostgresRefreshSaysWhoItIs(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	tenants := twoTenants(a)
+	for _, tenant := range tenants {
+		rec := a.refresh(tenant.refresh)
+		s := a.signedIn(rec)
+		assert.Equal(t, a.must(http.StatusOK, a.get("/api/v1/me", s.access)), decode(t, rec)["me"])
+		assert.Equal(t, tenant.id, decode(t, rec)["me"].(map[string]any)["organization"].(map[string]any)["id"])
+	}
+
+	budi := a.addMember(ownerEmail, "budi@renovasirapi.id", "admin")
+	_, err := a.pool.Exec(t.Context(), "UPDATE memberships SET role = 'viewer' WHERE role = 'admin'")
+	require.NoError(t, err)
+	rec := a.refresh(budi.refresh)
+	assert.Equal(t, "viewer", decode(t, rec)["me"].(map[string]any)["role"], "the role of this moment")
+
+	again := a.refresh(budi.refresh)
+	assert.Equal(t, http.StatusUnauthorized, again.Code)
+	assert.NotContains(t, again.Body.String(), "budi", "a used token says nothing about its owner")
+}
+
 func TestPostgresRefreshReuseRevokesSession(t *testing.T) {
 	t.Parallel()
 	a := newTestAPI(t)

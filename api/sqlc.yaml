@@ -61,6 +61,8 @@ sql:
             go_type: github.com/alterbeken/corong/api/internal/domain.InviteID
           - column: invites.role
             go_type: *role
+          - column: invites.invited_by
+            go_type: *user_id
           - column: sources.org_id
             go_type: *org_id
           - column: partners.org_id
