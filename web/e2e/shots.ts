@@ -1115,26 +1115,23 @@ async function serve() {
   return { server, origin }
 }
 
-const usual = await serve()
-// Vite reads these when it starts.
-Object.assign(process.env, {
+const demoSettings = {
   VITE_REGISTRATION: 'closed',
   VITE_DEMO_EMAIL: 'akuntan@renovasi.example',
   VITE_DEMO_PASSWORD: 'lihat lihat saja dulu',
-})
-const demo = await serve()
+}
 
 const browser = await chromium.launch()
 const problems: string[] = []
 
-async function take(shot: Shot, width: number) {
+async function take(shot: Shot, width: number, origin: string) {
   const name = `${shot.name}-${String(width)}`
   const page = await browser.newPage({ viewport: { width, height: 900 } })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
   await page.clock.setFixedTime(now)
   await playApi(page, shot)
 
-  await page.goto(new URL(shot.path, shot.demo === true ? demo.origin : usual.origin).href)
+  await page.goto(new URL(shot.path, origin).href)
   await page.getByRole('heading', { level: 1 }).waitFor()
   await shot.prepare?.(page)
   const { contentWidth, fontLoaded } = await page.evaluate<{
@@ -1152,21 +1149,33 @@ async function take(shot: Shot, width: number) {
   await page.close()
 }
 
-try {
-  const names = process.argv.slice(2)
-  const queue = shots.filter(
-    ({ name }) => names.length === 0 || names.some((start) => name.startsWith(start)),
-  )
+async function takeAll(queue: Shot[]) {
+  if (queue.length === 0) return
+  const { server, origin } = await serve()
   const work = async () => {
     for (let shot = queue.shift(); shot !== undefined; shot = queue.shift()) {
       const current = shot
-      await Promise.all(widths.map((width) => take(current, width)))
+      await Promise.all(widths.map((width) => take(current, width, origin)))
     }
   }
-  await Promise.all([work(), work(), work()])
+  try {
+    await Promise.all([work(), work(), work()])
+  } finally {
+    await server.close()
+  }
+}
+
+try {
+  const names = process.argv.slice(2)
+  const wanted = shots.filter(
+    ({ name }) => names.length === 0 || names.some((start) => name.startsWith(start)),
+  )
+  await takeAll(wanted.filter(({ demo = false }) => !demo))
+  // Vite reads these when it starts, so the demo needs a server of its own.
+  Object.assign(process.env, demoSettings)
+  await takeAll(wanted.filter(({ demo = false }) => demo))
 } finally {
   await browser.close()
-  await Promise.all([usual.server.close(), demo.server.close()])
 }
 
 if (problems.length > 0) {
