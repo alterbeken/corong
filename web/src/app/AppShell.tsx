@@ -13,6 +13,8 @@ import {
 import { Button } from '../components/Button'
 import { Notice } from '../components/Notice'
 import type { Api } from '../lib/api/client'
+import { ApiError } from '../lib/api/errors'
+import { failureMessage } from '../lib/api/failureMessage'
 import type { Session } from '../lib/api/session'
 import { t, type MessageKey } from '../lib/i18n'
 import { reportSearch } from '../features/reports/filters'
@@ -53,23 +55,27 @@ function focusTitle(content: HTMLElement | null) {
 }
 
 function SignOut({ session }: { session: Session }) {
-  const [progress, setProgress] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<string>()
 
   async function signOut() {
-    setProgress('busy')
+    setBusy(true)
+    setFailure(undefined)
     try {
       await session.signOut()
-    } catch {
-      setProgress('failed')
+    } catch (error) {
+      const tooMany = error instanceof ApiError && error.status === 429
+      setFailure(tooMany ? failureMessage(error) : t('signOut.failed'))
+      setBusy(false)
     }
   }
 
   return (
     <div className="flex flex-col items-start gap-2">
-      <Button variant="secondary" busy={progress === 'busy'} onClick={() => void signOut()}>
-        {t(progress === 'busy' ? 'signOut.busy' : 'signOut.action')}
+      <Button variant="secondary" busy={busy} onClick={() => void signOut()}>
+        {t(busy ? 'signOut.busy' : 'signOut.action')}
       </Button>
-      {progress === 'failed' && <Notice tone="error">{t('signOut.failed')}</Notice>}
+      {failure !== undefined && <Notice tone="error">{failure}</Notice>}
     </div>
   )
 }

@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
 
 import { csv, password } from './organization.ts'
+import { test } from './test.ts'
 
 test('someone who registers can import their leads and see them in the overview', async ({
   page,

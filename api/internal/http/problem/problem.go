@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/alterbeken/corong/api/internal/domain"
 )
@@ -53,7 +54,13 @@ func FromError(err error) (p Problem, ok bool) {
 	}
 
 	var tooLarge *http.MaxBytesError
+	var limited *domain.RateLimitError
 	switch {
+	case errors.As(err, &limited):
+		p = New(http.StatusTooManyRequests, "Too many requests. Wait as long as Retry-After says.")
+		// Rounded up, or the next try would come a moment too early.
+		p.RetryAfter = int((limited.Wait + time.Second - 1) / time.Second)
+		return p, true
 	case errors.Is(err, domain.ErrInvalidCredentials):
 		return New(http.StatusUnauthorized, "Email or password is wrong."), true
 	case errors.Is(err, domain.ErrUnauthenticated):
@@ -80,6 +87,16 @@ func FromError(err error) (p Problem, ok bool) {
 		p = New(http.StatusServiceUnavailable, "Too many imports are running. Try again in a moment.")
 		p.RetryAfter = 10
 		return p, true
+	case errors.Is(err, domain.ErrTooManySignIns):
+		p = New(http.StatusServiceUnavailable, "Too many people are signing in. Try again in a moment.")
+		p.RetryAfter = 5
+		return p, true
+	case errors.Is(err, domain.ErrTooManyIngests):
+		p = New(http.StatusServiceUnavailable, "Too many requests are running. Try again in a moment.")
+		p.RetryAfter = 5
+		return p, true
+	case errors.Is(err, domain.ErrIncompleteBody):
+		return New(http.StatusBadRequest, "The request body broke off, or took too long to arrive."), true
 	case errors.As(err, &tooLarge):
 		return New(http.StatusRequestEntityTooLarge, "The request body is too large."), true
 	}

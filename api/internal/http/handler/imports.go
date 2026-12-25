@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/google/uuid"
@@ -23,11 +24,7 @@ type Imports struct {
 
 func (h Imports) CreateImport(ctx context.Context, req oapi.CreateImportRequestObject) (oapi.CreateImportResponseObject, error) {
 	actor := middleware.ActorFrom(ctx)
-	// Before reading up to 10 MB for someone who may not import anyway.
-	if err := actor.Require(domain.PermImport); err != nil {
-		return nil, err
-	}
-	filename, content, err := readFile(req.Body)
+	filename, content, err := h.receive(actor, req.Body)
 	if err != nil {
 		return nil, err
 	}
@@ -40,6 +37,21 @@ func (h Imports) CreateImport(ctx context.Context, req oapi.CreateImportRequestO
 		return oapi.CreateImport200JSONResponse(importBody(report)), nil
 	}
 	return oapi.CreateImport201JSONResponse(importBody(report)), nil
+}
+
+// receive reads the file if there is a place for one more.
+func (h Imports) receive(actor domain.Actor, body *multipart.Reader) (name string, content []byte, err error) {
+	done, err := h.imports.StartUpload(actor)
+	if err != nil {
+		// Browsers do not read an answer that comes while they are still sending. So
+		// the rest is let through, without keeping any of it.
+		for skipped := error(nil); skipped == nil; {
+			_, skipped = body.NextPart()
+		}
+		return "", nil, err
+	}
+	defer done()
+	return readFile(body)
 }
 
 // readFile returns the part called file. Parts before it are skipped.
@@ -67,6 +79,10 @@ func uploadError(err error) error {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		return domain.Invalid("file", "too_large", "must be at most 10 MB")
+	}
+	// The connection was too slow for the time a request may take.
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return domain.Invalid("file", "took_too_long", "took too long to arrive, split it into smaller files")
 	}
 	return domain.Invalid("file", "required", "is required")
 }

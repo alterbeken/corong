@@ -7,12 +7,15 @@ type FieldError = components['schemas']['FieldError']
 export class ApiError extends Error {
   readonly status: number
   readonly fields: FieldError[]
+  // Seconds, if the API said how long to wait.
+  readonly retryAfter: number | undefined
 
-  constructor(status: number, fields: FieldError[] = []) {
+  constructor(status: number, fields: FieldError[] = [], retryAfter?: number) {
     super(`the API answered ${String(status)}`)
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
+    this.retryAfter = retryAfter
   }
 }
 
@@ -23,6 +26,16 @@ function fieldErrors(body: unknown): FieldError[] {
   return Array.isArray(body.errors) ? (body.errors as FieldError[]) : []
 }
 
+export function refusal(response: Response, body?: unknown): ApiError {
+  // A proxy may send a date here, which is not worth reading.
+  const seconds = Number.parseInt(response.headers.get('Retry-After') ?? '', 10)
+  return new ApiError(
+    response.status,
+    fieldErrors(body),
+    Number.isNaN(seconds) ? undefined : seconds,
+  )
+}
+
 interface ApiResult<Data> {
   data?: Data
   error?: unknown
@@ -30,6 +43,6 @@ interface ApiResult<Data> {
 }
 
 export function unwrap<Data>({ data, error, response }: ApiResult<Data>): Data {
-  if (!response.ok || data === undefined) throw new ApiError(response.status, fieldErrors(error))
+  if (!response.ok || data === undefined) throw refusal(response, error)
   return data
 }

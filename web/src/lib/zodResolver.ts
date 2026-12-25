@@ -1,5 +1,9 @@
 import type { FieldErrors, FieldValues, Resolver } from 'react-hook-form'
-import type { ZodType } from 'zod'
+import { config, type ZodType } from 'zod'
+
+// Zod would compile schemas with new Function, which the Content-Security-Policy
+// forbids. It tries anyway, and the browser reports every try.
+config({ jitless: true })
 
 // Connects a zod schema to a form without nested fields. Each field shows its
 // first problem.

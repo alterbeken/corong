@@ -80,9 +80,9 @@ func (s *Ingestion) RevokeKey(ctx context.Context, actor domain.Actor, id domain
 	})
 }
 
-// AuthenticateKey turns an API key into a KeyActor. A signature is checked
-// whenever there is one, even if the key does not ask for it.
-func (s *Ingestion) AuthenticateKey(ctx context.Context, key string, req ingest.SignedRequest) (domain.KeyActor, error) {
+// AuthenticateKey turns an API key into a KeyActor. CheckRequest has to follow
+// before the actor may do anything.
+func (s *Ingestion) AuthenticateKey(ctx context.Context, key string) (domain.KeyActor, error) {
 	prefix, ok := auth.APIKeyPrefix(key)
 	if !ok {
 		return domain.KeyActor{}, domain.ErrUnauthenticated
@@ -97,19 +97,25 @@ func (s *Ingestion) AuthenticateKey(ctx context.Context, key string, req ingest.
 	if !auth.APIKeyMatches(key, stored.KeyHash) || stored.RevokedAt != nil {
 		return domain.KeyActor{}, domain.ErrUnauthenticated
 	}
+	return domain.KeyActor{OrgID: stored.OrgID, KeyID: stored.ID, RequireSignature: stored.RequireSignature}, nil
+}
+
+// CheckRequest verifies the signature whenever there is one, even if the key
+// does not ask for it, and notes that the key was used.
+func (s *Ingestion) CheckRequest(ctx context.Context, actor domain.KeyActor, req ingest.SignedRequest) error {
 	now := s.Now()
-	if req.Header != "" || stored.RequireSignature {
-		if err := ingest.VerifySignature(req, s.Secret.SigningSecret(stored.ID), now); err != nil {
-			return domain.KeyActor{}, err
+	if req.Header != nil || actor.RequireSignature {
+		if err := ingest.VerifySignature(req, s.Secret.SigningSecret(actor.KeyID), now); err != nil {
+			return err
 		}
 	}
-	err = s.Store.TouchAPIKey(ctx, queries.TouchAPIKeyParams{
-		OrgID: stored.OrgID, ID: stored.ID, UsedAt: now, UnlessAfter: now.Add(-keyUseInterval),
+	err := s.Store.TouchAPIKey(ctx, queries.TouchAPIKeyParams{
+		OrgID: actor.OrgID, ID: actor.KeyID, UsedAt: now, UnlessAfter: now.Add(-keyUseInterval),
 	})
 	if err != nil {
-		return domain.KeyActor{}, fmt.Errorf("touch api key: %w", err)
+		return fmt.Errorf("touch api key: %w", err)
 	}
-	return domain.KeyActor{OrgID: stored.OrgID, KeyID: stored.ID}, nil
+	return nil
 }
 
 // IngestResult is stored for replays, so its JSON has to stay readable.

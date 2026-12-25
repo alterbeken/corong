@@ -4,7 +4,10 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,8 +16,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/alterbeken/corong/api/internal/service"
 )
 
 func TestPostgresImport(t *testing.T) {
@@ -87,7 +88,7 @@ func TestPostgresImportAfterFixingTheSource(t *testing.T) {
 func TestPostgresImportLimits(t *testing.T) {
 	t.Parallel()
 	const maxRows = 1_001
-	a := newTestAPI(t, func(c *service.ImportsConfig) { c.MaxRows = maxRows })
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxRows = maxRows })
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 	const header = "created_at,contact_name,source\n"
@@ -110,7 +111,7 @@ func TestPostgresImportLimits(t *testing.T) {
 
 func TestPostgresImportTimeout(t *testing.T) {
 	t.Parallel()
-	a := newTestAPI(t, func(c *service.ImportsConfig) { c.Timeout = 200 * time.Millisecond })
+	a := newTestAPI(t, func(s *testSettings) { s.imports.Timeout = 200 * time.Millisecond })
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 
@@ -128,18 +129,17 @@ func TestPostgresImportTimeout(t *testing.T) {
 	for name, path := range map[string]string{
 		"satu": importsPath, "dua": importsPath, "tiga": importsPath, "pratinjau": importsPath + "?dry_run=true",
 	} {
-		code := make(chan int, 1)
+		answer := make(chan *httptest.ResponseRecorder, 1)
 		go func() {
-			code <- a.post(path, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}).Code
+			answer <- a.post(path, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"})
 		}()
 		select {
-		case got := <-code:
-			assert.Equal(t, http.StatusInternalServerError, got, name)
+		case got := <-answer:
+			assert.Equal(t, []string{"file took_too_long"}, a.fieldCodes(got), name)
 		case <-time.After(30 * time.Second):
 			require.Fail(t, "the import does not stop", name)
 		}
 	}
-	assert.Equal(t, 4, strings.Count(a.logs.String(), context.DeadlineExceeded.Error()), a.logs.String())
 
 	require.NoError(t, lock.Rollback(t.Context()))
 	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
@@ -188,6 +188,209 @@ func TestPostgresImportsAtOnce(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, a.post(importsPath, s.access, file(name)).Code, "places are free again")
 	}
 	assert.Equal(t, 5, a.count("SELECT count(*) FROM leads"))
+}
+
+// slowUpload sends the start of a file and nothing more until it is closed.
+func (a *testAPI) slowUpload(access string) (finish func() *httptest.ResponseRecorder) {
+	a.t.Helper()
+	body, writer := io.Pipe()
+	form := multipart.NewWriter(writer)
+	req := httptest.NewRequestWithContext(a.t.Context(), http.MethodPost, importsPath+"?dry_run=true", body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+access)
+
+	rec := httptest.NewRecorder()
+	answered := make(chan struct{})
+	go func() {
+		defer close(answered)
+		a.router.ServeHTTP(rec, req)
+	}()
+	part, err := form.CreateFormFile("file", "lambat.csv")
+	require.NoError(a.t, err)
+	// A pipe has no buffer: once this is written, the API is reading the file.
+	_, err = io.WriteString(part, "created_at,contact_name,source\n")
+	require.NoError(a.t, err)
+	return func() *httptest.ResponseRecorder {
+		// Fails if the API did not wait for the end of the file.
+		_, err := io.WriteString(part, "2026-01-05,Wahyu,Website\n")
+		assert.NoError(a.t, err)
+		assert.NoError(a.t, form.Close())
+		assert.NoError(a.t, writer.Close())
+		<-answered
+		return rec
+	}
+}
+
+func TestPostgresUploadsAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxUploads = 4 })
+	sari := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	budi := a.register("budi@biliar88.id", "Biliar 88")
+	dewi := a.register("dewi@kliniksehat.id", "Klinik Sehat")
+	for _, s := range []signIn{sari, budi, dewi} {
+		a.newSource(s.access, "Website")
+	}
+	refused := func(access string) {
+		t.Helper()
+		rec := a.slowUpload(access)()
+		a.must(http.StatusServiceUnavailable, rec)
+		assert.Equal(t, "10", rec.Header().Get("Retry-After"))
+	}
+
+	first, second := a.slowUpload(sari.access), a.slowUpload(sari.access)
+	refused(sari.access)
+	third, fourth := a.slowUpload(budi.access), a.slowUpload(budi.access)
+	refused(dewi.access)
+
+	// One at a time, because only two may run at once after that.
+	for _, finish := range []func() *httptest.ResponseRecorder{first, third} {
+		assert.EqualValues(t, 1, a.must(http.StatusOK, finish())["ok_rows"])
+	}
+	a.must(http.StatusOK, a.slowUpload(dewi.access)())
+	a.must(http.StatusOK, a.slowUpload(sari.access)())
+	for _, finish := range []func() *httptest.ResponseRecorder{second, fourth} {
+		a.must(http.StatusOK, finish())
+	}
+}
+
+// cutOff is the body of a client that goes away: the start of it, then an error.
+type cutOff struct {
+	io.Reader
+	leave context.CancelFunc
+}
+
+func (c cutOff) Read(p []byte) (int, error) {
+	n, err := c.Reader.Read(p)
+	if errors.Is(err, io.EOF) {
+		c.leave()
+		err = io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func TestPostgresFailedUploadsGiveTheirPlaceBack(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxUploads, s.imports.MaxRunning = 1, 1 })
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	const boundary = "batas"
+	const start = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\n\r\n"
+	send := func(ctx context.Context, body io.Reader) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, importsPath, body)
+		req.Header.Set("Content-Type", "multipart/form-data; boundary="+boundary)
+		req.Header.Set("Authorization", "Bearer "+s.access)
+		rec := httptest.NewRecorder()
+		a.router.ServeHTTP(rec, req)
+		return rec
+	}
+	free := func(after string) {
+		t.Helper()
+		file := csvFile{"baik.csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}
+		require.Equal(t, http.StatusOK, a.post(importsPath+"?dry_run=true", s.access, file).Code, after)
+	}
+
+	for name, body := range map[string]string{
+		"another part": "--" + boundary + "\r\nContent-Disposition: form-data; name=\"catatan\"\r\n\r\nhalo\r\n--" + boundary + "--\r\n",
+		"no parts":     "--" + boundary + "--\r\n",
+	} {
+		assert.Equal(t, []string{"file required"}, a.fieldCodes(send(t.Context(), strings.NewReader(body))), name)
+		free(name)
+	}
+	assert.Equal(t, []string{"file too_large"}, a.fieldCodes(send(t.Context(), strings.NewReader(start+strings.Repeat("x", 11<<20)))))
+	free("too large")
+	assert.Equal(t, http.StatusUnprocessableEntity, a.post(importsPath, s.access, csvFile{"kosong.csv", ""}).Code)
+	free("an empty file")
+
+	for name, body := range map[string]string{
+		"before the file": "--" + boundary, "in the file": start + "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n",
+	} {
+		ctx, leave := context.WithCancel(t.Context())
+		assert.GreaterOrEqual(t, send(ctx, cutOff{strings.NewReader(body), leave}).Code, 400, name)
+		free(name)
+	}
+	assert.Zero(t, a.count("SELECT count(*) FROM leads"), "half a file adds nothing")
+}
+
+// Only the timeout is a reason to split the file.
+func TestPostgresImportStoppedForAnotherReason(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxRunning = 1 })
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	file := csvFile{"prospek.csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}
+	const waiting = "FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+
+	lock, err := a.pool.Begin(t.Context())
+	require.NoError(t, err)
+	// Closing the pool waits for this connection, also when the test fails.
+	t.Cleanup(func() { _ = lock.Rollback(context.WithoutCancel(t.Context())) })
+	_, err = lock.Exec(t.Context(), "LOCK TABLE leads")
+	require.NoError(t, err)
+
+	ctx, leave := context.WithCancel(t.Context())
+	defer leave()
+	// In this order, because the database goes on waiting after the client left.
+	for _, reason := range []struct {
+		name string
+		stop func()
+	}{
+		{"the database stops it", func() { a.count("SELECT count(pg_cancel_backend(pid)) " + waiting) }},
+		{"the connection is lost", func() { a.count("SELECT count(pg_terminate_backend(pid)) " + waiting) }},
+		{"the client leaves", leave},
+	} {
+		name, answer := reason.name, make(chan *httptest.ResponseRecorder, 1)
+		go func() {
+			answer <- a.do(http.MethodPost, importsPath, file, withAccess(s.access), func(r *http.Request) {
+				if name == "the client leaves" {
+					*r = *r.WithContext(ctx)
+				}
+			})
+		}()
+		require.Eventually(t, func() bool { return a.count("SELECT count(*) "+waiting) == 1 }, 20*time.Second, 50*time.Millisecond, name)
+		reason.stop()
+		select {
+		case rec := <-answer:
+			assert.Equal(t, http.StatusInternalServerError, rec.Code, name)
+			assert.NotContains(t, rec.Body.String(), "took_too_long", name)
+		case <-time.After(30 * time.Second):
+			require.Fail(t, "the import does not stop", name)
+		}
+	}
+
+	require.NoError(t, lock.Rollback(t.Context()))
+	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
+	assert.Equal(t, http.StatusCreated, a.post(importsPath, s.access, file).Code, "the place is free and the file still new")
+}
+
+func TestPostgresUploadOnASlowConnection(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxUploads = 1 })
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	srv := httptest.NewUnstartedServer(a.router)
+	srv.Config.ReadTimeout = time.Second
+	srv.Start()
+	t.Cleanup(srv.Close)
+
+	body, writer := io.Pipe()
+	t.Cleanup(func() { _ = writer.Close() })
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+importsPath, body)
+	require.NoError(t, err)
+	req.Header.Set("Content-Type", "multipart/form-data; boundary=batas")
+	req.Header.Set("Authorization", "Bearer "+s.access)
+	go func() {
+		_, _ = io.WriteString(writer, "--batas\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.csv\"\r\n\r\ncreated_at,")
+	}()
+	res, err := srv.Client().Do(req)
+	require.NoError(t, err)
+	defer func() { _ = res.Body.Close() }()
+	answer, err := io.ReadAll(res.Body)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnprocessableEntity, res.StatusCode)
+	assert.Contains(t, string(answer), "took_too_long", "there was a file, it only came too slowly")
+
+	file := csvFile{"prospek.csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}
+	assert.Equal(t, http.StatusCreated, a.post(importsPath, s.access, file).Code, "its place is free again")
 }
 
 func TestPostgresImportTemplate(t *testing.T) {

@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Env string
@@ -23,6 +26,8 @@ const minSecretLen = 32
 const (
 	localJWTSecret  = "local-stack-only-local-stack-only-0000"
 	localDataSecret = "local-stack-only-local-stack-only-1111"
+
+	localDatabasePassword = "corong"
 )
 
 const (
@@ -31,14 +36,27 @@ const (
 )
 
 type Config struct {
-	Env             Env
-	HTTPAddr        string
-	DatabaseURL     string
-	JWTSecret       []byte
-	DataSecret      []byte
-	ImportMaxRows   int
-	LogLevel        slog.Level
-	ShutdownTimeout time.Duration
+	Env              Env
+	HTTPAddr         string
+	DatabaseURL      string
+	JWTSecret        []byte
+	DataSecret       []byte
+	ImportMaxRows    int
+	ImportMaxRunning int
+	ImportMaxUploads int
+	ImportTimeout    time.Duration
+	IngestMaxRunning int
+	PasswordHashes   int
+	RateLimits       RateLimits
+	TrustedProxies   []netip.Prefix
+	AllowedOrigins   []string
+	LogLevel         slog.Level
+	ShutdownTimeout  time.Duration
+}
+
+// RateLimits are requests per minute.
+type RateLimits struct {
+	SignIn, Refresh, Ingest, User int
 }
 
 // Load builds a Config from getenv, usually os.Getenv. It reports every
@@ -78,6 +96,15 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATABASE_URL: required")
 	case err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql"):
 		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
+	default:
+		// The driver finds the password wherever it may be, in the URL, among its
+		// parameters or in PGPASSWORD. Its error stays out, it can quote the URL.
+		conn, err := pgconn.ParseConfig(cfg.DatabaseURL)
+		if err != nil {
+			problems = append(problems, "DATABASE_URL: must be a valid Postgres connection URL")
+		} else if cfg.Env != EnvDev && conn.Password == localDatabasePassword {
+			problems = append(problems, "DATABASE_URL: must not have the password from docker-compose.yml outside dev")
+		}
 	}
 
 	secret := func(key string) []byte {
@@ -98,27 +125,99 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATA_SECRET: must not be the same as JWT_SECRET")
 	}
 
-	rows, err := strconv.Atoi(get("IMPORT_MAX_ROWS", "20000"))
-	if err != nil || rows < 1 {
-		problems = append(problems, "IMPORT_MAX_ROWS: must be a whole number above 0, such as 20000")
+	count := func(key, fallback string) int {
+		n, err := strconv.Atoi(get(key, fallback))
+		if err != nil || n < 1 {
+			problems = append(problems, fmt.Sprintf("%s: must be a whole number above 0, such as %s", key, fallback))
+		}
+		return n
 	}
-	cfg.ImportMaxRows = rows
+	cfg.ImportMaxRows = count("IMPORT_MAX_ROWS", "20000")
+	cfg.ImportMaxRunning = count("IMPORT_MAX_RUNNING", "2")
+	cfg.ImportMaxUploads = count("IMPORT_MAX_UPLOADS", "8")
+	cfg.IngestMaxRunning = count("INGEST_MAX_RUNNING", "32")
+	cfg.PasswordHashes = count("PASSWORD_HASHES", "4")
+	cfg.RateLimits = RateLimits{
+		SignIn:  count("RATE_LIMIT_SIGN_IN", "10"),
+		Refresh: count("RATE_LIMIT_REFRESH", "120"),
+		Ingest:  count("RATE_LIMIT_INGEST", "60"),
+		User:    count("RATE_LIMIT_USER", "300"),
+	}
+
+	for _, entry := range list(get("TRUSTED_PROXIES", "")) {
+		prefix, err := parsePrefix(entry)
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q is not an IP address or a range such as 10.0.0.0/8", entry))
+		case prefix.Bits() == 0:
+			// Then every visitor could choose the address that is counted.
+			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q trusts everyone", entry))
+		}
+		cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+	}
+
+	for _, origin := range list(get("CORS_ALLOWED_ORIGINS", "")) {
+		if !isOrigin(origin) {
+			problems = append(problems, fmt.Sprintf("CORS_ALLOWED_ORIGINS: %q is not an origin such as https://reports.example.com", origin))
+		}
+		cfg.AllowedOrigins = append(cfg.AllowedOrigins, origin)
+	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, "LOG_LEVEL: must be debug, info, warn or error")
 	}
 
-	timeout, err := time.ParseDuration(get("SHUTDOWN_TIMEOUT", "15s"))
-	switch {
-	case err != nil:
-		problems = append(problems, "SHUTDOWN_TIMEOUT: must be a duration such as 15s")
-	case timeout <= 0:
-		problems = append(problems, "SHUTDOWN_TIMEOUT: must be positive")
+	duration := func(key, fallback string) time.Duration {
+		d, err := time.ParseDuration(get(key, fallback))
+		switch {
+		case err != nil:
+			problems = append(problems, fmt.Sprintf("%s: must be a duration such as %s", key, fallback))
+		case d <= 0:
+			problems = append(problems, key+": must be positive")
+		}
+		return d
 	}
-	cfg.ShutdownTimeout = timeout
+	cfg.ImportTimeout = duration("IMPORT_TIMEOUT", "50s")
+	cfg.ShutdownTimeout = duration("SHUTDOWN_TIMEOUT", "15s")
 
 	if len(problems) > 0 {
 		return Config{}, errors.New("invalid configuration:\n  " + strings.Join(problems, "\n  "))
 	}
 	return cfg, nil
+}
+
+// list splits values separated by commas.
+func list(value string) []string {
+	var entries []string
+	for entry := range strings.SplitSeq(value, ",") {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			entries = append(entries, entry)
+		}
+	}
+	return entries
+}
+
+// isOrigin is strict, because the Origin header is compared as text: browsers
+// write the host in lower case and leave out the usual port. There are no
+// wildcards.
+func isOrigin(s string) bool {
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" || s != u.Scheme+"://"+strings.ToLower(u.Host) {
+		return false
+	}
+	usual, ok := map[string]string{"https": "443", "http": "80"}[u.Scheme]
+	return ok && u.Port() != usual && !strings.HasSuffix(u.Host, ":") && !strings.Contains(u.Host, "*")
+}
+
+func parsePrefix(s string) (netip.Prefix, error) {
+	prefix, err := netip.ParsePrefix(s)
+	if addr, addrErr := netip.ParseAddr(s); addrErr == nil {
+		addr = addr.WithZone("")
+		prefix, err = netip.PrefixFrom(addr, addr.BitLen()), nil
+	}
+	// ::ffff:10.0.0.0/104 means 10.0.0.0/8, which is what clients are compared with.
+	if addr := prefix.Addr(); addr.Is4In6() && prefix.Bits() >= 96 {
+		prefix = netip.PrefixFrom(addr.Unmap(), prefix.Bits()-96)
+	}
+	return prefix.Masked(), err
 }

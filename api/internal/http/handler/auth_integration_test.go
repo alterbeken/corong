@@ -4,6 +4,7 @@ package handler
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -21,8 +22,9 @@ func TestPostgresRegister(t *testing.T) {
 	assert.EqualValues(t, 900, decode(t, rec)["expires_in"])
 
 	cookie := a.signedIn(rec).refresh
-	assert.Equal(t, "corong_refresh", cookie.Name)
-	assert.Equal(t, "/api/v1/auth", cookie.Path)
+	assert.Equal(t, "__Host-corong_refresh", cookie.Name)
+	assert.Equal(t, "/", cookie.Path)
+	assert.Empty(t, cookie.Domain, "a browser refuses the prefix with a domain")
 	assert.Equal(t, 30*24*60*60, cookie.MaxAge)
 	assert.True(t, cookie.HttpOnly)
 	assert.True(t, cookie.Secure)
@@ -74,6 +76,21 @@ func TestPostgresRegisterRejectsBadInput(t *testing.T) {
 			assert.Equal(t, tt.code, fields[0].(map[string]any)["code"])
 			assert.Equal(t, rec.Header().Get("X-Request-Id"), problem["request_id"])
 		})
+	}
+	assert.Zero(t, a.count("SELECT count(*) FROM users"))
+}
+
+func TestPostgresTooManyPasswordsAtOnce(t *testing.T) {
+	t.Parallel()
+	// Without any place, everybody finds all of them taken.
+	a := newTestAPI(t, func(s *testSettings) { s.maxHashes, s.hashWait = 0, 20*time.Millisecond })
+
+	for name, rec := range map[string]*httptest.ResponseRecorder{
+		"login":    a.login("sari@renovasirapi.id", testPassword),
+		"register": a.do(http.MethodPost, "/api/v1/auth/register", registration("sari@renovasirapi.id", "Renovasi Rapi")),
+	} {
+		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, name)
+		assert.Equal(t, "5", rec.Header().Get("Retry-After"), name)
 	}
 	assert.Zero(t, a.count("SELECT count(*) FROM users"))
 }

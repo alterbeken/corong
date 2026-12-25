@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 
 import { addOrganization, signIn } from './organization.ts'
+import { test } from './test.ts'
 
 const cellsOf = (page: Page, stage: string) =>
   page
