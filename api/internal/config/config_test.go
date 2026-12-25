@@ -119,6 +119,39 @@ func TestLoadRefusesLocalSecretInProd(t *testing.T) {
 	}
 }
 
+func TestLoadRefusesLocalDatabasePasswordInProd(t *testing.T) {
+	compose, err := os.ReadFile("../../../docker-compose.yml")
+	require.NoError(t, err)
+	require.Contains(t, string(compose), "POSTGRES_PASSWORD: "+localDatabasePassword+"\n", "docker-compose.yml and config.go have to agree")
+
+	load := func(env, url string) error {
+		_, err := Load(envFrom(map[string]string{"APP_ENV": env, "DATABASE_URL": url, "JWT_SECRET": testSecret, "DATA_SECRET": testDataSecret}))
+		return err
+	}
+	const refusal = "DATABASE_URL: must not have the password from docker-compose.yml"
+	for _, url := range []string{
+		"postgres://corong:corong@db:5432/corong",
+		"postgres://corong:c%6frong@db:5432/corong",
+		"postgres://other:corong@db:5432/corong",
+		"postgresql://db:5432/corong?user=corong&password=corong",
+	} {
+		assert.NoError(t, load("dev", url), url)
+		assert.ErrorContains(t, load("prod", url), refusal, url)
+		assert.ErrorContains(t, load("", url), refusal, url)
+	}
+	assert.NoError(t, load("prod", "postgres://corong:something-else@db:5432/corong"))
+
+	t.Setenv("PGPASSWORD", "corong")
+	assert.ErrorContains(t, load("prod", "postgres://corong@db:5432/corong"), refusal)
+}
+
+func TestLoadDoesNotRepeatTheDatabaseURL(t *testing.T) {
+	password := strings.Repeat("p", 12)
+	_, err := Load(envFrom(map[string]string{"DATABASE_URL": "postgres://corong:" + password + "@db:5432/corong?sslmode=maybe"}))
+	require.ErrorContains(t, err, "DATABASE_URL: must be a valid Postgres connection URL")
+	assert.NotContains(t, err.Error(), password)
+}
+
 func TestLoadReportsAllProblemsAtOnce(t *testing.T) {
 	_, err := Load(envFrom(map[string]string{"APP_ENV": "staging", "LOG_LEVEL": "loud"}))
 	require.Error(t, err)

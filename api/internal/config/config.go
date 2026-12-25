@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Env string
@@ -23,6 +25,8 @@ const minSecretLen = 32
 const (
 	localJWTSecret  = "local-stack-only-local-stack-only-0000"
 	localDataSecret = "local-stack-only-local-stack-only-1111"
+
+	localDatabasePassword = "corong"
 )
 
 const (
@@ -78,6 +82,15 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, "DATABASE_URL: required")
 	case err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql"):
 		problems = append(problems, "DATABASE_URL: must be a postgres:// URL")
+	default:
+		// The driver finds the password wherever it may be, in the URL, among its
+		// parameters or in PGPASSWORD. Its error stays out, it can quote the URL.
+		conn, err := pgconn.ParseConfig(cfg.DatabaseURL)
+		if err != nil {
+			problems = append(problems, "DATABASE_URL: must be a valid Postgres connection URL")
+		} else if cfg.Env != EnvDev && conn.Password == localDatabasePassword {
+			problems = append(problems, "DATABASE_URL: must not have the password from docker-compose.yml outside dev")
+		}
 	}
 
 	secret := func(key string) []byte {
