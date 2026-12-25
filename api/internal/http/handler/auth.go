@@ -13,10 +13,10 @@ import (
 	"github.com/alterbeken/corong/api/internal/service"
 )
 
-const (
-	refreshCookie     = "corong_refresh"
-	refreshCookiePath = "/api/v1/auth"
-)
+// The prefix makes browsers refuse the cookie unless it comes from this very host,
+// with Secure, without a Domain and for every path. Without it, a page on another
+// subdomain could plant its own and sign a visitor in to an account of its choice.
+const refreshCookie = "__Host-corong_refresh"
 
 type Auth struct {
 	auth *service.Auth
@@ -29,7 +29,7 @@ func (h Auth) Register(ctx context.Context, req oapi.RegisterRequestObject) (oap
 		DisplayName:      req.Body.DisplayName,
 		OrganizationName: req.Body.OrganizationName,
 		UserAgent:        middleware.UserAgentFrom(ctx),
-		PreviousToken:    cookieValue(req.Params.CorongRefresh),
+		PreviousToken:    cookieValue(req.Params.RefreshToken),
 	})
 	if err != nil {
 		return nil, err
@@ -42,7 +42,7 @@ func (h Auth) Login(ctx context.Context, req oapi.LoginRequestObject) (oapi.Logi
 		Email:         req.Body.Email,
 		Password:      req.Body.Password,
 		UserAgent:     middleware.UserAgentFrom(ctx),
-		PreviousToken: cookieValue(req.Params.CorongRefresh),
+		PreviousToken: cookieValue(req.Params.RefreshToken),
 	})
 	if err != nil {
 		return nil, err
@@ -51,10 +51,10 @@ func (h Auth) Login(ctx context.Context, req oapi.LoginRequestObject) (oapi.Logi
 }
 
 func (h Auth) Refresh(ctx context.Context, req oapi.RefreshRequestObject) (oapi.RefreshResponseObject, error) {
-	if req.Params.CorongRefresh == nil {
+	if req.Params.RefreshToken == nil {
 		return nil, domain.ErrUnauthenticated
 	}
-	s, err := h.auth.Refresh(ctx, *req.Params.CorongRefresh)
+	s, err := h.auth.Refresh(ctx, *req.Params.RefreshToken)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (h Auth) Refresh(ctx context.Context, req oapi.RefreshRequestObject) (oapi.
 }
 
 func (h Auth) Logout(ctx context.Context, req oapi.LogoutRequestObject) (oapi.LogoutResponseObject, error) {
-	if err := h.auth.Logout(ctx, cookieValue(req.Params.CorongRefresh)); err != nil {
+	if err := h.auth.Logout(ctx, cookieValue(req.Params.RefreshToken)); err != nil {
 		return nil, err
 	}
 	// A negative MaxAge deletes the cookie.
@@ -108,13 +108,13 @@ func signedIn(s service.IssuedTokens) oapi.SignedInJSONResponse {
 	}
 }
 
-// Secure is always on. Chrome and Firefox accept such cookies from
-// http://localhost, so local development does not need an exception.
+// Secure is always on. Browsers that treat http://localhost as secure accept the
+// cookie there, so local development does not need an exception.
 func newRefreshCookie(token string, ttl time.Duration) string {
 	c := http.Cookie{
 		Name:     refreshCookie,
 		Value:    token,
-		Path:     refreshCookiePath,
+		Path:     "/",
 		MaxAge:   int(ttl / time.Second),
 		HttpOnly: true,
 		Secure:   true,
