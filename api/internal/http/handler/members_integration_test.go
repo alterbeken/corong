@@ -3,9 +3,12 @@
 package handler
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -179,6 +182,50 @@ func (a *testAPI) atOnce(calls ...func() *httptest.ResponseRecorder) []int {
 	return codes
 }
 
+// holdOrganizations keeps every change to members and invites waiting until
+// release. waitFor returns once that many calls have come that far.
+func (a *testAPI) holdOrganizations() (waitFor func(calls int), release func()) {
+	a.t.Helper()
+	ctx := a.t.Context()
+	tx, err := a.pool.Begin(ctx)
+	require.NoError(a.t, err)
+	// The pool waits for its connections when it closes.
+	a.t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(ctx)) })
+	_, err = tx.Exec(ctx, "SELECT 1 FROM organizations FOR NO KEY UPDATE")
+	require.NoError(a.t, err)
+
+	waitFor = func(calls int) {
+		a.t.Helper()
+		require.Eventually(a.t, func() bool {
+			return a.count(`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`) == calls
+		}, 30*time.Second, 10*time.Millisecond, "every call has to wait for the lock")
+	}
+	return waitFor, func() {
+		a.t.Helper()
+		require.NoError(a.t, tx.Commit(ctx))
+	}
+}
+
+// inTurn is atOnce in a known order: a call only begins once the one before waits
+// for the organization, and Postgres lets them go on in that order. So are the
+// answers. The pool may not have connections for more than two calls.
+func (a *testAPI) inTurn(calls ...func() *httptest.ResponseRecorder) []int {
+	a.t.Helper()
+	waitFor, release := a.holdOrganizations()
+	answers := make([]chan int, len(calls))
+	for i, call := range calls {
+		answers[i] = make(chan int, 1)
+		go func() { answers[i] <- call().Code }()
+		waitFor(i + 1)
+	}
+	release()
+	codes := make([]int, len(calls))
+	for i := range codes {
+		codes[i] = <-answers[i]
+	}
+	return codes
+}
+
 func TestPostgresTwoOwnersAtOnce(t *testing.T) {
 	t.Parallel()
 	const first, second = ownerEmail, "budi@renovasirapi.id"
@@ -262,11 +309,13 @@ func TestPostgresSwitchOrganization(t *testing.T) {
 	assert.Equal(t, "owner", me["role"])
 	assert.Equal(t, http.StatusUnauthorized, a.get(orgPath, sari.access).Code, "the session before")
 	assert.Equal(t, http.StatusUnauthorized, a.refresh(sari.refresh).Code, "its refresh token")
-	assert.Equal(t, http.StatusUnauthorized, a.post(switchPath, sari.access, to(tenants[1].id)).Code)
+	again := a.do(http.MethodPost, switchPath, to(tenants[1].id), withAccess(sari.access), withRefresh(sari.refresh))
+	assert.Equal(t, http.StatusUnauthorized, again.Code)
 
 	budi := a.signedIn(a.login("budi@biliar88.id", testPassword))
 	for _, id := range []string{tenants[0].id, noSuchUserID} {
-		assert.Equal(t, http.StatusNotFound, a.post(switchPath, budi.access, to(id)).Code, "not a member")
+		rec := a.do(http.MethodPost, switchPath, to(id), withAccess(budi.access), withRefresh(budi.refresh))
+		assert.Equal(t, http.StatusNotFound, rec.Code, "not a member")
 	}
 	assert.Equal(t, http.StatusOK, a.get(orgPath, budi.access).Code, "and still signed in where he was")
 	assert.Equal(t, http.StatusUnauthorized, a.do(http.MethodPost, switchPath, to(tenants[0].id)).Code)
@@ -276,6 +325,36 @@ func TestPostgresSwitchOrganization(t *testing.T) {
 	switched = a.signedIn(a.refresh(switched.refresh))
 	a.now = start.Add(service.SessionTTL + time.Minute)
 	assert.Equal(t, http.StatusUnauthorized, a.refresh(switched.refresh).Code)
+}
+
+// An access token lasts 15 minutes. Whoever steals one must not get a session
+// that lasts longer for it.
+func TestPostgresAccessTokenAloneGetsNoSession(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	tenants := twoTenants(a)
+	first, sari := a.signedIn(a.login(ownerEmail, testPassword)), a.signedIn(a.login(ownerEmail, testPassword))
+	budi := a.signedIn(a.login("budi@biliar88.id", testPassword))
+	used := sari.refresh
+	sari = a.signedIn(a.refresh(used))
+	owner := a.register("tono@klinik.example", "Klinik Tono")
+	token := a.invite(owner.access, ownerEmail, "viewer").token
+
+	for why, opts := range map[string][]requestOption{
+		"no cookie":                     nil,
+		"a used one":                    {withRefresh(used)},
+		"another session of the person": {withRefresh(first.refresh)},
+		"someone else's":                {withRefresh(budi.refresh)},
+	} {
+		opts = append(opts, withAccess(sari.access))
+		assert.Equal(t, http.StatusUnauthorized, a.do(http.MethodPost, switchPath, map[string]string{"organization_id": tenants[0].id}, opts...).Code, why)
+		assert.Equal(t, http.StatusUnauthorized, a.accept(token, map[string]string{}, opts...).Code, why)
+	}
+	current := a.do(http.MethodPost, switchPath, map[string]string{"organization_id": tenants[1].id}, withAccess(sari.access), withRefresh(sari.refresh))
+	assert.Equal(t, []string{"organization_id current_organization"}, a.fieldCodes(current))
+	for _, s := range []signIn{first, sari, budi} {
+		a.signedIn(a.refresh(s.refresh)) // nobody was signed out
+	}
 }
 
 func TestPostgresAuditLog(t *testing.T) {
@@ -337,4 +416,111 @@ func TestPostgresAuditLog(t *testing.T) {
 	assert.Equal(t, http.StatusForbidden, a.get(auditPath, viewer.access).Code)
 	_, err := uuid.Parse(seen[0]["id"].(string))
 	assert.NoError(t, err)
+}
+
+func TestPostgresRemovedFromOneOfTwoOrganizations(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	tenants := twoTenants(a)
+	budi := a.signedIn(a.login("budi@biliar88.id", testPassword))
+	a.must(http.StatusNoContent, a.removeMember(budi.access, ownerEmail))
+
+	assert.Equal(t, http.StatusUnauthorized, a.get(orgPath, tenants[1].access).Code)
+	access := tenants[0].access
+	rec := a.do(http.MethodPost, switchPath, map[string]string{"organization_id": tenants[1].id}, withAccess(access), withRefresh(tenants[0].refresh))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Equal(t, "Renovasi Rapi", a.must(http.StatusOK, a.get(orgPath, access))["name"], "the session in the other one goes on")
+	assert.Len(t, a.must(http.StatusOK, a.get(myOrgsPath, access))["items"], 1)
+	sari := a.signedIn(a.login(ownerEmail, testPassword))
+	assert.Equal(t, "Renovasi Rapi", a.must(http.StatusOK, a.get(orgPath, sari.access))["name"])
+}
+
+func TestPostgresSessionIsSwitchedOnce(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	tenants := twoTenants(a)
+	const active = "SELECT count(*) FROM sessions WHERE revoked_at IS NULL"
+	before := a.count(active)
+
+	var wg sync.WaitGroup
+	codes := make(chan int, 8)
+	for range 8 {
+		wg.Go(func() {
+			codes <- a.do(http.MethodPost, switchPath, map[string]string{"organization_id": tenants[0].id},
+				withAccess(tenants[1].access), withRefresh(tenants[1].refresh)).Code
+		})
+	}
+	wg.Wait()
+	close(codes)
+	got := map[int]int{}
+	for code := range codes {
+		got[code]++
+	}
+	assert.Equal(t, map[int]int{http.StatusOK: 1, http.StatusUnauthorized: 7}, got)
+	assert.Equal(t, before, a.count(active), "one session for the one that ended")
+}
+
+func TestPostgresRemovedMemberLeavesTheirWork(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	owner := a.register(ownerEmail, "Renovasi Rapi")
+	const email = "budi@renovasirapi.id"
+	budi := a.addMember(ownerEmail, email, "admin")
+	lead := a.newLead(budi.access, a.newSource(budi.access, "Website"), nil)
+	key := a.newKey(budi.access, false)
+	a.must(http.StatusCreated, a.post(importsPath, budi.access, csvFile{
+		"prospek.csv", "created_at,contact_name,source\n2026-01-05,Rizal Hutagalung,Website\n",
+	}))
+
+	a.now = a.now.Add(time.Minute)
+	a.must(http.StatusNoContent, a.removeMember(owner.access, email))
+	a.must(http.StatusOK, a.get(leadsPath+"/"+lead, owner.access))
+	a.must(http.StatusOK, a.ingest(key.key, "satu", ingestBody("WEB-1")))
+	entries := a.must(http.StatusOK, a.get(auditPath, owner.access))["items"].([]any)
+	require.Len(t, entries, 2)
+	removed, created := entries[0].(map[string]any), entries[1].(map[string]any)
+	assert.Equal(t, "member.removed", removed["action"])
+	assert.Equal(t, a.userID(email), removed["entity_id"])
+	assert.Equal(t, "Sari Wulandari", removed["entity_name"], "the account still has a name")
+	assert.Equal(t, "api_key.created", created["action"])
+	assert.Equal(t, a.userID(email), created["actor"].(map[string]any)["id"])
+}
+
+func TestPostgresAuditLogPagesAtTheSameMoment(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	tenants := twoTenants(a)
+	id := func(n int) string { return fmt.Sprintf("0197a1c0-0000-7000-8000-%012d", n) }
+	// 1 to 5 share one moment, 6 is a microsecond earlier and 7 a microsecond later.
+	// The other organization has 11 to 17 at the same times.
+	for i, tenant := range tenants {
+		for n, micros := range []int{500, 500, 500, 500, 500, 499, 501} {
+			_, err := a.pool.Exec(t.Context(), `
+				INSERT INTO audit_log (id, org_id, actor_user_id, action, entity, entity_id, created_at)
+				SELECT $1, $2, id, 'lead.deleted', 'lead', $1, '2026-03-01 09:00:00Z'::timestamptz + $3 * interval '1 microsecond'
+				FROM users WHERE email = $4`, id(10*i+n+1), tenant.id, micros, ownerEmail)
+			require.NoError(t, err)
+		}
+	}
+	page := func(access, cursor string) (ids []string, next string) {
+		body := a.must(http.StatusOK, a.get(auditPath+"?limit=2&cursor="+cursor, access))
+		for _, item := range body["items"].([]any) {
+			ids = append(ids, item.(map[string]any)["id"].(string))
+		}
+		next, _ = body["next_cursor"].(string)
+		return ids, next
+	}
+
+	first, afterFirst := page(tenants[0].access, "")
+	second, afterSecond := page(tenants[0].access, afterFirst)
+	third, afterThird := page(tenants[0].access, afterSecond)
+	last, end := page(tenants[0].access, afterThird)
+	assert.Equal(t, [][]string{{id(7), id(5)}, {id(4), id(3)}, {id(2), id(1)}, {id(6)}}, [][]string{first, second, third, last})
+	assert.Empty(t, end)
+
+	// A cursor is only a position. The IDs of the other organization at that moment
+	// are all higher than 3, so only its earlier entry comes after it.
+	foreign, end := page(tenants[1].access, afterSecond)
+	assert.Equal(t, []string{id(16)}, foreign)
+	assert.Empty(t, end)
 }

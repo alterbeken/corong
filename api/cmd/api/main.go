@@ -64,6 +64,7 @@ func run() error {
 		Store: store, Secret: auth.DataSecret(cfg.DataSecret), Now: time.Now, NewID: platform.NewID,
 	}
 
+	limits := middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger)
 	router, err := handler.NewRouter(handler.Deps{
 		Logger: logger,
 		DB:     pool,
@@ -73,7 +74,7 @@ func run() error {
 		}),
 		Invites: service.NewInvites(service.InvitesConfig{
 			Store: store, Auth: authService, Mailer: newMailer(cfg, logger), AppURL: cfg.AppURL,
-			Logger: logger, Now: time.Now, NewID: platform.NewID,
+			TakeRecipient: limits.TakeRecipient, Logger: logger, Now: time.Now, NewID: platform.NewID,
 		}),
 		Reference: service.NewReference(store, time.Now, platform.NewID),
 		Leads:     service.NewLeads(leads),
@@ -83,7 +84,7 @@ func run() error {
 			MaxUploads: cfg.ImportMaxUploads, Timeout: cfg.ImportTimeout,
 		}),
 		Analytics: service.NewAnalytics(store, time.Now),
-		Limits:    middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger),
+		Limits:    limits,
 		Origins:   cfg.AllowedOrigins,
 
 		MaxIngests: cfg.IngestMaxRunning,

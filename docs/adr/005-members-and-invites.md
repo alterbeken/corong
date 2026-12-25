@@ -36,10 +36,16 @@ organization cannot sign in there.
 existed. Inviting the same address again replaces the earlier invite, so there is
 never more than one link that works.
 
+**An invite does not outlive the role of its sender.** When someone is removed or
+gets a lower role, the open invites they could not send anymore are revoked.
+Otherwise an admin who expects to be removed could invite a second address of their
+own and come back. The audit log says who sent an invite, so the table did not need
+another column.
+
 **An invite that cannot be sent does not exist.** The email goes out after the
 transaction, because a slow mail server would otherwise hold a database connection
-and the lock on the organization. If it fails, the invite is taken back and the
-answer is a 503. Outside dev the API does not start without a mail server, and only
+and the lock on the organization. If it fails, the invite is taken back, an earlier
+one that it replaced is valid again, and the answer is a 503. Outside dev the API does not start without a mail server, and only
 sends over STARTTLS. Sending uses `net/smtp` from the standard library, which is
 enough for one short text. Errors in the log have the code of the mail server and
 not its text, because that often repeats the address.
@@ -47,6 +53,12 @@ not its text, because that often repeats the address.
 **An admin manages admins and viewers, only an owner manages owners.** That covers
 roles, removals and invites. Without it an admin could make themselves an owner in
 two steps.
+
+**The email cannot carry someone else's message.** Anyone can register an
+organization that is called like a website and invite strangers. Names in the email
+get a space after every dot, colon, slash and `@`, so that mail programs do not make
+a link of them. The address of the sender is not in it, because nobody has checked
+that it is theirs.
 
 **Changes to members take turns.** Each one first locks the row of the
 organization, then reads the role of whoever asks again, and counts the owners at
@@ -56,7 +68,10 @@ one. The lock does not hold up adding leads.
 **A session still belongs to one organization.** Switching revokes it and starts
 one in the other organization, which ends when the old one would have. The session
 stays the one place that says whose data a request is about, and no request names
-an organization. Joining with an invite works the same way.
+an organization. Joining with an invite while signed in works the same way. Both
+need the refresh cookie as well as the access token. With the access token alone, a
+stolen one could be traded for a session that lasts for weeks instead of 15
+minutes.
 
 **Audit entries have no contact data.** They hold IDs, roles and settings. The list
 looks up the name of a member or a key and the email of an invite when it is read,
@@ -69,8 +84,13 @@ so an invite that was deleted has none anymore.
 - All tabs of a browser share one session, so switching in one switches all.
 - API keys belong to the organization. Those made by someone who was removed keep
   working, and the question before a removal says so.
-- One person can send 10 invites a minute (`RATE_LIMIT_INVITE`). Nothing limits
-  them per day, so an account could be used to send unwanted mail, slowly.
+- One person and one IP address can send 10 invites a minute (`RATE_LIMIT_INVITE`),
+  and one recipient gets at most 5 an hour from everyone together. Nothing limits
+  the invites of a day, and accounts do not have to confirm their email. So someone
+  can still send unwanted mail to many addresses. That has to change before anyone
+  can register on the internet.
+- The limit per recipient lets someone use it up on purpose. An invite to that
+  address then has to wait, up to 12 minutes for the next one.
 - If the mail server takes the message but its answer is lost, the person gets a
   link that does not work and has to be invited again.
 - The API sends while the request waits, 10 seconds at most. There is no queue and

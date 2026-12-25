@@ -18,6 +18,16 @@ SELECT * FROM invites WHERE org_id = $1 AND email = $2 AND accepted_at IS NULL;
 -- name: DeleteOpenInvite :execrows
 DELETE FROM invites WHERE org_id = $1 AND id = $2 AND accepted_at IS NULL;
 
+-- name: ListOpenInviteSenders :many
+-- The audit log says who sent an invite. The role is the one they have now, and
+-- empty if they are no longer a member.
+SELECT i.id, i.role, COALESCE(m.role, '')::text AS sender_role
+FROM invites i
+JOIN audit_log a ON a.org_id = i.org_id AND a.entity = 'invite' AND a.entity_id = i.id AND a.action = 'invite.created'
+LEFT JOIN memberships m ON m.org_id = a.org_id AND m.user_id = a.actor_user_id
+WHERE i.org_id = $1 AND i.accepted_at IS NULL
+ORDER BY i.id;
+
 -- name: GetInviteByToken :one
 -- Runs before the organization is known: the token is what tells it.
 SELECT * FROM invites

@@ -53,8 +53,12 @@ func (s *Ingestion) CreateKey(ctx context.Context, actor domain.Actor, name stri
 	key, prefix, hash := auth.NewAPIKey()
 	created := CreatedKey{Key: key}
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
-		if _, err := q.LockOrganization(ctx, actor.OrgID); err != nil {
-			return fmt.Errorf("lock organization: %w", err)
+		role, err := lockMembers(ctx, q, actor)
+		if err != nil {
+			return err
+		}
+		if !role.Can(domain.PermAPIKeysManage) {
+			return domain.ErrForbidden
 		}
 		active, err := q.CountActiveAPIKeys(ctx, actor.OrgID)
 		if err != nil {

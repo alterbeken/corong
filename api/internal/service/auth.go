@@ -328,10 +328,15 @@ type Browser struct {
 	PreviousToken string
 }
 
-// Switch continues in another organization of the same person.
+// Switch continues in another organization of the same person. The one of the
+// session is refused: moving there would lock the session before the membership,
+// and removing that member locks them the other way round.
 func (s *Auth) Switch(ctx context.Context, actor domain.Actor, to domain.OrgID, b Browser) (IssuedTokens, error) {
 	if err := actor.Require(domain.PermOrgRead); err != nil {
 		return IssuedTokens{}, err
+	}
+	if to == actor.OrgID {
+		return IssuedTokens{}, domain.Invalid("organization_id", "current_organization", "is the organization of this session already")
 	}
 	var issued IssuedTokens
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
@@ -348,7 +353,9 @@ func (s *Auth) Switch(ctx context.Context, actor domain.Actor, to domain.OrgID, 
 
 // moveSession replaces the session of the actor with one in another
 // organization. That one ends when the old one would have, or switching back and
-// forth would keep someone signed in for good.
+// forth would keep someone signed in for good. It takes the refresh token of the
+// session as well, or a stolen access token could be traded for a session that
+// lasts for weeks.
 func (s *Auth) moveSession(ctx context.Context, q *queries.Queries, actor domain.Actor, to domain.OrgID, b Browser, now time.Time) (IssuedTokens, error) {
 	current, err := q.LockActiveSession(ctx, queries.LockActiveSessionParams{
 		ID: actor.SessionID, OrgID: actor.OrgID, UserID: actor.UserID, Now: now,
@@ -359,11 +366,14 @@ func (s *Auth) moveSession(ctx context.Context, q *queries.Queries, actor domain
 	if err != nil {
 		return IssuedTokens{}, fmt.Errorf("lock session: %w", err)
 	}
-	if err := revoke(ctx, q, current, revokedByLogout, now); err != nil {
-		return IssuedTokens{}, err
+	token, err := q.GetRefreshToken(ctx, auth.HashOpaqueToken(b.PreviousToken))
+	if err != nil && !repo.IsNotFound(err) {
+		return IssuedTokens{}, fmt.Errorf("get refresh token: %w", err)
 	}
-	// The same session, unless another tab signed in meanwhile.
-	if err := endSession(ctx, q, b.PreviousToken, now); err != nil {
+	if err != nil || token.SessionID != current.ID || token.UsedAt != nil {
+		return IssuedTokens{}, domain.ErrUnauthenticated
+	}
+	if err := revoke(ctx, q, current, revokedByLogout, now); err != nil {
 		return IssuedTokens{}, err
 	}
 	return s.startSession(ctx, q, to, actor.UserID, b.UserAgent, now, current.ExpiresAt)

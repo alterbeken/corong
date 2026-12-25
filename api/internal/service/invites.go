@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 
@@ -34,9 +35,12 @@ type InvitesConfig struct {
 	Mailer Mailer
 	// AppURL is what the links start with.
 	AppURL string
-	Logger *slog.Logger
-	Now    func() time.Time
-	NewID  func() uuid.UUID
+	// TakeRecipient counts an email to an address, whoever sends it, or returns a
+	// RateLimitError.
+	TakeRecipient func(email string) error
+	Logger        *slog.Logger
+	Now           func() time.Time
+	NewID         func() uuid.UUID
 }
 
 type Invites struct{ InvitesConfig }
@@ -66,10 +70,11 @@ func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, 
 	}
 	token, hash := auth.NewOpaqueToken()
 	var invite queries.Invite
+	var earlier *queries.Invite
 	var sender queries.GetProfileRow
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
 		var err error
-		if invite, err = s.store(ctx, q, actor, email, role, hash); err != nil {
+		if invite, earlier, err = s.store(ctx, q, actor, email, role, hash); err != nil {
 			return err
 		}
 		sender, err = q.GetProfile(ctx, queries.GetProfileParams{OrgID: actor.OrgID, UserID: actor.UserID})
@@ -89,62 +94,90 @@ func (s *Invites) Create(ctx context.Context, actor domain.Actor, email string, 
 	subject, text := inviteMail(sender, role, s.AppURL+"/undangan#"+token)
 	if err := s.Mailer.Send(ctx, invite.Email, subject, text); err != nil {
 		s.Logger.ErrorContext(ctx, "invite not sent", slog.String("invite_id", invite.ID.String()), slog.Any("error", err))
-		s.takeBack(ctx, actor, invite)
+		s.takeBack(ctx, actor, invite, earlier)
 		return queries.Invite{}, domain.ErrMailNotSent
 	}
 	return invite, nil
 }
 
-func (s *Invites) store(ctx context.Context, q *queries.Queries, actor domain.Actor, email string, role domain.Role, hash []byte) (queries.Invite, error) {
+// store returns the new invite and the earlier one for the same address, if there
+// was one.
+func (s *Invites) store(ctx context.Context, q *queries.Queries, actor domain.Actor, email string, role domain.Role, hash []byte) (invite queries.Invite, replaced *queries.Invite, err error) {
 	actorRole, err := lockMembers(ctx, q, actor)
 	if err != nil {
-		return queries.Invite{}, err
+		return invite, nil, err
 	}
 	if !actorRole.MayAppoint(role) {
-		return queries.Invite{}, domain.ErrForbidden
+		return invite, nil, domain.ErrForbidden
 	}
 	isMember, err := q.IsMemberEmail(ctx, queries.IsMemberEmailParams{OrgID: actor.OrgID, Email: email})
 	if err != nil {
-		return queries.Invite{}, fmt.Errorf("look for member: %w", err)
+		return invite, nil, fmt.Errorf("look for member: %w", err)
 	}
 	if isMember {
-		return queries.Invite{}, domain.Invalid("email", "already_member", "belongs to a member already")
+		return invite, nil, domain.Invalid("email", "already_member", "belongs to a member already")
 	}
 	earlier, err := q.GetOpenInviteByEmail(ctx, queries.GetOpenInviteByEmailParams{OrgID: actor.OrgID, Email: email})
 	if err != nil && !repo.IsNotFound(err) {
-		return queries.Invite{}, fmt.Errorf("get earlier invite: %w", err)
+		return invite, nil, fmt.Errorf("get earlier invite: %w", err)
 	}
 	if err == nil {
 		if !actorRole.MayAppoint(earlier.Role) {
-			return queries.Invite{}, domain.ErrForbidden
+			return invite, nil, domain.ErrForbidden
 		}
-		if err := s.drop(ctx, q, actor, earlier, "replaced"); err != nil {
-			return queries.Invite{}, err
+		if err := dropInvite(ctx, q, actor, s.NewID(), s.Now(), earlier.ID, earlier.Role, "replaced"); err != nil {
+			return invite, nil, err
 		}
+		replaced = &earlier
 	}
 
-	invite, err := q.CreateInvite(ctx, queries.CreateInviteParams{
+	if err := s.TakeRecipient(email); err != nil {
+		return invite, nil, err
+	}
+
+	invite, err = q.CreateInvite(ctx, queries.CreateInviteParams{
 		OrgID: actor.OrgID, ID: domain.InviteID(s.NewID()), Email: email, Role: role, TokenHash: hash,
 		ExpiresAt: s.Now().AddDate(0, 0, inviteDays),
 	})
 	if err != nil {
-		return queries.Invite{}, fmt.Errorf("create invite: %w", err)
+		return invite, nil, fmt.Errorf("create invite: %w", err)
 	}
-	return invite, audit(ctx, q, actor, s.NewID(), s.Now(), "invite.created", "invite", uuid.UUID(invite.ID),
-		map[string]any{"role": role})
+	err = audit(ctx, q, actor, s.NewID(), s.Now(), "invite.created", "invite", uuid.UUID(invite.ID), map[string]any{"role": role})
+	return invite, replaced, err
 }
 
-// takeBack removes an invite nobody will ever get. The link in it may still
-// arrive if the server took the message and only its answer was lost. It then
-// leads to an invite that is not valid.
-func (s *Invites) takeBack(ctx context.Context, actor domain.Actor, invite queries.Invite) {
+// takeBack removes an invite nobody will ever get, and brings back the earlier one
+// it replaced, whose link has arrived. The new link may still arrive if the server
+// took the message and only its answer was lost. It then leads to an invite that is
+// not valid.
+func (s *Invites) takeBack(ctx context.Context, actor domain.Actor, invite queries.Invite, earlier *queries.Invite) {
 	ctx, cancel := context.WithTimeout(ctx, cleanupTimeout)
 	defer cancel()
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
 		if _, err := q.LockOrganization(ctx, actor.OrgID); err != nil {
 			return fmt.Errorf("lock organization: %w", err)
 		}
-		return s.drop(ctx, q, actor, invite, "not_sent")
+		// Not found if it was accepted or replaced meanwhile. Then nothing comes back.
+		if err := dropInvite(ctx, q, actor, s.NewID(), s.Now(), invite.ID, invite.Role, "not_sent"); err != nil {
+			return err
+		}
+		if earlier == nil {
+			return nil
+		}
+		_, err := q.CreateInvite(ctx, queries.CreateInviteParams{
+			OrgID: earlier.OrgID, ID: earlier.ID, Email: earlier.Email, Role: earlier.Role, TokenHash: earlier.TokenHash,
+			ExpiresAt: earlier.ExpiresAt,
+		})
+		if err != nil {
+			return fmt.Errorf("restore invite: %w", err)
+		}
+		err = audit(ctx, q, actor, s.NewID(), s.Now(), "invite.restored", "invite", uuid.UUID(earlier.ID),
+			map[string]any{"role": earlier.Role})
+		if err != nil {
+			return err
+		}
+		// Its sender may have been removed while the mail server was busy.
+		return dropOrphanedInvites(ctx, q, actor, s.NewID, s.Now())
 	})
 	if err != nil && !errors.Is(err, domain.ErrNotFound) {
 		s.Logger.ErrorContext(ctx, "unsent invite not removed", slog.String("invite_id", invite.ID.String()), slog.Any("error", err))
@@ -170,20 +203,39 @@ func (s *Invites) Revoke(ctx context.Context, actor domain.Actor, id domain.Invi
 		if !actorRole.MayAppoint(invite.Role) {
 			return domain.ErrForbidden
 		}
-		return s.drop(ctx, q, actor, invite, "revoked")
+		return dropInvite(ctx, q, actor, s.NewID(), s.Now(), invite.ID, invite.Role, "revoked")
 	})
 }
 
-func (s *Invites) drop(ctx context.Context, q *queries.Queries, actor domain.Actor, invite queries.Invite, reason string) error {
-	deleted, err := q.DeleteOpenInvite(ctx, queries.DeleteOpenInviteParams{OrgID: invite.OrgID, ID: invite.ID})
+func dropInvite(ctx context.Context, q *queries.Queries, actor domain.Actor, entryID uuid.UUID, now time.Time, id domain.InviteID, role domain.Role, reason string) error {
+	deleted, err := q.DeleteOpenInvite(ctx, queries.DeleteOpenInviteParams{OrgID: actor.OrgID, ID: id})
 	if err != nil {
 		return fmt.Errorf("delete invite: %w", err)
 	}
 	if deleted == 0 {
 		return domain.ErrNotFound
 	}
-	return audit(ctx, q, actor, s.NewID(), s.Now(), "invite.revoked", "invite", uuid.UUID(invite.ID),
-		map[string]any{"role": invite.Role, "reason": reason})
+	return audit(ctx, q, actor, entryID, now, "invite.revoked", "invite", uuid.UUID(id),
+		map[string]any{"role": role, "reason": reason})
+}
+
+// dropOrphanedInvites revokes what its sender could not send anymore. Otherwise an
+// admin who is about to be removed could invite a second address of their own and
+// come back.
+func dropOrphanedInvites(ctx context.Context, q *queries.Queries, actor domain.Actor, newID func() uuid.UUID, now time.Time) error {
+	invites, err := q.ListOpenInviteSenders(ctx, actor.OrgID)
+	if err != nil {
+		return fmt.Errorf("list invite senders: %w", err)
+	}
+	for _, i := range invites {
+		if domain.Role(i.SenderRole).MayAppoint(i.Role) {
+			continue
+		}
+		if err := dropInvite(ctx, q, actor, newID(), now, i.ID, i.Role, "sender"); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Acceptance is how someone answers an invite. A signed-in Actor joins as
@@ -317,18 +369,36 @@ var roleNames = map[domain.Role]string{
 	domain.RoleOwner: "pemilik", domain.RoleAdmin: "admin", domain.RoleViewer: "anggota yang hanya bisa melihat",
 }
 
+// nameInMail puts a space after everything that holds an address together. Mail
+// programs make links out of plain text, and anyone can register an organization
+// that is called like a website and have us send it to strangers.
+func nameInMail(name string) string {
+	var b strings.Builder
+	apart := false
+	for _, r := range name {
+		if apart && !unicode.IsSpace(r) {
+			b.WriteByte(' ')
+		}
+		b.WriteRune(r)
+		// The last three are dots too in a domain name.
+		apart = strings.ContainsRune(".:/@\u3002\uff0e\uff61", r)
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
 func inviteMail(sender queries.GetProfileRow, role domain.Role, link string) (subject, text string) {
-	subject = fmt.Sprintf("Undangan ke %s di Corong", sender.OrgName)
+	orgName := nameInMail(sender.OrgName)
+	subject = fmt.Sprintf("Undangan ke %s di Corong", orgName)
 	text = fmt.Sprintf(`Halo,
 
-%s (%s) mengundang Anda ke %s di Corong, sebagai %s.
+%s mengundang Anda ke %s di Corong, sebagai %s.
 
 Buka tautan ini untuk menerimanya:
 %s
 
 Tautannya berlaku %d hari dan hanya bisa dipakai sekali. Jangan diteruskan, karena siapa pun yang memegangnya bisa bergabung atas nama Anda.
 
-Kalau Anda tidak mengenal pengirimnya, abaikan saja email ini.
-`, sender.DisplayName, sender.Email, sender.OrgName, roleNames[role], link, inviteDays)
+Nama orang dan usaha di atas ditulis sendiri oleh pengirimnya. Kalau Anda tidak mengenalnya, abaikan saja email ini.
+`, nameInMail(sender.DisplayName), orgName, roleNames[role], link, inviteDays)
 	return subject, text
 }
