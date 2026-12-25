@@ -79,6 +79,8 @@ func run() error {
 		Analytics: service.NewAnalytics(store, time.Now),
 		Limits:    middleware.NewLimits(middleware.RateLimits(cfg.RateLimits), cfg.TrustedProxies, time.Now, logger),
 		Origins:   cfg.AllowedOrigins,
+
+		MaxIngests: cfg.IngestMaxRunning,
 	})
 	if err != nil {
 		return err

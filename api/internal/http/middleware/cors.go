@@ -1,9 +1,29 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"slices"
+
+	"github.com/alterbeken/corong/api/internal/http/problem"
 )
+
+// SameSite refuses changes that a page of another site asks for, whether or not
+// a preflight stood in the way. Without it any page could use up the sign-ins of
+// its visitors' address with empty requests. Clients that are not browsers send
+// none of the headers it looks at. The origins are the ones CORS lets in.
+func SameSite(origins []string) (func(http.Handler) http.Handler, error) {
+	protection := http.NewCrossOriginProtection()
+	for _, origin := range origins {
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			return nil, fmt.Errorf("trust origin: %w", err)
+		}
+	}
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		problem.Write(w, problem.New(http.StatusForbidden, "Pages of other sites may not send this."))
+	}))
+	return protection.Handler, nil
+}
 
 // CORS lets web pages of other origins use the API with an access token. There
 // are none unless configured, because the web app is served from the same origin.

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -15,6 +14,7 @@ import (
 
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/ingest"
+	"github.com/alterbeken/corong/api/internal/places"
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
@@ -47,39 +47,23 @@ type Imports struct {
 	// Full when no more imports may start.
 	running chan struct{}
 
-	mu        sync.Mutex
-	uploading map[domain.OrgID]int
+	uploads *places.Places
 }
 
 func NewImports(cfg ImportsConfig) *Imports {
-	return &Imports{ImportsConfig: cfg, running: make(chan struct{}, cfg.MaxRunning), uploading: map[domain.OrgID]int{}}
+	return &Imports{ImportsConfig: cfg, running: make(chan struct{}, cfg.MaxRunning), uploads: places.New(cfg.MaxUploads)}
 }
 
-// StartUpload has to come before reading a file, and done after it. A slow
-// upload keeps its place until the server gives up on it, so one organization
-// gets at most half of them.
+// StartUpload has to come before reading a file, and done after it.
 func (s *Imports) StartUpload(actor domain.Actor) (done func(), err error) {
 	if err := actor.Require(domain.PermImport); err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	total := 0
-	for _, n := range s.uploading {
-		total += n
-	}
-	if total >= s.MaxUploads || s.uploading[actor.OrgID] >= max(1, s.MaxUploads/2) {
+	done, ok := s.uploads.Take(actor.OrgID)
+	if !ok {
 		return nil, domain.ErrTooManyImports
 	}
-	s.uploading[actor.OrgID]++
-	return func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.uploading[actor.OrgID]--
-		if s.uploading[actor.OrgID] == 0 {
-			delete(s.uploading, actor.OrgID)
-		}
-	}, nil
+	return done, nil
 }
 
 type ImportError struct {

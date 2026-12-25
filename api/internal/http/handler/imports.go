@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/google/uuid"
@@ -78,6 +79,10 @@ func uploadError(err error) error {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		return domain.Invalid("file", "too_large", "must be at most 10 MB")
+	}
+	// The connection was too slow for the time a request may take.
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		return domain.Invalid("file", "took_too_long", "took too long to arrive, split it into smaller files")
 	}
 	return domain.Invalid("file", "required", "is required")
 }

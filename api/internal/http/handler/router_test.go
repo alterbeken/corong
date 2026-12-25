@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -138,6 +139,59 @@ func TestOtherOrigins(t *testing.T) {
 		}
 	}
 	assert.Empty(t, cors(ask(nil, http.MethodOptions, allowed)), "none unless configured")
+}
+
+func TestOtherOriginsCanUseEveryOperationWithASession(t *testing.T) {
+	spec, err := oapi.GetSpec()
+	require.NoError(t, err)
+	access := middleware.RouteAccess(spec)
+	for path, item := range spec.Paths.Map() {
+		for method := range item.Operations() {
+			if access[method+" "+path] != middleware.BySession {
+				continue
+			}
+			const allowed = "https://laporan.example"
+			router, err := NewRouter(Deps{Logger: slog.New(slog.DiscardHandler), DB: fakeDB{}, Origins: []string{"https://lain.example", allowed}})
+			require.NoError(t, err)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodOptions, path, nil)
+			req.Header.Set("Origin", allowed)
+			req.Header.Set("Access-Control-Request-Method", method)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusNoContent, rec.Code, "%s %s", method, path)
+			assert.Equal(t, allowed, rec.Header().Get("Access-Control-Allow-Origin"), "only the one that asks")
+			assert.Contains(t, strings.Split(rec.Header().Get("Access-Control-Allow-Methods"), ", "), method, path)
+		}
+	}
+}
+
+// Without these headers a page of another origin sees a failed connection
+// instead of the 429.
+func TestOtherOriginsCanReadTheRateLimit(t *testing.T) {
+	const allowed = "https://laporan.example"
+	limits := middleware.NewLimits(middleware.RateLimits{SignIn: 1, Refresh: 1, Ingest: 1, User: 1}, nil, time.Now, slog.New(slog.DiscardHandler))
+	router, err := NewRouter(Deps{Logger: slog.New(slog.DiscardHandler), DB: fakeDB{}, Limits: limits, Origins: []string{allowed}})
+	require.NoError(t, err)
+	ask := func(method string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(t.Context(), method, "/api/v1/auth/login", nil)
+		req.Header.Set("Origin", allowed)
+		if method == http.MethodOptions {
+			req.Header.Set("Access-Control-Request-Method", http.MethodPost)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	for range 3 {
+		assert.Equal(t, http.StatusNoContent, ask(http.MethodOptions).Code)
+	}
+	assert.Equal(t, http.StatusBadRequest, ask(http.MethodPost).Code, "asking for permission is not a sign-in")
+	limited := ask(http.MethodPost)
+	assert.Equal(t, http.StatusTooManyRequests, limited.Code)
+	assert.Equal(t, "60", limited.Header().Get("Retry-After"))
+	assert.Equal(t, allowed, limited.Header().Get("Access-Control-Allow-Origin"))
+	assert.Contains(t, limited.Header().Get("Access-Control-Expose-Headers"), "Retry-After")
 }
 
 func TestContractNamesTheRateLimitEverywhere(t *testing.T) {

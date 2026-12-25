@@ -13,7 +13,7 @@ import (
 
 func TestBody(t *testing.T) {
 	var readErr error
-	h := Body(10, map[string]int64{"POST /unggah": 20})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	h := Body(10, map[string]BodyRule{"POST /unggah": {"multipart/form-data", 20}})(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		_, readErr = io.ReadAll(r.Body)
 	}))
 

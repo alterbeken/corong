@@ -3,6 +3,7 @@ package middleware
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/http/problem"
 	"github.com/alterbeken/corong/api/internal/ingest"
+	"github.com/alterbeken/corong/api/internal/places"
 )
 
 // SessionHeader names the session a page was loaded in, on requests that change
@@ -75,6 +77,9 @@ type Guard struct {
 	Limits   *Limits
 	Access   map[string]Access
 	Logger   *slog.Logger
+	// Ingests are the places for requests with an API key. Each can hold a
+	// megabyte until it is answered.
+	Ingests *places.Places
 }
 
 // Middleware requires a valid access token on every route, except where Access
@@ -84,8 +89,14 @@ type Guard struct {
 func (g Guard) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		route := r.Method + " " + chi.RouteContext(r.Context()).RoutePattern()
-		ctx, err := g.admit(route, r)
+		ctx, done, err := g.admit(route, r)
+		defer done()
 		if err != nil {
+			// Browsers do not read an answer that comes while they are still sending, so
+			// they get to finish. An ingest sender is not a browser.
+			if g.Access[route] != ByAPIKey {
+				_, _ = io.Copy(io.Discard, r.Body)
+			}
 			WriteError(g.Logger, w, r, err)
 			return
 		}
@@ -93,20 +104,25 @@ func (g Guard) Middleware(next http.Handler) http.Handler {
 	})
 }
 
-func (g Guard) admit(route string, r *http.Request) (context.Context, error) {
+// admit returns the context for the handler. done gives back what the request
+// has taken and is never nil.
+func (g Guard) admit(route string, r *http.Request) (ctx context.Context, done func(), err error) {
+	done = func() {}
 	access := g.Access[route]
 	if access == Public {
-		return r.Context(), g.Limits.takePublic(route, r)
+		return r.Context(), done, g.Limits.takePublic(route, r)
 	}
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	if !strings.EqualFold(scheme, "Bearer") || token == "" {
-		return nil, domain.ErrUnauthenticated
+		return nil, done, domain.ErrUnauthenticated
 	}
 	if access == ByAPIKey {
 		return g.admitKey(r, token)
 	}
-	return g.admitSession(r, token)
+	ctx, err = g.admitSession(r, token)
+	return ctx, done, err
 }
+
 func (g Guard) admitSession(r *http.Request, token string) (context.Context, error) {
 	actor, err := g.Sessions.Authenticate(r.Context(), token)
 	if err != nil {
@@ -127,17 +143,26 @@ func (g Guard) admitSession(r *http.Request, token string) (context.Context, err
 // the API hold a megabyte. The signature comes last, because it covers the exact
 // bytes of the body. The generated code has already refused a request with two
 // signatures or two Idempotency-Keys.
-func (g Guard) admitKey(r *http.Request, token string) (context.Context, error) {
+func (g Guard) admitKey(r *http.Request, token string) (ctx context.Context, done func(), err error) {
+	done = func() {}
 	actor, err := g.Keys.AuthenticateKey(r.Context(), token)
 	if err != nil {
-		return nil, err
+		return nil, done, err
 	}
 	if err := g.Limits.ingest.take(actor.KeyID.String()); err != nil {
-		return nil, err
+		return nil, done, err
+	}
+	leave, ok := g.Ingests.Take(actor.OrgID)
+	if !ok {
+		return nil, done, domain.ErrTooManyIngests
 	}
 	body, err := io.ReadAll(r.Body)
+	var tooLarge *http.MaxBytesError
+	if err != nil && !errors.As(err, &tooLarge) {
+		return nil, leave, domain.ErrIncompleteBody
+	}
 	if err != nil {
-		return nil, err
+		return nil, leave, err
 	}
 	r.Body = io.NopCloser(bytes.NewReader(body))
 	req := ingest.SignedRequest{IdempotencyKey: r.Header.Get("Idempotency-Key"), Body: body}
@@ -145,9 +170,9 @@ func (g Guard) admitKey(r *http.Request, token string) (context.Context, error) 
 		req.Header = &signature[0]
 	}
 	if err := g.Keys.CheckRequest(r.Context(), actor, req); err != nil {
-		return nil, err
+		return nil, leave, err
 	}
-	return context.WithValue(r.Context(), keyActorKey{}, keyRequest{actor: actor, body: body}), nil
+	return context.WithValue(r.Context(), keyActorKey{}, keyRequest{actor: actor, body: body}), leave, nil
 }
 
 // KeyActorFrom returns the machine behind the request and the body it sent. The
@@ -168,7 +193,13 @@ func ActorFrom(ctx context.Context) domain.Actor {
 // none.
 func WriteError(logger *slog.Logger, w http.ResponseWriter, r *http.Request, err error) {
 	p, known := problem.FromError(err)
-	if !known {
+	if !known && r.Context().Err() != nil {
+		// The client is gone, which is not a fault of the API.
+		logger.InfoContext(r.Context(), "request abandoned",
+			slog.String("request_id", RequestIDFrom(r.Context())),
+			slog.Any("error", err),
+		)
+	} else if !known {
 		logger.ErrorContext(r.Context(), "request failed",
 			slog.String("request_id", RequestIDFrom(r.Context())),
 			slog.Any("error", err),
