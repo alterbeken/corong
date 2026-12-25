@@ -91,7 +91,9 @@ describe('app shell', () => {
 
     const title = await heading(t('members.title'))
     expect(menu).toHaveAttribute('aria-expanded', 'false')
-    expect(title).toHaveFocus()
+    await waitFor(() => {
+      expect(title).toHaveFocus()
+    })
     expect(document.title).toContain(t('members.title'))
   })
 
@@ -104,7 +106,10 @@ describe('app shell', () => {
     link.focus()
     fireEvent.click(link)
 
-    expect(await heading(t('overview.title'))).toHaveFocus()
+    const title = await heading(t('overview.title'))
+    await waitFor(() => {
+      expect(title).toHaveFocus()
+    })
   })
 
   it('moves focus to the title of a page opened from an address that does not exist', async () => {
@@ -113,7 +118,10 @@ describe('app shell', () => {
     const link = await screen.findByRole('link', { name: t('leads.title') })
     expect(document.body).toHaveFocus()
     fireEvent.click(link)
-    expect(await heading(t('leads.title'))).toHaveFocus()
+    const title = await heading(t('leads.title'))
+    await waitFor(() => {
+      expect(title).toHaveFocus()
+    })
   })
 
   it('goes to a plain sign-in page after signing out', async () => {
