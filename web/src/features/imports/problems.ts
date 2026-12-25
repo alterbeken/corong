@@ -40,6 +40,7 @@ const fileMessages: Partial<Record<string, MessageKey>> = {
   invalid_csv: 'file.invalid_csv',
   too_large: 'file.too_large',
   too_many_rows: 'file.too_many_rows',
+  took_too_long: 'file.took_too_long',
   no_rows: 'file.no_rows',
 }
 

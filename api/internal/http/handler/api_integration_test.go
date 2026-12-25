@@ -52,6 +52,9 @@ type testSettings struct {
 	imports service.ImportsConfig
 	rates   middleware.RateLimits
 	proxies middleware.Proxies
+
+	maxHashes int
+	hashWait  time.Duration
 }
 
 func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
@@ -63,8 +66,12 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 	logger := slog.New(slog.NewTextHandler(&a.logs, nil))
 	leads := service.LeadsConfig{Store: store, Secret: []byte(strings.Repeat("d", 32)), Now: clock, NewID: platform.NewID}
 	settings := testSettings{
-		imports: service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, Timeout: service.ImportTimeout},
+		imports: service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, MaxRunning: 2, MaxUploads: 8, Timeout: 50 * time.Second},
 		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000},
+
+		maxHashes: 4,
+		// The tests run side by side, and hashing is slow with the race detector.
+		hashWait: time.Minute,
 	}
 	for _, opt := range opts {
 		opt(&settings)
@@ -85,6 +92,9 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 			Logger: logger,
 			Now:    clock,
 			NewID:  platform.NewID,
+
+			MaxHashes: settings.maxHashes,
+			HashWait:  settings.hashWait,
 		}),
 	})
 	require.NoError(t, err)

@@ -27,6 +27,9 @@ const slugAttempts = 5
 // Refresh and logout finish even if the client goes away, within this limit.
 const revokeTimeout = 5 * time.Second
 
+// HashWait is how long a sign-in may wait for its turn to hash a password.
+const HashWait = 5 * time.Second
+
 // The values the check on sessions.revoke_reason allows.
 const (
 	revokedByLogout = "logout"
@@ -39,17 +42,55 @@ type AuthConfig struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	NewID  func() uuid.UUID
+	// MaxHashes is how many passwords may be hashed at the same time.
+	MaxHashes int
+	// HashWait is HashWait except in tests.
+	HashWait time.Duration
 }
 
 type Auth struct {
 	AuthConfig
+	// Full when no more passwords may be hashed.
+	hashing chan struct{}
 	// Verified when the email is unknown, so that case takes as long as a wrong
 	// password and response times do not reveal which emails exist.
 	decoyHash string
 }
 
 func NewAuth(cfg AuthConfig) *Auth {
-	return &Auth{AuthConfig: cfg, decoyHash: auth.HashPassword(rand.Text())}
+	return &Auth{AuthConfig: cfg, hashing: make(chan struct{}, cfg.MaxHashes), decoyHash: auth.HashPassword(rand.Text())}
+}
+
+// startHashing waits for a place. Every hash takes 19 MiB and a processor core
+// for a moment, so without a limit a burst of sign-ins could use up both.
+func (s *Auth) startHashing(ctx context.Context) (done func(), err error) {
+	timeout := time.NewTimer(s.HashWait)
+	defer timeout.Stop()
+	select {
+	case s.hashing <- struct{}{}:
+		return func() { <-s.hashing }, nil
+	case <-timeout.C:
+	case <-ctx.Done():
+	}
+	return nil, domain.ErrTooManySignIns
+}
+
+func (s *Auth) hashPassword(ctx context.Context, password string) (string, error) {
+	done, err := s.startHashing(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	return auth.HashPassword(password), nil
+}
+
+func (s *Auth) verifyPassword(ctx context.Context, hash, password string) (bool, error) {
+	done, err := s.startHashing(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	return auth.VerifyPassword(hash, password)
 }
 
 type Registration struct {
@@ -81,12 +122,15 @@ func (s *Auth) Register(ctx context.Context, r Registration) (IssuedTokens, erro
 		return IssuedTokens{}, err
 	}
 	// Hashing takes tens of milliseconds, so it happens before the transaction.
-	passwordHash := auth.HashPassword(r.Password)
+	passwordHash, err := s.hashPassword(ctx, r.Password)
+	if err != nil {
+		return IssuedTokens{}, err
+	}
 
 	now := s.Now()
 	userID, orgID := domain.UserID(s.NewID()), domain.OrgID(s.NewID())
 	var issued IssuedTokens
-	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
 		created, err := q.CreateUser(ctx, queries.CreateUserParams{
 			ID:           userID,
 			Email:        r.Email,
@@ -149,7 +193,7 @@ func (s *Auth) Login(ctx context.Context, c Credentials) (IssuedTokens, error) {
 	if known {
 		hash = user.PasswordHash
 	}
-	match, err := auth.VerifyPassword(hash, c.Password)
+	match, err := s.verifyPassword(ctx, hash, c.Password)
 	if err != nil {
 		return IssuedTokens{}, fmt.Errorf("verify password: %w", err)
 	}

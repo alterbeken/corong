@@ -5,6 +5,8 @@ package handler
 import (
 	"context"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -126,18 +128,17 @@ func TestPostgresImportTimeout(t *testing.T) {
 	for name, path := range map[string]string{
 		"satu": importsPath, "dua": importsPath, "tiga": importsPath, "pratinjau": importsPath + "?dry_run=true",
 	} {
-		code := make(chan int, 1)
+		answer := make(chan *httptest.ResponseRecorder, 1)
 		go func() {
-			code <- a.post(path, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"}).Code
+			answer <- a.post(path, s.access, csvFile{name + ".csv", "created_at,contact_name,source\n2026-01-05,Wahyu,Website\n"})
 		}()
 		select {
-		case got := <-code:
-			assert.Equal(t, http.StatusInternalServerError, got, name)
+		case got := <-answer:
+			assert.Equal(t, []string{"file took_too_long"}, a.fieldCodes(got), name)
 		case <-time.After(30 * time.Second):
 			require.Fail(t, "the import does not stop", name)
 		}
 	}
-	assert.Equal(t, 4, strings.Count(a.logs.String(), context.DeadlineExceeded.Error()), a.logs.String())
 
 	require.NoError(t, lock.Rollback(t.Context()))
 	assert.Zero(t, a.count("SELECT count(*) FROM leads"))
@@ -186,6 +187,69 @@ func TestPostgresImportsAtOnce(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, a.post(importsPath, s.access, file(name)).Code, "places are free again")
 	}
 	assert.Equal(t, 5, a.count("SELECT count(*) FROM leads"))
+}
+
+// slowUpload sends the start of a file and nothing more until it is closed.
+func (a *testAPI) slowUpload(access string) (finish func() *httptest.ResponseRecorder) {
+	a.t.Helper()
+	body, writer := io.Pipe()
+	form := multipart.NewWriter(writer)
+	req := httptest.NewRequestWithContext(a.t.Context(), http.MethodPost, importsPath+"?dry_run=true", body)
+	req.Header.Set("Content-Type", form.FormDataContentType())
+	req.Header.Set("Authorization", "Bearer "+access)
+
+	rec := httptest.NewRecorder()
+	answered := make(chan struct{})
+	go func() {
+		defer close(answered)
+		a.router.ServeHTTP(rec, req)
+	}()
+	part, err := form.CreateFormFile("file", "lambat.csv")
+	require.NoError(a.t, err)
+	// A pipe has no buffer: once this is written, the API is reading the file.
+	_, err = io.WriteString(part, "created_at,contact_name,source\n")
+	require.NoError(a.t, err)
+	return func() *httptest.ResponseRecorder {
+		// Fails if the API did not wait for the end of the file.
+		_, err := io.WriteString(part, "2026-01-05,Wahyu,Website\n")
+		assert.NoError(a.t, err)
+		assert.NoError(a.t, form.Close())
+		assert.NoError(a.t, writer.Close())
+		<-answered
+		return rec
+	}
+}
+
+func TestPostgresUploadsAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxUploads = 4 })
+	sari := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	budi := a.register("budi@biliar88.id", "Biliar 88")
+	dewi := a.register("dewi@kliniksehat.id", "Klinik Sehat")
+	for _, s := range []signIn{sari, budi, dewi} {
+		a.newSource(s.access, "Website")
+	}
+	refused := func(access string) {
+		t.Helper()
+		rec := a.slowUpload(access)()
+		a.must(http.StatusServiceUnavailable, rec)
+		assert.Equal(t, "10", rec.Header().Get("Retry-After"))
+	}
+
+	first, second := a.slowUpload(sari.access), a.slowUpload(sari.access)
+	refused(sari.access)
+	third, fourth := a.slowUpload(budi.access), a.slowUpload(budi.access)
+	refused(dewi.access)
+
+	// One at a time, because only two may run at once after that.
+	for _, finish := range []func() *httptest.ResponseRecorder{first, third} {
+		assert.EqualValues(t, 1, a.must(http.StatusOK, finish())["ok_rows"])
+	}
+	a.must(http.StatusOK, a.slowUpload(dewi.access)())
+	a.must(http.StatusOK, a.slowUpload(sari.access)())
+	for _, finish := range []func() *httptest.ResponseRecorder{second, fourth} {
+		a.must(http.StatusOK, finish())
+	}
 }
 
 func TestPostgresImportTemplate(t *testing.T) {

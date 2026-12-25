@@ -14,6 +14,7 @@ const id = {
   'notFound.home': 'Buka halaman awal',
   'failure.network': 'Server tidak menjawab. Periksa koneksi internet, lalu coba lagi.',
   'failure.server': 'Server sedang bermasalah. Coba lagi dalam beberapa menit.',
+  'failure.busy': 'Server sedang sibuk. Coba lagi sebentar lagi.',
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
   'failure.tooMany':
     'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
@@ -225,6 +226,8 @@ const id = {
   'file.invalid_csv': 'Ini bukan berkas CSV yang utuh. Simpan ulang sebagai CSV, lalu coba lagi.',
   'file.too_large': 'Berkas lebih besar dari 10 MB. Bagi menjadi beberapa berkas.',
   'file.too_many_rows': 'Lebih dari 20.000 baris. Bagi menjadi beberapa berkas.',
+  'file.took_too_long':
+    'Mengimpor berkas ini terlalu lama, jadi dihentikan. Tidak ada yang disimpan. Bagi menjadi beberapa berkas, lalu coba lagi.',
   'file.no_rows': 'Tidak ada baris di bawah judul kolom.',
   'file.missing_column': 'Kolom ini tidak ditemukan: {columns}.',
   'file.duplicate_column': 'Kolom ini ada dua kali: {columns}.',

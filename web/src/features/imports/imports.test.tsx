@@ -161,6 +161,34 @@ describe('import', () => {
     expect(alert.parentElement).toBe(run.parentElement)
   })
 
+  it('says what to do with a file that takes too long', async () => {
+    const tooLong = () => problem(422, [{ field: 'file', code: 'took_too_long', message: '' }])
+    fake.signedInBefore()
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    server.use(http.post(importsUrl, tooLong))
+    fireEvent.click(run)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('file.took_too_long'))
+
+    click(t('import.check'))
+    await waitFor(() => {
+      expect(screen.getByLabelText(t('import.file'))).toHaveAccessibleDescription(
+        t('file.took_too_long'),
+      )
+    })
+  })
+
+  it('asks to try again when other imports are in the way', async () => {
+    fake.signedInBefore()
+    server.use(http.post(importsUrl, () => problem(503, undefined, { 'Retry-After': '10' })))
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
+  })
+
   it('is not for viewers', async () => {
     fake.signedInBefore({ ...owner, role: 'viewer' })
     renderApp('/impor')
