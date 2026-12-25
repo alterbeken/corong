@@ -156,7 +156,7 @@ func (s *Auth) Register(ctx context.Context, r Registration) (IssuedTokens, erro
 		if err := endSession(ctx, q, r.PreviousToken, now); err != nil {
 			return err
 		}
-		issued, err = s.startSession(ctx, q, orgID, userID, r.UserAgent, now)
+		issued, err = s.startSession(ctx, q, orgID, userID, r.UserAgent, now, now.Add(SessionTTL))
 		return err
 	})
 	return issued, err
@@ -217,7 +217,7 @@ func (s *Auth) Login(ctx context.Context, c Credentials) (IssuedTokens, error) {
 		if err := endSession(ctx, q, c.PreviousToken, now); err != nil {
 			return err
 		}
-		issued, err = s.startSession(ctx, q, member.OrgID, user.ID, c.UserAgent, now)
+		issued, err = s.startSession(ctx, q, member.OrgID, user.ID, c.UserAgent, now, now.Add(SessionTTL))
 		return err
 	})
 	return issued, err
@@ -229,7 +229,7 @@ func (s *Auth) Refresh(ctx context.Context, token string) (IssuedTokens, error) 
 	ctx, cancel := detach(ctx)
 	defer cancel()
 
-	hash := auth.HashRefreshToken(token)
+	hash := auth.HashOpaqueToken(token)
 	now := s.Now()
 	var issued IssuedTokens
 	var reused *queries.Session
@@ -308,6 +308,67 @@ func (s *Auth) Profile(ctx context.Context, actor domain.Actor) (queries.GetProf
 	return p, nil
 }
 
+// Organizations lists every organization of the person, not only the one of the
+// session.
+func (s *Auth) Organizations(ctx context.Context, actor domain.Actor) ([]queries.ListOrganizationsOfUserRow, error) {
+	if err := actor.Require(domain.PermOrgRead); err != nil {
+		return nil, err
+	}
+	orgs, err := s.Store.ListOrganizationsOfUser(ctx, actor.UserID)
+	if err != nil {
+		return nil, fmt.Errorf("list organizations of user: %w", err)
+	}
+	return orgs, nil
+}
+
+// Browser is what the browser sent along, apart from the access token.
+type Browser struct {
+	UserAgent string
+	// PreviousToken is the refresh token it still held, if any.
+	PreviousToken string
+}
+
+// Switch continues in another organization of the same person.
+func (s *Auth) Switch(ctx context.Context, actor domain.Actor, to domain.OrgID, b Browser) (IssuedTokens, error) {
+	if err := actor.Require(domain.PermOrgRead); err != nil {
+		return IssuedTokens{}, err
+	}
+	var issued IssuedTokens
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		var err error
+		issued, err = s.moveSession(ctx, q, actor, to, b, s.Now())
+		return err
+	})
+	// The database only takes a session for a member.
+	if repo.Violates(err, "sessions_org_id_user_id_fkey") {
+		return IssuedTokens{}, domain.ErrNotFound
+	}
+	return issued, err
+}
+
+// moveSession replaces the session of the actor with one in another
+// organization. That one ends when the old one would have, or switching back and
+// forth would keep someone signed in for good.
+func (s *Auth) moveSession(ctx context.Context, q *queries.Queries, actor domain.Actor, to domain.OrgID, b Browser, now time.Time) (IssuedTokens, error) {
+	current, err := q.LockActiveSession(ctx, queries.LockActiveSessionParams{
+		ID: actor.SessionID, OrgID: actor.OrgID, UserID: actor.UserID, Now: now,
+	})
+	if repo.IsNotFound(err) {
+		return IssuedTokens{}, domain.ErrUnauthenticated
+	}
+	if err != nil {
+		return IssuedTokens{}, fmt.Errorf("lock session: %w", err)
+	}
+	if err := revoke(ctx, q, current, revokedByLogout, now); err != nil {
+		return IssuedTokens{}, err
+	}
+	// The same session, unless another tab signed in meanwhile.
+	if err := endSession(ctx, q, b.PreviousToken, now); err != nil {
+		return IssuedTokens{}, err
+	}
+	return s.startSession(ctx, q, to, actor.UserID, b.UserAgent, now, current.ExpiresAt)
+}
+
 // Logout revokes the session behind the token. An unknown token or an already
 // revoked session is fine, the user is signed out either way.
 func (s *Auth) Logout(ctx context.Context, token string) error {
@@ -326,7 +387,7 @@ func endSession(ctx context.Context, q *queries.Queries, token string, now time.
 	if token == "" {
 		return nil
 	}
-	session, err := q.LockSessionByToken(ctx, auth.HashRefreshToken(token))
+	session, err := q.LockSessionByToken(ctx, auth.HashOpaqueToken(token))
 	if repo.IsNotFound(err) {
 		return nil
 	}
@@ -352,12 +413,12 @@ func revoke(ctx context.Context, q *queries.Queries, session queries.Session, re
 	return nil
 }
 
-func (s *Auth) startSession(ctx context.Context, q *queries.Queries, orgID domain.OrgID, userID domain.UserID, userAgent string, now time.Time) (IssuedTokens, error) {
+func (s *Auth) startSession(ctx context.Context, q *queries.Queries, orgID domain.OrgID, userID domain.UserID, userAgent string, now, expires time.Time) (IssuedTokens, error) {
 	session := queries.Session{
 		ID:        domain.SessionID(s.NewID()),
 		OrgID:     orgID,
 		UserID:    userID,
-		ExpiresAt: now.Add(SessionTTL),
+		ExpiresAt: expires,
 	}
 	params := queries.CreateSessionParams{
 		ID: session.ID, OrgID: orgID, UserID: userID, CreatedAt: now, ExpiresAt: session.ExpiresAt,
@@ -372,7 +433,7 @@ func (s *Auth) startSession(ctx context.Context, q *queries.Queries, orgID domai
 }
 
 func (s *Auth) issueTokens(ctx context.Context, q *queries.Queries, session queries.Session, now time.Time) (IssuedTokens, error) {
-	refresh, hash := auth.NewRefreshToken()
+	refresh, hash := auth.NewOpaqueToken()
 	err := q.CreateRefreshToken(ctx, queries.CreateRefreshTokenParams{
 		ID: s.NewID(), SessionID: session.ID, TokenHash: hash, CreatedAt: now,
 	})

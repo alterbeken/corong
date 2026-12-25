@@ -82,7 +82,8 @@ func (l *limiter) makeRoom(now time.Time) {
 
 // RateLimits says how many requests per minute are allowed.
 type RateLimits struct {
-	// SignIn counts sign-ins and registrations of one address together.
+	// SignIn counts sign-ins, registrations and accepted invites of one address
+	// together.
 	SignIn int
 	// Refresh counts refreshes and sign-outs of one address. Every page that is
 	// loaded needs one, and a whole office can share an address.
@@ -90,11 +91,13 @@ type RateLimits struct {
 	// Ingest is for each API key and User for each signed-in user.
 	Ingest int
 	User   int
+	// Invite is for each signed-in user, on top of User.
+	Invite int
 }
 
 // Limits keeps count of the requests.
 type Limits struct {
-	signIn, refresh, ingest, user *limiter
+	signIn, refresh, ingest, user, invite *limiter
 
 	proxies Proxies
 	logger  *slog.Logger
@@ -105,6 +108,7 @@ func NewLimits(rates RateLimits, proxies Proxies, now func() time.Time, logger *
 	return &Limits{
 		signIn: newLimiter(rates.SignIn, now), refresh: newLimiter(rates.Refresh, now),
 		ingest: newLimiter(rates.Ingest, now), user: newLimiter(rates.User, now),
+		invite:  newLimiter(rates.Invite, now),
 		proxies: proxies, logger: logger,
 	}
 }
@@ -120,6 +124,18 @@ func (l *Limits) takePublic(route string, r *http.Request) error {
 	default:
 		return l.signIn.take(l.address(r))
 	}
+}
+
+// takeUser counts a request of a signed-in user. An invite is an email to someone
+// who did not ask for it, so there are fewer of those.
+func (l *Limits) takeUser(route string, id domain.UserID) error {
+	if err := l.user.take(id.String()); err != nil {
+		return err
+	}
+	if route == "POST /api/v1/org/invites" {
+		return l.invite.take(id.String())
+	}
+	return nil
 }
 
 // address is the key for the client's address. Providers hand out IPv6 addresses

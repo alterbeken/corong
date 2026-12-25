@@ -28,6 +28,12 @@ var (
 	ErrTooManyIngests       = errors.New("too many ingest requests are running")
 	ErrIncompleteBody       = errors.New("the request body broke off")
 	ErrTooManyAPIKeys       = errors.New("too many active api keys")
+	ErrLastOwner            = errors.New("an organization needs an owner")
+	// ErrInviteInvalid covers an unknown, expired, used and revoked invite.
+	ErrInviteInvalid    = errors.New("invite is not valid")
+	ErrInviteOtherEmail = errors.New("invite is for another email")
+	// ErrMailNotSent means nothing is left of what the mail was about.
+	ErrMailNotSent = errors.New("mail could not be sent")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can

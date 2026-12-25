@@ -24,7 +24,11 @@ import (
 // Operations that work without signing in. Everything else is treated as tenant
 // data, so making an endpoint public means adding it here on purpose. The
 // embedded spec has the operation IDs with a capital first letter.
-var publicOperations = []string{"GetHealthz", "GetReadyz", "Register", "Login", "Refresh", "Logout"}
+var publicOperations = []string{"GetHealthz", "GetReadyz", "Register", "Login", "Refresh", "Logout", "AcceptInvite"}
+
+// Operations about the person and all their organizations. Their own tests are
+// TestPostgresSwitchOrganization and TestPostgresMyOrganizations.
+var personalOperations = []string{"SwitchOrganization", "ListMyOrganizations"}
 
 // tenantRequest is a valid call of one operation. IDs in it belong to the
 // caller's own organization.
@@ -89,6 +93,21 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 			path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound,
 			body: map[string]any{"stage": "won", "value_idr": 1_275_000},
 		}
+	},
+	"UpdateMember": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"member_id": own.member}, foreign: http.StatusNotFound,
+			body: map[string]any{"role": "admin"},
+		}
+	},
+	"RemoveMember": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"member_id": own.member}, foreign: http.StatusNotFound}
+	},
+	"CreateInvite": func(fixtures) tenantRequest {
+		return tenantRequest{body: map[string]any{"email": uuid.NewString() + "@renovasirapi.id", "role": "viewer"}}
+	},
+	"RevokeInvite": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"invite_id": own.invite}, foreign: http.StatusNotFound}
 	},
 	"CreateApiKey": func(fixtures) tenantRequest {
 		return tenantRequest{body: map[string]any{"name": "Kunci baru"}}
@@ -178,8 +197,8 @@ type tenant struct {
 // fixtures are fresh rows of one organization. Some operations use them up.
 type fixtures struct {
 	tenant
-	source, partner, lead, imported string
-	key                             apiKey
+	source, partner, lead, imported, member, invite string
+	key                                             apiKey
 }
 
 func (a *testAPI) newFixtures(own tenant) fixtures {
@@ -199,6 +218,13 @@ func (a *testAPI) newFixtures(own tenant) fixtures {
 		mark + ".csv", "created_at,contact_name,source\n2026-01-05,Impor " + mark + ",Website\n",
 	}))
 	f.imported = report["id"].(string)
+	f.member = a.texts(`
+		WITH person AS (INSERT INTO users (email, password_hash, display_name) VALUES ($2 || '@anggota.example', 'x', $3) RETURNING id)
+		INSERT INTO memberships (org_id, user_id, role) SELECT $1, id, 'viewer' FROM person RETURNING user_id::text`,
+		own.id, uuid.NewString(), "Anggota "+mark)[0]
+	f.invite = a.must(http.StatusCreated, a.post(invitesPath, own.access, map[string]any{
+		"email": uuid.NewString() + "@undangan.example", "role": "viewer",
+	}))["id"].(string)
 	return f
 }
 
@@ -224,10 +250,11 @@ func TestPostgresTenantIsolation(t *testing.T) {
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
 			t.Run(op.OperationID, func(t *testing.T) {
-				public := op.Security != nil && len(*op.Security) == 0
+				// A token that is optional leaves the operation open to strangers.
+				public := op.Security != nil && (len(*op.Security) == 0 || len((*op.Security)[0]) == 0)
 				require.Equal(t, slices.Contains(publicOperations, op.OperationID), public,
 					"publicOperations and the security setting in openapi.yaml disagree")
-				if public {
+				if public || slices.Contains(personalOperations, op.OperationID) {
 					return
 				}
 				requests := requestsFor(op.OperationID)
@@ -448,6 +475,8 @@ func (a *testAPI) tenantSecrets(orgID string) []string {
 		UNION ALL SELECT v FROM partners, LATERAL (VALUES (id::text), (name::text)) t(v) WHERE org_id = $1
 		UNION ALL SELECT v FROM leads, LATERAL (VALUES (id::text), (contact_name)) t(v) WHERE org_id = $1
 		UNION ALL SELECT v FROM api_keys, LATERAL (VALUES (id::text), (key_prefix)) t(v) WHERE org_id = $1
+		UNION ALL SELECT v FROM invites, LATERAL (VALUES (id::text), (email::text)) t(v) WHERE org_id = $1
+		UNION ALL SELECT id::text FROM audit_log WHERE org_id = $1
 		UNION ALL SELECT id::text FROM import_jobs WHERE org_id = $1`, orgID)
 	require.GreaterOrEqual(a.t, len(secrets), 7)
 	return secrets

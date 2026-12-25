@@ -44,6 +44,7 @@ type testAPI struct {
 	router http.Handler
 	now    time.Time
 	logs   bytes.Buffer
+	outbox *outbox
 }
 
 // testSettings are what a deployment can set. Tests run into no limit unless
@@ -59,7 +60,7 @@ type testSettings struct {
 }
 
 func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
-	a := &testAPI{t: t, pool: testdb.New(t), now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
+	a := &testAPI{t: t, pool: testdb.New(t), outbox: &outbox{}, now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return a.now }
 	store := repo.NewStore(a.pool)
 	timezones, err := store.Timezones(t.Context())
@@ -68,7 +69,7 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 	leads := service.LeadsConfig{Store: store, Secret: []byte(strings.Repeat("d", 32)), Now: clock, NewID: platform.NewID}
 	settings := testSettings{
 		imports: service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, MaxRunning: 2, MaxUploads: 8, Timeout: 50 * time.Second},
-		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000},
+		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000, Invite: 10_000},
 
 		maxIngests: 32,
 		maxHashes:  4,
@@ -78,10 +79,26 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 	for _, opt := range opts {
 		opt(&settings)
 	}
+	authService := service.NewAuth(service.AuthConfig{
+		Store:  store,
+		Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),
+		Logger: logger,
+		Now:    clock,
+		NewID:  platform.NewID,
+
+		MaxHashes: settings.maxHashes,
+		HashWait:  settings.hashWait,
+	})
 	router, err := NewRouter(Deps{
-		Logger:    logger,
-		DB:        a.pool,
-		Orgs:      service.NewOrganizations(store, timezones),
+		Logger: logger,
+		DB:     a.pool,
+		Auth:   authService,
+		Orgs: service.NewOrganizations(service.OrganizationsConfig{
+			Store: store, Timezones: timezones, Now: clock, NewID: platform.NewID,
+		}),
+		Invites: service.NewInvites(service.InvitesConfig{
+			Store: store, Auth: authService, Mailer: a.outbox, AppURL: testAppURL, Logger: logger, Now: clock, NewID: platform.NewID,
+		}),
 		Reference: service.NewReference(store, clock, platform.NewID),
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
@@ -90,16 +107,6 @@ func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 		Limits:    middleware.NewLimits(settings.rates, settings.proxies, clock, logger),
 
 		MaxIngests: settings.maxIngests,
-		Auth: service.NewAuth(service.AuthConfig{
-			Store:  store,
-			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),
-			Logger: logger,
-			Now:    clock,
-			NewID:  platform.NewID,
-
-			MaxHashes: settings.maxHashes,
-			HashWait:  settings.hashWait,
-		}),
 	})
 	require.NoError(t, err)
 	a.router = router
