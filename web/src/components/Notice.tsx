@@ -14,7 +14,7 @@ export function Notice({ tone = 'info', children }: NoticeProps) {
   return (
     <p
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-nota max-w-sm border px-2.5 py-1.5 ${tones[tone]}`}
+      className={`rounded-nota max-w-sm wrap-anywhere border px-2.5 py-1.5 ${tones[tone]}`}
     >
       {children}
     </p>
