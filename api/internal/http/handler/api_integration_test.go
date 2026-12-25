@@ -19,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/alterbeken/corong/api/internal/auth"
+	"github.com/alterbeken/corong/api/internal/http/middleware"
 	"github.com/alterbeken/corong/api/internal/platform"
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/service"
@@ -45,7 +46,19 @@ type testAPI struct {
 	logs   bytes.Buffer
 }
 
-func newTestAPI(t *testing.T, opts ...func(*service.ImportsConfig)) *testAPI {
+// testSettings are what a deployment can set. Tests run into no limit unless
+// they lower one.
+type testSettings struct {
+	imports service.ImportsConfig
+	rates   middleware.RateLimits
+	proxies middleware.Proxies
+
+	maxIngests int
+	maxHashes  int
+	hashWait   time.Duration
+}
+
+func newTestAPI(t *testing.T, opts ...func(*testSettings)) *testAPI {
 	a := &testAPI{t: t, pool: testdb.New(t), now: time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)}
 	clock := func() time.Time { return a.now }
 	store := repo.NewStore(a.pool)
@@ -53,9 +66,17 @@ func newTestAPI(t *testing.T, opts ...func(*service.ImportsConfig)) *testAPI {
 	require.NoError(t, err)
 	logger := slog.New(slog.NewTextHandler(&a.logs, nil))
 	leads := service.LeadsConfig{Store: store, Secret: []byte(strings.Repeat("d", 32)), Now: clock, NewID: platform.NewID}
-	imports := service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, Timeout: service.ImportTimeout}
+	settings := testSettings{
+		imports: service.ImportsConfig{LeadsConfig: leads, MaxRows: 20_000, MaxRunning: 2, MaxUploads: 8, Timeout: 50 * time.Second},
+		rates:   middleware.RateLimits{SignIn: 10_000, Refresh: 10_000, Ingest: 10_000, User: 10_000},
+
+		maxIngests: 32,
+		maxHashes:  4,
+		// The tests run side by side, and hashing is slow with the race detector.
+		hashWait: time.Minute,
+	}
 	for _, opt := range opts {
-		opt(&imports)
+		opt(&settings)
 	}
 	router, err := NewRouter(Deps{
 		Logger:    logger,
@@ -64,14 +85,20 @@ func newTestAPI(t *testing.T, opts ...func(*service.ImportsConfig)) *testAPI {
 		Reference: service.NewReference(store, clock, platform.NewID),
 		Leads:     service.NewLeads(leads),
 		Ingestion: service.NewIngestion(leads),
-		Imports:   service.NewImports(imports),
+		Imports:   service.NewImports(settings.imports),
 		Analytics: service.NewAnalytics(store, clock),
+		Limits:    middleware.NewLimits(settings.rates, settings.proxies, clock, logger),
+
+		MaxIngests: settings.maxIngests,
 		Auth: service.NewAuth(service.AuthConfig{
 			Store:  store,
 			Tokens: auth.NewAccessTokens([]byte(strings.Repeat("k", 32)), clock),
 			Logger: logger,
 			Now:    clock,
 			NewID:  platform.NewID,
+
+			MaxHashes: settings.maxHashes,
+			HashWait:  settings.hashWait,
 		}),
 	})
 	require.NoError(t, err)

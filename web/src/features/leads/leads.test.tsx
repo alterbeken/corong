@@ -141,7 +141,7 @@ describe('list of leads', () => {
     fake.signedInBefore()
     server.use(http.get(leadsUrl, () => problem(429), { once: true }))
     renderApp('/prospek')
-    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooManySoon'))
     click(t('action.retry'))
     expect(await screen.findByRole('table')).toBeInTheDocument()
   })
@@ -342,6 +342,23 @@ describe('one lead', () => {
     await heading(t('leads.title'))
     expect(address()).toBe('/prospek')
     expect(sent).toEqual([{ page: session.id(), body: undefined }])
+  })
+
+  it('is still there when it could not be deleted yet', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.delete(leadUrl, () => problem(429, undefined, { 'Retry-After': '20' }), { once: true }),
+    )
+    const { address } = renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    click(t('lead.delete'))
+    const question = await screen.findByRole('group', { name: /Hapus prospek Rizal/ })
+    fireEvent.click(within(question).getByRole('button', { name: t('lead.delete') }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      t('failure.tooMany', { seconds: 20 }),
+    )
+    expect(address()).toBe(`/prospek/${rizal.id}`)
   })
 
   it.each([404, 400])('says so when there is none (%d)', async (status) => {

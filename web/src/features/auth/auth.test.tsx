@@ -74,6 +74,39 @@ describe('sign-in page', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(t(message))
   })
 
+  it.each([
+    [t('failure.tooMany', { seconds: 6 }), { 'Retry-After': '6' }],
+    [t('failure.tooManySoon'), undefined],
+    [t('failure.tooManySoon'), { 'Retry-After': 'Fri, 25 Dec 2026 07:00:00 GMT' }],
+  ])('says after too many tries: %s', async (message, headers) => {
+    await open()
+    server.use(http.post(apiUrl('/api/v1/auth/login'), () => problem(429, undefined, headers)))
+    fill('field.email', owner.user.email)
+    fill('field.password', password)
+    press('signIn.submit')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('button', { name: t('signIn.submit') })).toBeEnabled()
+  })
+
+  it('asks to try again when too many people are signing in', async () => {
+    await open()
+    server.use(
+      http.post(
+        apiUrl('/api/v1/auth/login'),
+        () => problem(503, undefined, { 'Retry-After': '5' }),
+        { once: true },
+      ),
+    )
+    fill('field.email', owner.user.email)
+    fill('field.password', password)
+    press('signIn.submit')
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
+
+    press('signIn.submit')
+    await screen.findByText(owner.organization.name)
+  })
+
   it('shows the password on request', async () => {
     await open()
     expect(field('field.password')).toHaveAttribute('type', 'password')
@@ -151,6 +184,18 @@ describe('registration page', () => {
     })
     expect(field('field.displayName')).toHaveAccessibleDescription(t('field.invalid'))
     expect(field('field.password')).toHaveFocus()
+  })
+
+  it('says how long to wait after too many tries', async () => {
+    await openAndFill()
+    server.use(
+      http.post(apiUrl('/api/v1/auth/register'), () =>
+        problem(429, undefined, { 'Retry-After': '6' }),
+      ),
+    )
+    press('register.submit')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooMany', { seconds: 6 }))
   })
 
   it('says when the email already has an account', async () => {

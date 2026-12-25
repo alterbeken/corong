@@ -87,6 +87,10 @@ func TestPostgresRefreshNeedsCookieAndHeader(t *testing.T) {
 	madeUp := &http.Cookie{Name: refreshCookie, Value: "made-up"} //nolint:gosec // sent by the client, flags do not apply
 	assert.Equal(t, http.StatusUnauthorized, a.refresh(madeUp).Code)
 
+	planted := *s.refresh //nolint:gosec // sent by the client, flags do not apply
+	planted.Name = "corong_refresh"
+	assert.Equal(t, http.StatusUnauthorized, a.refresh(&planted).Code, "a subdomain can plant any name without the prefix")
+
 	assert.Equal(t, http.StatusOK, a.refresh(s.refresh).Code, "none of the above touched the session")
 }
 
@@ -100,7 +104,9 @@ func TestPostgresLogout(t *testing.T) {
 		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 		cookies := rec.Result().Cookies()
 		require.Len(t, cookies, 1)
-		assert.Equal(t, "/api/v1/auth", cookies[0].Path)
+		assert.Equal(t, refreshCookie, cookies[0].Name)
+		assert.Equal(t, "/", cookies[0].Path)
+		assert.True(t, cookies[0].Secure, "without it the browser would keep the cookie")
 		assert.Negative(t, cookies[0].MaxAge)
 	}
 	assert.Equal(t, http.StatusUnauthorized, a.refresh(s.refresh).Code)

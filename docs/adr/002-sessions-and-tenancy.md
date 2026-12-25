@@ -15,7 +15,7 @@ computers and phones, so a stolen token has to stop working quickly.
 | What          | Lives for                                       | Where it is kept                                        |
 | ------------- | ----------------------------------------------- | ------------------------------------------------------- |
 | Access token  | 15 minutes                                      | Memory of the page, sent as a bearer token              |
-| Refresh token | One use, and never past the end of its session  | Cookie: `HttpOnly`, `Secure`, `SameSite=Lax`, auth path |
+| Refresh token | One use, and never past the end of its session  | Cookie: `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax` |
 | Session       | 30 days from the login, refreshing adds no time | Table `sessions`                                        |
 
 The access token is a JWT signed with HS256, because the API both issues and
@@ -66,7 +66,7 @@ and for most people it is their own business.
 **Refresh and logout need an `X-Corong-Client` header.** They are the only
 endpoints that act on a cookie alone. `SameSite=Lax` already keeps the cookie off
 cross-site POST requests. The header is a second check: another site can only
-add it after a CORS preflight, and the API approves none. Every request with a
+add it after a CORS preflight, and the API never approves this header. Every request with a
 body must also be `application/json`, so an HTML form elsewhere cannot sign
 someone in to an account that is not theirs. I did not add a double-submit
 token, because it would protect the same two endpoints from the same attack.
@@ -96,8 +96,6 @@ I plan to add row level security later as a second layer, not as a replacement.
 
 ## Consequences
 
-- There is no rate limit on login and registration yet. Until there is, the API
-  must not be reachable from the internet.
 - Registration answers 409 for an email that exists, so it can be used to find
   out who has an account. Hiding that needs email verification, which I left out
   for now. Login does not reveal it, neither in the answer nor by its timing.
@@ -105,9 +103,14 @@ I plan to add row level security later as a second layer, not as a replacement.
   the user by email, their oldest membership, and the session by token hash.
   `refresh_tokens` has no `org_id` of its own. A token is only reached through its
   hash or its session.
-- Any site on a sibling subdomain could set its own `corong_refresh` cookie and
-  sign a visitor in to the wrong account. The app's parent domain must not host
-  anything I do not control.
-- `Secure` cookies work on `http://localhost` in Chrome and Firefox. Safari drops
-  them, so local development in Safari needs HTTPS.
+- The refresh cookie is called `__Host-corong_refresh`. When it had no prefix, a
+  page on a sibling subdomain could set its own and sign a visitor in to an
+  account of its choice; I tried it in Chromium and it worked. Browsers refuse the
+  prefix for a cookie with a `Domain`, so it can only come from the host itself.
+  `web/e2e/cookies.spec.ts` tries both names. The prefix requires `Path=/`, so the
+  cookie now goes along with every request to the origin and not only with those
+  to `/api/v1/auth`. The API ignores it elsewhere.
+- Chromium accepts the cookie from `http://localhost`, and from names below it. I
+  have not tried Firefox. Safari drops `Secure` cookies there, so local
+  development in Safari needs HTTPS.
 - Expired sessions stay in the table until a cleanup job exists.

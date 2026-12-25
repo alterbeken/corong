@@ -1,13 +1,40 @@
 {
 	admin off
 	auto_https off
+
+	# Only these may say in X-Forwarded-For who the client is, such as the load
+	# balancer of the host. Separated by spaces. The default trusts nobody else.
+	servers {
+		trusted_proxies static {$CADDY_TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies_strict
+	}
+}
+
+# The question mark leaves a header alone that the API has set itself.
+(security_headers) {
+	header {
+		?Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+		?X-Content-Type-Options nosniff
+		?Referrer-Policy same-origin
+	}
 }
 
 :8080 {
 	encode zstd gzip
+	import security_headers
+
+	# Answers of this server itself, such as a missing file or an API that is down.
+	handle_errors {
+		import security_headers
+		respond "{err.status_code} {err.status_text}"
+	}
 
 	handle /api/* {
-		reverse_proxy {$API_UPSTREAM:api:8080}
+		reverse_proxy {$API_UPSTREAM:api:8080} {
+			# One address instead of a list the client could have started. The API
+			# believes it if this proxy is in its TRUSTED_PROXIES.
+			header_up X-Forwarded-For {client_ip}
+		}
 	}
 
 	# File names under /assets carry a content hash, so they never change. A

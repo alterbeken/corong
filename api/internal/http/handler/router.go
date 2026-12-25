@@ -12,13 +12,19 @@ import (
 	"github.com/alterbeken/corong/api/internal/http/oapi"
 	"github.com/alterbeken/corong/api/internal/http/problem"
 	"github.com/alterbeken/corong/api/internal/ingest"
+	"github.com/alterbeken/corong/api/internal/places"
 	"github.com/alterbeken/corong/api/internal/service"
 )
 
-const maxBodyBytes = 1 << 20
+// Far more than the largest form of the web app.
+const maxBodyBytes = 64 << 10
 
-// The file and the multipart headers around it.
-var uploads = map[string]int64{"POST /api/v1/imports": ingest.MaxFileBytes + 64<<10}
+var otherBodies = map[string]middleware.BodyRule{
+	// Up to 500 leads.
+	"POST /api/v1/ingest/leads": {Type: "application/json", MaxBytes: 1 << 20},
+	// The file and the multipart headers around it.
+	"POST /api/v1/imports": {Type: "multipart/form-data", MaxBytes: ingest.MaxFileBytes + 64<<10},
+}
 
 type Deps struct {
 	Logger    *slog.Logger
@@ -30,6 +36,12 @@ type Deps struct {
 	Ingestion *service.Ingestion
 	Imports   *service.Imports
 	Analytics *service.Analytics
+	Limits    *middleware.Limits
+	// MaxIngests is how many requests with an API key may run at once, for all
+	// organizations together.
+	MaxIngests int
+	// Origins of other web pages that may use the API.
+	Origins []string
 }
 
 // server combines the handlers into the one interface oapi-codegen expects.
@@ -49,11 +61,18 @@ func NewRouter(d Deps) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load openapi spec: %w", err)
 	}
-	authenticate := middleware.Authenticate(d.Auth, d.Ingestion, middleware.RouteAccess(spec), d.Logger)
+	guard := middleware.Guard{
+		Sessions: d.Auth, Keys: d.Ingestion, Limits: d.Limits, Access: middleware.RouteAccess(spec), Logger: d.Logger,
+		Ingests: places.New(d.MaxIngests),
+	}
+	sameSite, err := middleware.SameSite(d.Origins)
+	if err != nil {
+		return nil, err
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logging(d.Logger), middleware.Recover(d.Logger),
-		middleware.NoStore, middleware.UserAgent, middleware.Body(maxBodyBytes, uploads))
+		middleware.ResponseHeaders, middleware.CORS(d.Origins), sameSite, middleware.UserAgent, middleware.Body(maxBodyBytes, otherBodies))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		problem.Write(w, problem.New(http.StatusNotFound, ""))
@@ -89,7 +108,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 	})
 	return oapi.HandlerWithOptions(strict, oapi.ChiServerOptions{
 		BaseRouter:  r,
-		Middlewares: []oapi.MiddlewareFunc{authenticate},
+		Middlewares: []oapi.MiddlewareFunc{guard.Middleware},
 		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			problem.Write(w, problem.New(http.StatusBadRequest, err.Error()))
 		},

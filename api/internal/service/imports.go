@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/ingest"
+	"github.com/alterbeken/corong/api/internal/places"
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
@@ -22,19 +24,21 @@ const (
 	// every row, and the first thousand show it.
 	reportedRows   = 1000
 	maxFilenameLen = 255
-	// An import holds a database connection for its whole transaction. All
-	// organizations share the pool, so this counts for all of them together.
-	maxImports = 2
-	// ImportTimeout is less than the server takes to give up on the response.
-	// Without it, an import that hangs would keep its place.
-	ImportTimeout = 50 * time.Second
 )
 
 type ImportsConfig struct {
 	LeadsConfig
 	// MaxRows is how many rows one file may have.
 	MaxRows int
-	// Timeout stops an import that takes longer, ImportTimeout except in tests.
+	// MaxRunning is how many imports may run at once. Each holds a database
+	// connection for its whole transaction. All organizations share the pool, so
+	// this counts for all of them together.
+	MaxRunning int
+	// MaxUploads is how many files may be on their way at once, for all
+	// organizations together. Each can take up 10 MB of memory.
+	MaxUploads int
+	// Timeout stops an import that takes longer. Without it, one that hangs would
+	// keep its place.
 	Timeout time.Duration
 }
 
@@ -42,10 +46,24 @@ type Imports struct {
 	ImportsConfig
 	// Full when no more imports may start.
 	running chan struct{}
+
+	uploads *places.Places
 }
 
 func NewImports(cfg ImportsConfig) *Imports {
-	return &Imports{ImportsConfig: cfg, running: make(chan struct{}, maxImports)}
+	return &Imports{ImportsConfig: cfg, running: make(chan struct{}, cfg.MaxRunning), uploads: places.New(cfg.MaxUploads)}
+}
+
+// StartUpload has to come before reading a file, and done after it.
+func (s *Imports) StartUpload(actor domain.Actor) (done func(), err error) {
+	if err := actor.Require(domain.PermImport); err != nil {
+		return nil, err
+	}
+	done, ok := s.uploads.Take(actor.OrgID)
+	if !ok {
+		return nil, domain.ErrTooManyImports
+	}
+	return done, nil
 }
 
 type ImportError struct {
@@ -68,7 +86,7 @@ func (r ImportReport) Truncated() bool { return r.Failed > reportedRows }
 
 // Run imports a CSV file, or only says what would happen. Rows without a
 // problem are added in one transaction and the others are reported. Previews
-// count towards maxImports as well, they parse the same file.
+// count towards MaxRunning as well, they parse the same file.
 func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, content []byte, dryRun bool) (ImportReport, error) {
 	if err := actor.Require(domain.PermImport); err != nil {
 		return ImportReport{}, err
@@ -127,6 +145,10 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	// Two uploads of one file at the same moment both pass the first check.
 	if repo.Violates(err, "import_jobs_file_once_idx") {
 		err = domain.ErrFileImported
+	}
+	// Sending the same file again would most likely take as long.
+	if errors.Is(err, context.DeadlineExceeded) {
+		err = domain.Invalid("file", "took_too_long", "took too long to import, split it into smaller files")
 	}
 	return report, err
 }

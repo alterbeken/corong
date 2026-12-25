@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,6 +28,8 @@ func TestFromError(t *testing.T) {
 		{domain.ErrEmailTaken, http.StatusConflict, true},
 		{fmt.Errorf("register: %w", domain.ErrEmailTaken), http.StatusConflict, true},
 		{domain.ErrTooManyImports, http.StatusServiceUnavailable, true},
+		{domain.ErrTooManySignIns, http.StatusServiceUnavailable, true},
+		{&domain.RateLimitError{Wait: time.Second}, http.StatusTooManyRequests, true},
 		{domain.Invalid("name", "required", "is required"), http.StatusUnprocessableEntity, true},
 		{errors.New("dial tcp 10.0.0.5:5432: refused"), http.StatusInternalServerError, false},
 	}
@@ -38,6 +41,22 @@ func TestFromError(t *testing.T) {
 			assert.NotContains(t, p.Detail, "10.0.0.5")
 		})
 	}
+}
+
+func TestWriteSaysHowLongToWait(t *testing.T) {
+	for wait, want := range map[time.Duration]string{
+		time.Millisecond: "1", time.Second: "1", 1001 * time.Millisecond: "2", time.Minute: "60",
+	} {
+		rec := httptest.NewRecorder()
+		p, _ := FromError(&domain.RateLimitError{Wait: wait})
+		Write(rec, p)
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+		assert.Equal(t, want, rec.Header().Get("Retry-After"), wait.String())
+	}
+	rec := httptest.NewRecorder()
+	p, _ := FromError(domain.ErrTooManySignIns)
+	Write(rec, p)
+	assert.Equal(t, "5", rec.Header().Get("Retry-After"))
 }
 
 func TestWriteIncludesFieldsAndRequestID(t *testing.T) {

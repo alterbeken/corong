@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"strings"
+	"time"
 )
 
 var (
@@ -23,6 +24,9 @@ var (
 	ErrIdempotencyKeyReused = errors.New("idempotency key was used for another request")
 	ErrFileImported         = errors.New("this file was imported before")
 	ErrTooManyImports       = errors.New("too many imports are running")
+	ErrTooManySignIns       = errors.New("too many passwords are being checked")
+	ErrTooManyIngests       = errors.New("too many ingest requests are running")
+	ErrIncompleteBody       = errors.New("the request body broke off")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can
@@ -32,6 +36,14 @@ type FieldError struct {
 	Code    string
 	Message string
 }
+
+// RateLimitError means that someone sent too many requests.
+type RateLimitError struct {
+	// Wait is how long until the next one is allowed.
+	Wait time.Duration
+}
+
+func (e *RateLimitError) Error() string { return "too many requests, wait " + e.Wait.String() }
 
 type ValidationError struct {
 	Fields []FieldError
