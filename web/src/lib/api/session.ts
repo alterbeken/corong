@@ -1,6 +1,6 @@
 import type { Client } from 'openapi-fetch'
 
-import { ApiError, refusal, unwrap } from './errors'
+import { ApiError, refusal, unwrap, type ApiResult } from './errors'
 import type { components, paths } from './schema.gen'
 
 type Schemas = components['schemas']
@@ -22,6 +22,12 @@ export interface Session {
   start: () => Promise<void>
   signIn: (credentials: Schemas['LoginRequest']) => Promise<void>
   register: (registration: Schemas['RegisterRequest']) => Promise<void>
+  // Joins an organization with the token from an invite. Whoever is signed in
+  // joins as themselves, otherwise the answer says who does.
+  acceptInvite: (token: string, answer: Schemas['InviteAccept']) => Promise<void>
+  // Continues in another organization. sessionId is the session of the page that
+  // asks, a page of an earlier one may not switch the current one.
+  switchTo: (organizationId: string, sessionId: string | undefined) => Promise<void>
   signOut: () => Promise<void>
   // Sends a request with the access token, and once more if the token expired.
   // A request that changes something has to name the session of its page in
@@ -120,28 +126,56 @@ export function createSession(authApi: Client<paths>): Session {
     change({ status: 'signedIn', id: sessionId(accessToken), accessToken })
   }
 
-  function refresh(): Promise<void> {
-    refreshing ??= inTurn(async () => {
-      // Signed out while this call was waiting.
-      if (current().status === 'signedOut') return
-      const result = await authApi.POST('/api/v1/auth/refresh', {
-        params: clientHeader,
-        // Lets the new cookie arrive even if the page is reloaded meanwhile.
-        keepalive: true,
-        signal: AbortSignal.timeout(timeoutMs),
+  // Only while it is this tab's turn.
+  async function renew() {
+    // Signed out while this call was waiting.
+    if (current().status === 'signedOut') return
+    const result = await authApi.POST('/api/v1/auth/refresh', {
+      params: clientHeader,
+      // Lets the new cookie arrive even if the page is reloaded meanwhile.
+      keepalive: true,
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (result.response.status === 401) {
+      change({
+        status: 'signedOut',
+        reason: current().status === 'starting' ? 'none' : 'expired',
       })
-      if (result.response.status === 401) {
-        change({
-          status: 'signedOut',
-          reason: current().status === 'starting' ? 'none' : 'expired',
-        })
-        return
-      }
-      accept(unwrap(result))
-    }).finally(() => {
+      return
+    }
+    accept(unwrap(result))
+  }
+
+  function refresh(): Promise<void> {
+    refreshing ??= inTurn(renew).finally(() => {
       refreshing = undefined
     })
     return refreshing
+  }
+
+  // Trades the session of the page for another one. fetch below cannot do this: its
+  // refresh would wait for the turn that this call has.
+  function trade(
+    page: string | undefined,
+    send: (headers: Record<string, string>) => Promise<ApiResult<Schemas['AccessToken']>>,
+  ): Promise<void> {
+    return inTurn(async () => {
+      const attempt = () => {
+        const now = current()
+        if (id() !== page) throw new SessionChangedError()
+        return send(
+          now.status === 'signedIn'
+            ? { Authorization: `Bearer ${now.accessToken}`, [sessionHeader]: now.id }
+            : {},
+        )
+      }
+      let result = await attempt()
+      if (result.response.status === 401 && page !== undefined) {
+        await renew()
+        result = await attempt()
+      }
+      accept(unwrap(result))
+    })
   }
 
   async function start() {
@@ -164,6 +198,25 @@ export function createSession(authApi: Client<paths>): Session {
         const signal = AbortSignal.timeout(timeoutMs)
         accept(unwrap(await authApi.POST('/api/v1/auth/register', { body: registration, signal })))
       }),
+
+    acceptInvite: (token, answer) =>
+      trade(id(), (headers) =>
+        authApi.POST('/api/v1/invites/{token}/accept', {
+          headers,
+          params: { path: { token } },
+          body: answer,
+          signal: AbortSignal.timeout(timeoutMs),
+        }),
+      ),
+
+    switchTo: (organizationId, page) =>
+      trade(page, (headers) =>
+        authApi.POST('/api/v1/auth/switch', {
+          headers,
+          body: { organization_id: organizationId },
+          signal: AbortSignal.timeout(timeoutMs),
+        }),
+      ),
 
     signOut: () =>
       inTurn(async () => {

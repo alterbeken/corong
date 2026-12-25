@@ -24,6 +24,17 @@ export const owner: Schemas['Me'] = {
 
 export const password = 'kopi tubruk pagi'
 
+export const biliar: Schemas['Me'] = {
+  ...owner,
+  role: 'admin',
+  organization: {
+    ...owner.organization,
+    id: '0197a1c0-0000-7000-8000-000000000003',
+    name: 'Biliar 88',
+    slug: 'biliar-88',
+  },
+}
+
 export function problem(
   status: number,
   errors?: Schemas['FieldError'][],
@@ -45,6 +56,10 @@ interface FakeSession {
 // clients in a test share its one cookie, as tabs do.
 export class FakeApi {
   me = owner
+  // The other organizations of whoever is signed in.
+  others: Schemas['Me'][] = []
+  // An invite to Biliar 88 for this email, and whether that has an account.
+  invite = { token: 'token-undangan', email: owner.user.email, hasAccount: true, used: false }
   refreshes = 0
   // True once two calls that touch the cookie ran at the same time.
   overlapped = false
@@ -116,6 +131,51 @@ export class FakeApi {
       this.revokeCookieSession()
       this.cookie = undefined
       return new HttpResponse(null, { status: 204 })
+    }),
+
+    http.get(apiUrl('/api/v1/me/organizations'), ({ request }) => {
+      const session = this.sessionOf(request)
+      if (session === undefined) return problem(401)
+      const items = [session.me, ...this.others].map(({ organization, role }) => ({
+        id: organization.id,
+        name: organization.name,
+        role,
+      }))
+      return HttpResponse.json({ items })
+    }),
+
+    http.post(apiUrl('/api/v1/auth/switch'), async ({ request }) => {
+      const session = this.sessionOf(request)
+      const body = (await request.json()) as Schemas['OrganizationSwitch']
+      await this.touchCookie()
+      if (session === undefined) return problem(401)
+      const next = this.others.find(({ organization }) => organization.id === body.organization_id)
+      if (next === undefined) return problem(404)
+      this.others = [...this.others.filter((other) => other !== next), session.me]
+      return HttpResponse.json(this.open(next))
+    }),
+
+    http.post(apiUrl('/api/v1/invites/:token/accept'), async ({ request, params }) => {
+      const body = (await request.json()) as Schemas['InviteAccept']
+      const session = this.sessionOf(request)
+      await this.touchCookie()
+      if (request.headers.has('Authorization') && session === undefined) return problem(401)
+      const { token, email, hasAccount, used } = this.invite
+      if (params.token !== token || used) return problem(404)
+      if (session !== undefined) {
+        if (session.me.user.email !== email) return problem(403)
+      } else if (body.display_name !== undefined) {
+        if (hasAccount) return problem(409)
+      } else if (!hasAccount) {
+        return problem(422, [{ field: 'display_name', code: 'required', message: '' }])
+      } else if (body.password !== password) {
+        return problem(401)
+      }
+      this.invite.used = true
+      const name = body.display_name ?? owner.user.display_name
+      return HttpResponse.json(
+        this.open({ ...biliar, user: { ...owner.user, email, display_name: name } }),
+      )
     }),
 
     http.get(apiUrl('/api/v1/me'), ({ request }) => {

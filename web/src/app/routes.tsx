@@ -34,7 +34,8 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     return replace(signInPath(left ? '/' : pathname + search))
   }
 
-  // An address that leads nowhere is no reason to ask for a sign-in.
+  // For an invite, and for an address that leads nowhere. Neither is a reason to ask
+  // for a sign-in.
   async function sessionIfAny(args: LoaderFunctionArgs) {
     try {
       await session.start()
@@ -147,10 +148,32 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
-              path: '/anggota',
+              path: '/pengaturan',
               lazy: page(async () => {
-                const { Members } = await import('../features/members/Members')
+                const { OrganizationSettings } =
+                  await import('../features/settings/OrganizationSettings')
+                return <OrganizationSettings api={api} />
+              }),
+            },
+            {
+              path: '/pengaturan/anggota',
+              lazy: page(async () => {
+                const { Members } = await import('../features/settings/Members')
                 return <Members api={api} />
+              }),
+            },
+            {
+              path: '/pengaturan/api',
+              lazy: page(async () => {
+                const { ApiKeys } = await import('../features/settings/ApiKeys')
+                return <ApiKeys api={api} />
+              }),
+            },
+            {
+              path: '/pengaturan/aktivitas',
+              lazy: page(async () => {
+                const { Activity } = await import('../features/settings/Activity')
+                return <Activity api={api} />
               }),
             },
           ],
@@ -173,6 +196,14 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
           ],
+        },
+        {
+          path: '/undangan',
+          loader: sessionIfAny,
+          lazy: page(async () => {
+            const { AcceptInvite } = await import('../features/auth/AcceptInvite')
+            return <AcceptInvite session={session} />
+          }),
         },
         // DEV is false at build time, which drops the import from the bundle.
         ...(import.meta.env.DEV

@@ -36,7 +36,7 @@ export function refusal(response: Response, body?: unknown): ApiError {
   )
 }
 
-interface ApiResult<Data> {
+export interface ApiResult<Data> {
   data?: Data
   error?: unknown
   response: Response
