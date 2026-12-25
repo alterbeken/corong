@@ -189,6 +189,23 @@ describe('import', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
   })
 
+  it('keeps the preview when the import has to wait for others', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    server.use(
+      http.post(importsUrl, () => problem(503, undefined, { 'Retry-After': '10' }), { once: true }),
+    )
+    fireEvent.click(run)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
+
+    click('Impor 203 prospek')
+    await screen.findByRole('heading', { level: 1, name: t('import.done') })
+    expect(address()).toBe(`/impor/${id}`)
+  })
+
   it('is not for viewers', async () => {
     fake.signedInBefore({ ...owner, role: 'viewer' })
     renderApp('/impor')

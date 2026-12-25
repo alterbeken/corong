@@ -89,6 +89,24 @@ describe('sign-in page', () => {
     expect(screen.getByRole('button', { name: t('signIn.submit') })).toBeEnabled()
   })
 
+  it('asks to try again when too many people are signing in', async () => {
+    await open()
+    server.use(
+      http.post(
+        apiUrl('/api/v1/auth/login'),
+        () => problem(503, undefined, { 'Retry-After': '5' }),
+        { once: true },
+      ),
+    )
+    fill('field.email', owner.user.email)
+    fill('field.password', password)
+    press('signIn.submit')
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
+
+    press('signIn.submit')
+    await screen.findByText(owner.organization.name)
+  })
+
   it('shows the password on request', async () => {
     await open()
     expect(field('field.password')).toHaveAttribute('type', 'password')
