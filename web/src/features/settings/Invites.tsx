@@ -186,7 +186,7 @@ function InviteList({ api, invites }: { api: Api; invites: Invite[] }) {
 
   return (
     <>
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold outline-none">
+      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
         {t('invites.title')}
       </h2>
       {invites.length === 0 ? (

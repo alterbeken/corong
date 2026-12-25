@@ -98,7 +98,7 @@ function NewKey({ created, onDone }: { created: CreatedKey; onDone: () => void }
   }, [])
   return (
     <section className="flex flex-col gap-4">
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold outline-none">
+      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
         {t('apiKeys.createdTitle', { name: created.api_key.name })}
       </h2>
       <p className="max-w-prose">{t('apiKeys.onlyOnce')}</p>
