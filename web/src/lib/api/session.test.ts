@@ -111,6 +111,22 @@ describe('several tabs', () => {
     expect(second.session.current()).toEqual({ status: 'signedOut', reason: 'expired' })
   })
 
+  it('do not switch the session of whoever signed in since', async () => {
+    fake.signedInBefore()
+    fake.others = [neighbour]
+    const [first, second] = [createApi(), createApi()]
+    await Promise.all([first.session.start(), second.session.start()])
+    const page = second.session.id()
+    await first.session.signIn(credentials)
+
+    await expect(second.session.switchTo(neighbour.organization.id, page)).rejects.toThrow(
+      SessionChangedError,
+    )
+    expect(second.session.id()).toBe(first.session.id())
+    const { data } = await second.api.GET('/api/v1/me')
+    expect(data?.user.email).toBe(owner.user.email)
+  })
+
   it('do not repeat a request for the person who signed in since', async () => {
     fake.signedInBefore()
     const [first, second] = [createApi(), createApi()]
