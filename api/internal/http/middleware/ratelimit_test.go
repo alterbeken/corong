@@ -140,8 +140,29 @@ func TestLimitsForUsers(t *testing.T) {
 	assert.Error(t, limits.takeUser(invite, sari, office), "the same user from elsewhere")
 	assert.Error(t, limits.takeUser(invite, budi, home), "another account at the same address")
 	assert.NoError(t, limits.takeUser(invite, budi, office), "someone else")
-	assert.NoError(t, limits.takeUser("GET /api/v1/org/invites", sari, home), "looking is not inviting")
+	for range 2 {
+		assert.NoError(t, limits.takeUser("GET /api/v1/org/invites", sari, home), "looking is not inviting")
+	}
 	assert.Error(t, limits.takeUser("GET /api/v1/org/invites", sari, home), "invites count as requests too")
+}
+
+// Everyone who tries the demo is the same user.
+func TestLimitsOfASharedAccount(t *testing.T) {
+	limits := NewLimits(RateLimits{User: 3, Export: 1}, nil, newTestClock().read, slog.New(slog.DiscardHandler))
+	demo := domain.UserID(uuid.New())
+	from := func(address string) *http.Request {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		r.RemoteAddr = address
+		return r
+	}
+	greedy, other := from("203.0.113.9:40000"), from("203.0.113.10:40000")
+
+	require.NoError(t, limits.takeUser(exportRoute, demo, greedy))
+	assert.Error(t, limits.takeUser(exportRoute, demo, greedy))
+	require.NoError(t, limits.takeUser("GET /api/v1/leads", demo, greedy))
+	assert.Error(t, limits.takeUser("GET /api/v1/leads", demo, greedy))
+	assert.NoError(t, limits.takeUser(exportRoute, demo, other))
+	assert.NoError(t, limits.takeUser("GET /api/v1/leads", demo, other))
 }
 
 func TestLimitForExports(t *testing.T) {

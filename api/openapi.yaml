@@ -14,8 +14,11 @@ info:
 
     Every operation below /api/v1 is limited to a number of requests per minute:
     sign-in, registration, accepting an invite, refresh and sign-out by IP
-    address, ingestion by API key and everything else by user. Beyond it the answer
-    is a 429 with Retry-After.
+    address, ingestion by API key and everything else by user and IP address. Beyond
+    it the answer is a 429 with Retry-After.
+
+    A server can be set up to answer only through the address of the web app. Anywhere
+    else every operation but GET /healthz is a 403 then.
 servers:
   - url: http://localhost:8080
 # Every operation needs an access token unless it opts out with security: []. An
