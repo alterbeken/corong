@@ -1,0 +1,43 @@
+# The API at Render, on the free plan. docs/deploy.md says how to set it up.
+previews:
+  generation: "off"
+
+services:
+  - type: web
+    name: corong-api
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: ./api
+    # Only after the checks on GitHub passed.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - api/**
+        - render.yaml
+    # Does not touch the database, which can sleep on its own then.
+    healthCheckPath: /healthz
+    envVars:
+      - key: APP_ENV
+        value: prod
+      - key: HTTP_ADDR
+        value: :10000
+      - key: REGISTRATION
+        value: closed
+      # The free database may send 5 GB a month, and a visitor can download files.
+      - key: EXPORT_MAX_ROWS
+        value: "5000"
+      # Asked for when the service is created. DATA_SECRET is also in deploy.local.
+      - key: DATABASE_URL
+        sync: false
+      - key: DATA_SECRET
+        sync: false
+      - key: APP_URL
+        sync: false
+      # The same value as in the Worker at Cloudflare.
+      - key: PROXY_SECRET
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
