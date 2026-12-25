@@ -48,6 +48,7 @@ type Config struct {
 	PasswordHashes   int
 	RateLimits       RateLimits
 	TrustedProxies   []netip.Prefix
+	AllowedOrigins   []string
 	LogLevel         slog.Level
 	ShutdownTimeout  time.Duration
 }
@@ -151,6 +152,15 @@ func Load(getenv func(string) string) (Config, error) {
 			problems = append(problems, fmt.Sprintf("TRUSTED_PROXIES: %q trusts everyone", entry))
 		}
 		cfg.TrustedProxies = append(cfg.TrustedProxies, prefix)
+	}
+
+	for _, origin := range list(get("CORS_ALLOWED_ORIGINS", "")) {
+		u, err := url.Parse(origin)
+		// Compared with the Origin header as text, so it has to look just like one.
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || origin != u.Scheme+"://"+strings.ToLower(u.Host) {
+			problems = append(problems, fmt.Sprintf("CORS_ALLOWED_ORIGINS: %q is not an origin such as https://reports.example.com", origin))
+		}
+		cfg.AllowedOrigins = append(cfg.AllowedOrigins, origin)
 	}
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
