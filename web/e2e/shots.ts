@@ -104,6 +104,7 @@ const responseTime = (
     to_seconds: waits[index + 1] ?? null,
     leads: leads[index] ?? 0,
     won: won[index] ?? 0,
+    lost: Math.floor(((leads[index] ?? 0) - (won[index] ?? 0)) / 2),
     win_rate: leads[index] ? (won[index] ?? 0) / leads[index] : null,
   })),
 })
@@ -121,6 +122,7 @@ const row = (
   name,
   leads,
   share: leads / 347,
+  contacted: median === null ? 0 : Math.max(won, Math.round(leads * 0.8)),
   won,
   lost,
   win_rate: won / leads,

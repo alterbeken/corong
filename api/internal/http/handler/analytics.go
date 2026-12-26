@@ -146,7 +146,7 @@ func breakdownBody(from, to openapi_types.Date, items []service.BreakdownItem) o
 	body := oapi.Breakdown{From: from, To: to, Items: make([]oapi.BreakdownItem, len(items))}
 	for i, item := range items {
 		body.Items[i] = oapi.BreakdownItem{
-			Id: item.ID, Name: item.Name, Leads: item.Leads, Share: item.Share, Won: item.Won, Lost: item.Lost,
+			Id: item.ID, Name: item.Name, Leads: item.Leads, Share: item.Share, Contacted: item.Contacted, Won: item.Won, Lost: item.Lost,
 			WinRate: domain.Ratio(item.Won, item.Leads), ClosedWinRate: domain.Ratio(item.Won, item.Won+item.Lost),
 			RevenueIdr: item.RevenueIDR, MedianSecondsToContact: item.MedianWait,
 		}
@@ -175,7 +175,7 @@ func responseTimeBody(from, to openapi_types.Date, times service.ResponseTimes) 
 	}
 	for i, b := range times.Buckets {
 		body.Buckets[i] = oapi.ResponseTimeBucket{
-			FromSeconds: b.FromSeconds, ToSeconds: b.ToSeconds, Leads: b.Leads, Won: b.Won, WinRate: domain.Ratio(b.Won, b.Leads),
+			FromSeconds: b.FromSeconds, ToSeconds: b.ToSeconds, Leads: b.Leads, Won: b.Won, Lost: b.Lost, WinRate: domain.Ratio(b.Won, b.Leads),
 		}
 	}
 	return body

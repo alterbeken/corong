@@ -2695,7 +2695,7 @@ components:
             $ref: "#/components/schemas/BreakdownItem"
     BreakdownItem:
       type: object
-      required: [id, name, leads, share, won, lost, win_rate, closed_win_rate, revenue_idr, median_seconds_to_contact]
+      required: [id, name, leads, share, contacted, won, lost, win_rate, closed_win_rate, revenue_idr, median_seconds_to_contact]
       properties:
         id:
           type: string
@@ -2714,6 +2714,11 @@ components:
           format: double
           description: Part of the leads in this report.
           example: 0.625
+        contacted:
+          type: integer
+          format: int64
+          description: Leads with a first contact. The median is about these only.
+          example: 4
         won:
           type: integer
           format: int64
@@ -2793,7 +2798,7 @@ components:
             $ref: "#/components/schemas/ResponseTimeBucket"
     ResponseTimeBucket:
       type: object
-      required: [from_seconds, to_seconds, leads, won, win_rate]
+      required: [from_seconds, to_seconds, leads, won, lost, win_rate]
       properties:
         from_seconds:
           type: integer
@@ -2812,6 +2817,11 @@ components:
         won:
           type: integer
           format: int64
+          example: 1
+        lost:
+          type: integer
+          format: int64
+          description: The leads that are neither won nor lost are still open.
           example: 1
         win_rate:
           type: number
