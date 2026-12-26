@@ -44,7 +44,7 @@ a time cannot become an event without making up the time.
 turn every typo into a new source, and the comparison between sources is the
 point of the product.
 
-**An import runs inside the request.** Up to 20,000 rows and 10 MB, in one
+**An import runs inside the request.** Up to 20,000 rows and 4 MB, in one
 transaction, with a dry run for the preview. `IMPORT_MAX_ROWS` changes the number of
 rows. It was 50,000 at first, but on a busy laptop that came too close to the 50
 seconds after which an import stops. A queue and a worker would need

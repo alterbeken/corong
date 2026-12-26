@@ -20,7 +20,8 @@ import { ImportResult } from './ImportResult'
 import { fileProblem } from './problems'
 import { importQuery, sendFile } from './queries'
 
-const maxFileBytes = 10 * 1024 * 1024
+// As in the API, see docs/adr/003-leads-and-ingestion.md.
+const maxFileBytes = 4 * 1024 * 1024
 
 interface FileColumn {
   name: string

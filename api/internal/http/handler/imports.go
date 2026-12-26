@@ -69,7 +69,7 @@ func readFile(body *multipart.Reader) (name string, content []byte, err error) {
 			return "", nil, uploadError(err)
 		}
 		if len(content) > ingest.MaxFileBytes {
-			return "", nil, domain.Invalid("file", "too_large", "must be at most 10 MB")
+			return "", nil, domain.Invalid("file", "too_large", "must be at most 4 MB")
 		}
 		return part.FileName(), content, nil
 	}
@@ -78,7 +78,7 @@ func readFile(body *multipart.Reader) (name string, content []byte, err error) {
 func uploadError(err error) error {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		return domain.Invalid("file", "too_large", "must be at most 10 MB")
+		return domain.Invalid("file", "too_large", "must be at most 4 MB")
 	}
 	// The connection was too slow for the time a request may take.
 	if errors.Is(err, os.ErrDeadlineExceeded) {

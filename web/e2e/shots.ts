@@ -1007,6 +1007,19 @@ const shots: Shot[] = [
       await page.locator('[aria-invalid=true]').waitFor()
     },
   },
+  {
+    name: 'impor-terlalu-besar',
+    path: '/impor',
+    signedIn: true,
+    prepare: async (page) => {
+      const buffer = Buffer.alloc(4 * 1024 * 1024 + 1)
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'setahun.csv', mimeType: 'text/csv', buffer })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.locator('[aria-invalid=true]').waitFor()
+    },
+  },
   { name: 'impor-selesai', path: '/impor/1', signedIn: true, prepare: table },
   { name: 'impor-ditolak', path: '/impor', signedIn: true, answers: asViewer },
   { name: 'impor-memuat', path: '/impor/1', signedIn: true, pending: '/api/v1/imports' },

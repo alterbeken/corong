@@ -18,7 +18,8 @@ import (
 )
 
 const (
-	MaxFileBytes = 10 << 20
+	// Vercel refuses requests over 4.5 MB before the API sees them, see docs/deploy.md.
+	MaxFileBytes = 4 << 20
 	// More than any real file has. The CSV reader keeps a whole row in memory,
 	// and every separator costs it many times its own size.
 	maxSeparators = 1000

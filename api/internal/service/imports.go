@@ -35,7 +35,7 @@ type ImportsConfig struct {
 	// this counts for all of them together.
 	MaxRunning int
 	// MaxUploads is how many files may be on their way at once, for all
-	// organizations together. Each can take up 10 MB of memory.
+	// organizations together. Each can take up 4 MB of memory.
 	MaxUploads int
 	// Timeout stops an import that takes longer. Without it, one that hangs would
 	// keep its place.

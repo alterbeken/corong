@@ -264,7 +264,7 @@ Cloudflare, and Vercel needs a new deploy for it. In between, the demo does not 
 | Vercel: 4 hours of a busy processor a month | It counts while the API works, not while it waits for the database. Checking a password is the most expensive thing it does |
 | Vercel: 360 GB-hours of memory a month | 180 hours of one instance with 2 GB. It stops after 5 minutes without requests |
 | Vercel: 1,000,000 calls and 10 GB from the API a month | Reports are a few kilobytes each |
-| Vercel: 4.5 MB per request | Smaller than the 10 MB an import may have elsewhere. The demo account cannot import anyway |
+| Vercel: 4.5 MB per request | An import takes files up to 4 MB, on every server, so that the API can say what is wrong with a larger one |
 | Cloudflare: 100,000 requests a day to the Worker | Requests for the API and for pages other than the first. Files do not count. Someone with a script can use them up, and the demo is back the next day |
 
 Vercel starts more instances when many requests come at once. The limits per minute are counted
@@ -282,7 +282,7 @@ for more than `/healthz`, it keeps the database awake too.
 | Vercel says the deploy is fine, but no request is answered | `PORT` and `HTTP_ADDR` name different ports, or the API stopped at the start. The log says which |
 | Vercel builds something else or finds nothing to build | Root Directory is not `api`, or Framework Preset is not **Container** |
 | The first command of step 6 shows a page to sign in to Vercel | It is the address of a single deployment, or Deployment Protection covers production too |
-| Importing a large file ends with "Server baru dibangunkan" | The file is over 4.5 MB. Vercel refuses it before the API sees it, and the Worker takes that for an API that is still starting. Split the file |
+| A script that sends a file over 4.5 MB gets a 502 instead of `too_large` | Vercel refuses it before the API sees it, and the Worker takes that for an API that is still starting. The web app does not send such a file |
 | `the database is at migration ...` | `make deployed-migrate` was not run |
 | Every request on the web address is a 403 with "The API only answers through its web address" | `PROXY_SECRET` differs between Vercel and Cloudflare |
 | 500 with "API_ORIGIN and PROXY_SECRET are not set" | Step 5 is missing |
