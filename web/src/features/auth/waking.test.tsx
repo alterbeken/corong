@@ -116,11 +116,37 @@ describe('a server that is still waking up', () => {
   it('is explained on every other page', async () => {
     fake.signedInBefore()
     sleepAt(refreshUrl)
-    renderApp('/')
+    renderApp('/corong')
     expect(await screen.findByText(t('waking'))).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: t('signIn.title') })).not.toBeInTheDocument()
     awake()
 
     await screen.findByText(owner.organization.name)
+  })
+
+  it('shows the sign-in page to whoever opens the first address', async () => {
+    sleepAt(refreshUrl)
+    renderApp('/')
+    await heading(t('signIn.title'))
+    expect(await screen.findByText(t('waking'))).toBeInTheDocument()
+    awake()
+
+    await waitFor(() => {
+      expect(screen.queryByText(t('waking'))).not.toBeInTheDocument()
+    })
+    fillAndSubmit()
+    await screen.findByText(owner.organization.name)
+  })
+
+  it('brings whoever has a session back to the first address, with its filters', async () => {
+    fake.signedInBefore()
+    sleepAt(refreshUrl)
+    const { address } = renderApp('/?from=2026-11-01&to=2026-11-10')
+    await heading(t('signIn.title'))
+    awake()
+
+    await screen.findByText(owner.organization.name)
+    expect(address()).toBe('/?from=2026-11-01&to=2026-11-10')
   })
 
   it('that never does is reported, and the form still works afterwards', async () => {

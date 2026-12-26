@@ -376,6 +376,14 @@ const shots: Shot[] = [
     pending: '/api/v1/auth/refresh',
     prepare: (page) => page.getByText('Server belum menjawab.').waitFor(),
   },
+  {
+    // Whoever opens the address of the demo itself while the server sleeps.
+    name: 'alamat-awal-menunggu',
+    path: '/',
+    demo: true,
+    pending: '/api/v1/auth/refresh',
+    prepare: (page) => page.getByRole('button', { name: 'Coba demo' }).waitFor(),
+  },
   { name: 'daftar-ditutup', path: '/daftar', demo: true },
   { name: 'daftar', path: '/daftar' },
   {
