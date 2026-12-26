@@ -128,6 +128,16 @@ describe('overview', () => {
     expect(await figure(t('metric.revenue_idr'))).toContain(change)
   })
 
+  it('gives a small change without a color or a word about it', async () => {
+    const previous = { ...overviewBefore, leads: 348 }
+    server.use(answer('overview', { timezone, current: overviewNow, previous }))
+    renderApp('/')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk347\u22120,3% dari 348')
+    const change = screen.getByText('\u22120,3%')
+    expect(change).not.toHaveClass('text-stempel')
+    expect(change).not.toHaveClass('text-lunas')
+  })
+
   it('has no rates for a period without leads', async () => {
     server.use(answer('overview', { timezone, current: emptyOverview, previous: overviewBefore }))
     renderApp('/')
