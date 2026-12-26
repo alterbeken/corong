@@ -38,10 +38,23 @@ export const stepsOf = ({ stages }: Funnel): Step[] =>
 
 export const lostShare = ({ lost, reached }: Step) => (reached === 0 ? 0 : lost / reached)
 
-// The step that loses the largest share of the leads that got there, because by number
-// the first ones would nearly always win. Only lost leads count: the others can still
-// get further. Undefined if nobody was lost.
-export function largestLeak(steps: Step[]): Step | undefined {
-  const highest = Math.max(0, ...steps.map(lostShare))
-  return highest === 0 ? undefined : steps.find((step) => lostShare(step) === highest)
+export interface Leaks {
+  // The step that loses the largest share of the leads that got there.
+  share: Step
+  // The one that loses the most, if that is another one.
+  most?: Step
+}
+
+// Where most leads are lost. Only lost ones count: the others can still get further.
+// Undefined if nobody was lost.
+export function largestLeaks(steps: Step[]): Leaks | undefined {
+  const most = Math.max(0, ...steps.map(({ lost }) => lost))
+  if (most === 0) return undefined
+  const highest = Math.max(...steps.map(lostShare))
+  const shares = steps.filter((step) => lostShare(step) === highest)
+  // With a tie, one step that is both says it in one sentence.
+  const both = shares.find(({ lost }) => lost === most)
+  if (both !== undefined) return { share: both }
+  const [share] = shares
+  return share && { share, most: steps.find(({ lost }) => lost === most) }
 }

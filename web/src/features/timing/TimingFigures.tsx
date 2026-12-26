@@ -10,7 +10,15 @@ import {
 import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
 import type { Comparable } from '../reports/metrics'
-import { busiestDays, busiestHours, fewestLeads, type Arrivals, type Busiest } from './arrivals'
+import {
+  busiestDays,
+  busiestHours,
+  fewestLeads,
+  fullestParts,
+  type Arrivals,
+  type Busiest,
+} from './arrivals'
+import { partHours } from './partHours'
 
 interface BusiestTileProps<Item> {
   label: string
@@ -39,6 +47,7 @@ interface TimingFiguresProps {
 }
 
 export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
+  const part = fullestParts(now)
   return (
     <KpiStrip>
       <KpiTile label={t('metric.leads')} value={formatNumber(now.total)}>
@@ -57,6 +66,18 @@ export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
         before={before && busiestDays(before)}
         name={(weekday) => formatWeekday(weekday, 'long')}
         note={(leads) => t('timing.average', { count: formatAverage(leads) })}
+      />
+      <BusiestTile
+        label={t('timing.fullestPart')}
+        now={part}
+        before={before && fullestParts(before)}
+        name={({ name }) => t(`timing.part.${name}`)}
+        note={(leads) =>
+          t('timing.partShare', {
+            hours: formatList((part?.items ?? []).map(partHours)),
+            share: formatPercent(leads / now.total),
+          })
+        }
       />
       <BusiestTile
         label={t('timing.busiestHour')}

@@ -1,5 +1,6 @@
 import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { mostlyOpen } from '../insights/rules'
 import type { ResponseTime } from '../reports/queries'
 
 export type WaitBucket = ResponseTime['buckets'][number]
@@ -27,6 +28,8 @@ export interface WaitGroup {
   won: number
   winRate: number | null
   contacted: boolean
+  // Its win rate can still go up a lot.
+  mostlyOpen: boolean
 }
 
 const shareOf = (part: number, whole: number) => (whole === 0 ? null : part / whole)
@@ -42,6 +45,7 @@ export function waitGroups({ leads, not_contacted, buckets }: ResponseTime): Wai
       won: bucket.won,
       winRate: bucket.win_rate,
       contacted: true,
+      mostlyOpen: mostlyOpen(bucket),
     })),
     {
       key: 'none',
@@ -51,6 +55,7 @@ export function waitGroups({ leads, not_contacted, buckets }: ResponseTime): Wai
       won: 0,
       winRate: null,
       contacted: false,
+      mostlyOpen: false,
     },
   ]
 }

@@ -569,7 +569,6 @@ const id = {
   'metric.contacted_rate': 'Dihubungi',
   'metric.qualified_rate': 'Memenuhi syarat',
   'metric.win_rate': 'Menang dari semua prospek',
-  'metric.closed_win_rate': 'Menang dari yang selesai',
   'metric.revenue_idr': 'Nilai menang',
   'metric.median_seconds_to_contact': 'Median kontak pertama',
   'kpi.of': '{part} dari {whole}',
@@ -637,6 +636,19 @@ const id = {
     'dari {reached} yang memenuhi syarat, {lost} gugur sebelum dapat penawaran ({share}).',
   'funnel.leak.proposal':
     'dari {reached} yang dapat penawaran, {lost} gugur sebelum menang ({share}).',
+  'funnel.most.new': 'Paling banyak gugur sebelum dihubungi:',
+  'funnel.most.contacted': 'Paling banyak gugur sebelum memenuhi syarat:',
+  'funnel.most.qualified': 'Paling banyak gugur sebelum dapat penawaran:',
+  'funnel.most.proposal': 'Paling banyak gugur sebelum menang:',
+  'funnel.mostLost': '{lost} prospek.',
+  'funnel.share.new':
+    'Persentase terbesar ada di tahap Baru: {lost} dari {reached} yang masuk gugur ({share}).',
+  'funnel.share.contacted':
+    'Persentase terbesar ada di tahap Dihubungi: {lost} dari {reached} yang dihubungi gugur ({share}).',
+  'funnel.share.qualified':
+    'Persentase terbesar ada di tahap Memenuhi syarat: {lost} dari {reached} yang memenuhi syarat gugur ({share}).',
+  'funnel.share.proposal':
+    'Persentase terbesar ada di tahap Penawaran: {lost} dari {reached} yang dapat penawaran gugur ({share}).',
   'funnel.early':
     'Angka periode sebelumnya tidak ditampilkan. Periode ini belum lewat 30 hari, jadi masih banyak prospek yang bisa maju dan belum bisa dibandingkan.',
   'speed.title': 'Kecepatan respons',
@@ -652,6 +664,9 @@ const id = {
   'speed.leadsBefore': 'Prospek, periode sebelumnya',
   'speed.winRateBefore': 'Persentase menang, periode sebelumnya',
   'speed.notContacted': 'Belum dihubungi',
+  'speed.withLost': 'termasuk yang tidak jadi tanpa dihubungi',
+  'speed.early':
+    'Persentase menang periode sebelumnya tidak ditampilkan, karena belum bisa dibandingkan.',
   'speed.shareOfLeads': '{share} dari semua prospek',
   'speed.p90': '90% kontak pertama dalam',
   'speed.minutes': 'menit',
@@ -663,9 +678,19 @@ const id = {
     'Persentase menang dihitung dari prospek di kelompok yang sama, dan yang masih berjalan dihitung belum menang. Kalau yang cepat dihubungi lebih sering menang, belum tentu karena cepatnya. Yang belum dihubungi termasuk yang tidak jadi tanpa pernah dihubungi.',
   'timing.title': 'Waktu masuk',
   'timing.about': 'Kapan prospek biasanya masuk, per hari dan jam.',
-  'timing.caption': 'Hari dan jam prospek masuk',
+  'timing.caption': 'Kapan prospek masuk',
   'timing.tableCaption': 'Prospek masuk per hari dan jam',
   'timing.loading': 'Memuat hari dan jam…',
+  'timing.part': 'Bagian hari',
+  'timing.partCaption': 'Prospek masuk per hari dan bagian hari',
+  'timing.part.morning': 'Pagi',
+  'timing.part.noon': 'Siang',
+  'timing.part.afternoon': 'Sore',
+  'timing.part.night': 'Malam',
+  'timing.fullestPart': 'Paling banyak masuk',
+  'timing.partShare': '{hours}, {share} dari semua prospek',
+  'timing.partNote':
+    'Bagian harinya tidak sama panjang, jadi yang angkanya paling besar belum tentu paling ramai per jam. Angka per jam ada di tabel.',
   'timing.key': 'Prospek per kotak',
   'timing.hour': 'Jam',
   'timing.all': 'Semua',
@@ -692,7 +717,9 @@ const id = {
   'cohorts.leads': '{count} prospek',
   'cohorts.wonWithin': 'Menang dalam {days} hari',
   'cohorts.ready': 'mulai {day}',
-  'cohorts.of': '{won} dari {leads}, {weeks} minggu',
+  'cohorts.won': '{count} menang',
+  'cohorts.basis':
+    'Persentasenya dihitung dari {leads} prospek yang sama, dari {weeks} minggu masuk yang sudah lewat {days} hari.',
   'cohorts.noneOld': 'belum ada prospek dari minggu yang sudah lewat {days} hari',
   'cohorts.note':
     'Harinya dihitung sejak tiap prospek masuk. Minggu yang belum cukup umur dibiarkan kosong sampai tanggal yang tertulis, karena prospeknya masih punya waktu untuk menang. Minggu pertama dan terakhir bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
@@ -707,13 +734,15 @@ const id = {
   'comparison.loadingSources': 'Memuat perbandingan sumber…',
   'comparison.loadingPartners': 'Memuat perbandingan mitra…',
   'comparison.revenue': 'Nilai menang (Rp)',
+  'comparison.ofClosed': 'Dari yang selesai: {rate}',
+  'comparison.contacted': '{contacted} dari {leads} dihubungi',
   'comparison.sort': 'Urutkan',
   'comparison.fromA': '{column}, dari A',
   'comparison.fromZ': '{column}, dari Z',
   'comparison.highest': '{column}, tertinggi dulu',
   'comparison.lowest': '{column}, terendah dulu',
   'comparison.note':
-    'Yang tidak punya prospek di periode ini tidak muncul. Tabel sumber tetap menampilkan semua sumber walaupun satu sudah dipilih, begitu juga tabel mitra.',
+    'Nilai menang dihitung dari prospek yang masuk di periode ini. Yang tidak punya prospek di periode ini tidak muncul. Tabel sumber tetap menampilkan semua sumber walaupun satu sudah dipilih, begitu juga tabel mitra.',
   'role.owner': 'Pemilik',
   'role.admin': 'Admin',
   'role.viewer': 'Hanya lihat',

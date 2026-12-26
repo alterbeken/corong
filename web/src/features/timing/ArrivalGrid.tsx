@@ -1,6 +1,7 @@
-import { formatAverage, formatHour, formatNumber, formatWeekday } from '../../lib/format'
+import { formatAverage, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { hours, levelOf, levels, rangeOf, weekdays, type Arrivals } from './arrivals'
+import { levelOf, levels, parts, rangeOf, weekdays, type Arrivals } from './arrivals'
+import { partHours } from './partHours'
 import { shades } from './shades'
 
 function Key({ highest }: { highest: number }) {
@@ -25,23 +26,27 @@ function Key({ highest }: { highest: number }) {
 
 const cell = 'h-6 rounded-titik px-0.5 text-center'
 
-// A week as in a calendar, days across and hours down, so it fits on a phone. Every
-// cell has its number, the shade only makes the busy ones easy to find.
+// A week as in a calendar, days across and the day down, so it fits on a phone. Every
+// cell has its number, the shade only makes the full ones easy to find. The hours are in
+// the table.
 export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
-  const { at, highest, inHour, onDay, perDay, times, total, uneven } = arrivals
+  const { inPart, onDay, perDay, times, total, uneven } = arrivals
+  const highest = Math.max(
+    ...parts.flatMap((part) => weekdays.map((weekday) => inPart(part, weekday))),
+  )
   return (
     <div className="flex max-w-4xl flex-col gap-3">
       <Key highest={highest} />
       {uneven && <p className="max-w-prose text-label text-redup">{t('timing.uneven')}</p>}
       <table className="w-full table-fixed border-separate border-spacing-0.5 text-label tabular-nums">
-        <caption className="sr-only">{t('timing.tableCaption')}</caption>
+        <caption className="sr-only">{t('timing.partCaption')}</caption>
         <colgroup>
-          <col className="w-15 sm:w-24" />
+          <col className="w-15 sm:w-28" />
         </colgroup>
         <thead>
           <tr className="text-redup">
             <th scope="col" className="text-left font-normal">
-              {t('timing.hour')}
+              {t('timing.part')}
             </th>
             {weekdays.map((weekday) => (
               <th key={weekday} scope="col" className="font-normal">
@@ -55,20 +60,26 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
           </tr>
         </thead>
         <tbody>
-          {hours.map((hour) => (
-            <tr key={hour}>
-              <th scope="row" className="text-left font-normal">
-                {formatHour(hour)}
+          {parts.map((part) => (
+            <tr key={part.name}>
+              <th scope="row" className="h-14 text-left font-normal">
+                <span className="block font-semibold">{t(`timing.part.${part.name}`)}</span>{' '}
+                <span className="text-redup">{partHours(part)}</span>
               </th>
               {weekdays.map((weekday) => {
-                const leads = at(weekday, hour)
+                const leads = inPart(part, weekday)
                 return (
-                  <td key={weekday} className={`${cell} ${shades[levelOf(leads, highest)]}`}>
-                    {times(weekday, hour) === 0 ? '\u2013' : formatNumber(leads)}
+                  <td
+                    key={weekday}
+                    className={`rounded-dalam px-0.5 text-center sm:text-body ${shades[levelOf(leads, highest)]}`}
+                  >
+                    {times(weekday, part.first) === 0 ? '\u2013' : formatNumber(leads)}
                   </td>
                 )
               })}
-              <td className={`${cell} max-sm:hidden`}>{formatNumber(inHour(hour))}</td>
+              <td className="px-0.5 text-center max-sm:hidden sm:text-body">
+                {formatNumber(inPart(part))}
+              </td>
             </tr>
           ))}
         </tbody>
