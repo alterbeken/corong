@@ -7,14 +7,21 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const [origin = 'http://localhost:5173', password = 'kopi tubruk pagi'] = process.argv.slice(2)
-const year = 'from=2025-12-26&to=2026-12-25'
+// They end more than 30 days before the data does, so most leads have an outcome and every
+// change is judged. The half year before is in the data too.
+const quarter = 'from=2026-08-28&to=2026-11-25'
+const halfYear = 'from=2026-05-30&to=2026-11-25'
 
 // Without a heading it is the whole window, otherwise only the part below it.
 const pictures = [
-  { name: 'overview', path: '/?from=2026-11-26&to=2026-12-25' },
-  { name: 'sources', path: `/perbandingan?${year}`, heading: 'Sumber' },
-  { name: 'partners', path: `/perbandingan?${year}`, heading: 'Mitra' },
-  { name: 'speed', path: `/kecepatan?${year}`, heading: 'Berapa lama prospek menunggu dihubungi' },
+  { name: 'overview', path: `/?${quarter}` },
+  { name: 'sources', path: `/perbandingan?${halfYear}`, heading: 'Sumber' },
+  { name: 'partners', path: `/perbandingan?${halfYear}`, heading: 'Mitra' },
+  {
+    name: 'speed',
+    path: `/kecepatan?${halfYear}`,
+    heading: 'Berapa lama prospek menunggu dihubungi',
+  },
   {
     name: 'campaign',
     path: '/perbandingan?from=2026-08-17&to=2026-09-09',
