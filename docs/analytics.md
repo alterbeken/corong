@@ -133,7 +133,13 @@ days ago, because a young week would look worse than it is.
   the win rate, the qualified rate and the revenue are therefore nearly always lower,
   also when nothing got worse. Until 30 days after the last day of the period, percentages
   and the revenue are therefore not compared at all. The pages say "belum bisa dibandingkan"
-  and leave out the number before, also in the chart and in tables.
+  and leave out the number before, also in the chart and in tables. The buttons for 7, 30 and
+  90 days and 12 months all end today, so a comparison needs dates that were picked.
+- Where sales take longer than that, 30 days are not enough. While more than half of the leads
+  of the period are still open, the overview does not compare its percentages and revenue
+  either, and the comparison page decides this for each row.
+- In a young period the chart of a rate or of the revenue nearly always falls at the right end,
+  because the newest leads had no time to be won. The note below it says so.
 - While today is in the period, the change in the number of leads has no color and is not
   called better or worse, because the day is not over.
 - A shorter time to contact is not called better if the share of contacted leads, as it is
@@ -145,7 +151,10 @@ days ago, because a young week would look worse than it is.
   beside it. A group can be small: one won lead out of two is 50%, so the number of leads
   is always there. Leads nobody contacted are a group of their own below the others.
   They have no win rate, because a won lead counts as contacted. Leads that were lost without a
-  contact are among them. In a young period the win rates of the period before are left out.
+  contact are among them. The overview says how many of them those are, because nobody has to
+  call them any more. In a young period the win rates of the period before are left out.
+- The card of sources on the overview puts sources with fewer than 50 leads last, without a
+  percentage or a bar. One lead that was won would be 100% and first.
 - A source, partner or waiting time of which more than half of the leads are still open says so
   next to its win rate.
 - The comparison page has a table of sources and one of partners. A click on a row
@@ -162,7 +171,8 @@ days ago, because a young week would look worse than it is.
   counts today only for the hours that have begun: the average of a weekday is the sum of
   the averages of its hours. The hour that is going on counts as a whole one. While an hour
   of a weekday has not been in the period at all, that weekday has no average. The busiest
-  hour goes by the count. Below 30 leads no day, part or hour is called the busiest.
+  hour goes by the count. Below 30 leads no day, part or hour is called the busiest, and when more than
+  three share the first place they are not listed.
 - The cohort page leaves a share empty while the week is too young, and writes the day it
   will be there. A dash means that no leads came in that week. The three figures at the
   top are about the same leads: those of all weeks that are old enough for 30 days. If there are
@@ -184,7 +194,9 @@ days ago, because a young week would look worse than it is.
 - "Kebocoran terbesar" counts only the lost: the step that loses the largest share of the
   leads that got there. By number the first steps would win nearly every time. When another
   step loses more by number, the sentence names both. If two
-  steps lose the same share, it is the earlier one. Without a lost lead there is no such sentence.
+  steps lose the same share, it is the earlier one. Only steps
+  that at least 50 leads got to have a percentage in it. If there is none, it only says before
+  which stage the most leads were lost. Without a lost lead there is no such sentence.
 - "Nilai menang" is not the revenue of the period, and says so: "dari prospek yang masuk di
   periode ini".
 
