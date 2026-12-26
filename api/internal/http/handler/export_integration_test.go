@@ -66,8 +66,8 @@ func TestPostgresExportHasTheLeadsOfTheList(t *testing.T) {
 
 	rec := a.get(exportPath+"?partner_id="+partner, s.access)
 	assert.Equal(t, [][]string{
-		{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "stage", "first_contacted_at", "closed_at"},
-		{"WEB-2", "2026-02-02 00:00:00", "Bambang", "", "Website", "Darma", "1275000", "won", "2026-02-02 00:30:00", "2026-02-03 09:00:00"},
+		{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "contacted_at", "qualified_at", "proposal_at", "won_at", "lost_at", "stage"},
+		{"WEB-2", "2026-02-02 00:00:00", "Bambang", "", "Website", "Darma", "1275000", "2026-02-02 00:30:00", "", "", "2026-02-03 09:00:00", "", "won"},
 	}, csvRows(t, rec), "times are those of Jakarta")
 	assert.Equal(t, "text/csv", rec.Header().Get("Content-Type"))
 	assert.Equal(t, `attachment; filename="prospek.csv"`, rec.Header().Get("Content-Disposition"))
@@ -158,7 +158,7 @@ func TestPostgresExportLimits(t *testing.T) {
 	assert.Equal(t, []string{"rows too_many_rows"}, a.fieldCodes(a.get(exportPath, s.access)))
 	assert.Len(t, csvRows(t, a.get(exportPath+"?q=prospek+1", s.access)), 2)
 	a.must(http.StatusCreated, a.post(leadsPath+"/"+a.texts("SELECT id::text FROM leads WHERE contact_name = 'Prospek 0'")[0]+"/events",
-		s.access, map[string]any{"stage": "won"}))
+		s.access, map[string]any{"stage": "won", "value_idr": nil}))
 	assert.Len(t, csvRows(t, a.get(exportPath+"?stage=new", s.access)), 3, "exactly as many as allowed")
 	a.mustBeLimited(a.get(exportPath+"?stage=new", s.access), "20")
 	a.must(http.StatusOK, a.get(leadsPath, s.access))

@@ -92,6 +92,7 @@ func (h Leads) CreateLead(ctx context.Context, req oapi.CreateLeadRequestObject)
 		SourceID:    domain.SourceID(req.Body.SourceId),
 		PartnerID:   (*domain.PartnerID)(req.Body.PartnerId),
 		ValueIDR:    req.Body.ValueIdr,
+		CreatedAt:   valueOr(req.Body.CreatedAt, ""),
 	})
 	if err != nil {
 		return nil, err
@@ -108,11 +109,37 @@ func (h Leads) GetLead(ctx context.Context, req oapi.GetLeadRequestObject) (oapi
 }
 
 func (h Leads) MoveLead(ctx context.Context, req oapi.MoveLeadRequestObject) (oapi.MoveLeadResponseObject, error) {
-	detail, err := h.leads.Move(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), domain.Stage(req.Body.Stage), req.Body.ValueIdr)
+	detail, err := h.leads.Move(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), service.LeadMove{
+		To: domain.Stage(req.Body.Stage), ValueIDR: req.Body.ValueIdr,
+		OccurredAt: valueOr(req.Body.OccurredAt, ""), WasContacted: req.Body.WasContacted,
+	})
 	if err != nil {
 		return nil, err
 	}
 	return oapi.MoveLead201JSONResponse(leadDetailBody(detail)), nil
+}
+
+func (h Leads) UndoMove(ctx context.Context, req oapi.UndoMoveRequestObject) (oapi.UndoMoveResponseObject, error) {
+	detail, err := h.leads.Undo(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), req.EventId)
+	if err != nil {
+		return nil, err
+	}
+	return oapi.UndoMove200JSONResponse(leadDetailBody(detail)), nil
+}
+
+func (h Leads) UpdateLead(ctx context.Context, req oapi.UpdateLeadRequestObject) (oapi.UpdateLeadResponseObject, error) {
+	detail, err := h.leads.Update(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), service.LeadChange{
+		ContactName: req.Body.ContactName,
+		Phone:       req.Body.ContactPhone,
+		SourceID:    (*domain.SourceID)(req.Body.SourceId),
+		PartnerID:   domain.Patch[domain.PartnerID]{Set: req.Body.PartnerId.Set, Value: (*domain.PartnerID)(req.Body.PartnerId.Value)},
+		ValueIDR:    req.Body.ValueIdr,
+		CreatedAt:   valueOr(req.Body.CreatedAt, ""),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return oapi.UpdateLead200JSONResponse(leadDetailBody(detail)), nil
 }
 
 func (h Leads) DeleteLead(ctx context.Context, req oapi.DeleteLeadRequestObject) (oapi.DeleteLeadResponseObject, error) {

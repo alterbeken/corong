@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/alterbeken/corong/api/internal/domain"
@@ -21,6 +22,9 @@ const (
 	// More than any real file has. The CSV reader keeps a whole row in memory,
 	// and every separator costs it many times its own size.
 	maxSeparators = 1000
+	// How many unknown columns are named, and how much of each name.
+	maxIgnored     = 20
+	maxIgnoredName = 60
 )
 
 // Columns of the CSV file, in the order of the template. The stage of a lead is
@@ -37,57 +41,127 @@ type Row struct {
 	Number int
 	Draft  domain.LeadDraft
 	Errors []domain.FieldError
+	// Dates without a time of day, by column. They are read as midnight.
+	NoClock map[string]bool
+}
+
+// File is what a CSV file has to say.
+type File struct {
+	Rows []Row
+	// Ignored has the names of columns that were not read, as the file writes them.
+	Ignored []string
 }
 
 // ParseCSV reads the whole file. It returns an error only if the file as a whole
 // cannot be used, for example because it has more than maxRows rows. What is
 // wrong with single rows is in their Errors.
-func ParseCSV(content []byte, loc *time.Location, maxRows int) ([]Row, error) {
+func ParseCSV(content []byte, loc *time.Location, maxRows int) (File, error) {
 	content = bytes.TrimPrefix(content, []byte("\ufeff"))
 	if len(bytes.TrimSpace(content)) == 0 {
-		return nil, domain.Invalid("file", "empty_file", "is empty")
+		return File{}, domain.Invalid("file", "empty_file", "is empty")
 	}
 	if !utf8.Valid(content) {
-		return nil, domain.Invalid("file", "not_utf8", "must be saved as UTF-8 text")
+		return File{}, domain.Invalid("file", "not_utf8", "must be saved as UTF-8 text")
 	}
 
 	comma := separator(content)
 	if tooWide(content, comma) {
-		return nil, domain.Invalid("file", "invalid_csv", "has a row with too many columns")
+		return File{}, domain.Invalid("file", "invalid_csv", "has a row with too many columns")
 	}
 	r := csv.NewReader(bytes.NewReader(content))
 	r.Comma = rune(comma)
 	r.FieldsPerRecord = -1
 	header, err := r.Read()
 	if err != nil {
-		return nil, unreadable(err)
+		return File{}, unreadable(err)
 	}
 	index, err := columnIndex(header)
 	if err != nil {
-		return nil, err
+		return File{}, err
 	}
 
 	var rows []Row
+	stage, stageDiffers := slices.IndexFunc(header, isStage), false
 	for number := 2; ; number++ {
 		record, err := r.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
 		if err != nil {
-			return nil, unreadable(err)
+			return File{}, unreadable(err)
 		}
 		if !slices.ContainsFunc(record, func(cell string) bool { return strings.TrimSpace(cell) != "" }) {
 			continue
 		}
 		if len(rows) == maxRows {
-			return nil, domain.Invalid("file", "too_many_rows", fmt.Sprintf("must have at most %d rows", maxRows))
+			return File{}, domain.Invalid("file", "too_many_rows", fmt.Sprintf("must have at most %d rows", maxRows))
 		}
-		rows = append(rows, parseRow(number, record, index, loc))
+		row := parseRow(number, record, index, loc)
+		if stage >= 0 && stage < len(record) {
+			said := strings.TrimSpace(record[stage])
+			stageDiffers = stageDiffers || (said != "" && !strings.EqualFold(said, string(row.stage())))
+		}
+		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
-		return nil, domain.Invalid("file", "no_rows", "has no rows below the header")
+		return File{}, domain.Invalid("file", "no_rows", "has no rows below the header")
 	}
-	return rows, nil
+	return File{Rows: rows, Ignored: ignored(header, stageDiffers)}, nil
+}
+
+// isStage finds the column of an exported file that repeats what the times say.
+func isStage(name string) bool { return strings.EqualFold(columnName(name), "stage") }
+
+// stage is where the times leave the lead.
+func (r Row) stage() domain.Stage {
+	if len(r.Draft.Later) == 0 {
+		return domain.StageNew
+	}
+	return r.Draft.Later[len(r.Draft.Later)-1].Stage
+}
+
+// ignored lists the columns an import does not read. One called stage is only
+// worth a word if the times say something else.
+func ignored(header []string, stageDiffers bool) []string {
+	names := []string{}
+	for _, name := range header {
+		// Shortened first, because a header can be as long as the file.
+		name = columnName(shorten(strings.TrimSpace(name), maxIgnoredName))
+		if name == "" || slices.Contains(Columns, strings.ToLower(name)) || (isStage(name) && !stageDiffers) {
+			continue
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+		if len(names) == maxIgnored {
+			break
+		}
+	}
+	return names
+}
+
+func columnName(cell string) string { return strings.TrimSpace(strings.Map(visible, cell)) }
+
+// visible takes out line breaks and what could change how the text around it looks.
+func visible(r rune) rune {
+	switch {
+	case unicode.IsControl(r):
+		return ' '
+	case unicode.Is(unicode.Cf, r):
+		return -1
+	}
+	return r
+}
+
+func shorten(text string, most int) string {
+	count := 0
+	for i := range text {
+		if count == most {
+			return text[:i] + "…"
+		}
+		count++
+	}
+	return text
 }
 
 // tooWide counts separators per row, not per line: a quoted cell can contain line
@@ -134,7 +208,7 @@ func columnIndex(header []string) (map[string]int, error) {
 	var wrong []domain.FieldError
 	reported := map[string]bool{}
 	for i, name := range header {
-		name = strings.ToLower(strings.TrimSpace(name))
+		name = strings.ToLower(columnName(name))
 		if _, twice := index[name]; twice && !reported[name] {
 			reported[name] = true
 			wrong = append(wrong, domain.FieldError{Field: name, Code: "duplicate_column", Message: "appears twice in the header"})
@@ -164,11 +238,17 @@ func parseRow(number int, record []string, index map[string]int, loc *time.Locat
 		return strings.TrimSpace(record[i])
 	}
 	instant := func(name string) time.Time {
-		t, ok := parseTime(cell(name), loc)
+		t, clock, ok := parseTime(cell(name), loc)
 		if !ok {
 			row.Errors = append(row.Errors, domain.FieldError{
 				Field: name, Code: "invalid_time", Message: "must look like 2026-12-23 14:05 or 23/12/2026 14:05",
 			})
+		}
+		if ok && !clock {
+			if row.NoClock == nil {
+				row.NoClock = map[string]bool{}
+			}
+			row.NoClock[name] = true
 		}
 		return t
 	}
@@ -208,16 +288,17 @@ var timeLayouts = []string{
 	"2/1/2006 15:04", "2/1/2006 15:04:05", "2/1/2006 15.04", "2/1/2006",
 }
 
-func parseTime(text string, loc *time.Location) (time.Time, bool) {
+// parseTime also says whether the text has a time of day.
+func parseTime(text string, loc *time.Location) (t time.Time, clock, ok bool) {
 	if t, err := time.Parse(time.RFC3339, text); err == nil {
-		return t.UTC(), true
+		return t.UTC(), true, true
 	}
 	for _, layout := range timeLayouts {
 		if t, err := time.ParseInLocation(layout, text, loc); err == nil {
-			return t.UTC(), true
+			return t.UTC(), strings.Contains(layout, "15"), true
 		}
 	}
-	return time.Time{}, false
+	return time.Time{}, false, false
 }
 
 // Either plain digits or thousands in groups of three. "1.275,50" and "1.5" do

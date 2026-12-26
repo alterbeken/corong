@@ -33,6 +33,14 @@ func (s *Store) InTx(ctx context.Context, fn func(q *queries.Queries) error) err
 	})
 }
 
+// InSnapshot is InTx for several reads that have to agree: none of them sees what
+// others commit in between.
+func (s *Store) InSnapshot(ctx context.Context, fn func(q *queries.Queries) error) error {
+	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) error {
+		return fn(s.WithTx(tx))
+	})
+}
+
 // Timezones returns the names Postgres can use in AT TIME ZONE. Three entries
 // are left out because they are not places: two depend on how the server is set
 // up, and Factory stands for "not configured". The view reads files on every
