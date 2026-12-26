@@ -39,7 +39,7 @@ openssl rand -base64 32
 | --- | --- | --- |
 | `DATA_SECRET` | Hashes phone numbers and signs for API keys. It can never change | Vercel and `deploy.local` |
 | `PROXY_SECRET` | Proves to the API that a request came through Cloudflare | Vercel and Cloudflare, the same value |
-| `JWT_SECRET` | Signs the sessions. A new one signs everyone out | Vercel |
+| `JWT_SECRET` | Signs the access tokens, which last 15 minutes. A new one signs nobody out: sessions are rows in the database | Vercel |
 
 Then two passwords:
 

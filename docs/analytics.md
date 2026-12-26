@@ -121,7 +121,8 @@ days ago, because a young week would look worse than it is.
   the organization's timezone, and the page "Menang per minggu masuk" about the last 90. Such
   an address shows other days tomorrow. Whatever period somebody picks is written into the
   address, also if it is the usual one, and always shows the same days. With only `from`
-  a report runs until today.
+  a report runs until today. Dates that make no period of at most 731 days, such as only an end,
+  are not used: the report is about its usual period and says so.
 - The period, source and partner come along through the menu, to other reports and to the list
   of leads, also by way of a page that has none, such as the import.
 - Every number is compared with as many days right before the period. Counts and
@@ -182,8 +183,8 @@ days ago, because a young week would look worse than it is.
   a stage.
 - "Kebocoran terbesar" counts only the lost: the step that loses the largest share of the
   leads that got there. By number the first steps would win nearly every time. When another
-  step loses more by number, the sentence names both. Without a lost lead there is no such
-  sentence.
+  step loses more by number, the sentence names both. If two
+  steps lose the same share, it is the earlier one. Without a lost lead there is no such sentence.
 - "Nilai menang" is not the revenue of the period, and says so: "dari prospek yang masuk di
   periode ini".
 
