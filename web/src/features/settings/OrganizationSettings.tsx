@@ -14,9 +14,9 @@ import { unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
+import { indonesianZones, timezoneName } from '../../lib/timezones'
 import { zodResolver } from '../../lib/zodResolver'
 import { SettingsPage } from './SettingsPage'
-import { indonesianZones, timezoneName } from './timezones'
 
 const schema = z.object({
   name: z

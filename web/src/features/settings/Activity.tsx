@@ -19,7 +19,7 @@ const columns = (timeZone: string): Column<AuditEntry>[] => [
   {
     header: t('activity.what'),
     long: true,
-    cell: (entry) => <span className="wrap-anywhere">{describeEntry(entry)}</span>,
+    cell: (entry) => <span className="wrap-anywhere">{describeEntry(entry, timeZone)}</span>,
   },
   {
     header: t('activity.who'),

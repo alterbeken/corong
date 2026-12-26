@@ -41,8 +41,9 @@ export function csv(): string {
   ].join('\n')
 }
 
-// A new organization with twelve leads. Gives the email address of its owner.
-export async function addOrganization(request: APIRequestContext): Promise<string> {
+// A new organization with twelve leads, or with none. Gives the email address of its
+// owner.
+export async function addOrganization(request: APIRequestContext, leads = true): Promise<string> {
   const email = `sari-${randomUUID()}@bengkelsari.example`
   const registered = await request.post('/api/v1/auth/register', {
     headers: { 'X-Corong-Client': 'web' },
@@ -64,6 +65,7 @@ export async function addOrganization(request: APIRequestContext): Promise<strin
     const added = await request.post('/api/v1/sources', { headers, data: { name, kind } })
     expect(added.status(), await added.text()).toBe(201)
   }
+  if (!leads) return email
   const imported = await request.post('/api/v1/imports?dry_run=false', {
     headers,
     multipart: { file: { name: 'prospek.csv', mimeType: 'text/csv', buffer: Buffer.from(csv()) } },

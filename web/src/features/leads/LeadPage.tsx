@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
 import { useParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
@@ -13,9 +14,11 @@ import { formatDateTime, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { DeleteLead } from './DeleteLead'
+import { EditLead } from './EditLead'
 import { firstContact } from './firstContact'
 import { MoveLead } from './MoveLead'
 import { leadQuery, type LeadDetail } from './queries'
+import { UndoMove } from './UndoMove'
 
 type Event = LeadDetail['events'][number]
 
@@ -64,6 +67,8 @@ export function LeadPage({ api }: { api: Api }) {
   const detail = gone ? undefined : query.data
   const title = detail?.lead.contact_name ?? t(gone ? 'lead.notFound' : 'lead.title')
   usePageTitle(title)
+  const known = detail && <FactList facts={facts(detail, organization.timezone)} />
+  const history = useRef<HTMLHeadingElement>(null)
 
   return (
     <>
@@ -80,14 +85,22 @@ export function LeadPage({ api }: { api: Api }) {
       {detail !== undefined && (
         <div className="grid items-start gap-x-12 gap-y-8 xl:grid-cols-2">
           <div className="flex flex-col gap-8">
-            <section className="flex flex-col gap-3">
-              <h2 className="text-title font-semibold">{t('lead.facts')}</h2>
-              <FactList facts={facts(detail, organization.timezone)} />
-            </section>
-            {canEdit && <MoveLead api={api} lead={detail.lead} />}
+            {canEdit ? (
+              <EditLead api={api} lead={detail.lead}>
+                {known}
+              </EditLead>
+            ) : (
+              <section className="flex flex-col gap-3">
+                <h2 className="text-title font-semibold">{t('lead.facts')}</h2>
+                {known}
+              </section>
+            )}
+            {canEdit && <MoveLead api={api} detail={detail} />}
           </div>
           <section className="flex flex-col gap-3">
-            <h2 className="text-title font-semibold">{t('lead.history')}</h2>
+            <h2 ref={history} tabIndex={-1} className="text-title font-semibold">
+              {t('lead.history')}
+            </h2>
             <Timeline
               label={t('lead.history')}
               entries={detail.events.map((event) => ({
@@ -100,6 +113,9 @@ export function LeadPage({ api }: { api: Api }) {
                 note: eventNote(event),
               }))}
             />
+            {canEdit && (
+              <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
+            )}
           </section>
           {canEdit && <DeleteLead api={api} lead={detail.lead} />}
         </div>

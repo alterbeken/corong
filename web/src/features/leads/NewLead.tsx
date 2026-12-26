@@ -5,6 +5,7 @@ import * as z from 'zod'
 
 import { useCanEdit, useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { DateTimeField } from '../../components/DateTimeField'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
 import { QueryFallback } from '../../components/QueryFallback'
@@ -16,6 +17,7 @@ import { unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
+import { timezoneName } from '../../lib/timezones'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { zodResolver } from '../../lib/zodResolver'
 import { partnersQuery, sourcesQuery, type Partner, type Source } from '../reference/queries'
@@ -32,11 +34,19 @@ const schema = z.object({
   source_id: z.string().min(1, { error: () => t('field.pickOne') }),
   partner_id: z.string(),
   value_idr: amountField,
+  created_at: z.string(),
 })
 
 type Values = z.infer<typeof schema>
 
-const fields = ['contact_name', 'contact_phone', 'source_id', 'partner_id', 'value_idr'] as const
+const fields = [
+  'contact_name',
+  'contact_phone',
+  'source_id',
+  'partner_id',
+  'value_idr',
+  'created_at',
+] as const
 
 interface FormProps {
   api: Api
@@ -57,6 +67,7 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
       source_id: '',
       partner_id: '',
       value_idr: '',
+      created_at: '',
     },
   })
   const { errors, isSubmitting } = formState
@@ -72,6 +83,7 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
             source_id: values.source_id,
             partner_id: values.partner_id || undefined,
             value_idr: parseAmount(values.value_idr),
+            created_at: values.created_at || undefined,
           },
         }),
       )
@@ -133,6 +145,13 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
           hint={t('newLead.valueHint')}
           error={errors.value_idr?.message}
           {...register('value_idr')}
+        />
+        <DateTimeField
+          label={t('newLead.created')}
+          hint={t('newLead.createdHint', { zone: timezoneName(organization.timezone) })}
+          timeZone={organization.timezone}
+          error={errors.created_at?.message}
+          {...register('created_at')}
         />
       </div>
       <div>
