@@ -37,8 +37,10 @@ describe('where leads are held up', () => {
 describe('the largest leak', () => {
   const leaks = (reached: number[], lost: number[]) => {
     const found = largestLeaks(stepsOf(funnelOf(reached, lost)))
-    return found && [found.share.stage, found.most?.stage]
+    return found && [found.share?.stage, found.most?.stage]
   }
+  const passedOver = (reached: number[], lost: number[]) =>
+    largestLeaks(stepsOf(funnelOf(reached, lost)))?.passedOver
 
   it('is one step when it loses the most and the largest share', () => {
     expect(leaks([347, 268, 151, 102, 64], [12, 71, 23, 19])).toEqual(['contacted', undefined])
@@ -62,24 +64,42 @@ describe('the largest leak', () => {
     expect(leaks([100, 50, 30, 20, 10], [10, 10, 0, 0])).toEqual(['contacted', undefined])
     // 10 of 100 and 5 of 50: the same share, but more.
     expect(leaks([100, 50, 30, 20, 10], [10, 5, 0, 0])).toEqual(['new', undefined])
-    // 4 of 40 twice.
-    expect(leaks([100, 40, 40, 20, 10], [0, 4, 4, 0])).toEqual(['contacted', undefined])
+    // 6 of 60 twice.
+    expect(leaks([100, 60, 60, 20, 10], [0, 6, 6, 0])).toEqual(['contacted', undefined])
   })
 
   it('names the first of those that lose as many', () => {
-    // 20 of 100, 20 of 80, and 15 of 30.
-    expect(leaks([100, 80, 30, 10, 5], [20, 20, 15, 0])).toEqual(['qualified', 'new'])
+    // 20 of 100, 20 of 80, and 15 of 50.
+    expect(leaks([100, 80, 50, 10, 5], [20, 20, 15, 0])).toEqual(['qualified', 'new'])
   })
 
   it('is found when nobody got any further', () => {
-    // A single lead, lost at the start or at the end.
-    expect(leaks([1, 0, 0, 0, 0], [1, 0, 0, 0])).toEqual(['new', undefined])
-    expect(leaks([1, 1, 1, 1, 0], [0, 0, 0, 1])).toEqual(['proposal', undefined])
+    // All 50 are lost at the start or at the end.
+    expect(leaks([50, 0, 0, 0, 0], [50, 0, 0, 0])).toEqual(['new', undefined])
+    expect(leaks([50, 50, 50, 50, 0], [0, 0, 0, 50])).toEqual(['proposal', undefined])
+  })
+
+  it('has no share of fewer than 50 leads, only where most were lost', () => {
+    expect(leaks([1, 0, 0, 0, 0], [1, 0, 0, 0])).toEqual([undefined, 'new'])
+    expect(leaks([49, 40, 30, 20, 10], [2, 0, 1, 0])).toEqual([undefined, 'new'])
+    // Enough came in, but nobody was lost there.
+    expect(leaks([60, 40, 30, 20, 10], [0, 9, 0, 0])).toEqual([undefined, 'contacted'])
+    expect(leaks([50, 40, 30, 20, 10], [2, 0, 1, 0])).toEqual(['new', undefined])
+  })
+
+  it('passes over a larger share of too few leads, and knows that it did', () => {
+    // 5 of 60, and 10 of 20.
+    expect(leaks([60, 50, 30, 20, 5], [5, 0, 0, 10])).toEqual(['new', 'proposal'])
+    expect(passedOver([60, 50, 30, 20, 5], [5, 0, 0, 10])).toBe(true)
+    // 1 of 20 is less than 5 of 60 anyway.
+    expect(passedOver([60, 50, 30, 20, 5], [5, 0, 0, 1])).toBe(false)
+    // Without any share there is nothing it was passed over for.
+    expect(passedOver([20, 10, 10, 10, 10], [5, 0, 0, 0])).toBe(false)
   })
 
   it('is the first of those with the largest share, next to the one that loses the most', () => {
-    // 30 of 100, then 10 of 20 and 5 of 10.
-    expect(leaks([100, 20, 10, 5, 5], [30, 10, 5, 0])).toEqual(['contacted', 'new'])
+    // 90 of 300, then 60 of 120 and 25 of 50.
+    expect(leaks([300, 120, 50, 5, 5], [90, 60, 25, 0])).toEqual(['contacted', 'new'])
   })
 
   it('is nowhere when nobody was lost or nobody came', () => {

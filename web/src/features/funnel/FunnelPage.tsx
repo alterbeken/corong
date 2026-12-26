@@ -11,7 +11,8 @@ import { isYoung, type ReportFilters } from '../reports/filters'
 import { stageLabel, type FunnelStage } from '../reports/funnelSteps'
 import { HeldUp, OpenCount } from '../reports/HeldUp'
 import { NoLeads } from '../reports/NoLeads'
-import { funnelQuery } from '../reports/queries'
+import { youngFunnelNote } from '../reports/notes'
+import { funnelQuery, type Funnel } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 
@@ -60,7 +61,16 @@ export function FunnelPage({ api }: { api: Api }) {
   // What a young period would be compared with stays away from it, see metrics.ts.
   const young = isYoung(filters, today)
   const query = useQuery(funnelQuery(api, filters))
-  const note = young && <p className="max-w-prose text-label text-redup">{t('funnel.early')}</p>
+  const note = ({ stages }: Funnel) =>
+    young && (
+      <p className="max-w-prose text-label text-redup">
+        {youngFunnelNote(
+          filters,
+          today,
+          stages.reduce((sum, { open_here: open }) => sum + open, 0),
+        )}
+      </p>
+    )
 
   return (
     <>
@@ -74,7 +84,7 @@ export function FunnelPage({ api }: { api: Api }) {
         chart={({ current, previous }) => (
           <>
             <HeldUp funnel={current} filters={filters} previous={young ? undefined : previous} />
-            {note}
+            {note(current)}
           </>
         )}
         table={({ current, previous }) => {
@@ -91,7 +101,7 @@ export function FunnelPage({ api }: { api: Api }) {
                 rowKey={({ now }) => now.stage}
                 result={rows.at(-1)}
               />
-              {note}
+              {note(current)}
             </>
           )
         }}

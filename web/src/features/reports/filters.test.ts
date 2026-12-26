@@ -193,6 +193,18 @@ describe('what can be compared', () => {
   })
 })
 
+describe('a period that ended long ago', () => {
+  const old = { from: '2026-09-01', to: '2026-09-30' }
+
+  it('cannot be compared while more than half of its leads are open', () => {
+    const young = (lost: number) =>
+      comparableOf(old, '2026-11-30', { leads: 100, won: 10, lost }).young
+    expect(young(39)).toBe(true)
+    expect(young(40)).toBe(false)
+    expect(comparableOf(old, '2026-11-30').young).toBe(false)
+  })
+})
+
 describe('a young period', () => {
   it('ended at most 30 days ago', () => {
     const until = (to: string) => isYoung({ from: '2026-10-01', to }, today)

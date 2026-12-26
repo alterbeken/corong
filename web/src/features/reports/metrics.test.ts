@@ -31,6 +31,19 @@ describe('what a figure says about the previous period', () => {
     expect(compare('rate', null, 0.228, alwaysComparable)).toBe('uncountable')
     expect(compare('count', 12, 0, alwaysComparable)).toBe('uncountable')
   })
+
+  it('is that both are alike, as a reader sees them', () => {
+    expect(compare('count', 10, 10, alwaysComparable)).toBe('alike')
+    expect(compare('rate', 0.18401, 0.184, alwaysComparable)).toBe('alike')
+    expect(compare('rate', 0, 0, alwaysComparable)).toBe('alike')
+    expect(compare('wait', 3600, 3610, alwaysComparable)).toBe('alike')
+    expect(compare('rupiah', 12_000_000, 12_000_000, alwaysComparable)).toBe('alike')
+    // Written in full these are not the same.
+    expect(compare('count', 100_010, 100_000, alwaysComparable)).toMatchObject({ text: '0,0%' })
+    expect(compare('rupiah', 12_000_100, 12_000_000, alwaysComparable)).toMatchObject({
+      text: '0,0%',
+    })
+  })
 })
 
 describe('difference with the previous period', () => {

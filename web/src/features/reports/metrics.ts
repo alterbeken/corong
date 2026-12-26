@@ -69,7 +69,8 @@ const shownSeconds = (current: number, previous: number) =>
 // What keeps a figure from being compared with the previous period, or from being called
 // better or worse. The same for every page, and explained in docs/analytics.md.
 export interface Comparable {
-  // Many leads are still open, so rates and revenue say little yet.
+  // The period has just ended, or most of its leads are still open. Rates and revenue say
+  // little yet.
   young: boolean
   // Today is in the period, and more leads can come in.
   unfinished: boolean
@@ -121,16 +122,21 @@ export function difference(
 
 // What to say about a figure and the one before: the difference, or why there is none.
 // nothing: there was no figure before. early: too young to compare. uncountable: only the
-// figure before can be given.
+// figure before can be given. alike: a reader sees the same figure twice.
 export function compare(
   kind: Kind,
   value: number | null,
   before: number | null,
   comparable: Comparable,
-): Difference | 'nothing' | 'early' | 'uncountable' {
+): Difference | 'nothing' | 'early' | 'uncountable' | 'alike' {
   if (before === null) return 'nothing'
   if (comparable.young && (kind === 'rate' || kind === 'rupiah')) return 'early'
-  return difference(kind, value, before, comparable) ?? 'uncountable'
+  const change = difference(kind, value, before, comparable)
+  if (change === undefined || value === null) return 'uncountable'
+  // Amounts are written shorter in some places than in others, so those have to be equal.
+  const rounded = kind === 'rate' || kind === 'wait'
+  const alike = rounded ? formats[kind](value) === formats[kind](before) : value === before
+  return alike ? 'alike' : change
 }
 
 const waitUnits = [

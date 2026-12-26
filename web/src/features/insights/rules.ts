@@ -25,9 +25,11 @@ export interface Insight {
   rest: Group
 }
 
+export const openOf = ({ leads, won, lost }: Group) => leads - won - lost
+
 // Open leads count as not won. With more of them than of the others, a win rate says how
 // young the leads are and not how good.
-export const mostlyOpen = ({ leads, won, lost }: Group) => (leads - won - lost) * 2 > leads
+export const mostlyOpen = (group: Group) => openOf(group) * 2 > group.leads
 
 export const winRate = ({ won, leads }: Pick<Group, 'won' | 'leads'>) => won / leads
 

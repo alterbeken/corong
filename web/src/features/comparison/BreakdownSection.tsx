@@ -92,12 +92,17 @@ function FigureCell({
   if (before === undefined && id === 'leads') note = t('kpi.before', { value: formatNumber(0) })
   if (result === 'uncountable') note = t('kpi.before', { value: write(before?.[id] ?? 0) })
   if (result === 'nothing' && value !== null) note = t('kpi.nothingBefore')
+  if (result === 'alike') note = t('kpi.alike')
   // Too early to compare is said once, below the tables.
+  // Below 1280px the lines under a number wrap, or five columns would not fit.
   return (
     <div>
       <div className="flex items-center justify-end gap-3">
         {bar === true && (
-          <span aria-hidden="true" className="block h-2.5 w-14 sm:max-lg:w-8 xl:w-28">
+          <span
+            aria-hidden="true"
+            className="block h-2.5 w-14 sm:max-md:hidden md:max-xl:w-8 xl:w-28"
+          >
             <span
               className="block h-full rounded-titik bg-aksen"
               style={{
@@ -113,7 +118,7 @@ function FigureCell({
       </div>
       {/* Who was never contacted has no time, so a short one can hide them. */}
       {id === 'median_seconds_to_contact' && (
-        <div className="text-label text-redup">
+        <div className="text-label text-redup sm:max-xl:whitespace-normal">
           {t('comparison.contacted', {
             contacted: formatNumber(item.contacted),
             leads: formatNumber(item.leads),
@@ -121,15 +126,17 @@ function FigureCell({
         </div>
       )}
       {change !== undefined && (
-        <div className="text-label">
+        <div className="text-label sm:max-xl:whitespace-normal">
           <Change value={change.text} direction={change.direction} />
         </div>
       )}
-      {change === undefined && note !== undefined && <div className="text-label">{note}</div>}
+      {change === undefined && note !== undefined && (
+        <div className="text-label whitespace-normal">{note}</div>
+      )}
       {id === 'win_rate' && (
         <div className="text-label whitespace-normal text-redup">
           {item.closed_win_rate !== null && (
-            <p className="whitespace-nowrap">
+            <p className="whitespace-nowrap sm:max-xl:whitespace-normal">
               {t('comparison.ofClosed', { rate: formatPercent(item.closed_win_rate) })}
             </p>
           )}
@@ -168,7 +175,6 @@ export function BreakdownSection({
   const { data } = query
   const { items, sort, showSort, sortOf } = useSortedItems(data?.current.items, sortName)
   const titleId = useId()
-  const comparable = comparableOf(filters, today)
   const before = new Map(data?.previous?.items.map((item) => [item.id, item]))
 
   // A click in one table loads the other one again. It keeps its height
@@ -194,7 +200,7 @@ export function BreakdownSection({
         colorOf === undefined || id === null || name === null ? (
           (name ?? nameless)
         ) : (
-          <span className="[text-decoration:inherit] sm:block sm:min-w-29">
+          <span className="[text-decoration:inherit] sm:block sm:min-w-32">
             <SourceName name={name} color={colorOf(id)} />
           </span>
         ),
@@ -211,7 +217,8 @@ export function BreakdownSection({
             item={item}
             before={before.get(item.id)}
             highest={highest}
-            comparable={comparable}
+            // By the row: one source can be mostly open while the others are not.
+            comparable={comparableOf(filters, today, item)}
             color={item.id === null ? undefined : colorOf?.(item.id)}
           />
         ),

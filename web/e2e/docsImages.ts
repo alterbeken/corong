@@ -34,7 +34,7 @@ await mkdir(folder, { recursive: true })
 
 const browser = await chromium.launch()
 try {
-  const page = await browser.newPage({ viewport: { width: 1200, height: 1000 } })
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
   await page.goto(`${origin}/masuk`)
   await page.getByLabel('Email').fill('akuntan@renovasi.example')
   await page.getByLabel('Kata sandi', { exact: true }).fill(password)
@@ -50,7 +50,7 @@ try {
       // Wide enough for the main figures next to the funnel, and just as tall as they are.
       await page.setViewportSize({ width: 1440, height: 1200 })
       await page.screenshot(file)
-      await page.setViewportSize({ width: 1200, height: 1000 })
+      await page.setViewportSize({ width: 1280, height: 1000 })
     } else {
       const title = page.getByRole('heading', { level: 2, name: heading, exact: true })
       await page.locator('section', { has: title }).last().screenshot(file)

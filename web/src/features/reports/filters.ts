@@ -1,4 +1,5 @@
 import { addDays, daysFromTo, isDay } from '../../lib/calendar'
+import { mostlyOpen, type Group } from '../insights/rules'
 import { isId } from '../leads/filters'
 import type { Stage } from '../leads/stages'
 import type { Comparable } from './metrics'
@@ -130,9 +131,10 @@ export const leadsPath = (
 // count, because leads came in until midnight.
 export const isYoung = ({ to }: Period, today: string) => addDays(to, 30) >= today
 
-// What to keep in mind when its figures are compared with the previous period.
-export const comparableOf = (period: Period, today: string): Comparable => ({
-  young: isYoung(period, today),
+// What to keep in mind when its figures are compared with the previous period. An older
+// period can also be about leads that are mostly still open, which is known from its group.
+export const comparableOf = (period: Period, today: string, group?: Group): Comparable => ({
+  young: isYoung(period, today) || (group !== undefined && mostlyOpen(group)),
   unfinished: period.to >= today,
 })
 

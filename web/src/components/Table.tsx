@@ -62,9 +62,10 @@ export function Table<Row>({
   pick,
 }: TableProps<Row>) {
   const cards = narrow === 'cards'
-  // On a tablet many columns need less space in between, and even more smaller text.
-  const gap = columns.length > 4 ? 'sm:px-2 lg:px-3' : 'sm:px-3'
-  const text = columns.length > 6 ? 'sm:max-lg:text-label' : ''
+  // On a tablet many columns need less space in between, and even more smaller text. From
+  // 1024px on the menu is beside the page, so up to 1280px there is no more room than that.
+  const gap = columns.length > 4 ? 'sm:px-2 xl:px-3' : 'sm:px-3'
+  const text = columns.length > 6 ? 'sm:max-xl:text-label' : ''
   // Browsers drop the table semantics of elements that are not displayed as a
   // table, so the cards have to spell them out.
   const role = (name: AriaRole) => (cards ? { role: name } : {})

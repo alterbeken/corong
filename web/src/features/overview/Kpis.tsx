@@ -8,12 +8,14 @@ import type { OverviewReport } from '../reports/queries'
 interface KpisProps {
   report: OverviewReport
   comparable: Comparable
+  // Leads that were lost without a contact. 0 while that is not known.
+  lostUncontacted: number
 }
 
 const orDash = (value: number | null, format: (value: number) => string) =>
   value === null ? '\u2013' : format(value)
 
-export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
+export function Kpis({ report: { current, previous }, comparable, lostUncontacted }: KpisProps) {
   const {
     leads,
     contacted,
@@ -79,9 +81,10 @@ export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
       >
         {leads > 0 && (
           <p className="text-redup">
-            {t('kpi.ofContacted', {
+            {t(lostUncontacted === 0 ? 'kpi.ofContacted' : 'kpi.ofContactedLost', {
               contacted: formatNumber(contacted),
               missing: formatNumber(leads - contacted),
+              lost: formatNumber(lostUncontacted),
             })}
           </p>
         )}

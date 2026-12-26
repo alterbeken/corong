@@ -17,6 +17,7 @@ export function Comparison({ kind, value, before, comparable, onDark = false }: 
   const result = compare(kind, value, before, comparable)
   if (result === 'nothing') return <p className={quiet}>{t('kpi.nothingBefore')}</p>
   if (result === 'early') return <p className={quiet}>{t('kpi.early')}</p>
+  if (result === 'alike') return <p className={quiet}>{t('kpi.alike')}</p>
   const from = before === null ? '' : formats[kind](before)
   if (result === 'uncountable') return <p className={quiet}>{t('kpi.before', { value: from })}</p>
   return (
