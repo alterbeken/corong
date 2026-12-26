@@ -60,6 +60,45 @@ describe('routes', () => {
     expect(address()).toBe('/?sumber=iklan')
   })
 
+  it.each([
+    ['/perbandingan?sort_source=-win_rate', '/asal-prospek?sort_source=-win_rate'],
+    ['/kecepatan?from=2026-07-01&to=2026-09-30', '/respons?from=2026-07-01&to=2026-09-30'],
+    ['/waktu', '/respons'],
+    ['/sumber', '/pengaturan/sumber'],
+    ['/impor', '/prospek/impor'],
+    [
+      '/impor/0197a1c0-0000-7000-8000-0000000000e1',
+      '/prospek/impor/0197a1c0-0000-7000-8000-0000000000e1',
+    ],
+  ])('opens %s at its new address, and does not come back to the old one', async (old, now) => {
+    fake.signedInBefore()
+    const { address, router } = renderApp(old, ['/pengaturan'])
+    await screen.findByRole('navigation', { name: t('nav.label') })
+    expect(address()).toBe(now)
+
+    await act(() => router.navigate(-1))
+    await heading(t('settings.organizationTitle'))
+    expect(address()).toBe('/pengaturan')
+  })
+
+  it('remembers the new address of an old one for after signing in', async () => {
+    const { address, session } = renderApp('/kecepatan?from=2026-07-01&to=2026-09-30')
+    await heading(t('signIn.title'))
+    await act(() => session.signIn(credentials))
+
+    await heading(t('response.title'))
+    expect(address()).toBe('/respons?from=2026-07-01&to=2026-09-30')
+  })
+
+  it('still knows an old address that was kept in one of the sign-in page', async () => {
+    const { address, session } = renderApp('/masuk?ke=%2Fperbandingan%3Fsort_source%3Dname')
+    await heading(t('signIn.title'))
+    await act(() => session.signIn(credentials))
+
+    await heading(t('comparison.title'))
+    expect(address()).toBe('/asal-prospek?sort_source=name')
+  })
+
   it('keeps signed-in people away from the sign-in page', async () => {
     fake.signedInBefore()
     const { address } = renderApp('/masuk?ke=//example.com')

@@ -2,16 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 
 import { ChartPanel } from '../../components/ChartPanel'
 import { KpiLoading } from '../../components/Kpi'
-import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { usePageTitle } from '../../lib/usePageTitle'
 import { comparableOf } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { responseTimeQuery } from '../reports/queries'
-import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { SpeedBars } from './SpeedBars'
 import { SpeedFigures } from './SpeedFigures'
@@ -57,8 +54,7 @@ const winRateBefore: Column<Row> = {
   cell: ({ before }) => ratio(before?.winRate),
 }
 
-export function SpeedPage({ api }: { api: Api }) {
-  usePageTitle(t('speed.title'))
+export function SpeedReport({ api }: { api: Api }) {
   const { filters, today } = useReportFilters()
   const query = useQuery(responseTimeQuery(api, filters))
   const { data } = query
@@ -73,13 +69,11 @@ export function SpeedPage({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={t('speed.title')} about={t('speed.about')} />
-      <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
           query.errorUpdateCount === 0 && <KpiLoading />
         : data.current.leads > 0 && (
-            <section aria-label={t('overview.figures')}>
+            <section aria-label={t('speed.title')}>
               <SpeedFigures report={data} comparable={comparable} />
             </section>
           )}

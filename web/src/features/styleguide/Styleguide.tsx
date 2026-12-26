@@ -13,7 +13,7 @@ import { DateTimeField } from '../../components/DateTimeField'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList } from '../../components/FactList'
 import { FileField } from '../../components/FileField'
-import { FilterPanel } from '../../components/FilterPanel'
+import { filterBarClass, openedClass } from '../../components/filterBarClass'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { LineChart, type Point } from '../../components/LineChart'
 import { Notice } from '../../components/Notice'
@@ -451,32 +451,38 @@ const sourceNames = ['Iklan Instagram', 'WhatsApp', 'Formulir situs', 'Rekomenda
 
 function StyleguideFilter() {
   const [open, setOpen] = useState(false)
-  const [days, setDays] = useState(30)
+  const [number, setNumber] = useState(4)
   return (
     <div className="rounded-kartu bg-latar p-3">
-      <FilterPanel
-        active={1}
-        open={open}
-        onToggle={() => {
-          setOpen(!open)
-        }}
-      >
+      <div className={filterBarClass}>
         <div className={`${segmentsClass} bg-latar`}>
-          {[7, 30, 90].map((count) => (
+          {[1, 2, 3, 4].map((one) => (
             <button
-              key={count}
+              key={one}
               type="button"
-              aria-pressed={count === days}
-              className={segmentClass(count === days)}
+              aria-pressed={one === number}
+              className={segmentClass(one === number)}
               onClick={() => {
-                setDays(count)
+                setNumber(one)
               }}
             >
-              {count} hari
+              Q{one}
             </button>
           ))}
         </div>
-      </FilterPanel>
+        <Button
+          variant="secondary"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open)
+          }}
+        >
+          Filter lain, 1 aktif
+        </Button>
+        {open && (
+          <p className={`w-full ${openedClass}`}>Di ponsel yang dibuka jadi kartu sendiri.</p>
+        )}
+      </div>
     </div>
   )
 }

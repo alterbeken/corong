@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { expect } from '@playwright/test'
 
-import { csv, password } from './organization.ts'
+import { csv, lastDays, password } from './organization.ts'
 import { test } from './test.ts'
 
 test('someone who registers can import their leads and see them in the overview', async ({
@@ -24,6 +24,8 @@ test('someone who registers can import their leads and see them in the overview'
   await expect(page.getByText('Belum ada angka untuk grafik ini.')).toBeVisible()
 
   // The file names two sources, and an import does not make them up.
+  await open('Pengaturan')
+  await title('Pengaturan usaha')
   await open('Sumber dan mitra')
   await title('Sumber dan mitra')
   // Partners have a form like it on the same page.
@@ -38,6 +40,8 @@ test('someone who registers can import their leads and see them in the overview'
     await expect(page.getByRole('rowheader', { name, exact: true })).toBeVisible()
   }
 
+  await open('Prospek')
+  await title('Prospek')
   await open('Impor')
   await title('Impor prospek')
   await page
@@ -48,7 +52,7 @@ test('someone who registers can import their leads and see them in the overview'
   await page.getByRole('button', { name: 'Impor 12 prospek' }).click()
   await title('Impor selesai')
 
-  await open('Ringkasan')
+  await page.goto(`/?${lastDays(30)}`)
   await title('Ringkasan')
   const figure = (label: string) =>
     page

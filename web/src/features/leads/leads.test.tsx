@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 
 import { sessionHeader } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, rizalDetail, selaras, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
@@ -11,6 +12,8 @@ import { apiUrl, server } from '../../test/server'
 
 let fake: FakeApi
 let asked: URLSearchParams[]
+// The answer for the years that can be picked, which is asked for apart from the list.
+let oldest: typeof rizal | undefined
 let sent: { page: string | null; body: unknown }[]
 
 const leadsUrl = apiUrl('/api/v1/leads')
@@ -19,7 +22,11 @@ const eventsUrl = `${leadUrl}/events`
 
 const answerLeads = (...pages: { items: unknown[]; next_cursor: string | null }[]) =>
   http.get(leadsUrl, ({ request }) => {
-    asked.push(new URL(request.url).searchParams)
+    const query = new URL(request.url).searchParams
+    if (query.get('sort') === 'created_at') {
+      return HttpResponse.json({ items: [oldest].filter(Boolean), next_cursor: null })
+    }
+    asked.push(query)
     return HttpResponse.json(pages[Math.min(asked.length, pages.length) - 1])
   })
 
@@ -32,7 +39,9 @@ const record = async (request: Request) => {
 }
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
+  oldest = rizal
   asked = []
   sent = []
   fake = new FakeApi()
@@ -64,6 +73,12 @@ const fillHalf = (label: string) => {
   }
 }
 
+// The one of the clock in these tests, so far.
+const quarter = 'from=2026-10-01&to=2026-12-26'
+
+// The list says how much is there, next to what other parts of the page say.
+const said = () => screen.getAllByRole('status').map((one) => one.textContent)
+
 describe('list of leads', () => {
   it('shows a lead in the timezone of the organization', async () => {
     fake.signedInBefore()
@@ -86,7 +101,7 @@ describe('list of leads', () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek?stage=won&q=rizal')
     await screen.findByRole('table')
-    expect(asked[0]?.toString()).toBe('stage=won&q=rizal')
+    expect(asked[0]?.toString()).toBe(`stage=won&q=rizal&${quarter}`)
 
     await screen.findByRole('option', { name: whatsapp.name })
     change(t('leads.source'), whatsapp.id)
@@ -99,82 +114,100 @@ describe('list of leads', () => {
     await waitFor(() => {
       expect(address()).toBe('/prospek')
     })
-    expect(screen.getByLabelText(t('filter.search'))).toHaveValue('')
-    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
+    await waitFor(() => {
+      expect(screen.getByLabelText(t('filter.search'))).toHaveValue('')
+    })
+    // On wide screens the quarter before the button, on phones the button for the period.
+    expect(screen.getByRole('button', { name: 'Periode: Q4 2026' })).toHaveFocus()
   })
 
   it('says which filters are in use, and takes them off one by one', async () => {
+    const written = 'from=2026-10-01&to=2026-12-31'
     fake.signedInBefore()
     const { address } = renderApp(
-      `/prospek?stage=contacted&source_id=${whatsapp.id}&from=2026-08-28&to=2026-11-25`,
+      `/prospek?stage=contacted&source_id=${whatsapp.id}&q=rizal&${written}`,
     )
     const active = await screen.findByRole('group', { name: t('filter.active') })
     await within(active).findByText(`Sumber: ${whatsapp.name}`)
     expect(within(active).getByText('Tahap sekarang: Dihubungi')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /^Hapus filter Masuk: 28 Agu/ }))
+    // The control for the period shows it already.
+    expect(
+      within(active)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Hapus filter Tahap sekarang: Dihubungi',
+      `Hapus filter Sumber: ${whatsapp.name}`,
+      `Hapus filter ${t('filter.isSearch', { text: 'rizal' })}`,
+      t('filter.clear'),
+    ])
+
+    click(`Hapus filter ${t('filter.isSearch', { text: 'rizal' })}`)
     await waitFor(() => {
-      expect(address()).toBe(`/prospek?stage=contacted&source_id=${whatsapp.id}`)
+      expect(address()).toBe(`/prospek?stage=contacted&source_id=${whatsapp.id}&${written}`)
     })
     expect(active).toHaveFocus()
     // Faster than the page follows the address.
     click('Hapus filter Tahap sekarang: Dihubungi')
     click(`Hapus filter Sumber: ${whatsapp.name}`)
     await waitFor(() => {
-      expect(address()).toBe('/prospek')
+      expect(address()).toBe(`/prospek?${written}`)
     })
     await waitFor(() => {
       expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
     })
-    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Periode: Q4 2026' })).toHaveFocus()
   })
 
-  // On wide screens the button is not there and the filters always are, which is up to the
-  // style sheet: e2e/leads.spec.ts.
-  it('says on the button for phones how many filters are in use', async () => {
+  it('has the filters used less often behind a button that counts them', async () => {
     fake.signedInBefore()
     renderApp('/prospek')
     await screen.findByRole('table')
-    const toggle = screen.getByRole('button', { name: t('filter.open') })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(toggle).toHaveTextContent(t('filter.close'))
-    change(t('filter.stage'), 'won')
+    const more = screen.getByRole('button', { name: t('filter.more') })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    await screen.findByRole('option', { name: whatsapp.name })
+    change(t('leads.source'), whatsapp.id)
     await waitFor(() => {
-      expect(asked.at(-1)?.toString()).toBe('stage=won')
+      expect(more).toHaveAccessibleName('Filter lain, 1 aktif')
     })
-    change(t('filter.from'), '2026-11-01')
-    await waitFor(() => {
-      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01')
-    })
-    change(t('filter.to'), '2026-11-30')
-    await waitFor(() => {
-      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01&to=2026-11-30')
-    })
-
-    fireEvent.click(toggle)
-    expect(toggle).toHaveTextContent('Filter, 2 aktif')
+    expect(more).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('does not fold away what is wrong with a filter', async () => {
-    fake.signedInBefore()
-    renderApp('/prospek?from=2026-11-30&to=2026-11-01')
-    await screen.findByRole('table')
-    expect(screen.getByRole('button', { name: t('filter.close') })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(screen.getByText(t('filter.toBeforeFrom'))).toBeInTheDocument()
-  })
+  it.each(['', `?${quarter}`, '?from=2026-10-01&to=2026-12-31', '?from=2026-10-01'])(
+    'has nothing to clear in the usual quarter: "%s"',
+    async (search) => {
+      fake.signedInBefore()
+      renderApp(`/prospek${search}`)
+      await screen.findByRole('table')
+      expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
+    },
+  )
+
+  it.each(['?period=all', '?from=2026-07-01&to=2026-09-30', '?from=2026-11-01'])(
+    'can go back from another period: %s',
+    async (search) => {
+      fake.signedInBefore()
+      const { address } = renderApp(`/prospek${search}`)
+      fireEvent.click(await screen.findByRole('button', { name: t('filter.clear') }))
+      await waitFor(() => {
+        expect(address()).toBe('/prospek')
+      })
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+      })
+    },
+  )
 
   it('does not search for two letters', async () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek')
     await screen.findByRole('table')
     change(t('filter.search'), 'ri')
-    fireEvent.submit(screen.getByRole('search'))
+    click(t('filter.apply'))
 
     expect(await screen.findByText(t('filter.searchShort'))).toBeInTheDocument()
     expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
@@ -187,13 +220,13 @@ describe('list of leads', () => {
     const { address } = renderApp('/prospek')
     await screen.findByRole('table')
     change(t('filter.search'), 'a'.repeat(121))
-    fireEvent.submit(screen.getByRole('search'))
+    click(t('filter.apply'))
 
     expect(await screen.findByText(t('filter.searchLong'))).toBeInTheDocument()
     expect(address()).toBe('/prospek')
 
     change(t('filter.search'), 'a'.repeat(120))
-    fireEvent.submit(screen.getByRole('search'))
+    click(t('filter.apply'))
     await waitFor(() => {
       expect(address()).toBe(`/prospek?q=${'a'.repeat(120)}`)
     })
@@ -215,27 +248,51 @@ describe('list of leads', () => {
     expect(screen.getByRole('rowheader', { name: rizal.contact_name })).toBeInTheDocument()
     expect(asked[1]?.get('cursor')).toBe('lanjut')
     expect(screen.queryByRole('button', { name: t('leads.more') })).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('2 prospek, semuanya ditampilkan.')
+    expect(said()).toContain('2 prospek, semuanya ditampilkan.')
     await waitFor(() => {
       expect(document.activeElement).toHaveTextContent('2 prospek, semuanya ditampilkan.')
     })
   })
 
-  it('tells an empty organization from filters that match nothing', async () => {
+  it('says what to do before there is any lead', async () => {
     fake.signedInBefore()
+    oldest = undefined
     server.use(answerLeads({ items: [], next_cursor: null }))
     renderApp('/prospek')
     await screen.findByText(t('leads.emptyAdvice'))
-    expect(screen.getByRole('status')).toHaveTextContent(t('leads.empty'))
+    expect(said()).toContain(t('leads.empty'))
+    expect(screen.queryByRole('link', { name: t('leads.openAll') })).not.toBeInTheDocument()
+  })
+
+  it('leads from an empty quarter and from a search without a match to all time', async () => {
+    fake.signedInBefore()
+    server.use(answerLeads({ items: [], next_cursor: null }))
+    const { address } = renderApp('/prospek')
+    const all = await screen.findByRole('link', { name: t('leads.openAll') })
+    expect(said()).toContain(t('report.empty'))
+    expect(all).toHaveAttribute('href', '/prospek?period=all')
 
     change(t('filter.stage'), 'won')
     await screen.findByText(t('leads.noMatchAdvice'))
-    expect(screen.getByRole('status')).toHaveTextContent(t('leads.noMatch'))
+    expect(said()).toContain(t('leads.noMatch'))
+    fireEvent.click(screen.getByRole('link', { name: t('leads.openAll') }))
+    await screen.findByText(t('leads.noMatchAll'))
+    expect(address()).toBe('/prospek?stage=won&period=all')
+    expect(asked.at(-1)?.toString()).toBe('stage=won')
+    expect(await heading(t('leads.title'))).toHaveFocus()
+    expect(screen.queryByRole('link', { name: t('leads.openAll') })).not.toBeInTheDocument()
   })
 
   it('can be asked for again after a failure', async () => {
     fake.signedInBefore()
-    server.use(http.get(leadsUrl, () => problem(429), { once: true }))
+    let refused = false
+    server.use(
+      http.get(leadsUrl, ({ request }) => {
+        if (refused || new URL(request.url).searchParams.has('sort')) return undefined
+        refused = true
+        return problem(429)
+      }),
+    )
     renderApp('/prospek')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooManySoon'))
     click(t('action.retry'))
@@ -306,7 +363,26 @@ describe('adding a lead', () => {
     if (message === 'lead.added') return
     fireEvent.click(screen.getByRole('link', { name: t('lead.allLeads') }))
     await heading(t('leads.title'))
-    expect(address()).toBe('/prospek')
+    expect(address()).toBe('/prospek?period=all')
+  })
+
+  it('says that the list still shows the quarter before', async () => {
+    stopClock('2027-01-03T03:00:00Z')
+    fake.signedInBefore()
+    const added = {
+      ...rizalDetail,
+      lead: { ...rizal, created_at: '2027-01-03T02:59:00Z' },
+      events: rizalDetail.events.slice(0, 1),
+    }
+    server.use(
+      http.post(leadsUrl, () => HttpResponse.json(added, { status: 201 })),
+      http.get(leadUrl, () => HttpResponse.json(added)),
+    )
+    renderApp('/prospek')
+    fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
+    await fill()
+    click(t('newLead.submit'))
+    expect(await screen.findByText(t('lead.addedHidden'))).toBeInTheDocument()
   })
 
   it('sends the time as it was typed, on the clock of the organization', async () => {

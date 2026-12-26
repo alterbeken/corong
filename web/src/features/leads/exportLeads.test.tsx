@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { saveAs } from '../../lib/download'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, selaras, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
@@ -25,6 +26,7 @@ const answerWith = (answer: () => Response | Promise<Response>) =>
   })
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
   vi.mocked(saveAs).mockClear()
   asked = []
@@ -60,7 +62,8 @@ describe('downloading the leads', () => {
     expect(
       await screen.findByText(t('export.done', { filename: 'prospek.csv' })),
     ).toBeInTheDocument()
-    expect(asked).toEqual(['?stage=won&from=2026-11-01&q=rizal'])
+    // Until today, as on the page.
+    expect(asked).toEqual(['?stage=won&q=rizal&from=2026-11-01&to=2026-12-26'])
     expect(saveAs).toHaveBeenCalledOnce()
     const [blob, filename] = vi.mocked(saveAs).mock.calls[0] ?? []
     expect(filename).toBe('prospek.csv')
@@ -129,7 +132,7 @@ describe('downloading the leads', () => {
     await download()
     expect(await screen.findByRole('button', { name: t('export.busy') })).toBeInTheDocument()
     await waitFor(() => {
-      expect(asked).toEqual(['?stage=won'])
+      expect(asked).toEqual(['?stage=won&from=2026-10-01&to=2026-12-26'])
     })
 
     fireEvent.change(screen.getByLabelText(t('filter.stage')), { target: { value: 'new' } })

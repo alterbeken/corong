@@ -23,6 +23,21 @@ export const leadsQuery = (api: Api, filters: LeadFilters) =>
     getNextPageParam: (page) => page.next_cursor ?? undefined,
   })
 
+// For the years that can be picked. Null without a lead.
+export const oldestLeadQuery = (api: Api) =>
+  queryOptions({
+    queryKey: ['leads', 'oldest'],
+    queryFn: async ({ signal }) => {
+      const { items } = unwrap(
+        await api.GET('/api/v1/leads', {
+          params: { query: { sort: 'created_at', limit: 1 } },
+          signal,
+        }),
+      )
+      return items[0] ?? null
+    },
+  })
+
 export const leadQuery = (api: Api, id: string) =>
   queryOptions({
     queryKey: ['leads', 'detail', id],

@@ -1,16 +1,18 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 
-import { lastDays, withPeriod } from '../features/reports/filters'
+import { withPeriod } from '../features/reports/filters'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
 import { todayIn } from '../lib/calendar'
 import { isDemoAccount } from '../lib/deployment'
 import { noticeAfterMs } from '../lib/patience'
+import { datesOf, newestSettledQuarter } from '../lib/quarters'
 import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
 import { page } from './page'
 import { meQuery } from './queries'
+import { redirects } from './redirects'
 import { returnPath, signInPath } from './returnPath'
 
 export interface Services {
@@ -18,10 +20,6 @@ export interface Services {
   session: Session
   queryClient: QueryClient
 }
-
-// In the usual 30 days of the demo data often nothing stands out, because most of those
-// leads are still open.
-const demoDays = 90
 
 export function createRoutes({ api, session, queryClient }: Services): RouteObject[] {
   const loadMe = () => queryClient.query({ ...meQuery(api), staleTime: 'static' })
@@ -31,8 +29,10 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     try {
       const { user, organization } = await loadMe()
       if (!isDemoAccount(user.email)) return '/'
-      const today = todayIn(organization.timezone)
-      const search = withPeriod(new URLSearchParams(), lastDays(demoDays, today))
+      // In the usual quarter often nothing stands out, because most of its leads are still
+      // open.
+      const quarter = newestSettledQuarter(todayIn(organization.timezone))
+      const search = withPeriod(new URLSearchParams(), datesOf(quarter))
       return `/?${search.toString()}`
     } catch {
       // The overview asks again, and says what is wrong if that fails too.
@@ -96,6 +96,7 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
       HydrateFallback: Loading,
       ErrorBoundary: LoadFailed,
       children: [
+        ...redirects,
         {
           loader: requireSession,
           element: <AppShell api={api} session={session} />,
@@ -115,24 +116,17 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
-              path: '/kecepatan',
+              path: '/respons',
               lazy: page(async () => {
-                const { SpeedPage } = await import('../features/speed/SpeedPage')
-                return <SpeedPage api={api} />
+                const { ResponsePage } = await import('../features/response/ResponsePage')
+                return <ResponsePage api={api} />
               }),
             },
             {
-              path: '/perbandingan',
+              path: '/asal-prospek',
               lazy: page(async () => {
                 const { ComparisonPage } = await import('../features/comparison/ComparisonPage')
                 return <ComparisonPage api={api} />
-              }),
-            },
-            {
-              path: '/waktu',
-              lazy: page(async () => {
-                const { TimingPage } = await import('../features/timing/TimingPage')
-                return <TimingPage api={api} />
               }),
             },
             {
@@ -164,21 +158,21 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               }),
             },
             {
-              path: '/sumber',
+              path: '/pengaturan/sumber',
               lazy: page(async () => {
                 const { ReferenceData } = await import('../features/reference/ReferenceData')
                 return <ReferenceData api={api} />
               }),
             },
             {
-              path: '/impor',
+              path: '/prospek/impor',
               lazy: page(async () => {
                 const { NewImport } = await import('../features/imports/NewImport')
                 return <NewImport api={api} />
               }),
             },
             {
-              path: '/impor/:importId',
+              path: '/prospek/impor/:importId',
               lazy: page(async () => {
                 const { ImportPage } = await import('../features/imports/ImportPage')
                 return <ImportPage api={api} />

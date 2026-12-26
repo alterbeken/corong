@@ -15,11 +15,12 @@ import.meta.glob(
   { eager: true },
 )
 
-export function renderApp(path: string) {
+// The pages that were open before, if any, are where the back button leads.
+export function renderApp(path: string, before: string[] = []) {
   const queryClient = createQueryClient()
   const { api, session } = createApi(keepMe(queryClient))
   const router = createMemoryRouter(createRoutes({ api, session, queryClient }), {
-    initialEntries: [path],
+    initialEntries: [...before, path],
   })
   followSession(session, queryClient, router)
   render(
@@ -28,5 +29,5 @@ export function renderApp(path: string) {
     </QueryClientProvider>,
   )
   const address = () => router.state.location.pathname + router.state.location.search
-  return { api, queryClient, address, session }
+  return { api, queryClient, address, session, router }
 }

@@ -187,7 +187,7 @@ export function NewLead({ api }: { api: Api }) {
     content = (
       <EmptyState title={t('newLead.noSource')}>
         <p>{t('newLead.noSourceAdvice')}</p>
-        <TextLink to="/sumber">{t('newLead.openSources')}</TextLink>
+        <TextLink to="/pengaturan/sumber">{t('newLead.openSources')}</TextLink>
       </EmptyState>
     )
   } else {

@@ -41,7 +41,7 @@ const section = async (name: string) => {
 describe('sources and partners', () => {
   it('adds a source', async () => {
     fake.signedInBefore()
-    renderApp('/sumber')
+    renderApp('/pengaturan/sumber')
     const sources = await section(t('sources.title'))
     fireEvent.change(sources.getByLabelText(t('reference.name')), {
       target: { value: instagram.name },
@@ -59,7 +59,7 @@ describe('sources and partners', () => {
     server.use(
       http.post(partnersUrl, () => problem(422, [{ field: 'name', code: 'taken', message: '' }])),
     )
-    renderApp('/sumber')
+    renderApp('/pengaturan/sumber')
     const partners = await section(t('partners.title'))
     fireEvent.change(partners.getByLabelText(t('reference.name')), {
       target: { value: darma.name },
@@ -77,7 +77,7 @@ describe('sources and partners', () => {
         return HttpResponse.json({ ...darma, active: false })
       }),
     )
-    renderApp('/sumber')
+    renderApp('/pengaturan/sumber')
     const partners = await section(t('partners.title'))
     const edit = partners.getByRole('button', { name: `${t('action.edit')} ${darma.name}` })
     fireEvent.click(edit)
@@ -97,10 +97,12 @@ describe('sources and partners', () => {
 
   it('is read only for viewers', async () => {
     fake.signedInBefore({ ...owner, role: 'viewer' })
-    renderApp('/sumber')
+    renderApp('/pengaturan/sumber')
     const sources = await section(t('sources.title'))
     expect(sources.getByRole('rowheader', { name: whatsapp.name })).toBeInTheDocument()
     expect(sources.queryByRole('button')).not.toBeInTheDocument()
     expect(sources.queryByLabelText(t('reference.name'))).not.toBeInTheDocument()
+    // The other sections are not theirs.
+    expect(screen.queryByRole('navigation', { name: t('settings.sections') })).toBeNull()
   })
 })

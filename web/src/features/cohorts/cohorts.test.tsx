@@ -1,15 +1,14 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 
-import { todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
 import { cohort, november, october } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
-import { lastDays } from '../reports/filters'
 
 const timezone = 'Asia/Jakarta'
 const url = apiUrl('/api/v1/analytics/cohorts')
@@ -32,6 +31,7 @@ const answer = (body: object) =>
   })
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
   asked = []
   const fake = new FakeApi()
@@ -64,7 +64,7 @@ describe('cohort page', () => {
       ['9\u201315 Nov 0 prospek', '\u2013', '\u2013', '\u2013'],
       ['23\u201329 Nov 30 prospek', 'mulai 7 Des', 'mulai 14 Des', 'mulai 30 Des'],
     ])
-    expect(asked).toEqual([{ ...lastDays(90, todayIn(timezone)), compare: 'previous' }])
+    expect(asked).toEqual([{ from: '2026-10-01', to: '2026-12-26', compare: 'previous' }])
   })
 
   it('works all three out from the weeks that are old enough for 30 days', async () => {
@@ -82,7 +82,6 @@ describe('cohort page', () => {
         /dari 10 prospek yang sama, dari 1 minggu masuk yang sudah lewat 30 hari/,
       ),
     ).toHaveLength(1)
-    expect(screen.queryByText(/Pilih 90 hari/)).not.toBeInTheDocument()
   })
 
   it('does not compare with a previous period without all three figures', async () => {
@@ -95,15 +94,13 @@ describe('cohort page', () => {
     expect(await figure('Menang dalam 30 hari')).toContain('belum bisa dibandingkan')
   })
 
-  it('says how to see a column that is empty for every week', async () => {
+  it('has no figure while every week is too young for it', async () => {
     const young = [cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 1)]
     server.use(answer({ timezone, current: { ...november, cohorts: young }, previous }))
-    const { from, to } = lastDays(30, todayIn(timezone))
-    renderApp(`/kohort?from=${from}&to=${to}`)
+    renderApp('/kohort?from=2026-11-23&to=2026-12-26')
     expect(await figure('Menang dalam 30 hari')).toBe(
       'Menang dalam 30 hari\u2013belum ada prospek dari minggu yang sudah lewat 30 hari',
     )
-    expect(screen.getByText(/Pilih 90 hari/)).toBeInTheDocument()
   })
 
   it('does not call a week young because it had no leads', async () => {
@@ -146,36 +143,28 @@ describe('cohort page', () => {
     expect(screen.queryByText('Menang dalam 7 hari')).not.toBeInTheDocument()
   })
 
-  it('asks for the last 90 days of the organization, not of Jakarta', async () => {
+  it('goes by the day it is for the organization', async () => {
     // 1 December in Jayapura, still 30 November in Jakarta.
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
-    try {
-      const fake = new FakeApi()
-      fake.signedInBefore({
-        ...owner,
-        organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
-      })
-      server.use(...fake.handlers)
-      renderApp('/kohort')
-      await waitFor(() => {
-        expect(asked).toEqual([{ from: '2026-09-03', to: '2026-12-01', compare: 'previous' }])
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+    stopClock('2026-11-30T16:00:00Z')
+    const fake = new FakeApi()
+    fake.signedInBefore({
+      ...owner,
+      organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
+    })
+    server.use(...fake.handlers)
+    renderApp('/kohort')
+    await waitFor(() => {
+      expect(asked).toEqual([{ from: '2026-10-01', to: '2026-12-01', compare: 'previous' }])
+    })
   })
 
-  it('does not suggest 90 days to someone who has picked them', async () => {
-    const { from, to } = lastDays(90, todayIn(timezone))
-    server.use(
-      answer({
-        timezone,
-        current: { from, to, cohorts: [cohort(to, to, 30, [3, 3, 3], 0)] },
-      }),
+  it('leads back to the overview, with the same filters', async () => {
+    const search = `?from=2026-07-01&to=2026-09-30&source_id=${instagram.id}`
+    renderApp(`/kohort${search}`)
+    expect(await screen.findByRole('link', { name: t('cohorts.back') })).toHaveAttribute(
+      'href',
+      `/${search}`,
     )
-    renderApp(`/kohort?from=${from}&to=${to}`)
-    await figure('Menang dalam 7 hari')
-    expect(screen.queryByText(/Pilih 90 hari/)).not.toBeInTheDocument()
   })
 
   it('fails and recovers', async () => {

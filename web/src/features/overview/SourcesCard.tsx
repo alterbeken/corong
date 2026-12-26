@@ -109,7 +109,7 @@ export function SourcesCard({ api }: { api: Api }) {
           </p>
           <SourceBars items={data.current.items} colorOf={colorOf} />
           <div>
-            <TextLink to={{ pathname: '/perbandingan', search: reportSearch(params.toString()) }}>
+            <TextLink to={{ pathname: '/asal-prospek', search: reportSearch(params.toString()) }}>
               {t('insights.openComparison')}
             </TextLink>
           </div>

@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-import { addOrganization, signIn } from './organization.ts'
+import { addOrganization, lastDays, signIn } from './organization.ts'
 import { test } from './test.ts'
 
 const cellsOf = (page: Page, stage: string) =>
@@ -14,9 +14,11 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   request,
 }) => {
   await signIn(page, await addOrganization(request))
+  await page.goto(`/?${lastDays(30)}`)
   const leads = page.locator('dt', { hasText: 'Prospek masuk' }).locator('xpath=..')
   await expect(leads).toContainText('11')
 
+  await page.getByRole('button', { name: 'Filter lain' }).click()
   await page.getByRole('combobox', { name: 'Sumber', exact: true }).selectOption('WhatsApp')
   await expect(leads).toContainText('7')
   await page.getByRole('link', { name: 'Buka corong lengkap' }).click()
@@ -38,13 +40,11 @@ test('a source filter gives the same numbers in the funnel and in the list of le
     expect((await cellsOf(page, stage).allTextContents()).slice(0, 5)).toEqual(numbers)
   }
 
-  await page.getByRole('link', { name: 'Lihat daftar prospeknya' }).click()
+  await page.getByRole('link', { name: 'Prospek', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Prospek' })).toBeVisible()
-  await expect(
-    page.getByRole('combobox', { name: 'Sumber', exact: true }).locator('option:checked'),
-  ).toHaveText('WhatsApp')
-  // The first one is always there, a second one comes and goes while loading.
-  const count = page.getByRole('status').first()
+  await expect(page.getByRole('button', { name: 'Hapus filter Sumber: WhatsApp' })).toBeVisible()
+  // Others are about the period, and about loading.
+  const count = page.getByRole('status').filter({ hasText: /^\d+ prospek|^Tidak ada prospek/ })
   await expect(count).toHaveText('7 prospek, semuanya ditampilkan.')
 
   // Every lead of the funnel is in one stage of the list: still there, won, or lost.
@@ -58,11 +58,9 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await expect(count).toHaveText('Tidak ada prospek yang cocok.')
 
   // A number in the funnel opens the list with exactly those leads.
-  await page.getByRole('link', { name: 'Corong prospek', exact: true }).click()
+  await page.getByRole('link', { name: 'Ringkasan', exact: true }).click()
   await page.getByRole('link', { name: /^1 masih jalan.+ sekarang Penawaran$/ }).click()
   await expect(page.getByLabel('Tahap sekarang').locator('option:checked')).toHaveText('Penawaran')
-  await expect(
-    page.getByRole('combobox', { name: 'Sumber', exact: true }).locator('option:checked'),
-  ).toHaveText('WhatsApp')
+  await expect(page.getByRole('button', { name: 'Hapus filter Sumber: WhatsApp' })).toBeVisible()
   await expect(count).toHaveText('1 prospek, semuanya ditampilkan.')
 })

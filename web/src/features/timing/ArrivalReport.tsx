@@ -2,17 +2,14 @@ import { useQuery } from '@tanstack/react-query'
 
 import { ChartPanel } from '../../components/ChartPanel'
 import { KpiLoading } from '../../components/Kpi'
-import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { hourIn, todayIn } from '../../lib/calendar'
 import { formatAverage, formatHour, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { usePageTitle } from '../../lib/usePageTitle'
 import { comparableOf } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { heatmapQuery, type HeatmapReport } from '../reports/queries'
-import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { ArrivalGrid } from './ArrivalGrid'
 import { arrivalsOf, hours, weekdays, type Arrivals, type Weekday } from './arrivals'
@@ -74,8 +71,7 @@ const read = ({ timezone, current, previous }: HeatmapReport) => ({
   before: previous && arrivalsOf(previous),
 })
 
-export function TimingPage({ api }: { api: Api }) {
-  usePageTitle(t('timing.title'))
+export function ArrivalReport({ api }: { api: Api }) {
   const { filters, today } = useReportFilters()
   const query = useQuery({ ...heatmapQuery(api, filters), select: read })
   const { data } = query
@@ -88,13 +84,11 @@ export function TimingPage({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={t('timing.title')} about={t('timing.about')} />
-      <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
           query.errorUpdateCount === 0 && <KpiLoading />
         : data.now.total > 0 && (
-            <section aria-label={t('overview.figures')}>
+            <section aria-label={t('timing.title')}>
               <TimingFigures
                 now={data.now}
                 before={data.before}

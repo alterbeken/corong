@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { addDays, todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { renderApp } from '../../test/renderApp'
 import { apiUrl, server } from '../../test/server'
@@ -78,19 +78,16 @@ describe('the demo', () => {
     expect(address()).toBe('/corong')
   })
 
-  it('opens the overview of the last 90 days', async () => {
+  it('opens the newest quarter whose win rate can be compared', async () => {
+    stopClock()
     offer(owner.user.email, password)
     const { address } = renderApp('/masuk')
     await heading(t('signIn.title'))
     fireEvent.click(screen.getByRole('button', { name: t('signIn.demo') }))
 
     await heading(t('overview.title'))
-    const today = todayIn(owner.organization.timezone)
-    expect(address()).toBe(`/?from=${addDays(today, -89)}&to=${today}`)
-    expect(screen.getByRole('button', { name: t('period.days', { count: 90 }) })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(address()).toBe('/?from=2026-07-01&to=2026-09-30')
+    expect(screen.getByRole('button', { name: 'Q3' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('leaves the usual period to everyone else', async () => {

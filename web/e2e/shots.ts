@@ -18,6 +18,8 @@ interface Shot {
   stretched?: boolean
   // Answers that differ from the usual ones.
   answers?: Record<string, unknown>
+  // The moment it is looked at, instead of the usual one.
+  at?: string
   // Brings the page into the state to show.
   prepare?: (page: Page) => Promise<void>
 }
@@ -28,9 +30,15 @@ const table = (page: Page) => page.getByRole('table').first().waitFor()
 const failed = (page: Page) => page.getByRole('button', { name: 'Coba lagi' }).first().waitFor()
 
 // Folded away on phones only.
-const openFilters = async (page: Page) => {
-  const open = page.getByRole('button', { name: /^Filter/ })
+const openPeriod = async (page: Page) => {
+  const open = page.getByRole('button', { name: /^Periode/ })
   if (await open.isVisible()) await open.click()
+}
+
+const asTables = async (page: Page) => {
+  const open = page.getByRole('button', { name: 'Lihat sebagai tabel' })
+  await open.first().waitFor()
+  while ((await open.count()) > 0) await open.first().click()
 }
 
 // The code of the chart only loads once it is almost on the screen.
@@ -205,6 +213,8 @@ const days = (first: string, values: (number | null)[]) =>
   })
 
 const zeros = Array.from({ length: 30 }, () => 0)
+
+const noLeads = { items: [], next_cursor: null }
 
 const nothingYet = {
   '/api/v1/analytics/overview': {
@@ -446,16 +456,30 @@ const shots: Shot[] = [
     },
   },
   {
-    name: 'ringkasan-tanggal',
-    path: '/?from=2026-09-14&to=2026-11-02',
+    name: 'ringkasan-periode',
+    path: '/',
     signedIn: true,
     prepare: async (page) => {
       await chart(page)
-      await openFilters(page)
+      await openPeriod(page)
+      await page.getByRole('button', { name: 'Persempit tanggal' }).click()
       await page.getByLabel('Sampai tanggal').fill('2026-09-01')
       await page.getByRole('button', { name: 'Terapkan' }).click()
-      await page.getByText('Lebih awal dari tanggal mulai.').waitFor()
+      await page.getByText('Pilih antara').waitFor()
     },
+  },
+  {
+    name: 'ringkasan-dipersempit',
+    path: `/?from=2026-10-05&to=2026-10-31&source_id=${adsId}`,
+    signedIn: true,
+    prepare: chart,
+  },
+  {
+    // From an address of before there were quarters.
+    name: 'ringkasan-dua-kuartal',
+    path: '/?from=2026-09-14&to=2026-11-02',
+    signedIn: true,
+    prepare: chart,
   },
   { name: 'ringkasan-memuat', path: '/', signedIn: true, pending: '/api/v1/analytics' },
   {
@@ -502,92 +526,58 @@ const shots: Shot[] = [
     prepare: (page) => page.getByRole('alert').waitFor(),
   },
   {
-    name: 'kecepatan',
-    path: '/kecepatan',
-    signedIn: true,
-    prepare: (page) => page.getByText('90% kontak').waitFor(),
-  },
-  {
-    name: 'kecepatan-tabel',
-    path: '/kecepatan',
+    name: 'respons',
+    path: '/respons',
     signedIn: true,
     prepare: async (page) => {
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await table(page)
+      await page.getByText('90% kontak').waitFor()
+      await page.getByText('Hari paling ramai').waitFor()
     },
   },
-  { name: 'kecepatan-memuat', path: '/kecepatan', signedIn: true, pending: '/api/v1/analytics' },
+  { name: 'respons-tabel', path: '/respons', signedIn: true, prepare: asTables },
+  { name: 'respons-memuat', path: '/respons', signedIn: true, pending: '/api/v1/analytics' },
   {
-    name: 'kecepatan-kosong',
-    path: '/kecepatan',
+    // In the first days of a quarter the one before is shown.
+    name: 'respons-kosong',
+    path: '/respons',
     signedIn: true,
+    at: '2027-01-04T05:00:00Z',
     answers: nothingYet,
-    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+    prepare: (page) => page.getByText('Lihat yang masuk di Q1 2027').waitFor(),
   },
   {
-    name: 'kecepatan-gagal',
-    path: '/kecepatan',
-    signedIn: true,
-    broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').waitFor(),
-  },
-  { name: 'perbandingan', path: '/perbandingan', signedIn: true, prepare: table },
-  {
-    name: 'perbandingan-terpilih',
-    path: `/perbandingan?source_id=${adsId}&sort_source=-win_rate`,
-    signedIn: true,
-    prepare: table,
-  },
-  {
-    name: 'perbandingan-memuat',
-    path: '/perbandingan',
-    signedIn: true,
-    pending: '/api/v1/analytics',
-  },
-  {
-    name: 'perbandingan-kosong',
-    path: '/perbandingan',
-    signedIn: true,
-    answers: nothingYet,
-    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
-  },
-  {
-    name: 'perbandingan-gagal',
-    path: '/perbandingan',
+    name: 'respons-gagal',
+    path: '/respons',
     signedIn: true,
     broken: '/api/v1/analytics',
     prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
   },
+  { name: 'asal', path: '/asal-prospek', signedIn: true, prepare: table },
   {
-    name: 'waktu',
-    path: '/waktu',
+    name: 'asal-terpilih',
+    path: `/asal-prospek?source_id=${adsId}&sort_source=-win_rate`,
     signedIn: true,
-    prepare: (page) => page.getByText('Hari paling ramai').waitFor(),
+    prepare: table,
   },
   {
-    name: 'waktu-tabel',
-    path: '/waktu',
+    name: 'asal-memuat',
+    path: '/asal-prospek',
     signedIn: true,
-    prepare: async (page) => {
-      await page.getByText('Hari paling ramai').waitFor()
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await page.getByRole('button', { name: 'Lihat sebagai grafik' }).waitFor()
-    },
+    pending: '/api/v1/analytics',
   },
-  { name: 'waktu-memuat', path: '/waktu', signedIn: true, pending: '/api/v1/analytics' },
   {
-    name: 'waktu-kosong',
-    path: '/waktu',
+    name: 'asal-kosong',
+    path: '/asal-prospek',
     signedIn: true,
     answers: nothingYet,
     prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
   },
   {
-    name: 'waktu-gagal',
-    path: '/waktu',
+    name: 'asal-gagal',
+    path: '/asal-prospek',
     signedIn: true,
     broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').waitFor(),
+    prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
   },
   {
     name: 'kohort',
@@ -741,7 +731,10 @@ const shots: Shot[] = [
     path: '/pengaturan/api',
     signedIn: true,
     answers: { '/api/v1/org/api-keys': { items: [] }, '/api/v1/sources': { items: [] } },
-    prepare: (page) => page.getByText('Belum ada sumber').waitFor(),
+    prepare: async (page) => {
+      await page.getByText('Contoh mengirim prospek').click()
+      await page.getByText('Belum ada sumber').waitFor()
+    },
   },
   { name: 'aktivitas', path: '/pengaturan/aktivitas', signedIn: true, prepare: table },
   {
@@ -799,11 +792,12 @@ const shots: Shot[] = [
   },
   {
     name: 'prospek-filter-terbuka',
-    path: '/prospek?stage=won&from=2026-10-01',
+    path: '/prospek?stage=won&period=all',
     signedIn: true,
     prepare: async (page) => {
       await table(page)
-      await openFilters(page)
+      await openPeriod(page)
+      await page.getByRole('button', { name: 'Filter lain' }).click()
     },
   },
   {
@@ -812,11 +806,17 @@ const shots: Shot[] = [
     signedIn: true,
     prepare: async (page) => {
       await table(page)
-      await openFilters(page)
       await page.getByRole('searchbox').fill('renovasi '.repeat(20))
       await page.getByRole('button', { name: 'Cari' }).click()
       await page.getByText('Paling banyak 120 karakter.').waitFor()
     },
+  },
+  {
+    name: 'prospek-awal-kuartal',
+    path: '/prospek',
+    signedIn: true,
+    at: '2027-01-04T05:00:00Z',
+    prepare: table,
   },
   {
     // As someone who tries the demo.
@@ -856,7 +856,7 @@ const shots: Shot[] = [
     name: 'prospek-kosong',
     path: '/prospek',
     signedIn: true,
-    answers: { '/api/v1/leads': { items: [], next_cursor: null } },
+    answers: { '/api/v1/leads': noLeads, '/api/v1/leads?sort=created_at': noLeads },
     prepare: (page) => page.getByText('Impor berkas CSV, atau').waitFor(),
   },
   { name: 'prospek-memuat', path: '/prospek', signedIn: true, pending: '/api/v1/leads' },
@@ -895,7 +895,7 @@ const shots: Shot[] = [
     name: 'prospek-tanpa-hasil',
     path: '/prospek?stage=won&from=2026-11-30&to=2026-11-01',
     signedIn: true,
-    answers: { '/api/v1/leads': { items: [], next_cursor: null } },
+    answers: { '/api/v1/leads': noLeads },
     prepare: (page) => page.getByText('Kurangi filternya').waitFor(),
   },
   {
@@ -966,24 +966,24 @@ const shots: Shot[] = [
       await page.getByRole('group', { name: 'Batalkan perpindahan dari' }).waitFor()
     },
   },
-  { name: 'sumber', path: '/sumber', signedIn: true, prepare: table },
-  { name: 'sumber-memuat', path: '/sumber', signedIn: true, pending: '/api/v1/sources' },
+  { name: 'sumber', path: '/pengaturan/sumber', signedIn: true, prepare: table },
+  { name: 'sumber-memuat', path: '/pengaturan/sumber', signedIn: true, pending: '/api/v1/sources' },
   {
     name: 'sumber-gagal',
-    path: '/sumber',
+    path: '/pengaturan/sumber',
     signedIn: true,
     broken: '/api/v1/sources',
     prepare: failed,
   },
   {
     name: 'sumber-kosong',
-    path: '/sumber',
+    path: '/pengaturan/sumber',
     signedIn: true,
     answers: { '/api/v1/sources': { items: [] }, '/api/v1/partners': { items: [] } },
   },
   {
     name: 'impor',
-    path: '/impor',
+    path: '/prospek/impor',
     signedIn: true,
     prepare: async (page) => {
       await page
@@ -995,7 +995,7 @@ const shots: Shot[] = [
   },
   {
     name: 'impor-terlalu-lama',
-    path: '/impor',
+    path: '/prospek/impor',
     signedIn: true,
     prepare: async (page) => {
       const errors = [{ field: 'file', code: 'took_too_long', message: '' }]
@@ -1009,7 +1009,7 @@ const shots: Shot[] = [
   },
   {
     name: 'impor-terlalu-besar',
-    path: '/impor',
+    path: '/prospek/impor',
     signedIn: true,
     prepare: async (page) => {
       const buffer = Buffer.alloc(4 * 1024 * 1024 + 1)
@@ -1020,21 +1020,20 @@ const shots: Shot[] = [
       await page.locator('[aria-invalid=true]').waitFor()
     },
   },
-  { name: 'impor-selesai', path: '/impor/1', signedIn: true, prepare: table },
-  { name: 'impor-ditolak', path: '/impor', signedIn: true, answers: asViewer },
-  { name: 'impor-memuat', path: '/impor/1', signedIn: true, pending: '/api/v1/imports' },
+  { name: 'impor-selesai', path: '/prospek/impor/1', signedIn: true, prepare: table },
+  { name: 'impor-ditolak', path: '/prospek/impor', signedIn: true, answers: asViewer },
+  { name: 'impor-memuat', path: '/prospek/impor/1', signedIn: true, pending: '/api/v1/imports' },
   {
     name: 'impor-gagal',
-    path: '/impor/1',
+    path: '/prospek/impor/1',
     signedIn: true,
     broken: '/api/v1/imports',
     prepare: failed,
   },
   { name: 'panjang-ringkasan', path: '/', signedIn: true, stretched: true, prepare: chart },
   { name: 'panjang-corong', path: '/corong', signedIn: true, stretched: true },
-  { name: 'panjang-kecepatan', path: '/kecepatan', signedIn: true, stretched: true },
-  { name: 'panjang-perbandingan', path: '/perbandingan', signedIn: true, stretched: true },
-  { name: 'panjang-waktu', path: '/waktu', signedIn: true, stretched: true },
+  { name: 'panjang-respons', path: '/respons', signedIn: true, stretched: true },
+  { name: 'panjang-asal', path: '/asal-prospek', signedIn: true, stretched: true },
   { name: 'panjang-kohort', path: '/kohort', signedIn: true, stretched: true },
   {
     name: 'panjang-prospek',
@@ -1052,8 +1051,20 @@ const shots: Shot[] = [
       await page.getByRole('button', { name: 'Hapus prospek' }).click()
     },
   },
-  { name: 'panjang-sumber', path: '/sumber', signedIn: true, stretched: true, prepare: table },
-  { name: 'panjang-impor', path: '/impor/1', signedIn: true, stretched: true, prepare: table },
+  {
+    name: 'panjang-sumber',
+    path: '/pengaturan/sumber',
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
+  {
+    name: 'panjang-impor',
+    path: '/prospek/impor/1',
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
   {
     name: 'panjang-anggota',
     path: '/pengaturan/anggota',
@@ -1169,6 +1180,10 @@ const answers: Record<string, unknown> = {
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
+  '/api/v1/leads?sort=created_at': {
+    items: [{ ...lead, created_at: '2025-06-26T03:00:00Z' }],
+    next_cursor: 'lanjut',
+  },
   '/api/v1/leads': {
     items: [
       lead,
@@ -1366,8 +1381,10 @@ async function playApi(
 ) {
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
-    const by = searchParams.get('by')
-    const operation = by === null ? pathname : `${pathname}?by=${by}`
+    // The answers that depend on more than the path.
+    const kind = ['by', 'sort'].find((name) => searchParams.has(name))
+    const operation =
+      kind === undefined ? pathname : `${pathname}?${kind}=${searchParams.get(kind) ?? ''}`
     if (pending !== undefined && pathname.startsWith(pending)) return undefined
     if (broken !== undefined && pathname.startsWith(broken)) {
       return route.fulfill({ status: 500, body: '' })
@@ -1409,7 +1426,7 @@ async function take(shot: Shot, width: number, origin: string) {
     reducedMotion: 'reduce',
   })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
-  await page.clock.setFixedTime(now)
+  await page.clock.setFixedTime(shot.at ?? now)
   await playApi(page, shot)
 
   await page.goto(new URL(shot.path, origin).href)

@@ -1,16 +1,28 @@
 import { describe, expect, it } from 'vitest'
 
 import { rizal } from '../../test/leads'
+import { readReportFilters } from '../reports/filters'
 import { parseAmount } from './amount'
-import { countFilters, matches, readFilters, withFilter } from './filters'
+import {
+  hasUnusableDates,
+  isFiltered,
+  matches,
+  readFilters,
+  withAllTime,
+  withFilter,
+  withoutFilters,
+} from './filters'
 import { nextStages } from './stages'
 
 const id = '0197a1c0-0000-7000-8000-0000000000a1'
+const today = '2026-12-26'
+const usual = { from: '2026-10-01', to: today }
+const read = (address: string, day = today) => readFilters(new URLSearchParams(address), day)
 
 describe('filters in the address', () => {
   it('are read when the API would take them', () => {
     const address = `stage=won&source_id=${id}&from=2026-11-01&to=2026-11-30&q=rizal`
-    expect(readFilters(new URLSearchParams(address))).toEqual({
+    expect(read(address)).toEqual({
       stage: 'won',
       source_id: id,
       from: '2026-11-01',
@@ -23,24 +35,56 @@ describe('filters in the address', () => {
     'stage=menang',
     'source_id=1',
     'partner_id=darma',
-    'from=2026-02-31',
-    'from=0002-11-03',
-    'to=30/11/2026',
     'q=ab',
     'q=%20%20a%20%20',
     'halaman=2',
   ])('ignores %s', (address) => {
-    expect(readFilters(new URLSearchParams(address))).toEqual({})
+    expect(read(address)).toEqual(usual)
   })
 
-  it('ignores an end before the start', () => {
-    expect(readFilters(new URLSearchParams('from=2026-11-30&to=2026-11-01'))).toEqual({
-      from: '2026-11-30',
-    })
+  it.each([
+    ['2026-12-31', { from: '2026-10-01', to: '2026-12-31' }],
+    ['2027-01-01', { from: '2026-10-01', to: '2026-12-31' }],
+    ['2027-01-14', { from: '2026-10-01', to: '2026-12-31' }],
+    ['2027-01-15', { from: '2027-01-01', to: '2027-01-15' }],
+    ['2027-03-31', { from: '2027-01-01', to: '2027-03-31' }],
+    ['2028-02-29', { from: '2028-01-01', to: '2028-02-29' }],
+  ])('are about the same quarter as the reports on %s', (day, period) => {
+    expect(read('', day)).toEqual(period)
+    expect(readReportFilters(new URLSearchParams(), day)).toEqual(period)
+  })
+
+  it('go on until today at the latest', () => {
+    expect(read('from=2026-11-01')).toEqual({ from: '2026-11-01', to: today })
+    expect(read('from=2026-11-01&to=2026-12-31')).toEqual({ from: '2026-11-01', to: today })
+  })
+
+  it('may have an end only, or more days than a report', () => {
+    expect(read('to=2026-03-31')).toEqual({ to: '2026-03-31' })
+    expect(read('from=2020-01-01&to=2026-03-31')).toEqual({ from: '2020-01-01', to: '2026-03-31' })
+  })
+
+  it.each([
+    'from=2026-02-31',
+    'from=0002-11-03',
+    'to=30/11/2026',
+    'from=2026-11-30&to=2026-11-01',
+    'from=2027-01-01&to=2027-03-31',
+  ])('say so when the dates cannot be used: %s', (address) => {
+    expect(read(address)).toEqual(usual)
+    expect(hasUnusableDates(new URLSearchParams(address), today)).toBe(true)
+  })
+
+  it('can be about all time, unless there are dates', () => {
+    expect(read('period=all&stage=won')).toEqual({ stage: 'won' })
+    expect(read('period=all&from=2026-11-01')).toEqual({ from: '2026-11-01', to: today })
+    expect(read('period=semua')).toEqual(usual)
+    const all = withAllTime(new URLSearchParams('from=2026-11-01&to=2026-11-30&stage=won'))
+    expect(all.toString()).toBe('stage=won&period=all')
   })
 
   it('may start and end on the same day', () => {
-    expect(readFilters(new URLSearchParams('from=2028-02-29&to=2028-02-29'))).toEqual({
+    expect(read('from=2028-02-29&to=2028-02-29', '2028-03-31')).toEqual({
       from: '2028-02-29',
       to: '2028-02-29',
     })
@@ -48,7 +92,7 @@ describe('filters in the address', () => {
 
   it('use the first of a repeated parameter, and replace all of them', () => {
     const params = new URLSearchParams('stage=won&q=rizal&stage=lost')
-    expect(readFilters(params)).toEqual({ stage: 'won', q: 'rizal' })
+    expect(readFilters(params, today)).toEqual({ ...usual, stage: 'won', q: 'rizal' })
     expect(withFilter(params, 'stage', 'new').toString()).toBe('stage=new&q=rizal')
     expect(withFilter(params, 'stage', '').toString()).toBe('q=rizal')
   })
@@ -60,15 +104,21 @@ describe('filters in the address', () => {
   })
 })
 
-describe('the number of filters', () => {
+describe('whether there is a filter to take away', () => {
   it.each([
-    [{}, 0],
-    [{ from: '2026-11-01' }, 1],
-    [{ to: '2026-11-30' }, 1],
-    [{ from: '2026-11-01', to: '2026-11-30' }, 1],
-    [{ stage: 'won', from: '2026-11-01', to: '2026-11-30', q: 'rizal' }, 3],
-  ] as const)('counts a period once: %o', (filters, count) => {
-    expect(countFilters(filters)).toBe(count)
+    ['', false],
+    ['from=2026-10-01&to=2026-12-31', false],
+    ['from=2026-10-01&to=2026-12-26', false],
+    ['stage=menang', false],
+    ['stage=won', true],
+    ['q=rizal', true],
+    ['period=all', true],
+    ['to=2026-12-26', true],
+    ['from=2026-11-01&to=2026-11-30', true],
+  ])('%s', (address, filtered) => {
+    const params = new URLSearchParams(address)
+    expect(isFiltered(params, today)).toBe(filtered)
+    expect(isFiltered(withoutFilters(params), today)).toBe(false)
   })
 })
 

@@ -1,6 +1,6 @@
 // Measures every report with Lighthouse and prints a table for docs/performance.md.
 // Needs a production build with the demo data behind it, see there. With names after
-// it only those pages: make lighthouse PAGES='Timing Cohorts'
+// it only those pages: make lighthouse PAGES='Response Cohorts'
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,9 +20,8 @@ const port = 9333
 const pages = {
   Overview: '/',
   Funnel: '/corong',
-  Speed: '/kecepatan',
-  Comparison: '/perbandingan',
-  Timing: '/waktu',
+  Comparison: '/asal-prospek',
+  Response: '/respons',
   Cohorts: '/kohort',
 }
 

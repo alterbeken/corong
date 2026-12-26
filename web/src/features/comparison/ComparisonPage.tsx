@@ -37,7 +37,7 @@ export function ComparisonPage({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={t('comparison.title')} about={t('comparison.about')} />
+      <PageHeader title={t('comparison.title')} />
       <ReportFilterBar api={api} />
       {nothing ? (
         <Card as="div">
