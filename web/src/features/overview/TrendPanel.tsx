@@ -14,7 +14,7 @@ import { useNearScreen } from '../../lib/useNearScreen'
 import { withFilter } from '../leads/filters'
 import { granularityOf, isYoung } from '../reports/filters'
 import { axisOf, formats, kinds, metrics, readMetric, type Metric } from '../reports/metrics'
-import { timeseriesQuery, type TimeseriesReport } from '../reports/queries'
+import { overviewQuery, timeseriesQuery, type TimeseriesReport } from '../reports/queries'
 import { pointsOf } from '../reports/series'
 import { useReportFilters } from '../reports/useReportFilters'
 
@@ -67,6 +67,25 @@ const nothing = ({ current, previous }: TimeseriesReport, metric: Metric) => {
   )
 }
 
+// What the numbers are made of, for the two where that is easily taken for something else.
+function Basis({ api, metric }: { api: Api; metric: Metric }) {
+  const { filters } = useReportFilters()
+  const median = metric === 'median_seconds_to_contact'
+  // The page has asked for it already, for the figures above.
+  const { data } = useQuery({ ...overviewQuery(api, filters), enabled: median })
+  let text
+  if (metric === 'revenue_idr') text = t('trend.revenueBasis')
+  if (median && data !== undefined) {
+    const { leads, contacted } = data.current
+    text = t('trend.medianBasis', {
+      contacted: formatNumber(contacted),
+      missing: formatNumber(leads - contacted),
+    })
+  }
+  if (text === undefined) return null
+  return <p className="max-w-prose text-label text-redup">{text}</p>
+}
+
 export function TrendPanel({ api }: { api: Api }) {
   const { filters, params, changeParams, today } = useReportFilters()
   const metric = readMetric(params)
@@ -102,6 +121,7 @@ export function TrendPanel({ api }: { api: Api }) {
           axis={axisOf(kinds[metric], highestOf(points))}
           format={formats[kinds[metric]]}
         />
+        <Basis api={api} metric={metric} />
         {early && <p className="text-label text-redup">{t('trend.early')}</p>}
         {granularity === 'month' ? (
           <p className="text-label text-redup">{t('trend.partMonths')}</p>
@@ -142,13 +162,16 @@ export function TrendPanel({ api }: { api: Api }) {
         table={(report) => {
           const points = pointsOf(report, granularity)
           return (
-            <Table
-              caption={title}
-              columns={tableColumns(metric, granularity, highestOf(points), !early)}
-              rows={points}
-              rowKey={({ title: day, previousTitle }) => day + previousTitle}
-              narrow="table"
-            />
+            <>
+              <Table
+                caption={title}
+                columns={tableColumns(metric, granularity, highestOf(points), !early)}
+                rows={points}
+                rowKey={({ title: day, previousTitle }) => day + previousTitle}
+                narrow="table"
+              />
+              <Basis api={api} metric={metric} />
+            </>
           )
         }}
       />

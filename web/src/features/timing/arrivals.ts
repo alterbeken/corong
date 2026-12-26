@@ -101,16 +101,19 @@ export interface Busiest<Item> {
 function busiest<Item>(
   { total }: Arrivals,
   items: readonly Item[],
-  leadsOf: (item: Item) => number,
+  // Null when it is not known.
+  leadsOf: (item: Item) => number | null,
 ): Busiest<Item> | undefined {
   if (total < fewestLeads) return undefined
-  const leads = Math.max(...items.map(leadsOf))
+  const leads = Math.max(0, ...items.map((item) => leadsOf(item) ?? 0))
+  // Nothing is the busiest when none has any. All leads can be from today, which has no
+  // average until it is over.
+  if (leads === 0) return undefined
   return { items: items.filter((item) => leadsOf(item) === leads), leads }
 }
 
 // By the average, so a weekday does not win for being in the period more often.
-export const busiestDays = (arrivals: Arrivals) =>
-  busiest(arrivals, weekdays, (weekday) => arrivals.perDay(weekday) ?? 0)
+export const busiestDays = (arrivals: Arrivals) => busiest(arrivals, weekdays, arrivals.perDay)
 
 export const busiestHours = (arrivals: Arrivals) => busiest(arrivals, hours, arrivals.inHour)
 

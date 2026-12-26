@@ -17,12 +17,12 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   const leads = page.locator('dt', { hasText: 'Prospek masuk' }).locator('xpath=..')
   await expect(leads).toContainText('11')
 
-  await page.getByLabel('Sumber').selectOption('WhatsApp')
+  await page.getByRole('combobox', { name: 'Sumber', exact: true }).selectOption('WhatsApp')
   await expect(leads).toContainText('7')
   await page.getByRole('link', { name: 'Buka corong lengkap' }).click()
   // The overview stays until the code of the next page is there.
   await expect(page.getByRole('heading', { level: 1, name: 'Corong prospek' })).toBeVisible()
-  await expect(page.getByLabel('Sumber')).toHaveValue(/.+/)
+  await expect(page.getByRole('combobox', { name: 'Sumber', exact: true })).toHaveValue(/.+/)
   await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
 
   // Reached, from the stage before, from all, lost here, still here.
@@ -40,7 +40,9 @@ test('a source filter gives the same numbers in the funnel and in the list of le
 
   await page.getByRole('link', { name: 'Lihat daftar prospeknya' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Prospek' })).toBeVisible()
-  await expect(page.getByLabel('Sumber').locator('option:checked')).toHaveText('WhatsApp')
+  await expect(
+    page.getByRole('combobox', { name: 'Sumber', exact: true }).locator('option:checked'),
+  ).toHaveText('WhatsApp')
   // The first one is always there, a second one comes and goes while loading.
   const count = page.getByRole('status').first()
   await expect(count).toHaveText('7 prospek, semuanya ditampilkan.')
@@ -59,6 +61,8 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await page.getByRole('link', { name: 'Corong prospek', exact: true }).click()
   await page.getByRole('link', { name: /^1 masih jalan.+ sekarang Penawaran$/ }).click()
   await expect(page.getByLabel('Tahap sekarang').locator('option:checked')).toHaveText('Penawaran')
-  await expect(page.getByLabel('Sumber').locator('option:checked')).toHaveText('WhatsApp')
+  await expect(
+    page.getByRole('combobox', { name: 'Sumber', exact: true }).locator('option:checked'),
+  ).toHaveText('WhatsApp')
   await expect(count).toHaveText('1 prospek, semuanya ditampilkan.')
 })

@@ -26,13 +26,15 @@ interface BusiestTileProps<Item> {
   before: Busiest<Item> | undefined
   name: (item: Item) => string
   note: (leads: number) => string
+  // Why there is none.
+  none: string
 }
 
-function BusiestTile<Item>({ label, now, before, name, note }: BusiestTileProps<Item>) {
+function BusiestTile<Item>({ label, now, before, name, note, none }: BusiestTileProps<Item>) {
   const names = ({ items }: Busiest<Item>) => formatList(items.map(name))
   return (
     <KpiTile label={label} value={now === undefined ? '\u2013' : names(now)}>
-      <p>{now === undefined ? t('timing.tooFew', { count: fewestLeads }) : note(now.leads)}</p>
+      <p>{now === undefined ? none : note(now.leads)}</p>
       {before !== undefined && (
         <p className="text-redup">{t('kpi.before', { value: names(before) })}</p>
       )}
@@ -48,6 +50,7 @@ interface TimingFiguresProps {
 
 export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
   const part = fullestParts(now)
+  const tooFew = t('timing.tooFew', { count: fewestLeads })
   return (
     <KpiStrip>
       <KpiTile label={t('metric.leads')} value={formatNumber(now.total)}>
@@ -66,6 +69,7 @@ export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
         before={before && busiestDays(before)}
         name={(weekday) => formatWeekday(weekday, 'long')}
         note={(leads) => t('timing.average', { count: formatAverage(leads) })}
+        none={now.total < fewestLeads ? tooFew : t('timing.noFullDay')}
       />
       <BusiestTile
         label={t('timing.fullestPart')}
@@ -78,6 +82,7 @@ export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
             share: formatPercent(leads / now.total),
           })
         }
+        none={tooFew}
       />
       <BusiestTile
         label={t('timing.busiestHour')}
@@ -85,6 +90,7 @@ export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
         before={before && busiestHours(before)}
         name={formatHour}
         note={(leads) => t('timing.shareOfLeads', { share: formatPercent(leads / now.total) })}
+        none={tooFew}
       />
     </KpiStrip>
   )

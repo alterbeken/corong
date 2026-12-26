@@ -51,6 +51,19 @@ function writtenPeriod(params: URLSearchParams, today: string): Period | undefin
   return periodProblem(asked, today) === undefined ? asked : undefined
 }
 
+// Why the dates in the address are not the ones of the report, for example because the
+// list of leads takes an end without a start. Undefined if they are, or if there are none.
+export type Unusable = 'noStart' | 'tooLong' | 'other'
+
+export function unusableDates(params: URLSearchParams, today: string): Unusable | undefined {
+  const from = params.get('from') ?? ''
+  const to = params.get('to') ?? ''
+  if ((from === '' && to === '') || writtenPeriod(params, today) !== undefined) return undefined
+  if (from === '') return 'noStart'
+  const end = isDay(to) && to < today ? to : today
+  return periodProblem({ from, to: end }, today) === 'tooLong' ? 'tooLong' : 'other'
+}
+
 // What the API would refuse is left out. Without a period in the address it is the
 // usual one of the page.
 export function readReportFilters(

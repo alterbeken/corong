@@ -149,6 +149,10 @@ describe('list of leads', () => {
     await waitFor(() => {
       expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01')
     })
+    change(t('filter.to'), '2026-11-30')
+    await waitFor(() => {
+      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01&to=2026-11-30')
+    })
 
     fireEvent.click(toggle)
     expect(toggle).toHaveTextContent('Filter, 2 aktif')
@@ -280,6 +284,9 @@ describe('adding a lead', () => {
     ['?from=2026-11-01&to=2026-11-30', 'lead.added'],
     ['?from=2026-01-01&to=2026-03-31', 'lead.addedHidden'],
     [`?source_id=${whatsapp.id}`, 'lead.addedHidden'],
+    ['?q=hutagalung', 'lead.added'],
+    ['?q=Ayu%20Lubis', 'lead.addedHidden'],
+    ['?q=0812-3456-7890', 'lead.added'],
   ] as const)('says whether the list shows it with the filters %s', async (search, message) => {
     fake.signedInBefore()
     server.use(
@@ -601,6 +608,9 @@ describe('one lead', () => {
       fireEvent.click(within(group).getByRole('radio', { name: t(answer) }))
       click(t('lead.moveSubmit'))
       expect(await screen.findByText(t(consequence))).toBeInTheDocument()
+      expect(
+        screen.getByText(t(contacted ? 'lead.moveWarningTwice' : 'lead.moveWarning')),
+      ).toBeInTheDocument()
       click('Pindahkan ke Tidak jadi')
       await screen.findByText('Dipindahkan ke Tidak jadi.')
       expect(sent.map(({ body }) => body)).toEqual([{ stage: 'lost', was_contacted: contacted }])
@@ -726,6 +736,22 @@ describe('one lead', () => {
     await heading(t('leads.title'))
     expect(address()).toBe('/prospek')
     expect(sent).toEqual([{ page: session.id(), body: undefined }])
+  })
+
+  it.each([
+    ['contacted', 1],
+    ['won', 0],
+    ['lost', 0],
+  ])('can be lost instead of deleted while it is open: %s', async (stage, times) => {
+    fake.signedInBefore()
+    server.use(
+      http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead: { ...rizal, stage } })),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    click(t('lead.delete'))
+    await screen.findByText(t('lead.deleteReports'))
+    expect(screen.queryAllByText(t('lead.deleteOrLost'))).toHaveLength(times)
   })
 
   it('is still there when it could not be deleted yet', async () => {
