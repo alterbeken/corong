@@ -1,6 +1,7 @@
 package seed
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -81,5 +82,46 @@ func TestPlantedFindings(t *testing.T) {
 			perDay := float64(len(leads)) / historyDays
 			assert.Greater(t, float64(campaign)/float64(p.campaign.days), 1.5*perDay, "the campaign shows")
 		})
+	}
+}
+
+// "Coba demo" opens the last 90 days, and the overview has to name a difference there. By
+// the rules in web/src/features/insights/rules.ts the waiting time is one, on every day of
+// the week the demo is made and also when it is a month old.
+func TestDemoHasSomethingThatStandsOut(t *testing.T) {
+	const leads = 20_000 // what make demo gives Renovasi Rapi
+	for later := range 7 {
+		until := until.AddDate(0, 0, later)
+		g := newGenerator(profiles[0], 1, until, jakarta)
+		all := make([]Lead, leads)
+		for i := range all {
+			all[i] = g.next()
+		}
+		for _, age := range []int{0, 30} {
+			from := until.AddDate(0, 0, age-90)
+			var quickWon, quickAll, slowWon, slowAll float64
+			for _, lead := range all {
+				first := lead.State.FirstContactedAt
+				if first == nil || lead.CreatedAt.Before(from) {
+					continue
+				}
+				won := 0.0
+				if lead.State.Stage == domain.StageWon {
+					won = 1
+				}
+				if first.Sub(lead.CreatedAt) < time.Hour {
+					quickWon, quickAll = quickWon+won, quickAll+1
+				} else {
+					slowWon, slowAll = slowWon+won, slowAll+1
+				}
+			}
+			alike := (quickWon + slowWon) / (quickAll + slowAll)
+			standardError := math.Sqrt(alike * (1 - alike) * (1/quickAll + 1/slowAll))
+			gap := quickWon/quickAll - slowWon/slowAll
+			day := until.Format(time.DateOnly)
+			assert.Greater(t, min(quickAll, slowAll), 50.0, "%s, %d days old", day, age)
+			assert.Greater(t, gap, 3*standardError, "%s, %d days old", day, age)
+			assert.Greater(t, gap, 0.2*slowWon/slowAll, "%s, %d days old", day, age)
+		}
 	}
 }

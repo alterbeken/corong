@@ -13,13 +13,22 @@ export default defineConfig({
     proxy: { '/api': apiTarget },
   },
   test: {
-    environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
-    // CSS imports are empty in tests by default. The contrast test reads this one.
-    css: { include: [/tokens\.css/] },
     clearMocks: true,
-    // Longer than findBy and waitFor may take, see setup.ts.
-    testTimeout: 15_000,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'pages',
+          environment: 'jsdom',
+          setupFiles: ['./src/test/setup.ts'],
+          include: ['src/**/*.test.{ts,tsx}'],
+          // CSS imports are empty in tests by default. The contrast test reads this one.
+          css: { include: [/tokens\.css/] },
+          // Longer than findBy and waitFor may take, see setup.ts.
+          testTimeout: 15_000,
+        },
+      },
+      { test: { name: 'worker', environment: 'node', include: ['worker/**/*.test.ts'] } },
+    ],
   },
 })

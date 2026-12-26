@@ -12,6 +12,7 @@ import (
 	"time"
 	_ "time/tzdata" // imports need timezones, and the host may not have them
 
+	"github.com/alterbeken/corong/api/db"
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/config"
 	"github.com/alterbeken/corong/api/internal/http/handler"
@@ -44,7 +45,15 @@ func run() error {
 	}
 	defer pool.Close()
 
+	if cfg.Env == config.EnvProd && len(cfg.ProxySecret) == 0 && len(cfg.TrustedProxies) == 0 {
+		logger.Warn("neither PROXY_SECRET nor TRUSTED_PROXIES is set, behind a proxy all visitors share one rate limit")
+	}
+
 	store := repo.NewStore(pool)
+	// A host that checks new versions before it switches keeps the old one then.
+	if err := store.CheckMigrations(ctx, db.LatestMigration()); err != nil {
+		return err
+	}
 	timezones, err := store.Timezones(ctx)
 	if err != nil {
 		return err
@@ -58,6 +67,8 @@ func run() error {
 
 		MaxHashes: cfg.PasswordHashes,
 		HashWait:  service.HashWait,
+
+		RegistrationClosed: cfg.RegistrationClosed,
 	})
 
 	leads := service.LeadsConfig{
@@ -74,7 +85,7 @@ func run() error {
 			Store: store, Timezones: timezones, Now: time.Now, NewID: platform.NewID,
 		}),
 		Invites: service.NewInvites(service.InvitesConfig{
-			Store: store, Auth: authService, Mailer: newMailer(cfg, logger), AppURL: cfg.AppURL,
+			Store: store, Auth: authService, Mailer: newMailer(cfg, logger), NoMail: cfg.Mail.Addr == "", AppURL: cfg.AppURL,
 			TakeRecipient: limits.TakeRecipient, Logger: logger, Now: time.Now, NewID: platform.NewID,
 		}),
 		Reference: service.NewReference(store, time.Now, platform.NewID),
@@ -88,7 +99,8 @@ func run() error {
 		Limits:    limits,
 		Origins:   cfg.AllowedOrigins,
 
-		MaxIngests: cfg.IngestMaxRunning,
+		MaxIngests:  cfg.IngestMaxRunning,
+		ProxySecret: cfg.ProxySecret,
 	})
 	if err != nil {
 		return err
@@ -119,8 +131,7 @@ func run() error {
 
 func newMailer(cfg config.Config, logger *slog.Logger) platform.Mail {
 	if cfg.Mail.Addr == "" {
-		// Only dev gets this far without one.
-		logger.Warn("SMTP_ADDR is not set, inviting someone will fail")
+		logger.Warn("SMTP_ADDR is not set, nobody can be invited")
 	}
 	return platform.Mail{
 		Addr: cfg.Mail.Addr, Username: cfg.Mail.Username, Password: cfg.Mail.Password, From: cfg.Mail.From,

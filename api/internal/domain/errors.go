@@ -14,6 +14,7 @@ var (
 	ErrForbidden          = errors.New("not allowed for this role")
 	ErrNoOrganization     = errors.New("user has no organization")
 	ErrEmailTaken         = errors.New("email already registered")
+	ErrRegistrationClosed = errors.New("registration is closed")
 	// ErrNotFound is also the answer for something in another organization.
 	ErrNotFound = errors.New("not found")
 	// ErrSessionChanged means the page was loaded in another session than the
@@ -35,6 +36,8 @@ var (
 	ErrInviteOtherEmail = errors.New("invite is for another email")
 	// ErrMailNotSent means nothing is left of what the mail was about.
 	ErrMailNotSent = errors.New("mail could not be sent")
+	// ErrNoMail means that this deployment cannot send any.
+	ErrNoMail = errors.New("there is no mail server")
 )
 
 // FieldError describes one rejected input. Code is stable, so the web app can

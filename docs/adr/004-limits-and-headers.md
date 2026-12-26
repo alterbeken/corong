@@ -19,8 +19,8 @@ browser should refuse what the app never asks for.
 | `POST /ingest/leads`        | API key            | 60      | `RATE_LIMIT_INGEST`  |
 | Sending an invite           | User, and IP address | 10    | `RATE_LIMIT_INVITE`  |
 | Getting an invite           | Recipient          | 5 an hour | none               |
-| Downloading leads as CSV    | User, all sessions | 5       | `RATE_LIMIT_EXPORT`  |
-| Everything else in `/api/v1`| User, all sessions | 300     | `RATE_LIMIT_USER`    |
+| Downloading leads as CSV    | User at one IP address | 5   | `RATE_LIMIT_EXPORT`  |
+| Everything else in `/api/v1`| User at one IP address | 300 | `RATE_LIMIT_USER`    |
 
 Each of them has a bucket that starts full and fills up again evenly, so after a
 quiet minute the whole number is available at once, and up to twice as many fit
@@ -30,6 +30,12 @@ every loaded page needs one, a whole office can share an address, and nobody can
 guess a refresh token. The count comes before the body is looked at. A new public
 operation gets the strict limit unless the code says otherwise. An IPv6 address
 counts as its /64, because a single customer can use all of one.
+
+**A user has one count for each address.** At first there was one for all sessions
+together. Then I made a demo where everyone signs in with the same account, and a
+single visitor could have used up the requests of the others. The price is that
+someone with many addresses gets the limit many times. Invites are still counted for
+the user alone, because each one is an email to somebody.
 
 **Pages of other sites are refused before anything is counted.** Browsers let
 every page send an empty `POST` without asking first, and ten of them would have
@@ -56,6 +62,12 @@ addresses go into `CADDY_TRUSTED_PROXIES`. A deployment that forgets one
 of these settings is safe but strict: all visitors share one limit. The API writes
 a warning, once, if `TRUSTED_PROXIES` is what is missing. It cannot tell when
 `CADDY_TRUSTED_PROXIES` is.
+
+**Where everyone can reach the API directly, a shared secret replaces the list.** The
+address of the sender proves nothing then. With `PROXY_SECRET` set the API refuses
+everything but `/healthz` unless the proxy sends the secret, and takes the client from
+a header of that proxy. [007](007-free-demo.md) has the reasons. It cannot be combined
+with `TRUSTED_PROXIES`, so there is always one answer to who may name the client.
 
 **At most four passwords are hashed at a time** (`PASSWORD_HASHES`). Each hash
 takes 19 MiB and a processor core. A limit per address does not help against
@@ -116,6 +128,8 @@ cookies, so it cannot refresh or end a session.
   people sign in within the same minute sees the 429 and has to wait a few seconds.
 - Two organizations together can still fill all places for uploads, and one can
   fill both places for imports.
-- `Strict-Transport-Security` is missing. It belongs to the deployment, which has
-  the certificate.
+- Caddy does not send `Strict-Transport-Security`. It belongs to whatever has the
+  certificate. At Cloudflare the files and the Worker send it.
+- The same headers are written down twice, in `web/Caddyfile` and in
+  `web/public/_headers`. A test compares them.
 - The dev server needs inline scripts, so it runs without the policy.

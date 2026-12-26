@@ -45,8 +45,9 @@ only the audit log did, and access should not depend on a log.
 **An invite that cannot be sent does not exist.** The email goes out after the
 transaction, because a slow mail server would otherwise hold a database connection
 and the lock on the organization. If it fails, the invite is taken back, an earlier
-one that it replaced is valid again, and the answer is a 503. Outside dev the API does not start without a mail server, and only
-sends over STARTTLS. Sending uses `net/smtp` from the standard library, which is
+one that it replaced is valid again, and the answer is a 503. Outside dev the API does not
+start without a mail server while registration is open, and only sends over STARTTLS. With
+registration closed it may go without one, and inviting someone is a 409. Sending uses `net/smtp` from the standard library, which is
 enough for one short text. Errors in the log have the code of the mail server and
 not its text, because that often repeats the address.
 

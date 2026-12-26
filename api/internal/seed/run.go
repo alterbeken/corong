@@ -28,14 +28,18 @@ type Options struct {
 	Leads  int
 	Until  time.Time
 	Secret auth.DataSecret
-	// Password of all demo accounts.
-	Password string
+	// OwnerPassword opens the accounts that can change things, ViewerPassword the
+	// read-only ones.
+	OwnerPassword, ViewerPassword string
+	// Replace deletes the demo organizations that are there, with everything in them.
+	Replace bool
 }
 
 type Account struct{ Organization, Role, Email string }
 
-// Run adds the demo organizations in one transaction. It never changes or
-// deletes anything that is already there.
+// Run adds the demo organizations in one transaction. Unless it is told to replace
+// them, it never changes or deletes anything that is already there. Whoever has the
+// demo open meanwhile sees the old data until the new one is complete.
 func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) ([]Account, error) {
 	loc, err := time.LoadLocation(timezone)
 	if err != nil {
@@ -44,44 +48,85 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) ([]Account, erro
 	year, month, day := opts.Until.In(loc).Date()
 	opts.Until = time.Date(year, month, day, 0, 0, 0, 0, loc)
 
-	passwordHash := auth.HashPassword(opts.Password)
+	hashes := passwordHashes{owner: auth.HashPassword(opts.OwnerPassword), viewer: auth.HashPassword(opts.ViewerPassword)}
 	var accounts []Account
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		// Every event is checked against its lead. Planned one by one, as the API does
+		// it, those checks read all leads of an organization the statistics do not know
+		// yet, which made the second run five times as slow as the first.
+		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_generic_plan"); err != nil {
+			return fmt.Errorf("set plan_cache_mode: %w", err)
+		}
+		old := make([]uuid.UUID, len(profiles))
+		if opts.Replace {
+			// A second one waits here for the first.
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('corong seed -replace'))"); err != nil {
+				return fmt.Errorf("wait for another run: %w", err)
+			}
+			for i, p := range profiles {
+				var err error
+				if old[i], err = findDemo(ctx, tx, p); err != nil {
+					return fmt.Errorf("replace %s: %w", p.name, err)
+				}
+			}
+		}
 		for _, p := range profiles {
-			if err := addOrganization(ctx, tx, p, opts, loc, passwordHash); err != nil {
+			if err := addOrganization(ctx, tx, p, opts, loc, hashes); err != nil {
 				return fmt.Errorf("%s: %w", p.name, err)
 			}
 			accounts = append(accounts, Account{p.name, "owner", p.owner.email}, Account{p.name, "viewer", p.viewer.email})
+		}
+		if !opts.Replace {
+			return nil
+		}
+		for i, p := range profiles {
+			if err := removeLeads(ctx, tx, old[i]); err != nil {
+				return fmt.Errorf("replace %s: %w", p.name, err)
+			}
+		}
+		for i, p := range profiles {
+			if err := takeOver(ctx, tx, p, old[i]); err != nil {
+				return fmt.Errorf("replace %s: %w", p.name, err)
+			}
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	// Otherwise the planner knows nothing about the new rows until autovacuum
-	// comes by.
-	if _, err := pool.Exec(ctx, "ANALYZE leads, lead_events"); err != nil {
-		return nil, fmt.Errorf("analyze: %w", err)
+	// Otherwise the planner knows nothing about the new rows until autovacuum comes by,
+	// and the space of replaced ones is not used again. A database that sleeps when
+	// nobody uses it may never get that far.
+	if _, err := pool.Exec(ctx, "VACUUM (ANALYZE) leads, lead_events"); err != nil {
+		return nil, fmt.Errorf("vacuum: %w", err)
 	}
 	return accounts, nil
 }
 
-func addOrganization(ctx context.Context, tx pgx.Tx, p profile, opts Options, loc *time.Location, passwordHash string) error {
+type passwordHashes struct{ owner, viewer string }
+
+func addOrganization(ctx context.Context, tx pgx.Tx, p profile, opts Options, loc *time.Location, hashes passwordHashes) error {
 	q := queries.New(tx)
 	start := opts.Until.AddDate(0, 0, -historyDays)
 	org := domain.OrgID(uuid.New())
-	created, err := q.CreateOrganization(ctx, queries.CreateOrganizationParams{ID: org, Name: p.name, Slug: p.slug, CreatedAt: start})
+	slug, ownerAccount, viewerAccount := p.slug, p.owner, p.viewer
+	if opts.Replace {
+		slug = nextSlug + slug
+		ownerAccount.email = nextEmail + ownerAccount.email
+		viewerAccount.email = nextEmail + viewerAccount.email
+	}
+	created, err := q.CreateOrganization(ctx, queries.CreateOrganizationParams{ID: org, Name: p.name, Slug: slug, CreatedAt: start})
 	if err != nil {
 		return fmt.Errorf("create organization: %w", err)
 	}
 	if created == 0 {
 		return ErrAlreadySeeded
 	}
-	owner, err := addMember(ctx, q, org, p.owner, domain.RoleOwner, start, passwordHash)
+	owner, err := addMember(ctx, q, org, ownerAccount, domain.RoleOwner, start, hashes.owner)
 	if err != nil {
 		return err
 	}
-	if _, err := addMember(ctx, q, org, p.viewer, domain.RoleViewer, start, passwordHash); err != nil {
+	if _, err := addMember(ctx, q, org, viewerAccount, domain.RoleViewer, start, hashes.viewer); err != nil {
 		return err
 	}
 

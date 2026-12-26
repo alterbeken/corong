@@ -15,6 +15,7 @@ import { Notice } from '../components/Notice'
 import type { Api } from '../lib/api/client'
 import { signOutFailure } from '../lib/api/failureMessage'
 import type { Session } from '../lib/api/session'
+import { isDemoAccount } from '../lib/deployment'
 import { t, type MessageKey } from '../lib/i18n'
 import { reportSearch } from '../features/reports/filters'
 import { OrganizationPicker } from './OrganizationPicker'
@@ -145,6 +146,7 @@ function Shell({
               {me.organization.name}
             </p>
             <p className="text-label text-karbon">{t('app.name')}</p>
+            {isDemoAccount(me.user.email) && <p className="text-label">{t('demo.note')}</p>}
           </div>
           <div className="shrink-0 lg:hidden">
             <Button

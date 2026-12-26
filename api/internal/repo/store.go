@@ -7,10 +7,14 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
+
+// The code Postgres gives for a table that does not exist.
+const undefinedTable = "42P01"
 
 // Store runs queries on the pool directly, or inside a transaction with InTx.
 type Store struct {
@@ -49,6 +53,25 @@ func (s *Store) Timezones(ctx context.Context) (map[string]bool, error) {
 		known[name] = true
 	}
 	return known, nil
+}
+
+// CheckMigrations fails if the database is older than the code. Newer is fine, so
+// the previous version of the API still starts after a migration. The table belongs
+// to goose, which sqlc does not know.
+func (s *Store) CheckMigrations(ctx context.Context, needed int64) error {
+	var applied int64
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(max(version_id), 0) FROM goose_db_version WHERE is_applied").Scan(&applied)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == undefinedTable {
+		err = nil
+	}
+	if err != nil {
+		return fmt.Errorf("read the version of the database: %w", err)
+	}
+	if applied < needed {
+		return fmt.Errorf("the database is at migration %d and this version needs %d, run make migrate first", applied, needed)
+	}
+	return nil
 }
 
 func IsNotFound(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

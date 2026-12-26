@@ -5,14 +5,18 @@ import { TextLink } from '../components/TextLink'
 import { ApiError } from '../lib/api/errors'
 import { failureMessage } from '../lib/api/failureMessage'
 import { t } from '../lib/i18n'
+import { useOverdue } from '../lib/useOverdue'
 import { usePageTitle } from '../lib/usePageTitle'
 import { PageCodeError } from './page'
 import { pageLayout } from './pageLayout'
 
 export function Loading() {
+  const overdue = useOverdue(true)
   return (
     <main className={pageLayout}>
-      <p role="status">{t('loading.page')}</p>
+      <p role="status" className="max-w-prose">
+        {t(overdue ? 'waking' : 'loading.page')}
+      </p>
     </main>
   )
 }

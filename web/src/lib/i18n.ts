@@ -15,6 +15,9 @@ const id = {
   'failure.network': 'Server tidak menjawab. Periksa koneksi internet, lalu coba lagi.',
   'failure.server': 'Server sedang bermasalah. Coba lagi dalam beberapa menit.',
   'failure.busy': 'Server sedang sibuk. Coba lagi sebentar lagi.',
+  'failure.waking': 'Server baru dibangunkan. Coba lagi kira-kira satu menit lagi.',
+  waking:
+    'Server belum menjawab. Kalau lama tidak dipakai, server tertidur dan butuh sekitar satu menit untuk bangun. Tunggu saja, halaman ini lanjut sendiri.',
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
   'failure.tooMany':
     'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
@@ -63,14 +66,20 @@ const id = {
   'export.action': 'Unduh CSV',
   'export.busy': 'Menyiapkan berkas…',
   'export.what': 'Semua prospek yang cocok dengan filter di atas, bukan hanya yang tampil.',
+  'export.limit':
+    'Paling banyak {count} baris per berkas. Kalau prospeknya lebih dari itu, persempit dulu filternya, misalnya per beberapa bulan.',
   'export.done': 'Berkas {filename} sudah diunduh.',
   'export.tooMany':
     'Prospeknya terlalu banyak untuk satu berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh tiap bagiannya.',
   'filter.label': 'Filter prospek',
+  'filter.open': 'Filter',
+  'filter.openActive': 'Filter, {count} aktif',
+  'filter.close': 'Tutup filter',
   'filter.search': 'Cari',
   'filter.searchHint': 'Nama, kode, atau nomor telepon lengkap.',
   'filter.searchHintViewer': 'Nama atau kode.',
   'filter.searchShort': 'Tulis minimal 3 karakter.',
+  'filter.searchLong': 'Paling banyak 120 karakter. Nama atau kode saja cukup.',
   'filter.apply': 'Cari',
   'filter.clear': 'Hapus semua filter',
   'filter.allStages': 'Semua tahap',
@@ -314,6 +323,8 @@ const id = {
   'invites.submit': 'Kirim undangan',
   'invites.sending': 'Mengirim…',
   'invites.sent': 'Undangan dikirim ke {email}. Tautannya berlaku 7 hari.',
+  'invites.noMail':
+    'Server ini tidak bisa mengirim email, jadi undangan tidak bisa dibuat dari sini.',
   'invites.notSent':
     'Emailnya gagal dikirim, jadi undangannya tidak dibuat. Periksa alamatnya, lalu coba lagi.',
   'invite.title': 'Terima undangan',
@@ -420,6 +431,7 @@ const id = {
   'members.role': 'Peran',
   'members.joined': 'Bergabung',
   'members.loading': 'Memuat daftar anggota…',
+  'demo.note': 'Akun demo, datanya rekaan',
   'nav.label': 'Navigasi utama',
   'nav.skip': 'Langsung ke isi',
   'nav.open': 'Buka menu',
@@ -596,6 +608,10 @@ const id = {
   'signIn.wrong': 'Email atau kata sandi salah.',
   'signIn.noOrganization':
     'Akun ini tidak terhubung ke usaha mana pun. Hubungi pemilik usaha Anda.',
+  'signIn.demo': 'Coba demo',
+  'signIn.demoAbout':
+    'Mau lihat-lihat dulu? Akun demo berisi data rekaan dan hanya bisa melihat, tidak bisa mengubah.',
+  'signIn.demoRefused': 'Akun demo sedang tidak bisa dipakai. Coba lagi nanti.',
   'signIn.noAccount': 'Belum punya akun?',
   'signIn.register': 'Daftarkan usaha Anda',
   'register.title': 'Daftarkan usaha Anda',
@@ -603,6 +619,9 @@ const id = {
   'register.busy': 'Membuat akun…',
   'register.passwordHint': 'Minimal 10 karakter. Gabungan beberapa kata lebih mudah diingat.',
   'register.emailTaken': 'Email ini sudah terdaftar. Masuk, atau pakai email lain.',
+  'register.closed': 'Pendaftaran ditutup',
+  'register.closedAdvice':
+    'Server ini tidak menerima usaha baru. Kalau sudah punya akun, langsung masuk saja.',
   'register.hasAccount': 'Sudah punya akun?',
   'register.signIn': 'Masuk',
   'change.better': 'membaik',

@@ -1,0 +1,45 @@
+# Changelog
+
+There are no releases yet. `main` is what runs, and this is what was merged into it, newest
+first.
+
+## Unreleased: a free public demo
+
+- Registration can be closed with `REGISTRATION=closed`. The API then starts without a mail
+  server, and inviting someone says that there is none.
+- "Coba demo" on the sign-in page, if a demo account is set when the pages are built. It is
+  the main button there and opens the overview of the last 90 days. Every page then says that
+  the data is made up.
+- On phones the filters of the lead list are behind one button that counts them.
+- The limit of a CSV download is named before the click, with `VITE_EXPORT_MAX_ROWS`.
+- Changes below 5% are no longer green or red.
+- The pages can be served by Cloudflare, with a Worker for `/api`. With `PROXY_SECRET` the API
+  only answers to that Worker.
+- The sign-in page shows up while the API is still starting, and goes on by itself.
+- `cmd/seed` has separate passwords for owners and read-only accounts, and `-replace` renews
+  the demo data.
+- The API does not start on a database that lacks a migration.
+- Changed: `RATE_LIMIT_USER` and `RATE_LIMIT_EXPORT` count per user and address, no longer per
+  user alone.
+- Changed: `SEED_PASSWORD` alone is not enough anymore, `SEED_VIEWER_PASSWORD` belongs to it.
+
+## 2026-12-25
+
+- Leads as a CSV file, with the filters of the list.
+- Invites by email, roles, switching between organizations, and a log of who changed what.
+- API keys and settings of the organization in the web app.
+- Limits for requests, a Content Security Policy and other browser headers, a threat model.
+- The overview names differences that are larger than chance.
+
+## 2026-12-24
+
+- Reports in the web app: overview, funnel, waiting time, sources and partners, hours, weekly
+  cohorts.
+- The queries behind them, demo data with planted findings, and the first measurements with a
+  million leads.
+- Leads with stages, sources and partners, CSV import, and an endpoint for other systems.
+
+## 2026-12-23
+
+- Registration, sign-in and sessions that can be revoked at once.
+- The design system, and the foundations: API, web app, database, tests and CI.

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { saveAs } from '../../lib/download'
 import { t } from '../../lib/i18n'
@@ -38,6 +38,10 @@ beforeEach(() => {
   fake.signedInBefore()
 })
 
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 const download = async () => {
   await screen.findByRole('table')
   fireEvent.click(screen.getByRole('button', { name: t('export.action') }))
@@ -68,6 +72,25 @@ describe('downloading the leads', () => {
         screen.queryByText(t('export.done', { filename: 'prospek.csv' })),
       ).not.toBeInTheDocument()
     })
+  })
+
+  it('says before the click how many fit in one file, if the build knows', async () => {
+    vi.stubEnv('VITE_EXPORT_MAX_ROWS', '5000')
+    renderApp('/prospek')
+    await screen.findByRole('table')
+    expect(screen.getByText(t('export.limit', { count: '5.000' }))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('export.action') })).toHaveAccessibleDescription(
+      /Paling banyak 5\.000 baris per berkas.*persempit dulu filternya/,
+    )
+  })
+
+  it.each(['', '0', 'banyak', '5.000', '-5'])('says no number when it is "%s"', async (value) => {
+    vi.stubEnv('VITE_EXPORT_MAX_ROWS', value)
+    renderApp('/prospek')
+    await screen.findByRole('table')
+    expect(screen.getByRole('button', { name: t('export.action') })).toHaveAccessibleDescription(
+      t('export.what'),
+    )
   })
 
   it('advises a narrower filter when there are too many', async () => {

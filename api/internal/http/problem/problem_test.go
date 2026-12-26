@@ -27,6 +27,8 @@ func TestFromError(t *testing.T) {
 		{domain.ErrNoOrganization, http.StatusForbidden, true},
 		{domain.ErrEmailTaken, http.StatusConflict, true},
 		{fmt.Errorf("register: %w", domain.ErrEmailTaken), http.StatusConflict, true},
+		{domain.ErrRegistrationClosed, http.StatusForbidden, true},
+		{domain.ErrNoMail, http.StatusConflict, true},
 		{domain.ErrTooManyImports, http.StatusServiceUnavailable, true},
 		{domain.ErrTooManySignIns, http.StatusServiceUnavailable, true},
 		{&domain.RateLimitError{Wait: time.Second}, http.StatusTooManyRequests, true},
