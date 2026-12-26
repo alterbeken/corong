@@ -114,6 +114,11 @@ func importBody(r service.ImportReport) oapi.ImportJob {
 	if r.ID != nil {
 		body.Status = oapi.Completed
 	}
+	if n := r.Notices; n != nil {
+		body.Notices = &oapi.ImportNotices{
+			RowsWithoutExternalId: n.WithoutExternalID, RowsWithoutClockTime: n.WithoutClock, IgnoredColumns: n.IgnoredColumns,
+		}
+	}
 	for i, e := range r.Errors {
 		body.Errors[i] = oapi.ImportError{Row: e.Row, Field: e.Field, Code: e.Code, Message: e.Message}
 	}

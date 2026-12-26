@@ -44,7 +44,7 @@ describe('app shell', () => {
       t('timing.title'),
       t('cohorts.title'),
       t('leads.title'),
-      t('import.title'),
+      t('nav.import'),
       t('reference.title'),
       t('settings.title'),
     ])
@@ -155,6 +155,93 @@ describe('app shell', () => {
   })
 })
 
+describe('the menu', () => {
+  const link = (name: string) => within(nav()).getByRole('link', { name })
+  const go = async (name: string, title = name) => {
+    fireEvent.click(link(name))
+    await heading(title)
+  }
+
+  it('is in three groups', async () => {
+    fake.signedInBefore()
+    renderApp('/')
+    await heading(t('overview.title'))
+    const group = (name: string) =>
+      within(within(nav()).getByRole('list', { name }))
+        .getAllByRole('link')
+        .map((one) => one.textContent)
+    expect(group(t('nav.reports'))).toHaveLength(6)
+    expect(group(t('nav.leads'))).toEqual([t('leads.title'), t('nav.import')])
+    expect(group(t('nav.manage'))).toEqual([t('reference.title'), t('settings.title')])
+  })
+
+  const period = 'from=2026-01-01&to=2026-03-31'
+
+  it('keeps the period on the way through pages without one', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(`/corong?${period}&metric=win_rate`)
+    await heading(t('funnel.title'))
+    await go(t('nav.import'), t('import.title'))
+    expect(address()).toBe('/impor')
+    await go(t('reference.title'))
+    await go(t('settings.title'), t('settings.organizationTitle'))
+    await go(t('cohorts.title'))
+    expect(address()).toBe(`/kohort?${period}`)
+  })
+
+  it('takes the period to the list of leads and back, without its other filters', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(`/?${period}`)
+    await heading(t('overview.title'))
+    await go(t('leads.title'))
+    expect(address()).toBe(`/prospek?${period}`)
+    await go(t('timing.title'))
+    expect(address()).toBe(`/waktu?${period}`)
+  })
+
+  it('starts from the list of leads as well', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(`/prospek?stage=won&${period}`)
+    await heading(t('leads.title'))
+    await go(t('reference.title'))
+    await go(t('overview.title'))
+    expect(address()).toBe(`/?${period}`)
+  })
+
+  it('keeps dates of the list that a report cannot use', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/prospek?to=2026-01-31')
+    await heading(t('leads.title'))
+    await go(t('funnel.title'))
+    expect(screen.getByText(t('report.unusableNoStart', { days: 30 }))).toBeInTheDocument()
+    await go(t('leads.title'))
+    expect(address()).toBe('/prospek?to=2026-01-31')
+  })
+
+  it('writes no period down when nobody picked one', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/corong')
+    await heading(t('funnel.title'))
+    await go(t('leads.title'))
+    expect(address()).toBe('/prospek')
+    await go(t('cohorts.title'))
+    expect(address()).toBe('/kohort')
+  })
+
+  it('forgets a period that was cleared', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(`/corong?${period}`)
+    await heading(t('funnel.title'))
+    fireEvent.click(screen.getByRole('button', { name: t('filter.clear') }))
+    await waitFor(() => {
+      expect(address()).toBe('/corong')
+    })
+    await go(t('reference.title'))
+    await go(t('speed.title'))
+    expect(address()).toBe('/kecepatan')
+  })
+})
+
 describe('signing out too often', () => {
   it('says how long to wait and stays signed in', async () => {
     fake.signedInBefore()
@@ -202,6 +289,20 @@ describe('several organizations', () => {
     expect(queryClient.getQueryData(['leads', 'detail', 'x'])).toBeUndefined()
     fireEvent.click(await picker())
     expect(await screen.findByRole('button', { name: /Renovasi Rapi/ })).toBeInTheDocument()
+  })
+
+  it('does not take the filters along to another organization', async () => {
+    fake.signedInBefore()
+    fake.others = [biliar]
+    const { address } = renderApp('/corong?from=2026-01-01&to=2026-03-31')
+    await heading(t('funnel.title'))
+    fireEvent.click(await picker())
+    fireEvent.click(await screen.findByRole('button', { name: /Biliar 88/ }))
+    await heading(t('overview.title'))
+    expect(address()).toBe('/')
+    fireEvent.click(within(nav()).getByRole('link', { name: t('funnel.title') }))
+    await heading(t('funnel.title'))
+    expect(address()).toBe('/corong')
   })
 
   it('says so when the person was removed there meanwhile', async () => {

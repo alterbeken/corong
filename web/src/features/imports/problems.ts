@@ -12,6 +12,7 @@ const messages: Partial<Record<string, MessageKey>> = {
   in_future: 'problem.in_future',
   too_old: 'problem.too_old',
   out_of_order: 'problem.out_of_order',
+  out_of_order_midnight: 'problem.out_of_order_midnight',
   stage_not_allowed: 'problem.stage_not_allowed',
   unknown_source: 'problem.unknown_source',
   unknown_partner: 'problem.unknown_partner',

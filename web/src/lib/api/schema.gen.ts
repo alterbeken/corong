@@ -512,7 +512,8 @@ export interface paths {
         put?: never;
         /**
          * Add a lead by hand
-         * @description Needs the admin or owner role. The lead starts in the stage new, with the current time.
+         * @description Needs the admin or owner role. The lead starts in the stage new. It came in at
+         *     created_at, or now if that is left out.
          */
         post: operations["createLead"];
         delete?: never;
@@ -534,6 +535,10 @@ export interface paths {
          *     numbers are masked for the viewer role here too. Times are in the timezone of
          *     the organization. If more leads match than one file may have (EXPORT_MAX_ROWS),
          *     the answer is a 422 with too_many_rows and no file.
+         *
+         *     There is a column for the time of each stage, with the names of an import, so the
+         *     file can be imported again. Seconds are kept, fractions of them are not. A time
+         *     has an offset only in the hour that comes twice when the clocks go back.
          *
          *     The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
          *     would run as a formula has an apostrophe in front.
@@ -568,7 +573,14 @@ export interface paths {
         delete: operations["deleteLead"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Correct what is known about a lead
+         * @description Needs the admin or owner role. Fields that are left out stay as they are, and
+         *     null empties one that can be empty. The value can still change after the lead
+         *     was won. The stage only changes through the events. The audit log says which
+         *     fields changed.
+         */
+        patch: operations["updateLead"];
         trace?: never;
     };
     "/api/v1/leads/{lead_id}/events": {
@@ -583,10 +595,38 @@ export interface paths {
         /**
          * Move a lead to another stage
          * @description Needs the admin or owner role. A lead can skip stages and can be lost from any
-         *     of them. It cannot go back, and won or lost is final: that gives a 409.
+         *     of them. It cannot go back and does not leave won or lost: that gives a 409. A
+         *     move that was a mistake can be undone with undoMove.
+         *
+         *     A lead that is lost straight from new needs was_contacted. If it was, the lead
+         *     moves to contacted and to lost at the same moment.
          */
         post: operations["moveLead"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}/events/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Undo the last move of a lead
+         * @description Needs the admin or owner role. The lead is then as it was before the move. If the
+         *     move changed the value, the one from before comes back, unless it was changed
+         *     again since or the move is from a version that did not keep it. Only the last event can be
+         *     undone, and not the one with which the lead came in: that gives a 409. The audit
+         *     log keeps that it happened.
+         */
+        delete: operations["undoMove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -638,7 +678,8 @@ export interface paths {
         /**
          * Import leads from a CSV file
          * @description Needs the admin or owner role. Rows that are fine are added, the others are
-         *     reported. The columns are those of /imports/template.csv, separated by commas
+         *     reported. A file from /leads/export.csv can be imported too, with the same stages
+         *     and times. The columns are those of /imports/template.csv, separated by commas
          *     or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
          *     number of rows. Times without an offset are in the organization's timezone.
          *
@@ -952,9 +993,9 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             /**
              * @description One of api_key.created, api_key.revoked, invite.accepted, invite.created,
-             *     invite.restored, invite.revoked, lead.deleted, leads.exported,
-             *     member.removed, member.role_changed and organization.updated. More may be
-             *     added.
+             *     invite.restored, invite.revoked, lead.deleted, lead.move_undone,
+             *     lead.updated, leads.exported, member.removed, member.role_changed and
+             *     organization.updated. More may be added.
              * @example member.role_changed
              */
             action: string;
@@ -963,8 +1004,8 @@ export interface components {
             /** Format: uuid */
             entity_id: string;
             /**
-             * @description What it is called now: the name of a member or API key, the email of an
-             *     invite. null if it is gone or has no name.
+             * @description What it is called now: the name of a member, API key or lead, the email of
+             *     an invite. null if it is gone or has no name.
              */
             entity_name: string | null;
             /**
@@ -1148,15 +1189,59 @@ export interface components {
             value_idr?: number;
             /** @example WEB-2381 */
             external_id?: string;
+            /**
+             * @description When the lead came in, now if left out. Without an offset it is the clock of
+             *     the organization. Not in the future.
+             * @example 2026-12-25T09:00
+             */
+            created_at?: string;
+        };
+        LeadUpdate: {
+            /** @example Wahyu Prasetyo */
+            contact_name?: string;
+            /**
+             * @description As in LeadCreate. A number that was not kept cannot be seen, but it can be
+             *     replaced or removed.
+             * @example 0812-3456-7890
+             */
+            contact_phone?: string | null;
+            /** Format: uuid */
+            source_id?: string;
+            /** Format: uuid */
+            partner_id?: string | null;
+            /**
+             * Format: int64
+             * @description Whole rupiah, null while it is not known.
+             * @example 1275000
+             */
+            value_idr?: number | null;
+            /**
+             * @description When the lead came in, as in LeadCreate. Not after the event that came next.
+             * @example 2026-12-25T09:00
+             */
+            created_at?: string;
         };
         LeadMove: {
             stage: components["schemas"]["Stage"];
             /**
              * Format: int64
-             * @description Whole rupiah. Leave it out while it is not known.
+             * @description Whole rupiah, null if it is not known. Left out, the lead keeps the value it
+             *     has. Required to win a lead, because what it has until then is an estimate.
              * @example 1275000
              */
-            value_idr?: number;
+            value_idr?: number | null;
+            /**
+             * @description When it happened, now if left out. Without an offset it is the clock of the
+             *     organization. Not in the future and not before the event that came last. A
+             *     time in the same minute as that event counts as the same moment.
+             * @example 2026-12-25T09:00
+             */
+            occurred_at?: string;
+            /**
+             * @description Whether someone talked to the lead before it was lost. Required to go from
+             *     new to lost, and not used for other moves.
+             */
+            was_contacted?: boolean;
         };
         IngestLead: {
             /**
@@ -1265,11 +1350,24 @@ export interface components {
             /** @description In the order of the file, 1,000 at most. */
             errors: components["schemas"]["ImportError"][];
             errors_truncated: boolean;
+            notices?: components["schemas"]["ImportNotices"];
             /**
              * Format: date-time
              * @description Missing in a preview.
              */
             created_at?: string;
+        };
+        /** @description What is allowed but may not be what was meant. Only in a preview. */
+        ImportNotices: {
+            /** @description Importing these rows again adds them again. */
+            rows_without_external_id: number;
+            /** @description Rows with a date that has no time of day. It is read as midnight. */
+            rows_without_clock_time: number;
+            /**
+             * @description Names in the header that an import does not know, 20 at most. A column called
+             *     stage is only named if it disagrees with the times in the other columns.
+             */
+            ignored_columns: string[];
         };
         ImportError: {
             /** @description Line in the file, as a spreadsheet counts them. The header is 1. */
@@ -1508,6 +1606,12 @@ export interface components {
             share: number;
             /**
              * Format: int64
+             * @description Leads with a first contact. The median is about these only.
+             * @example 4
+             */
+            contacted: number;
+            /**
+             * Format: int64
              * @example 2
              */
             won: number;
@@ -1605,6 +1709,12 @@ export interface components {
              * @example 1
              */
             won: number;
+            /**
+             * Format: int64
+             * @description The leads that are neither won nor lost are still open.
+             * @example 1
+             */
+            lost: number;
             /**
              * Format: double
              * @example 0.5
@@ -1788,6 +1898,7 @@ export interface components {
          */
         RefreshCookie: string;
         LeadId: string;
+        EventId: number;
         SourceId: string;
         PartnerId: string;
         /** @description ID of the user. */
@@ -2734,6 +2845,37 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    updateLead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadUpdate"];
+            };
+        };
+        responses: {
+            /** @description The lead after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     moveLead: {
         parameters: {
             query?: never;
@@ -2763,6 +2905,34 @@ export interface operations {
             404: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    undoMove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+                event_id: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lead without the move */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
         };
     };

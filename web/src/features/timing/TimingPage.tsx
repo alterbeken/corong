@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ChartPanel } from '../../components/ChartPanel'
+import { KpiLoading } from '../../components/Kpi'
+import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { hourIn, todayIn } from '../../lib/calendar'
 import { formatAverage, formatHour, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { comparableOf } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { heatmapQuery, type HeatmapReport } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
@@ -73,28 +76,30 @@ const read = ({ timezone, current, previous }: HeatmapReport) => ({
 
 export function TimingPage({ api }: { api: Api }) {
   usePageTitle(t('timing.title'))
-  const { filters } = useReportFilters()
+  const { filters, today } = useReportFilters()
   const query = useQuery({ ...heatmapQuery(api, filters), select: read })
   const { data } = query
-  const note = (
-    <p className="max-w-prose text-label text-karbon">
+  const note = (about: 'timing.partNote' | 'timing.note') => (
+    <p className="max-w-prose text-label text-redup">
       {data?.now.unfinished === true && `${t('timing.today')} `}
-      {t('timing.note')}
+      {t(about)}
     </p>
   )
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('timing.title')}</h1>
+      <PageHeader title={t('timing.title')} about={t('timing.about')} />
       <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
-          query.errorUpdateCount === 0 && (
-            <p className="min-h-50 md:min-h-28.5">{t('overview.loading')}</p>
-          )
+          query.errorUpdateCount === 0 && <KpiLoading />
         : data.now.total > 0 && (
             <section aria-label={t('overview.figures')}>
-              <TimingFigures now={data.now} before={data.before} />
+              <TimingFigures
+                now={data.now}
+                before={data.before}
+                comparable={comparableOf(filters, today)}
+              />
             </section>
           )}
       <ChartPanel
@@ -105,12 +110,12 @@ export function TimingPage({ api }: { api: Api }) {
         chart={({ now }) => (
           <>
             <ArrivalGrid arrivals={now} />
-            {note}
+            {note('timing.partNote')}
           </>
         )}
         table={({ now, before }) => (
           <>
-            <p className="text-label text-karbon sm:hidden">{t('timing.scroll')}</p>
+            <p className="text-label text-redup sm:hidden">{t('timing.scroll')}</p>
             {/* As cards, 24 hours would be ten screens long. */}
             <div
               role="region"
@@ -128,7 +133,7 @@ export function TimingPage({ api }: { api: Api }) {
                 narrow="table"
               />
             </div>
-            {note}
+            {note('timing.note')}
           </>
         )}
       />

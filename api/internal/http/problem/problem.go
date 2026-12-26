@@ -77,6 +77,8 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusNotFound, "This does not exist, or not in your organization."), true
 	case errors.Is(err, domain.ErrStageNotAllowed):
 		return New(http.StatusConflict, "The lead cannot move from its current stage to this one."), true
+	case errors.Is(err, domain.ErrNotLastMove):
+		return New(http.StatusConflict, "Only the last move of a lead can be undone, and not its arrival."), true
 	case errors.Is(err, domain.ErrSessionChanged):
 		return New(http.StatusConflict, "You are signed in with another session now. Load the page again."), true
 	case errors.Is(err, domain.ErrBadSignature):

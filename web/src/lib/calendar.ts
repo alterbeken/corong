@@ -24,6 +24,17 @@ export const hourIn = (timeZone: string, now = new Date()): number =>
     new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now),
   )
 
+// What a clock in this timezone shows, the way an input for date and time writes it.
+export function wallTimeIn(timeZone: string, now = new Date()): string {
+  const clock = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(now)
+  return `${todayIn(timeZone, now)}T${clock}`
+}
+
 export function todayIn(timeZone: string, now = new Date()): string {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,

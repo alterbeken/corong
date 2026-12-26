@@ -5,8 +5,10 @@ import { Link, useSearchParams } from 'react-router'
 import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { ButtonLink } from '../../components/ButtonLink'
+import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { Table, type Column } from '../../components/Table'
 import { TextLink } from '../../components/TextLink'
@@ -15,13 +17,15 @@ import { failureMessage } from '../../lib/api/failureMessage'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { useSourceColor } from '../reference/sourceColors'
+import { SourceName } from '../reference/SourceName'
 import { ExportLeads } from './ExportLeads'
 import { readFilters } from './filters'
 import { firstContact } from './firstContact'
 import { LeadFilterBar } from './LeadFilterBar'
 import { leadsQuery, type Lead } from './queries'
 
-const missing = (text: string) => <span className="text-karbon">{text}</span>
+const missing = (text: string) => <span className="text-redup">{text}</span>
 
 // Breaks between date and time only, so it takes two lines at most.
 function CreatedAt({ time }: { time: string }) {
@@ -34,16 +38,16 @@ function CreatedAt({ time }: { time: string }) {
   )
 }
 
-const columns = (timeZone: string): Column<Lead>[] => [
+const columns = (timeZone: string, colorOf: (id: string) => string | undefined): Column<Lead>[] => [
   {
     header: t('leads.name'),
     cell: (lead) => (
       <Link
         to={`/prospek/${lead.id}`}
         // The limit lets a very long word break without breaking normal names.
-        className="rounded-nota inline-flex items-center underline underline-offset-2 hover:decoration-2 max-md:min-h-11 max-sm:wrap-anywhere sm:max-w-60 sm:wrap-break-word"
+        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11 sm:max-w-40 lg:max-w-60"
       >
-        {lead.contact_name}
+        <span className="min-w-0 max-sm:wrap-anywhere sm:wrap-break-word">{lead.contact_name}</span>
       </Link>
     ),
   },
@@ -51,7 +55,14 @@ const columns = (timeZone: string): Column<Lead>[] => [
     header: t('leads.created'),
     cell: (lead) => <CreatedAt time={formatDateTime(lead.created_at, timeZone)} />,
   },
-  { header: t('leads.source'), cell: ({ source }) => source.name },
+  {
+    header: t('leads.source'),
+    cell: ({ source }) => (
+      <span className="sm:block sm:min-w-26">
+        <SourceName name={source.name} color={colorOf(source.id)} />
+      </span>
+    ),
+  },
   {
     header: t('leads.partner'),
     cell: ({ partner }) => partner?.name ?? missing(t('leads.noPartner')),
@@ -73,6 +84,7 @@ const columns = (timeZone: string): Column<Lead>[] => [
 export function Leads({ api }: { api: Api }) {
   usePageTitle(t('leads.title'))
   const { organization } = useMe()
+  const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
   const [params] = useSearchParams()
   const filters = readFilters(params)
@@ -114,7 +126,7 @@ export function Leads({ api }: { api: Api }) {
       <>
         <Table
           caption={t('leads.caption')}
-          columns={columns(organization.timezone)}
+          columns={columns(organization.timezone, colorOf)}
           rows={leads}
           rowKey={(lead) => lead.id}
         />
@@ -141,24 +153,26 @@ export function Leads({ api }: { api: Api }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-total font-bold">{t('leads.title')}</h1>
-        {canEdit && <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>}
-      </div>
+      <PageHeader
+        title={t('leads.title')}
+        action={canEdit && <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>}
+      />
       <LeadFilterBar api={api} />
-      {leads?.length !== 0 && (
-        <ExportLeads
-          key={JSON.stringify(filters)}
-          api={api}
-          filters={filters}
-          ready={leads !== undefined || query.isError}
-        />
-      )}
-      {/* Stays on the page, so screen readers notice when the text changes. */}
-      <p role="status" className="sr-only">
-        {summary}
-      </p>
-      {content}
+      <Card as="div">
+        {leads?.length !== 0 && (
+          <ExportLeads
+            key={JSON.stringify(filters)}
+            api={api}
+            filters={filters}
+            ready={leads !== undefined || query.isError}
+          />
+        )}
+        {/* Stays on the page, so screen readers notice when the text changes. */}
+        <p role="status" className="sr-only">
+          {summary}
+        </p>
+        {content}
+      </Card>
     </>
   )
 }

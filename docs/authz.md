@@ -14,7 +14,7 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 | `reference:read`  | `GET /sources`, `GET /partners`                        | yes   | yes   | yes    |
 | `reference:write` | `POST` and `PATCH` on `/sources` and `/partners`       | yes   | yes   | no     |
 | `leads:read`      | `GET /leads`, `GET /leads/{lead_id}`, `GET /leads/export.csv` | yes   | yes   | yes    |
-| `leads:write`     | `POST /leads`, `POST /leads/{lead_id}/events`          | yes   | yes   | no     |
+| `leads:write`     | `POST /leads`, `PATCH /leads/{lead_id}`, `POST /leads/{lead_id}/events`, `DELETE /leads/{lead_id}/events/{event_id}` | yes | yes | no |
 | `leads:delete`    | `DELETE /leads/{lead_id}`                              | yes   | yes   | no     |
 | `leads:import`    | everything below `/imports`                            | yes   | yes   | no     |
 | `analytics:read`  | everything below `/analytics`                          | yes   | yes   | yes    |

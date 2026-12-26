@@ -10,6 +10,8 @@ describe('the order in the address', () => {
     ['win_rate', 'win_rate', false],
     ['name', 'name', false],
     ['share', 'leads', true],
+    // Was a column once.
+    ['-closed_win_rate', 'leads', true],
     ['--name', 'leads', true],
     ['constructor', 'leads', true],
   ])('%s is %s, highest first: %s', (text, id, desc) => {

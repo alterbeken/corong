@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ChartPanel } from '../../components/ChartPanel'
+import { KpiLoading } from '../../components/Kpi'
+import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import {
@@ -12,14 +14,14 @@ import {
 } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { lastDays, type Period } from '../reports/filters'
+import { comparableOf, lastDays, type Period } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { cohortsQuery, type Cohort } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { CohortFigures } from './CohortFigures'
 import { CohortGrid } from './CohortGrid'
-import { leadsIn, matured, spans, wonWithin } from './weeks'
+import { leadsIn, sameWeeks, spans, wonWithin } from './weeks'
 
 // The year only when the period has two of them.
 const labelIn =
@@ -50,26 +52,24 @@ export function CohortsPage({ api }: { api: Api }) {
   // A longer period only helps when it is not that long already.
   const tooShort =
     data !== undefined &&
-    matured(data.current.cohorts, 30).weeks === 0 &&
+    sameWeeks(data.current.cohorts).longest !== 30 &&
     filters.from > lastDays(90, today).from
   const note = (
-    <p className="max-w-prose text-label text-karbon">
+    <p className="max-w-prose text-label text-redup">
       {t('cohorts.note')} {tooShort && t('cohorts.longer')}
     </p>
   )
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('cohorts.title')}</h1>
+      <PageHeader title={t('cohorts.title')} about={t('cohorts.about')} />
       <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
-          query.errorUpdateCount === 0 && (
-            <p className="min-h-50 md:min-h-28.5">{t('overview.loading')}</p>
-          )
+          query.errorUpdateCount === 0 && <KpiLoading />
         : leadsIn(data.current.cohorts) > 0 && (
             <section aria-label={t('overview.figures')}>
-              <CohortFigures report={data} />
+              <CohortFigures report={data} comparable={comparableOf(filters, today)} />
             </section>
           )}
       <ChartPanel

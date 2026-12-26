@@ -85,16 +85,36 @@ ORDER BY e.occurred_at, e.id;
 -- against the stage the first one left behind.
 SELECT * FROM leads WHERE org_id = @org_id AND id = @id FOR UPDATE;
 
--- name: LastLeadEventAt :one
-SELECT occurred_at FROM lead_events
+-- name: ListLeadSteps :many
+-- What a change to a lead has to respect, oldest first.
+SELECT id, stage_from, stage_to, occurred_at, actor_kind, actor_id, meta FROM lead_events
 WHERE org_id = @org_id AND lead_id = @lead_id
-ORDER BY occurred_at DESC LIMIT 1;
+ORDER BY occurred_at, id;
+
+-- name: ListStageTimes :many
+-- When did each of these leads reach each stage?
+SELECT lead_id, stage_to, occurred_at FROM lead_events
+WHERE org_id = @org_id AND lead_id = ANY(@lead_ids::uuid[]) AND stage_to <> 'new';
 
 -- name: SetLeadState :exec
 UPDATE leads
 SET current_stage = @current_stage, first_contacted_at = @first_contacted_at,
     closed_at = @closed_at, value_idr = @value_idr
 WHERE org_id = @org_id AND id = @id;
+
+-- name: UpdateLead :exec
+UPDATE leads
+SET contact_name = @contact_name, contact_phone = @contact_phone, contact_phone_hash = @contact_phone_hash,
+    source_id = @source_id, partner_id = @partner_id, value_idr = @value_idr, created_at = @created_at
+WHERE org_id = @org_id AND id = @id;
+
+-- name: SetLeadArrival :exec
+-- The event behind created_at.
+UPDATE lead_events SET occurred_at = @occurred_at
+WHERE org_id = @org_id AND lead_id = @lead_id AND stage_to = 'new';
+
+-- name: DeleteLeadEvent :exec
+DELETE FROM lead_events WHERE org_id = @org_id AND lead_id = @lead_id AND id = @id;
 
 -- name: DeleteLead :one
 -- Its events go with it.

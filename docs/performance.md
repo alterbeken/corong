@@ -214,6 +214,9 @@ The phone is simulated: a slow 4G connection and a CPU four times slower than th
 laptop, which has a Pentium Gold 7505 and 8 GB of memory. The browser, the web server, the
 API and Postgres all ran on it.
 
+The pages looked different then, and the one with the cohorts opened with 30 days instead of 90.
+I have not measured the new ones.
+
 Each cell is before → after two changes: the code of the chart loads once the chart is
 almost on the screen, and the answer to a refresh says who is signed in, so the page does
 not ask for that separately. Before is the web app of commit 3f922ba. Both had the same,

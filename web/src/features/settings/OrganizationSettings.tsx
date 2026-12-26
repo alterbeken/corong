@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { CheckboxField } from '../../components/CheckboxField'
 import { Notice } from '../../components/Notice'
 import { SelectField } from '../../components/SelectField'
@@ -14,9 +15,9 @@ import { unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
+import { clockShift, indonesianZones, timezoneName, timezoneShort } from '../../lib/timezones'
 import { zodResolver } from '../../lib/zodResolver'
 import { SettingsPage } from './SettingsPage'
-import { indonesianZones, timezoneName } from './timezones'
 
 const schema = z.object({
   name: z
@@ -67,6 +68,22 @@ function timezoneOptions(current: string) {
   ]
 }
 
+// Times are stored as moments, so another timezone only changes what the clock says.
+function shiftWarning(from: string, to: string): string | undefined {
+  const shift = clockShift(from, to)
+  if (shift === undefined) return undefined
+  const time = `${shift.after} ${timezoneShort(to)}`
+  const days = {
+    same: time,
+    before: t('settings.dayBefore', { time }),
+    after: t('settings.dayAfter', { time }),
+  }
+  return t('settings.timezoneShift', {
+    before: `${shift.before} ${timezoneShort(from)}`,
+    after: days[shift.day],
+  })
+}
+
 function OrganizationForm({ api }: { api: Api }) {
   const { organization } = useMe()
   const headers = useChangeHeaders()
@@ -74,7 +91,7 @@ function OrganizationForm({ api }: { api: Api }) {
   const [saved, setSaved] = useState(false)
   // Only read once: the list is long and does not change while someone types.
   const [timezones] = useState(() => timezoneOptions(organization.timezone))
-  const { register, handleSubmit, setError, reset, formState } = useForm<Values>({
+  const { register, handleSubmit, setError, reset, control, formState } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
       name: organization.name,
@@ -83,6 +100,8 @@ function OrganizationForm({ api }: { api: Api }) {
     },
   })
   const { errors, isSubmitting, dirtyFields } = formState
+  const zone = useWatch({ control, name: 'timezone' })
+  const warning = shiftWarning(organization.timezone, zone)
 
   async function submit(values: Values) {
     setSaved(false)
@@ -131,6 +150,12 @@ function OrganizationForm({ api }: { api: Api }) {
         error={errors.timezone?.message}
         {...register('timezone')}
       />
+      {/* Stays on the page, so screen readers notice when it is filled. */}
+      <div role="status" className={warning === undefined ? 'sr-only' : ''}>
+        {warning !== undefined && (
+          <p className="max-w-prose rounded-unsur bg-catatan px-4 py-2.5">{warning}</p>
+        )}
+      </div>
       <CheckboxField
         label={t('settings.phones')}
         hint={t('settings.phonesHint')}
@@ -149,7 +174,9 @@ function OrganizationForm({ api }: { api: Api }) {
 export function OrganizationSettings({ api }: { api: Api }) {
   return (
     <SettingsPage title={t('settings.organizationTitle')}>
-      <OrganizationForm api={api} />
+      <Card as="div">
+        <OrganizationForm api={api} />
+      </Card>
     </SettingsPage>
   )
 }

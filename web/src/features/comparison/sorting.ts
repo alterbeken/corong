@@ -18,7 +18,6 @@ export const sortable = [
   'name',
   'leads',
   'win_rate',
-  'closed_win_rate',
   'revenue_idr',
   'median_seconds_to_contact',
 ] as const satisfies readonly (keyof BreakdownItem)[]

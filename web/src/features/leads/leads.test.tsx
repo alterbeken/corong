@@ -52,6 +52,17 @@ const change = (label: string, value: string) => {
 const click = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name }))
 }
+// As a browser does while only the date or only the time is there.
+const fillHalf = (label: string) => {
+  const validity = { badInput: true, valid: false }
+  Object.defineProperty(screen.getByLabelText(label), 'validity', {
+    configurable: true,
+    value: validity,
+  })
+  return () => {
+    validity.badInput = false
+  }
+}
 
 describe('list of leads', () => {
   it('shows a lead in the timezone of the organization', async () => {
@@ -92,6 +103,32 @@ describe('list of leads', () => {
     expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
   })
 
+  it('says which filters are in use, and takes them off one by one', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(
+      `/prospek?stage=contacted&source_id=${whatsapp.id}&from=2026-08-28&to=2026-11-25`,
+    )
+    const active = await screen.findByRole('group', { name: t('filter.active') })
+    await within(active).findByText(`Sumber: ${whatsapp.name}`)
+    expect(within(active).getByText('Tahap sekarang: Dihubungi')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus filter Masuk: 28 Agu/ }))
+    await waitFor(() => {
+      expect(address()).toBe(`/prospek?stage=contacted&source_id=${whatsapp.id}`)
+    })
+    expect(active).toHaveFocus()
+    // Faster than the page follows the address.
+    click('Hapus filter Tahap sekarang: Dihubungi')
+    click(`Hapus filter Sumber: ${whatsapp.name}`)
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
+    })
+    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
+  })
+
   // On wide screens the button is not there and the filters always are, which is up to the
   // style sheet: e2e/leads.spec.ts.
   it('says on the button for phones how many filters are in use', async () => {
@@ -104,13 +141,17 @@ describe('list of leads', () => {
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(toggle).toHaveTextContent(t('filter.close'))
-    change(t('leads.stage'), 'won')
+    change(t('filter.stage'), 'won')
     await waitFor(() => {
       expect(asked.at(-1)?.toString()).toBe('stage=won')
     })
     change(t('filter.from'), '2026-11-01')
     await waitFor(() => {
       expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01')
+    })
+    change(t('filter.to'), '2026-11-30')
+    await waitFor(() => {
+      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01&to=2026-11-30')
     })
 
     fireEvent.click(toggle)
@@ -187,7 +228,7 @@ describe('list of leads', () => {
     await screen.findByText(t('leads.emptyAdvice'))
     expect(screen.getByRole('status')).toHaveTextContent(t('leads.empty'))
 
-    change(t('leads.stage'), 'won')
+    change(t('filter.stage'), 'won')
     await screen.findByText(t('leads.noMatchAdvice'))
     expect(screen.getByRole('status')).toHaveTextContent(t('leads.noMatch'))
   })
@@ -236,6 +277,102 @@ describe('adding a lead', () => {
         },
       },
     ])
+  })
+
+  it.each([
+    ['', 'lead.added'],
+    ['?from=2026-11-01&to=2026-11-30', 'lead.added'],
+    ['?from=2026-01-01&to=2026-03-31', 'lead.addedHidden'],
+    [`?source_id=${whatsapp.id}`, 'lead.addedHidden'],
+    ['?q=hutagalung', 'lead.added'],
+    ['?q=Ayu%20Lubis', 'lead.addedHidden'],
+    ['?q=0812-3456-7890', 'lead.added'],
+  ] as const)('says whether the list shows it with the filters %s', async (search, message) => {
+    fake.signedInBefore()
+    server.use(
+      http.post(leadsUrl, () =>
+        HttpResponse.json(
+          { ...rizalDetail, events: rizalDetail.events.slice(0, 1) },
+          { status: 201 },
+        ),
+      ),
+    )
+    const { address } = renderApp(`/prospek${search}`)
+    fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
+    await fill()
+    click(t('newLead.submit'))
+    await heading(rizal.contact_name)
+    expect(screen.getByText(t(message))).toBeInTheDocument()
+    if (message === 'lead.added') return
+    fireEvent.click(screen.getByRole('link', { name: t('lead.allLeads') }))
+    await heading(t('leads.title'))
+    expect(address()).toBe('/prospek')
+  })
+
+  it('sends the time as it was typed, on the clock of the organization', async () => {
+    fake.signedInBefore({
+      ...owner,
+      organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
+    })
+    server.use(
+      http.post(leadsUrl, async ({ request }) => {
+        await record(request)
+        return HttpResponse.json(rizalDetail, { status: 201 })
+      }),
+    )
+    renderApp('/prospek/baru')
+    await fill()
+    const field = screen.getByLabelText(t('newLead.created'))
+    expect(field).toHaveAccessibleDescription(
+      'Kosongkan kalau masuknya sekarang. Pakai jam WIT (Jayapura).',
+    )
+    change(t('newLead.created'), '2026-12-25T09:00')
+    click(t('newLead.submit'))
+    await heading(rizal.contact_name)
+    expect(sent[0]?.body).toMatchObject({ created_at: '2026-12-25T09:00' })
+  })
+
+  it('does not take half a time for now', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(leadsUrl, async ({ request }) => {
+        await record(request)
+        return HttpResponse.json(rizalDetail, { status: 201 })
+      }),
+    )
+    renderApp('/prospek/baru')
+    await fill()
+    const finish = fillHalf(t('newLead.created'))
+    click(t('newLead.submit'))
+    const field = screen.getByLabelText(t('newLead.created'))
+    await waitFor(() => {
+      expect(field).toHaveAccessibleDescription(t('field.incompleteTime'))
+    })
+    expect(field).toHaveFocus()
+    expect(sent).toEqual([])
+
+    finish()
+    click(t('newLead.submit'))
+    await heading(rizal.contact_name)
+    expect(sent[0]?.body).not.toHaveProperty('created_at')
+  })
+
+  it.each([
+    ['in_future', t('field.inFuture')],
+    ['too_old', t('problem.too_old')],
+    ['invalid_time', t('field.invalidTime')],
+  ])('says next to the field that a time is refused as %s', async (code, message) => {
+    fake.signedInBefore()
+    server.use(
+      http.post(leadsUrl, () => problem(422, [{ field: 'created_at', code, message: '' }])),
+    )
+    renderApp('/prospek/baru')
+    await fill()
+    change(t('newLead.created'), '2026-12-25T09:00')
+    click(t('newLead.submit'))
+    await waitFor(() => {
+      expect(screen.getByLabelText(t('newLead.created'))).toHaveAccessibleDescription(message)
+    })
   })
 
   it('sends nothing once somebody else signed in', async () => {
@@ -348,9 +485,15 @@ describe('one lead', () => {
     expect(screen.queryByRole('option', { name: t('stage.new') })).not.toBeInTheDocument()
 
     change(t('lead.moveTo'), 'won')
-    change(t('lead.moveValue'), '12.400.000')
+    expect(screen.getByLabelText(t('lead.moveTo'))).toHaveAccessibleDescription(
+      t('stage.won.about'),
+    )
+    change(t('lead.finalValue'), '12.400.000')
     click(t('lead.moveSubmit'))
     const confirm = await screen.findByRole('button', { name: 'Pindahkan ke Menang' })
+    expect(
+      screen.getByRole('group', { name: 'Pindahkan dari Dihubungi ke Menang, terjadi sekarang?' }),
+    ).toHaveFocus()
     expect(sent).toEqual([])
     fireEvent.click(confirm)
 
@@ -358,6 +501,180 @@ describe('one lead', () => {
     expect(await screen.findByText('Dipindahkan ke Menang.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: t('lead.move') })).toHaveFocus()
     expect(sent).toEqual([{ page: session.id(), body: { stage: 'won', value_idr: 12_400_000 } }])
+  })
+
+  const answerMove = (stage: string) =>
+    http.post(eventsUrl, async ({ request }) => {
+      await record(request)
+      return HttpResponse.json(
+        {
+          ...rizalDetail,
+          lead: { ...rizal, stage },
+          events: [
+            ...rizalDetail.events,
+            { ...rizalDetail.events[1], id: 3, stage_from: 'contacted', stage_to: stage },
+          ],
+        },
+        { status: 201 },
+      )
+    })
+  const fresh = {
+    ...rizalDetail,
+    lead: { ...rizal, stage: 'new', first_contacted_at: null },
+    events: rizalDetail.events.slice(0, 1),
+  }
+
+  it('suggests the estimate as the final value and names it before saving', async () => {
+    fake.signedInBefore()
+    server.use(answerMove('won'))
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    expect(screen.getByLabelText(t('lead.moveValue'))).toHaveValue('')
+
+    change(t('lead.moveTo'), 'won')
+    expect(screen.getByLabelText(t('lead.finalValue'))).toHaveValue('11.830.000')
+    click(t('lead.moveSubmit'))
+    const question = await screen.findByRole('group', { name: /Pindahkan dari Dihubungi/ })
+    expect(within(question).getByText('Nilai akhir Rp 11.830.000.')).toBeInTheDocument()
+    fireEvent.click(within(question).getByRole('button', { name: 'Pindahkan ke Menang' }))
+    await screen.findByText('Dipindahkan ke Menang.')
+    expect(sent[0]?.body).toEqual({ stage: 'won', value_idr: 11_830_000 })
+  })
+
+  it('says that a lead is won without a value', async () => {
+    fake.signedInBefore()
+    server.use(answerMove('won'))
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    change(t('lead.moveTo'), 'won')
+    change(t('lead.finalValue'), '')
+    expect(screen.getByLabelText(t('lead.finalValue'))).toHaveValue('')
+    click(t('lead.moveSubmit'))
+    expect(await screen.findByText(t('lead.moveNoValue'))).toBeInTheDocument()
+    click('Pindahkan ke Menang')
+    await screen.findByText('Dipindahkan ke Menang.')
+    expect(sent[0]?.body).toEqual({ stage: 'won', value_idr: null })
+  })
+
+  it('keeps the suggestion and what was typed apart when the stage changes', async () => {
+    fake.signedInBefore()
+    server.use(answerMove('proposal'))
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    change(t('lead.moveTo'), 'won')
+    change(t('lead.moveTo'), 'proposal')
+    expect(screen.getByLabelText(t('lead.moveValue'))).toHaveValue('')
+
+    change(t('lead.moveValue'), '9.250.000')
+    change(t('lead.moveTo'), 'won')
+    expect(screen.getByLabelText(t('lead.finalValue'))).toHaveValue('9.250.000')
+    // Taken back, so there is nothing to keep.
+    change(t('lead.moveTo'), 'proposal')
+    change(t('lead.moveValue'), '')
+    change(t('lead.moveTo'), 'won')
+    expect(screen.getByLabelText(t('lead.finalValue'))).toHaveValue('11.830.000')
+
+    change(t('lead.moveTo'), 'proposal')
+    click(t('lead.moveSubmit'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Penawaran' }))
+    await screen.findByText('Dipindahkan ke Penawaran.')
+    expect(sent[0]?.body).toEqual({ stage: 'proposal' })
+  })
+
+  it.each([
+    ['lead.wasContactedYes', true, 'lead.moveContacted'],
+    ['lead.wasContactedNo', false, 'lead.moveNotContacted'],
+  ] as const)(
+    'asks whether a new lead was contacted before it was lost: %s',
+    async (answer, contacted, consequence) => {
+      fake.signedInBefore()
+      server.use(
+        http.get(leadUrl, () => HttpResponse.json(fresh)),
+        answerMove('lost'),
+      )
+      renderApp(`/prospek/${rizal.id}`)
+      await heading(rizal.contact_name)
+      expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+
+      change(t('lead.moveTo'), 'lost')
+      const group = screen.getByRole('radiogroup', { name: t('lead.wasContacted') })
+      for (const radio of within(group).getAllByRole('radio')) expect(radio).not.toBeChecked()
+      click(t('lead.moveSubmit'))
+      await waitFor(() => {
+        expect(group).toHaveAccessibleDescription(t('field.pickOne'))
+      })
+      expect(within(group).getAllByRole('radio')[0]).toHaveFocus()
+
+      fireEvent.click(within(group).getByRole('radio', { name: t(answer) }))
+      click(t('lead.moveSubmit'))
+      expect(await screen.findByText(t(consequence))).toBeInTheDocument()
+      expect(
+        screen.getByText(t(contacted ? 'lead.moveWarningTwice' : 'lead.moveWarning')),
+      ).toBeInTheDocument()
+      click('Pindahkan ke Tidak jadi')
+      await screen.findByText('Dipindahkan ke Tidak jadi.')
+      expect(sent.map(({ body }) => body)).toEqual([{ stage: 'lost', was_contacted: contacted }])
+    },
+  )
+
+  it('does not send an answer that is not asked for anymore', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.get(leadUrl, () => HttpResponse.json(fresh)),
+      answerMove('contacted'),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    change(t('lead.moveTo'), 'lost')
+    fireEvent.click(screen.getByRole('radio', { name: t('lead.wasContactedYes') }))
+    change(t('lead.moveTo'), 'contacted')
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    click(t('lead.moveSubmit'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Dihubungi' }))
+    await screen.findByText('Dipindahkan ke Dihubungi.')
+    expect(sent[0]?.body).toEqual({ stage: 'contacted' })
+  })
+
+  it('does not ask it about a lead that was contacted', async () => {
+    fake.signedInBefore()
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    change(t('lead.moveTo'), 'lost')
+    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+  })
+
+  it('sends when a move happened, and shows a refusal at that field', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(eventsUrl, async ({ request }) => {
+        await record(request)
+        return problem(422, [{ field: 'occurred_at', code: 'out_of_order', message: '' }])
+      }),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    change(t('lead.moveTo'), 'qualified')
+    const finish = fillHalf(t('lead.moveTime'))
+    click(t('lead.moveSubmit'))
+    const field = screen.getByLabelText(t('lead.moveTime'))
+    await waitFor(() => {
+      expect(field).toHaveAccessibleDescription(t('field.incompleteTime'))
+    })
+
+    finish()
+    change(t('lead.moveTime'), '2026-11-02T08:15')
+    click(t('lead.moveSubmit'))
+    await screen.findByRole('group', {
+      name: 'Pindahkan dari Dihubungi ke Memenuhi syarat, terjadi 2 Nov 2026, 08.15 WIB?',
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Memenuhi syarat' }))
+    await waitFor(() => {
+      expect(field).toHaveAccessibleDescription(t('field.beforeLast'))
+    })
+    expect(field).toHaveFocus()
+    expect(field).toHaveValue('2026-11-02T08:15')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(sent[0]?.body).toEqual({ stage: 'qualified', occurred_at: '2026-11-02T08:15' })
   })
 
   it('loads the lead again when somebody else was faster', async () => {
@@ -380,6 +697,27 @@ describe('one lead', () => {
     })
   })
 
+  // The page still shows Dihubungi, but that move was undone, so losing the lead now
+  // needs an answer the form did not ask for.
+  it('loads the lead again when it went back to new meanwhile', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(eventsUrl, () =>
+        problem(422, [{ field: 'was_contacted', code: 'required', message: 'is required' }]),
+      ),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    server.use(http.get(leadUrl, () => HttpResponse.json(fresh)))
+    change(t('lead.moveTo'), 'lost')
+    click(t('lead.moveSubmit'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Tidak jadi' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('lead.moveConflict'))
+    change(t('lead.moveTo'), 'lost')
+    expect(await screen.findByText(t('lead.wasContacted'))).toBeInTheDocument()
+  })
+
   it('is deleted after a confirmation', async () => {
     fake.signedInBefore()
     server.use(
@@ -392,11 +730,28 @@ describe('one lead', () => {
     await heading(rizal.contact_name)
     click(t('lead.delete'))
     const question = await screen.findByRole('group', { name: /Hapus prospek Rizal/ })
+    expect(within(question).getByText(t('lead.deleteReports'))).toBeInTheDocument()
     fireEvent.click(within(question).getByRole('button', { name: t('lead.delete') }))
 
     await heading(t('leads.title'))
     expect(address()).toBe('/prospek')
     expect(sent).toEqual([{ page: session.id(), body: undefined }])
+  })
+
+  it.each([
+    ['contacted', 1],
+    ['won', 0],
+    ['lost', 0],
+  ])('can be lost instead of deleted while it is open: %s', async (stage, times) => {
+    fake.signedInBefore()
+    server.use(
+      http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead: { ...rizal, stage } })),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    click(t('lead.delete'))
+    await screen.findByText(t('lead.deleteReports'))
+    expect(screen.queryAllByText(t('lead.deleteOrLost'))).toHaveLength(times)
   })
 
   it('is still there when it could not be deleted yet', async () => {
@@ -429,5 +784,251 @@ describe('one lead', () => {
     await heading(rizal.contact_name)
     expect(screen.queryByLabelText(t('lead.moveTo'))).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: t('lead.delete') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('lead.edit') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('lead.undo') })).not.toBeInTheDocument()
+  })
+})
+
+describe('undoing the last move', () => {
+  const undoUrl = `${eventsUrl}/2`
+  const undone = {
+    ...rizalDetail,
+    lead: { ...rizal, stage: 'new', first_contacted_at: null, value_idr: null },
+    events: rizalDetail.events.slice(0, 1),
+  }
+  const ask = async () => {
+    await heading(rizal.contact_name)
+    click(t('lead.undo'))
+    return screen.findByRole('group', { name: 'Batalkan perpindahan dari Baru ke Dihubungi?' })
+  }
+
+  it('goes back one step after a confirmation', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.delete(undoUrl, async ({ request }) => {
+        await record(request)
+        return HttpResponse.json(undone)
+      }),
+    )
+    const { session } = renderApp(`/prospek/${rizal.id}`)
+    const question = await ask()
+    expect(question).toHaveTextContent(
+      'Langkah Dihubungi pada 3 Nov 2026, 20.29 dihapus dan prospek kembali ke tahap Baru.',
+    )
+    expect(question).toHaveTextContent('Aktivitas')
+    expect(sent).toEqual([])
+    fireEvent.click(within(question).getByRole('button', { name: 'Kembalikan ke Baru' }))
+
+    expect(await screen.findByText('Dikembalikan ke Baru.')).toBeInTheDocument()
+    expect(sent).toEqual([{ page: session.id(), body: undefined }])
+    expect(screen.getByRole('option', { name: t('stage.contacted') })).toBeInTheDocument()
+    // That was the only move, so there is no button to go back to.
+    expect(screen.queryByRole('button', { name: t('lead.undo') })).not.toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: t('lead.history') })).toHaveFocus()
+    })
+  })
+
+  it('takes back a win, and the message about it', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(eventsUrl, () =>
+        HttpResponse.json(
+          {
+            ...rizalDetail,
+            lead: { ...rizal, stage: 'won' },
+            events: [
+              ...rizalDetail.events,
+              { ...rizalDetail.events[1], id: 3, stage_from: 'contacted', stage_to: 'won' },
+            ],
+          },
+          { status: 201 },
+        ),
+      ),
+      http.delete(`${eventsUrl}/3`, () => HttpResponse.json(rizalDetail)),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    change(t('lead.moveTo'), 'won')
+    click(t('lead.moveSubmit'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Menang' }))
+    expect(await screen.findByText(t('lead.final'))).toBeInTheDocument()
+
+    click(t('lead.undo'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Kembalikan ke Dihubungi' }))
+    expect(await screen.findByText('Dikembalikan ke Dihubungi.')).toBeInTheDocument()
+    expect(screen.queryByText('Dipindahkan ke Menang.')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(t('lead.moveTo'))).toHaveValue('')
+  })
+
+  it.each([409, 404])('loads the lead again when it changed meanwhile (%d)', async (status) => {
+    fake.signedInBefore()
+    server.use(http.delete(undoUrl, () => problem(status)))
+    renderApp(`/prospek/${rizal.id}`)
+    const question = await ask()
+    server.use(http.get(leadUrl, () => HttpResponse.json(undone)))
+    fireEvent.click(within(question).getByRole('button', { name: 'Kembalikan ke Baru' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('lead.undoConflict'))
+    expect(screen.queryByRole('button', { name: t('lead.undo') })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: t('lead.history') })).toHaveFocus()
+  })
+
+  it('is not offered for a lead that never moved', async () => {
+    fake.signedInBefore()
+    server.use(http.get(leadUrl, () => HttpResponse.json(undone)))
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    expect(screen.queryByRole('button', { name: t('lead.undo') })).not.toBeInTheDocument()
+  })
+})
+
+describe('correcting a lead', () => {
+  // With seconds, which the field does not show.
+  const lead = { ...rizal, created_at: '2026-11-03T12:42:37Z' }
+  const makassar = { ...owner.organization, timezone: 'Asia/Makassar' }
+  const answer = (changed: object) =>
+    http.patch(leadUrl, async ({ request }) => {
+      await record(request)
+      return HttpResponse.json({ ...rizalDetail, lead: { ...lead, ...changed } })
+    })
+  const show = (shown: object = {}) => {
+    server.use(
+      http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead: { ...lead, ...shown } })),
+    )
+  }
+  const open = async () => {
+    await heading(rizal.contact_name)
+    click(t('lead.edit'))
+    return screen.findByLabelText(t('newLead.name'))
+  }
+
+  beforeEach(() => {
+    show()
+  })
+
+  it('sends only what was changed and gives the focus back', async () => {
+    fake.signedInBefore({ ...owner, organization: makassar })
+    server.use(answer({ contact_name: 'Rizal Hutabarat' }))
+    const { session } = renderApp(`/prospek/${rizal.id}`)
+    const name = await open()
+    expect(name).toHaveFocus()
+    expect(screen.getByLabelText(t('lead.editCreated'))).toHaveValue('2026-11-03T20:42')
+    expect(screen.getByLabelText(t('lead.editValue'))).toHaveValue('11.830.000')
+    change(t('newLead.name'), 'Rizal Hutabarat')
+    click(t('action.save'))
+
+    await heading('Rizal Hutabarat')
+    expect(await screen.findByText(t('lead.edited'))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('lead.edit') })).toHaveFocus()
+    expect(sent).toEqual([{ page: session.id(), body: { contact_name: 'Rizal Hutabarat' } }])
+  })
+
+  it('does not send what somebody else changed meanwhile', async () => {
+    fake.signedInBefore()
+    server.use(answer({}))
+    const { queryClient } = renderApp(`/prospek/${rizal.id}`)
+    await open()
+    show({ value_idr: 5_000_000 })
+    await queryClient.invalidateQueries({ queryKey: ['leads', 'detail'] })
+    change(t('leads.source'), whatsapp.id)
+    click(t('action.save'))
+    await screen.findByText(t('lead.edited'))
+    expect(sent[0]?.body).toEqual({ source_id: whatsapp.id })
+  })
+
+  it('empties the phone number, the partner and the value with null', async () => {
+    fake.signedInBefore()
+    show({ contact_phone: '+6281234567890' })
+    server.use(answer({ partner: undefined, value_idr: null }))
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    change(t('newLead.phone'), '')
+    change(t('newLead.partner'), '')
+    change(t('lead.editValue'), '')
+    click(t('action.save'))
+    await screen.findByText(t('lead.edited'))
+    expect(sent[0]?.body).toEqual({ contact_phone: null, partner_id: null, value_idr: null })
+  })
+
+  it('gives a won lead its value', async () => {
+    fake.signedInBefore()
+    show({ stage: 'won', value_idr: null })
+    server.use(answer({ stage: 'won', value_idr: 7_500_000 }))
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    change(t('lead.editValue'), '7.500.000')
+    click(t('action.save'))
+    expect(await screen.findByText('Rp 7.500.000')).toBeInTheDocument()
+    expect(sent[0]?.body).toEqual({ value_idr: 7_500_000 })
+  })
+
+  it('says what an empty phone number means when the old one is not kept', async () => {
+    fake.signedInBefore()
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    const phone = screen.getByLabelText(t('newLead.phone'))
+    expect(phone).toHaveValue('')
+    expect(phone).toHaveAccessibleDescription(
+      `${t('lead.editPhoneHidden')} ${t('lead.editPhoneHashed')}`,
+    )
+  })
+
+  it('keeps a partner that is not active anymore', async () => {
+    fake.signedInBefore()
+    show({ partner: { id: selaras.id, name: selaras.name } })
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    expect(screen.getByLabelText(t('newLead.partner'))).toHaveValue(selaras.id)
+  })
+
+  it('sends nothing when nothing changed', async () => {
+    fake.signedInBefore()
+    server.use(answer({}))
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    change(t('newLead.name'), ` ${rizal.contact_name} `)
+    click(t('action.save'))
+    expect(await screen.findByText(t('lead.notEdited'))).toBeInTheDocument()
+    expect(sent).toEqual([])
+  })
+
+  it('shows a refused time at its field and can be left', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.patch(leadUrl, async ({ request }) => {
+        await record(request)
+        return problem(422, [{ field: 'created_at', code: 'after_next', message: '' }])
+      }),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    const created = screen.getByLabelText(t('lead.editCreated'))
+    change(t('lead.editCreated'), '')
+    click(t('action.save'))
+    await waitFor(() => {
+      expect(created).toHaveAccessibleDescription(t('field.required'))
+    })
+    change(t('lead.editCreated'), '2026-11-03T22:00')
+    click(t('action.save'))
+    await waitFor(() => {
+      expect(created).toHaveAccessibleDescription(t('field.afterNext'))
+    })
+    expect(sent[0]?.body).toEqual({ created_at: '2026-11-03T22:00' })
+
+    click(t('action.cancel'))
+    expect(screen.queryByLabelText(t('newLead.name'))).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('lead.edit') })).toHaveFocus()
+  })
+
+  it('says so when the lead is gone', async () => {
+    fake.signedInBefore()
+    server.use(http.patch(leadUrl, () => problem(404)))
+    renderApp(`/prospek/${rizal.id}`)
+    await open()
+    server.use(http.get(leadUrl, () => problem(404)))
+    change(t('newLead.name'), 'Rizal Hutabarat')
+    click(t('action.save'))
+    await heading(t('lead.notFound'))
   })
 })

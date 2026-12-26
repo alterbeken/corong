@@ -2,7 +2,49 @@ import { describe, expect, it } from 'vitest'
 
 import { axisTicks } from '../../components/axisTicks'
 import { formatPercent, formatWait } from '../../lib/format'
-import { axisOf, difference, readMetric } from './metrics'
+import { alwaysComparable, axisOf, compare, difference, readMetric } from './metrics'
+
+describe('what a figure says about the previous period', () => {
+  const young = { young: true, unfinished: false }
+
+  it('is that it is too early, for the rates and revenue of a young period', () => {
+    expect(compare('rate', 0.184, 0.228, young)).toBe('early')
+    // Not even that it stayed the same.
+    expect(compare('rate', 0.184, 0.184, young)).toBe('early')
+    expect(compare('rupiah', 12_000_000, 9_000_000, young)).toBe('early')
+    expect(compare('count', 24, 12, young)).toEqual({ text: '+100,0%', direction: 'better' })
+    expect(compare('wait', 60, 600, young)).toEqual({ text: '\u22129 menit', direction: 'better' })
+  })
+
+  it('is only held back by today for the number of leads', () => {
+    const today = { young: true, unfinished: true }
+    expect(compare('count', 12, 24, today)).toEqual({ text: '\u221250,0%' })
+    expect(compare('wait', 600, 60, today)).toEqual({ text: '+9 menit', direction: 'worse' })
+    expect(compare('rate', 0.1, 0.2, today)).toBe('early')
+    // Nothing to compare with is not the same as too early.
+    expect(compare('rupiah', 12_000_000, null, today)).toBe('nothing')
+    expect(compare('count', 12, 0, today)).toBe('uncountable')
+  })
+
+  it('is why there is nothing to compare', () => {
+    expect(compare('rate', 0.184, null, young)).toBe('nothing')
+    expect(compare('rate', null, 0.228, alwaysComparable)).toBe('uncountable')
+    expect(compare('count', 12, 0, alwaysComparable)).toBe('uncountable')
+  })
+
+  it('is that both are alike, as a reader sees them', () => {
+    expect(compare('count', 10, 10, alwaysComparable)).toBe('alike')
+    expect(compare('rate', 0.18401, 0.184, alwaysComparable)).toBe('alike')
+    expect(compare('rate', 0, 0, alwaysComparable)).toBe('alike')
+    expect(compare('wait', 3600, 3610, alwaysComparable)).toBe('alike')
+    expect(compare('rupiah', 12_000_000, 12_000_000, alwaysComparable)).toBe('alike')
+    // Written in full these are not the same.
+    expect(compare('count', 100_010, 100_000, alwaysComparable)).toMatchObject({ text: '0,0%' })
+    expect(compare('rupiah', 12_000_100, 12_000_000, alwaysComparable)).toMatchObject({
+      text: '0,0%',
+    })
+  })
+})
 
 describe('difference with the previous period', () => {
   it.each([
@@ -20,14 +62,26 @@ describe('difference with the previous period', () => {
     ['rate', 1, 0, '+100,0 poin', 'better'],
   ] as const)('%s from %d to %d', (kind, current, previous, text, direction) => {
     const [now, before] = [current, previous]
-    expect(difference(kind, now, before)).toEqual({ text, direction })
+    expect(difference(kind, now, before, alwaysComparable)).toEqual({ text, direction })
   })
 
   it('does not judge what looks unchanged', () => {
-    expect(difference('rate', 0.18401, 0.184)).toEqual({ text: '0,0 poin', direction: 'same' })
-    expect(difference('rate', 0, 0)).toEqual({ text: '0,0 poin', direction: 'same' })
-    expect(difference('count', 100_010, 100_000)).toEqual({ text: '0,0%', direction: 'same' })
-    expect(difference('wait', 2700, 2710)).toEqual({ text: '0 menit', direction: 'same' })
+    expect(difference('rate', 0.18401, 0.184, alwaysComparable)).toEqual({
+      text: '0,0 poin',
+      direction: 'same',
+    })
+    expect(difference('rate', 0, 0, alwaysComparable)).toEqual({
+      text: '0,0 poin',
+      direction: 'same',
+    })
+    expect(difference('count', 100_010, 100_000, alwaysComparable)).toEqual({
+      text: '0,0%',
+      direction: 'same',
+    })
+    expect(difference('wait', 2700, 2710, alwaysComparable)).toEqual({
+      text: '0 menit',
+      direction: 'same',
+    })
   })
 
   it.each([
@@ -41,29 +95,63 @@ describe('difference with the previous period', () => {
     ['wait', 114 * 60, 118 * 60, '\u22124 menit'],
   ] as const)('gives a small change without judging it: %s from %d to %d', (...change) => {
     const [kind, current, previous, text] = change
-    expect(difference(kind, current, previous)).toEqual({ text, direction: 'same' })
-    expect(difference(kind, current, previous, true)).toEqual({ text, direction: 'same' })
+    expect(difference(kind, current, previous, alwaysComparable)).toEqual({
+      text,
+      direction: 'same',
+    })
   })
 
   it('judges a change from 5,0% on, as it is written', () => {
-    expect(difference('count', 1050, 1000)).toEqual({ text: '+5,0%', direction: 'better' })
-    expect(difference('count', 950, 1000)).toEqual({ text: '\u22125,0%', direction: 'worse' })
-    expect(difference('count', 10_496, 10_000)).toEqual({ text: '+5,0%', direction: 'better' })
-    expect(difference('count', 10_494, 10_000)).toEqual({ text: '+4,9%', direction: 'same' })
+    expect(difference('count', 1050, 1000, alwaysComparable)).toEqual({
+      text: '+5,0%',
+      direction: 'better',
+    })
+    expect(difference('count', 950, 1000, alwaysComparable)).toEqual({
+      text: '\u22125,0%',
+      direction: 'worse',
+    })
+    expect(difference('count', 10_496, 10_000, alwaysComparable)).toEqual({
+      text: '+5,0%',
+      direction: 'better',
+    })
+    expect(difference('count', 10_494, 10_000, alwaysComparable)).toEqual({
+      text: '+4,9%',
+      direction: 'same',
+    })
     // Few points, but a sixth of the rate.
-    expect(difference('rate', 0.05, 0.06)).toEqual({ text: '\u22121,0 poin', direction: 'worse' })
-    expect(difference('wait', 45 * 60, 0)?.direction).toBe('worse')
+    expect(difference('rate', 0.05, 0.06, alwaysComparable)).toEqual({
+      text: '\u22121,0 poin',
+      direction: 'worse',
+    })
+    expect(difference('wait', 45 * 60, 0, alwaysComparable)?.direction).toBe('worse')
   })
 
-  it('does not judge the rates and revenue of a young period, in either direction', () => {
-    expect(difference('rate', 0.184, 0.228, true)).toEqual({ text: '\u22124,4 poin' })
-    expect(difference('rate', 0.228, 0.184, true)).toEqual({ text: '+4,4 poin' })
-    expect(difference('rate', 0.184, 0.184, true)?.direction).toBe('same')
-    expect(difference('rupiah', 9_000_000, 12_000_000, true)).toEqual({ text: '\u221225,0%' })
-    expect(difference('rupiah', 12_000_000, 9_000_000, true)).toEqual({ text: '+33,3%' })
-    expect(difference('rupiah', 9_000_000, 9_000_000, true)?.direction).toBe('same')
-    expect(difference('count', 12, 24, true)?.direction).toBe('worse')
-    expect(difference('wait', 60, 600, true)?.direction).toBe('better')
+  it('gives a number of leads that can still grow without judging it', () => {
+    const today = { young: true, unfinished: true }
+    expect(difference('count', 12, 24, today)).toEqual({ text: '\u221250,0%' })
+    expect(difference('count', 24, 12, today)).toEqual({ text: '+100,0%' })
+    // Young but over: no more leads come in.
+    const over = { young: true, unfinished: false }
+    expect(difference('count', 12, 24, over)?.direction).toBe('worse')
+  })
+
+  it('does not praise a shorter wait when fewer of the leads were contacted', () => {
+    const wait = (current: number, previous: number, now: number | null, before: number | null) =>
+      difference('wait', current, previous, {
+        ...alwaysComparable,
+        contacted: { now, before },
+      })
+    expect(wait(60, 600, 0.7, 0.8)).toEqual({ text: '\u22129 menit' })
+    expect(wait(60, 600, 0.8, 0.8)?.direction).toBe('better')
+    expect(wait(60, 600, 0.9, 0.8)?.direction).toBe('better')
+    // Both are written as 80,0%.
+    expect(wait(60, 600, 0.7998, 0.8)?.direction).toBe('better')
+    // 79,9% after 80,0% is fewer, as it is written.
+    expect(wait(60, 600, 0.799, 0.8)).toEqual({ text: '\u22129 menit' })
+    // A small change is not judged anyway: 4 of 118 minutes.
+    expect(wait(114 * 60, 118 * 60, 0.7, 0.8)?.direction).toBe('same')
+    // Longer is worse either way.
+    expect(wait(600, 60, 0.7, 0.8)?.direction).toBe('worse')
   })
 
   it('is what a reader gets from the two figures on the page', () => {
@@ -71,8 +159,8 @@ describe('difference with the previous period', () => {
     for (let whole = 1; whole <= 200; whole++) {
       for (let part = 1; part <= whole; part++) {
         const points = formatPercent(part / whole).replace('%', ' poin')
-        expect(difference('rate', part / whole, 0)?.text).toBe(`+${points}`)
-        expect(difference('rate', 0, part / whole)?.text).toBe(`\u2212${points}`)
+        expect(difference('rate', part / whole, 0, alwaysComparable)?.text).toBe(`+${points}`)
+        expect(difference('rate', 0, part / whole, alwaysComparable)?.text).toBe(`\u2212${points}`)
       }
     }
   })
@@ -80,22 +168,25 @@ describe('difference with the previous period', () => {
   it('rounds half a minute like the figures do', () => {
     // The median of an even number of leads can be half a minute.
     expect([formatWait(2730), formatWait(2700)]).toEqual(['46 menit', '45 menit'])
-    expect(difference('wait', 2730, 2700)?.text).toBe('+1 menit')
-    expect(difference('wait', 2700, 2730)?.text).toBe('\u22121 menit')
+    expect(difference('wait', 2730, 2700, alwaysComparable)?.text).toBe('+1 menit')
+    expect(difference('wait', 2700, 2730, alwaysComparable)?.text).toBe('\u22121 menit')
   })
 
   it('sees no change between two waits that are written the same', () => {
     expect([formatWait(7615), formatWait(7505)]).toEqual(['2,1 jam', '2,1 jam'])
-    expect(difference('wait', 7615, 7505)).toEqual({ text: '0 menit', direction: 'same' })
-    expect(difference('wait', 8100, 7505)?.direction).toBe('worse')
+    expect(difference('wait', 7615, 7505, alwaysComparable)).toEqual({
+      text: '0 menit',
+      direction: 'same',
+    })
+    expect(difference('wait', 8100, 7505, alwaysComparable)?.direction).toBe('worse')
   })
 
   it('needs two numbers, and no share of nothing', () => {
-    expect(difference('rate', null, 0.2)).toBeUndefined()
-    expect(difference('wait', 60, null)).toBeUndefined()
-    expect(difference('count', 5, 0)).toBeUndefined()
-    expect(difference('rupiah', 0, 0)).toBeUndefined()
-    expect(difference('count', null, null)).toBeUndefined()
+    expect(difference('rate', null, 0.2, alwaysComparable)).toBeUndefined()
+    expect(difference('wait', 60, null, alwaysComparable)).toBeUndefined()
+    expect(difference('count', 5, 0, alwaysComparable)).toBeUndefined()
+    expect(difference('rupiah', 0, 0, alwaysComparable)).toBeUndefined()
+    expect(difference('count', null, null, alwaysComparable)).toBeUndefined()
   })
 })
 

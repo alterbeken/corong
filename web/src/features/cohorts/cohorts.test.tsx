@@ -64,27 +64,44 @@ describe('cohort page', () => {
       ['9\u201315 Nov 0 prospek', '\u2013', '\u2013', '\u2013'],
       ['23\u201329 Nov 30 prospek', 'mulai 7 Des', 'mulai 14 Des', 'mulai 30 Des'],
     ])
-    expect(asked).toEqual([{ ...lastDays(30, todayIn(timezone)), compare: 'previous' }])
+    expect(asked).toEqual([{ ...lastDays(90, todayIn(timezone)), compare: 'previous' }])
   })
 
-  it('compares only weeks that are old enough, and judges that', async () => {
+  it('works all three out from the weeks that are old enough for 30 days', async () => {
     renderApp('/kohort')
-    // 0 and 4 of 10 and 40 leads. The 30 of the last week are not in it.
+    // Only the first week. The 4 of 40 of the second one had 7 days, but not 30.
     expect(await figure('Menang dalam 7 hari')).toBe(
-      'Menang dalam 7 hari8,0%\u221212,0 poin memburuk dari 20,0%4 dari 50, 2 minggu',
+      'Menang dalam 7 hari0,0%0 menang\u221220,0 poin memburuk dari 20,0%',
     )
+    expect(await figure('Menang dalam 14 hari')).toContain('14 hari10,0%1 menang')
     expect(await figure('Menang dalam 30 hari')).toBe(
-      'Menang dalam 30 hari20,0%0,0 poin dari 20,0%2 dari 10, 1 minggu',
+      'Menang dalam 30 hari20,0%2 menangsama seperti sebelumnya',
     )
+    expect(
+      screen.getAllByText(
+        /dari 10 prospek yang sama, dari 1 minggu masuk yang sudah lewat 30 hari/,
+      ),
+    ).toHaveLength(1)
     expect(screen.queryByText(/Pilih 90 hari/)).not.toBeInTheDocument()
+  })
+
+  it('does not compare with a previous period without all three figures', async () => {
+    const before = [cohort('2026-10-26', '2026-10-31', 50, [10, 10, 10], 2)]
+    server.use(answer({ timezone, current, previous: { ...october, cohorts: before } }))
+    renderApp('/kohort')
+    expect(await figure('Menang dalam 7 hari')).toBe(
+      'Menang dalam 7 hari0,0%0 menangbelum bisa dibandingkan',
+    )
+    expect(await figure('Menang dalam 30 hari')).toContain('belum bisa dibandingkan')
   })
 
   it('says how to see a column that is empty for every week', async () => {
     const young = [cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 1)]
     server.use(answer({ timezone, current: { ...november, cohorts: young }, previous }))
-    renderApp('/kohort')
+    const { from, to } = lastDays(30, todayIn(timezone))
+    renderApp(`/kohort?from=${from}&to=${to}`)
     expect(await figure('Menang dalam 30 hari')).toBe(
-      'Menang dalam 30 hari\u2013sebelumnya 20,0%belum ada prospek dari minggu yang sudah lewat 30 hari',
+      'Menang dalam 30 hari\u2013belum ada prospek dari minggu yang sudah lewat 30 hari',
     )
     expect(screen.getByText(/Pilih 90 hari/)).toBeInTheDocument()
   })
@@ -129,7 +146,7 @@ describe('cohort page', () => {
     expect(screen.queryByText('Menang dalam 7 hari')).not.toBeInTheDocument()
   })
 
-  it('asks for the last 30 days of the organization, not of Jakarta', async () => {
+  it('asks for the last 90 days of the organization, not of Jakarta', async () => {
     // 1 December in Jayapura, still 30 November in Jakarta.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
     try {
@@ -141,7 +158,7 @@ describe('cohort page', () => {
       server.use(...fake.handlers)
       renderApp('/kohort')
       await waitFor(() => {
-        expect(asked).toEqual([{ from: '2026-11-02', to: '2026-12-01', compare: 'previous' }])
+        expect(asked).toEqual([{ from: '2026-09-03', to: '2026-12-01', compare: 'previous' }])
       })
     } finally {
       vi.useRealTimers()

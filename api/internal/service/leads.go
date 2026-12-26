@@ -1,10 +1,12 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -183,6 +185,14 @@ type LeadEvent struct {
 // eventMeta is what lead_events.meta holds.
 type eventMeta struct {
 	ValueIDR *int64 `json:"value_idr,omitempty"`
+	// Value is there if the move changed the value, so that undoing it can bring the
+	// old one back.
+	Value *valueChange `json:"value,omitempty"`
+}
+
+type valueChange struct {
+	From *int64 `json:"from"`
+	To   *int64 `json:"to"`
 }
 
 func (s *Leads) Get(ctx context.Context, actor domain.Actor, id domain.LeadID) (LeadDetail, error) {
@@ -242,6 +252,8 @@ type ManualLead struct {
 	SourceID    domain.SourceID
 	PartnerID   *domain.PartnerID
 	ValueIDR    *int64
+	// CreatedAt is as typed, for domain.ParseMoment. Empty means now.
+	CreatedAt string
 }
 
 func (s *Leads) Create(ctx context.Context, actor domain.Actor, m ManualLead) (LeadDetail, error) {
@@ -250,16 +262,20 @@ func (s *Leads) Create(ctx context.Context, actor domain.Actor, m ManualLead) (L
 	}
 	now := s.Now()
 	draft := domain.LeadDraft{
-		ExternalID: m.ExternalID, ContactName: m.ContactName, Phone: m.Phone, ValueIDR: m.ValueIDR, CreatedAt: now,
+		ExternalID: m.ExternalID, ContactName: m.ContactName, Phone: m.Phone, ValueIDR: m.ValueIDR,
 		// The database checks the ID. The name is only there to be complete.
 		Source: m.SourceID.String(),
-	}
-	if wrong := draft.Clean(now); len(wrong) > 0 {
-		return LeadDetail{}, &domain.ValidationError{Fields: wrong}
 	}
 
 	var detail LeadDetail
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		var err error
+		if draft.CreatedAt, err = typedTime(ctx, q, actor.OrgID, "created_at", m.CreatedAt, now); err != nil {
+			return err
+		}
+		if wrong := draft.Clean(now); len(wrong) > 0 {
+			return &domain.ValidationError{Fields: wrong}
+		}
 		in, err := openIntake(ctx, q, actor.OrgID, origin{byUser, uuid.UUID(actor.UserID)}, s.Secret, s.NewID)
 		if err != nil {
 			return err
@@ -278,74 +294,367 @@ func (s *Leads) Create(ctx context.Context, actor domain.Actor, m ManualLead) (L
 		detail, err = leadDetail(ctx, q, actor, lead.row.ID)
 		return err
 	})
+	return detail, unknownReference(err)
+}
+
+// unknownReference translates what the database says about a source or partner
+// that is not there, or belongs to another organization.
+func unknownReference(err error) error {
 	switch {
 	case repo.Violates(err, "leads_source_fkey"):
-		return LeadDetail{}, domain.Invalid("source_id", "unknown_source", "is not a source of this organization")
+		return domain.Invalid("source_id", "unknown_source", "is not a source of this organization")
 	case repo.Violates(err, "leads_partner_fkey"):
-		return LeadDetail{}, domain.Invalid("partner_id", "unknown_partner", "is not a partner of this organization")
+		return domain.Invalid("partner_id", "unknown_partner", "is not a partner of this organization")
 	}
-	return detail, err
+	return err
+}
+
+// typedTime reads a time in the timezone of the organization. Without one it is
+// now.
+func typedTime(ctx context.Context, q *queries.Queries, org domain.OrgID, field, text string, now time.Time) (time.Time, error) {
+	if text == "" {
+		return now, nil
+	}
+	loc, err := locationOf(ctx, q, org)
+	if err != nil {
+		return time.Time{}, err
+	}
+	at, ok := domain.ParseMoment(text, loc)
+	if !ok {
+		return time.Time{}, domain.Invalid(field, "invalid_time", "must look like 2026-12-25T09:00")
+	}
+	return at, nil
+}
+
+func locationOf(ctx context.Context, q *queries.Queries, org domain.OrgID) (*time.Location, error) {
+	settings, err := q.GetOrganization(ctx, org)
+	if err != nil {
+		return nil, fmt.Errorf("get organization: %w", err)
+	}
+	loc, err := time.LoadLocation(settings.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("load timezone: %w", err)
+	}
+	return loc, nil
+}
+
+// LeadMove is one step someone recorded.
+type LeadMove struct {
+	To domain.Stage
+	// ValueIDR has to be set to win a lead, because what it has until then is an
+	// estimate.
+	ValueIDR domain.Patch[int64]
+	// OccurredAt is as typed, for domain.ParseMoment. Empty means now.
+	OccurredAt string
+	// WasContacted has to be there for a lead that is lost straight from new.
+	WasContacted *bool
 }
 
 // Move adds an event and updates the columns that repeat it, in one
-// transaction. A nil value leaves the lead's value as it is.
-func (s *Leads) Move(ctx context.Context, actor domain.Actor, id domain.LeadID, to domain.Stage, value *int64) (LeadDetail, error) {
+// transaction. A new lead that was contacted before it was lost gets both events.
+func (s *Leads) Move(ctx context.Context, actor domain.Actor, id domain.LeadID, m LeadMove) (LeadDetail, error) {
 	if err := actor.Require(domain.PermLeadsWrite); err != nil {
 		return LeadDetail{}, err
 	}
-	if !to.Valid() {
+	if !m.To.Valid() {
 		return LeadDetail{}, unknownStage()
-	}
-	meta, err := json.Marshal(eventMeta{ValueIDR: value})
-	if err != nil {
-		return LeadDetail{}, fmt.Errorf("write event meta: %w", err)
 	}
 
 	var detail LeadDetail
-	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
-		lead, err := q.LockLead(ctx, queries.LockLeadParams{OrgID: actor.OrgID, ID: id})
-		if repo.IsNotFound(err) {
-			return domain.ErrNotFound
-		}
-		if err != nil {
-			return fmt.Errorf("lock lead: %w", err)
-		}
-		last, err := q.LastLeadEventAt(ctx, queries.LastLeadEventAtParams{OrgID: actor.OrgID, LeadID: id})
-		if err != nil {
-			return fmt.Errorf("get last lead event: %w", err)
-		}
-		// Another server's clock may have been slightly ahead of this one.
-		at := s.Now()
-		if last.After(at) {
-			at = last
-		}
-		state, err := domain.LeadState{
-			Stage: lead.CurrentStage, FirstContactedAt: lead.FirstContactedAt, ClosedAt: lead.ClosedAt,
-		}.Move(to, at)
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		lead, steps, err := lockLead(ctx, q, actor.OrgID, id)
 		if err != nil {
 			return err
 		}
-		if value == nil {
-			value = lead.ValueIdr
+		// Before the time: for a lead someone else just moved, that is the real problem.
+		if !lead.CurrentStage.CanMoveTo(m.To) {
+			return domain.ErrStageNotAllowed
 		}
-		_, err = q.InsertLeadEvents(ctx, []queries.InsertLeadEventsParams{{
-			OrgID: actor.OrgID, LeadID: id, StageFrom: &lead.CurrentStage, StageTo: to, OccurredAt: at,
-			ActorKind: byUser, ActorID: uuid.UUID(actor.UserID), Meta: meta,
-		}})
+		at, err := s.moveTime(ctx, q, actor.OrgID, m.OccurredAt, steps[len(steps)-1].OccurredAt)
 		if err != nil {
+			return err
+		}
+		stages := []domain.Stage{m.To}
+		if lead.CurrentStage == domain.StageNew && m.To == domain.StageLost {
+			if m.WasContacted == nil {
+				return domain.Invalid("was_contacted", "required", "is required for a lead that is lost straight from new")
+			}
+			if *m.WasContacted {
+				stages = []domain.Stage{domain.StageContacted, domain.StageLost}
+			}
+		}
+
+		if m.To == domain.StageWon && !m.ValueIDR.Set {
+			return domain.Invalid("value_idr", "required", "is required for a lead that is won, null if it is not known")
+		}
+		value := m.ValueIDR.Or(lead.ValueIdr)
+		meta := eventMeta{ValueIDR: m.ValueIDR.Value}
+		if !same(value, lead.ValueIdr) {
+			meta.Value = &valueChange{From: lead.ValueIdr, To: value}
+		}
+		text, err := json.Marshal(meta)
+		if err != nil {
+			return fmt.Errorf("write event meta: %w", err)
+		}
+
+		state := domain.LeadState{Stage: lead.CurrentStage, FirstContactedAt: lead.FirstContactedAt, ClosedAt: lead.ClosedAt}
+		events := make([]queries.InsertLeadEventsParams, len(stages))
+		for i, to := range stages {
+			from := state.Stage
+			if state, err = state.Move(to, at); err != nil {
+				return err
+			}
+			events[i] = queries.InsertLeadEventsParams{
+				OrgID: actor.OrgID, LeadID: id, StageFrom: &from, StageTo: to, OccurredAt: at,
+				ActorKind: byUser, ActorID: uuid.UUID(actor.UserID), Meta: []byte("{}"),
+			}
+		}
+		events[len(events)-1].Meta = text
+		if _, err = q.InsertLeadEvents(ctx, events); err != nil {
 			return fmt.Errorf("insert lead event: %w", err)
 		}
-		err = q.SetLeadState(ctx, queries.SetLeadStateParams{
-			OrgID: actor.OrgID, ID: id, CurrentStage: state.Stage, FirstContactedAt: state.FirstContactedAt,
-			ClosedAt: state.ClosedAt, ValueIdr: value,
-		})
-		if err != nil {
-			return fmt.Errorf("set lead state: %w", err)
+		if err := setState(ctx, q, actor.OrgID, id, state, value); err != nil {
+			return err
 		}
 		detail, err = leadDetail(ctx, q, actor, id)
 		return err
 	})
 	return detail, err
+}
+
+// moveTime is when a move after last happened.
+func (s *Leads) moveTime(ctx context.Context, q *queries.Queries, org domain.OrgID, text string, last time.Time) (time.Time, error) {
+	now := s.Now()
+	// Another server's clock may have been slightly ahead of this one.
+	if last.After(now) {
+		now = last
+	}
+	at, err := typedTime(ctx, q, org, "occurred_at", text, now)
+	if err != nil {
+		return at, err
+	}
+	return domain.MoveTime(at, last, now)
+}
+
+// lockLead returns a lead with its events, oldest first. There is always at least
+// the one with which it came in.
+func lockLead(ctx context.Context, q *queries.Queries, org domain.OrgID, id domain.LeadID) (queries.Lead, []queries.ListLeadStepsRow, error) {
+	lead, err := q.LockLead(ctx, queries.LockLeadParams{OrgID: org, ID: id})
+	if repo.IsNotFound(err) {
+		return lead, nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return lead, nil, fmt.Errorf("lock lead: %w", err)
+	}
+	steps, err := q.ListLeadSteps(ctx, queries.ListLeadStepsParams{OrgID: org, LeadID: id})
+	if err != nil {
+		return lead, nil, fmt.Errorf("list lead steps: %w", err)
+	}
+	if len(steps) == 0 {
+		return lead, nil, fmt.Errorf("lead %s has no events", id)
+	}
+	return lead, steps, nil
+}
+
+func setState(ctx context.Context, q *queries.Queries, org domain.OrgID, id domain.LeadID, state domain.LeadState, value *int64) error {
+	err := q.SetLeadState(ctx, queries.SetLeadStateParams{
+		OrgID: org, ID: id, CurrentStage: state.Stage, FirstContactedAt: state.FirstContactedAt,
+		ClosedAt: state.ClosedAt, ValueIdr: value,
+	})
+	if err != nil {
+		return fmt.Errorf("set lead state: %w", err)
+	}
+	return nil
+}
+
+// Undo takes back the last move, as if it had not been made. The caller names the
+// event, so two people who undo at once do not take back two moves.
+func (s *Leads) Undo(ctx context.Context, actor domain.Actor, id domain.LeadID, event int64) (LeadDetail, error) {
+	if err := actor.Require(domain.PermLeadsWrite); err != nil {
+		return LeadDetail{}, err
+	}
+	var detail LeadDetail
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		lead, steps, err := lockLead(ctx, q, actor.OrgID, id)
+		if err != nil {
+			return err
+		}
+		position := slices.IndexFunc(steps, func(step queries.ListLeadStepsRow) bool { return step.ID == event })
+		switch {
+		case position < 0:
+			return domain.ErrNotFound
+		case position == 0 || position != len(steps)-1:
+			return domain.ErrNotLastMove
+		}
+		last := steps[position]
+		state := domain.LeadState{Stage: domain.StageNew}
+		for _, step := range steps[1:position] {
+			if state, err = state.Move(step.StageTo, step.OccurredAt); err != nil {
+				return fmt.Errorf("replay event %d: %w", step.ID, err)
+			}
+		}
+		var meta eventMeta
+		if err := json.Unmarshal(last.Meta, &meta); err != nil {
+			return fmt.Errorf("read event %d: %w", last.ID, err)
+		}
+		value := lead.ValueIdr
+		// A value that was corrected after the move stays.
+		if meta.Value != nil && same(value, meta.Value.To) {
+			value = meta.Value.From
+		}
+
+		err = q.DeleteLeadEvent(ctx, queries.DeleteLeadEventParams{OrgID: actor.OrgID, LeadID: id, ID: event})
+		if err != nil {
+			return fmt.Errorf("delete lead event: %w", err)
+		}
+		if err := setState(ctx, q, actor.OrgID, id, state, value); err != nil {
+			return err
+		}
+		// The event is gone, so the log says what it was.
+		undone := map[string]any{
+			"from": last.StageTo, "to": state.Stage, "occurred_at": last.OccurredAt,
+			"moved_by": map[string]any{"kind": last.ActorKind, "id": last.ActorID},
+		}
+		if !same(value, lead.ValueIdr) {
+			undone["value_idr"] = valueChange{From: lead.ValueIdr, To: value}
+		}
+		if err := audit(ctx, q, actor, s.NewID(), s.Now(), "lead.move_undone", "lead", uuid.UUID(id), undone); err != nil {
+			return err
+		}
+		detail, err = leadDetail(ctx, q, actor, id)
+		return err
+	})
+	return detail, err
+}
+
+// LeadChange corrects a lead. Fields that are nil, empty or not set stay as they
+// are.
+type LeadChange struct {
+	ContactName *string
+	Phone       domain.Patch[string]
+	SourceID    *domain.SourceID
+	PartnerID   domain.Patch[domain.PartnerID]
+	ValueIDR    domain.Patch[int64]
+	// CreatedAt is as typed, for domain.ParseMoment.
+	CreatedAt string
+}
+
+func (s *Leads) Update(ctx context.Context, actor domain.Actor, id domain.LeadID, c LeadChange) (LeadDetail, error) {
+	if err := actor.Require(domain.PermLeadsWrite); err != nil {
+		return LeadDetail{}, err
+	}
+	now := s.Now()
+	var detail LeadDetail
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		before, steps, err := lockLead(ctx, q, actor.OrgID, id)
+		if err != nil {
+			return err
+		}
+		after, err := s.changed(ctx, q, before, c, now)
+		if err != nil {
+			return err
+		}
+		if len(steps) > 1 && after.CreatedAt.After(steps[1].OccurredAt) {
+			return domain.Invalid("created_at", "after_next", "must not be after the event that came next")
+		}
+
+		if changes := leadChanges(before, after); len(changes) > 0 {
+			err = q.UpdateLead(ctx, queries.UpdateLeadParams{
+				OrgID: actor.OrgID, ID: id, ContactName: after.ContactName, ContactPhone: after.ContactPhone,
+				ContactPhoneHash: after.ContactPhoneHash, SourceID: after.SourceID, PartnerID: after.PartnerID,
+				ValueIdr: after.ValueIdr, CreatedAt: after.CreatedAt,
+			})
+			if err != nil {
+				return fmt.Errorf("update lead: %w", err)
+			}
+			err = q.SetLeadArrival(ctx, queries.SetLeadArrivalParams{OrgID: actor.OrgID, LeadID: id, OccurredAt: after.CreatedAt})
+			if err != nil {
+				return fmt.Errorf("set lead arrival: %w", err)
+			}
+			if err := audit(ctx, q, actor, s.NewID(), now, "lead.updated", "lead", uuid.UUID(id), changes); err != nil {
+				return err
+			}
+		}
+		detail, err = leadDetail(ctx, q, actor, id)
+		return err
+	})
+	return detail, unknownReference(err)
+}
+
+// changed returns the lead with the change in it, checked by the same rules as a
+// new one.
+func (s *Leads) changed(ctx context.Context, q *queries.Queries, lead queries.Lead, c LeadChange, now time.Time) (queries.Lead, error) {
+	if c.ContactName != nil {
+		lead.ContactName = *c.ContactName
+	}
+	if c.SourceID != nil {
+		lead.SourceID = *c.SourceID
+	}
+	lead.PartnerID = c.PartnerID.Or(lead.PartnerID)
+	lead.ValueIdr = c.ValueIDR.Or(lead.ValueIdr)
+
+	draft := domain.LeadDraft{ContactName: lead.ContactName, Source: lead.SourceID.String(), ValueIDR: lead.ValueIdr, CreatedAt: lead.CreatedAt}
+	if c.Phone.Value != nil {
+		draft.Phone = *c.Phone.Value
+	}
+	if c.CreatedAt != "" {
+		var err error
+		if draft.CreatedAt, err = typedTime(ctx, q, lead.OrgID, "created_at", c.CreatedAt, now); err != nil {
+			return lead, err
+		}
+	}
+	if wrong := draft.Clean(now); len(wrong) > 0 {
+		return lead, &domain.ValidationError{Fields: wrong}
+	}
+	lead.ContactName = draft.ContactName
+	if c.CreatedAt != "" {
+		lead.CreatedAt = draft.CreatedAt
+	}
+	if c.Phone.Set {
+		org, err := q.GetOrganization(ctx, lead.OrgID)
+		if err != nil {
+			return lead, fmt.Errorf("get organization: %w", err)
+		}
+		lead.ContactPhone, lead.ContactPhoneHash = phoneColumns(s.Secret, lead.OrgID, draft.Phone, org.StoreContactPhones)
+	}
+	return lead, nil
+}
+
+// leadChanges is what the audit log keeps of a change: the names of the fields, and
+// what they were and are. Of the name and the phone number only that they changed.
+func leadChanges(before, after queries.Lead) map[string]any {
+	changes := map[string]any{}
+	var fields []string
+	if before.ContactName != after.ContactName {
+		fields = append(fields, "contact_name")
+	}
+	if !same(before.ContactPhone, after.ContactPhone) || !bytes.Equal(before.ContactPhoneHash, after.ContactPhoneHash) {
+		fields = append(fields, "contact_phone")
+	}
+	if before.SourceID != after.SourceID {
+		fields = append(fields, "source_id")
+		changes["source_id"] = map[string]string{"from": before.SourceID.String(), "to": after.SourceID.String()}
+	}
+	if !same(before.PartnerID, after.PartnerID) {
+		fields = append(fields, "partner_id")
+		changes["partner_id"] = map[string]*uuid.UUID{"from": (*uuid.UUID)(before.PartnerID), "to": (*uuid.UUID)(after.PartnerID)}
+	}
+	if !same(before.ValueIdr, after.ValueIdr) {
+		fields = append(fields, "value_idr")
+		changes["value_idr"] = valueChange{From: before.ValueIdr, To: after.ValueIdr}
+	}
+	if !before.CreatedAt.Equal(after.CreatedAt) {
+		fields = append(fields, "created_at")
+		changes["created_at"] = map[string]time.Time{"from": before.CreatedAt, "to": after.CreatedAt}
+	}
+	if len(fields) > 0 {
+		changes["fields"] = fields
+	}
+	return changes
+}
+
+func same[T comparable](a, b *T) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
 }
 
 func (s *Leads) Delete(ctx context.Context, actor domain.Actor, id domain.LeadID) error {

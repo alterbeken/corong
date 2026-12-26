@@ -1,7 +1,9 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { ChoiceField } from './ChoiceField'
 import { Confirm } from './Confirm'
+import { DateTimeField } from './DateTimeField'
 import { FileField } from './FileField'
 import { KpiStrip, KpiTile } from './Kpi'
 import { SelectField } from './SelectField'
@@ -21,6 +23,49 @@ describe('SelectField', () => {
     expect(select).toHaveValue('')
     expect(select).toBeInvalid()
     expect(select).toHaveAccessibleDescription('Pilih salah satu.')
+  })
+})
+
+describe('ChoiceField', () => {
+  it('is a group without an answer until someone gives one', () => {
+    render(
+      <ChoiceField
+        label="Sudah sempat dihubungi?"
+        name="dihubungi"
+        options={[
+          { value: 'yes', label: 'Ya' },
+          { value: 'no', label: 'Belum' },
+        ]}
+        error="Pilih salah satu."
+      />,
+    )
+    const group = screen.getByRole('radiogroup', { name: 'Sudah sempat dihubungi?' })
+    expect(group).toHaveAccessibleDescription('Pilih salah satu.')
+    expect(group).toBeInvalid()
+    const yes = screen.getByRole('radio', { name: 'Ya' })
+    const no = screen.getByRole('radio', { name: 'Belum' })
+    expect(yes).not.toBeChecked()
+    expect(no).not.toBeChecked()
+    fireEvent.click(yes)
+    fireEvent.click(no)
+    expect(yes).not.toBeChecked()
+    expect(no).toBeChecked()
+  })
+})
+
+describe('DateTimeField', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('ends now, on the clock of the organization, also on a page left open', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T15:58:00Z') })
+    render(<DateTimeField label="Kapan terjadi" timeZone="Asia/Jayapura" />)
+    const field = screen.getByLabelText('Kapan terjadi')
+    expect(field).toHaveAttribute('max', '2026-12-26T00:58')
+    vi.setSystemTime(new Date('2026-12-26T01:04:00Z'))
+    fireEvent.focus(field)
+    expect(field).toHaveAttribute('max', '2026-12-26T10:04')
   })
 })
 

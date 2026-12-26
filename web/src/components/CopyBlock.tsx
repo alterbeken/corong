@@ -33,13 +33,13 @@ export function CopyBlock({ label, text }: CopyBlockProps) {
       <p id={id} className="font-semibold">
         {label}
       </p>
-      <pre className="rounded-nota w-full border border-karbon px-2.5 py-1.5 font-mono text-label wrap-anywhere whitespace-pre-wrap">
+      <pre className="w-full rounded-unsur bg-latar px-4 py-3 font-mono text-label wrap-anywhere whitespace-pre-wrap">
         {text}
       </pre>
       <Button variant="secondary" aria-describedby={id} onClick={() => void copy()}>
         {t('action.copy')}
       </Button>
-      <p role="status" className="text-label text-karbon empty:hidden">
+      <p role="status" className="text-label text-redup empty:hidden">
         {copied === text && !failed ? t('action.copied') : ''}
       </p>
       {failed && <Notice tone="error">{t('copy.failed')}</Notice>}

@@ -8,7 +8,7 @@ interface TextLinkProps extends Omit<LinkProps, 'className'> {
 export function TextLink({ inline = false, ...props }: TextLinkProps) {
   return (
     <Link
-      className={`rounded-nota font-semibold underline underline-offset-2 hover:decoration-2 ${inline ? '' : 'inline-flex items-center max-md:min-h-11'}`}
+      className={`rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 ${inline ? '' : 'inline-flex items-center max-md:min-h-11'}`}
       {...props}
     />
   )

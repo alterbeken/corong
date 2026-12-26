@@ -53,6 +53,21 @@ func (q *Queries) DeleteLead(ctx context.Context, arg DeleteLeadParams) (DeleteL
 	return i, err
 }
 
+const deleteLeadEvent = `-- name: DeleteLeadEvent :exec
+DELETE FROM lead_events WHERE org_id = $1 AND lead_id = $2 AND id = $3
+`
+
+type DeleteLeadEventParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+	ID     int64
+}
+
+func (q *Queries) DeleteLeadEvent(ctx context.Context, arg DeleteLeadEventParams) error {
+	_, err := q.db.Exec(ctx, deleteLeadEvent, arg.OrgID, arg.LeadID, arg.ID)
+	return err
+}
+
 const getLead = `-- name: GetLead :one
 SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name
 FROM leads l
@@ -106,24 +121,6 @@ type InsertLeadEventsParams struct {
 	Meta       []byte
 }
 
-const lastLeadEventAt = `-- name: LastLeadEventAt :one
-SELECT occurred_at FROM lead_events
-WHERE org_id = $1 AND lead_id = $2
-ORDER BY occurred_at DESC LIMIT 1
-`
-
-type LastLeadEventAtParams struct {
-	OrgID  domain.OrgID
-	LeadID domain.LeadID
-}
-
-func (q *Queries) LastLeadEventAt(ctx context.Context, arg LastLeadEventAtParams) (time.Time, error) {
-	row := q.db.QueryRow(ctx, lastLeadEventAt, arg.OrgID, arg.LeadID)
-	var occurred_at time.Time
-	err := row.Scan(&occurred_at)
-	return occurred_at, err
-}
-
 const listLeadEvents = `-- name: ListLeadEvents :many
 SELECT e.id, e.stage_from, e.stage_to, e.occurred_at, e.actor_kind, e.meta,
        COALESCE(u.display_name, k.name, j.filename, '')::text AS actor_name
@@ -168,6 +165,56 @@ func (q *Queries) ListLeadEvents(ctx context.Context, arg ListLeadEventsParams) 
 			&i.ActorKind,
 			&i.Meta,
 			&i.ActorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLeadSteps = `-- name: ListLeadSteps :many
+SELECT id, stage_from, stage_to, occurred_at, actor_kind, actor_id, meta FROM lead_events
+WHERE org_id = $1 AND lead_id = $2
+ORDER BY occurred_at, id
+`
+
+type ListLeadStepsParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+}
+
+type ListLeadStepsRow struct {
+	ID         int64
+	StageFrom  *domain.Stage
+	StageTo    domain.Stage
+	OccurredAt time.Time
+	ActorKind  string
+	ActorID    uuid.UUID
+	Meta       []byte
+}
+
+// What a change to a lead has to respect, oldest first.
+func (q *Queries) ListLeadSteps(ctx context.Context, arg ListLeadStepsParams) ([]ListLeadStepsRow, error) {
+	rows, err := q.db.Query(ctx, listLeadSteps, arg.OrgID, arg.LeadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLeadStepsRow{}
+	for rows.Next() {
+		var i ListLeadStepsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.StageFrom,
+			&i.StageTo,
+			&i.OccurredAt,
+			&i.ActorKind,
+			&i.ActorID,
+			&i.Meta,
 		); err != nil {
 			return nil, err
 		}
@@ -364,6 +411,43 @@ func (q *Queries) ListLeadsOldest(ctx context.Context, arg ListLeadsOldestParams
 	return items, nil
 }
 
+const listStageTimes = `-- name: ListStageTimes :many
+SELECT lead_id, stage_to, occurred_at FROM lead_events
+WHERE org_id = $1 AND lead_id = ANY($2::uuid[]) AND stage_to <> 'new'
+`
+
+type ListStageTimesParams struct {
+	OrgID   domain.OrgID
+	LeadIds []uuid.UUID
+}
+
+type ListStageTimesRow struct {
+	LeadID     domain.LeadID
+	StageTo    domain.Stage
+	OccurredAt time.Time
+}
+
+// When did each of these leads reach each stage?
+func (q *Queries) ListStageTimes(ctx context.Context, arg ListStageTimesParams) ([]ListStageTimesRow, error) {
+	rows, err := q.db.Query(ctx, listStageTimes, arg.OrgID, arg.LeadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListStageTimesRow{}
+	for rows.Next() {
+		var i ListStageTimesRow
+		if err := rows.Scan(&i.LeadID, &i.StageTo, &i.OccurredAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockLead = `-- name: LockLead :one
 SELECT org_id, id, external_id, source_id, partner_id, contact_name, contact_phone, contact_phone_hash, value_idr, current_stage, created_at, first_contacted_at, closed_at FROM leads WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
@@ -396,6 +480,23 @@ func (q *Queries) LockLead(ctx context.Context, arg LockLeadParams) (Lead, error
 	return i, err
 }
 
+const setLeadArrival = `-- name: SetLeadArrival :exec
+UPDATE lead_events SET occurred_at = $1
+WHERE org_id = $2 AND lead_id = $3 AND stage_to = 'new'
+`
+
+type SetLeadArrivalParams struct {
+	OccurredAt time.Time
+	OrgID      domain.OrgID
+	LeadID     domain.LeadID
+}
+
+// The event behind created_at.
+func (q *Queries) SetLeadArrival(ctx context.Context, arg SetLeadArrivalParams) error {
+	_, err := q.db.Exec(ctx, setLeadArrival, arg.OccurredAt, arg.OrgID, arg.LeadID)
+	return err
+}
+
 const setLeadState = `-- name: SetLeadState :exec
 UPDATE leads
 SET current_stage = $1, first_contacted_at = $2,
@@ -418,6 +519,40 @@ func (q *Queries) SetLeadState(ctx context.Context, arg SetLeadStateParams) erro
 		arg.FirstContactedAt,
 		arg.ClosedAt,
 		arg.ValueIdr,
+		arg.OrgID,
+		arg.ID,
+	)
+	return err
+}
+
+const updateLead = `-- name: UpdateLead :exec
+UPDATE leads
+SET contact_name = $1, contact_phone = $2, contact_phone_hash = $3,
+    source_id = $4, partner_id = $5, value_idr = $6, created_at = $7
+WHERE org_id = $8 AND id = $9
+`
+
+type UpdateLeadParams struct {
+	ContactName      string
+	ContactPhone     *string
+	ContactPhoneHash []byte
+	SourceID         domain.SourceID
+	PartnerID        *domain.PartnerID
+	ValueIdr         *int64
+	CreatedAt        time.Time
+	OrgID            domain.OrgID
+	ID               domain.LeadID
+}
+
+func (q *Queries) UpdateLead(ctx context.Context, arg UpdateLeadParams) error {
+	_, err := q.db.Exec(ctx, updateLead,
+		arg.ContactName,
+		arg.ContactPhone,
+		arg.ContactPhoneHash,
+		arg.SourceID,
+		arg.PartnerID,
+		arg.ValueIdr,
+		arg.CreatedAt,
 		arg.OrgID,
 		arg.ID,
 	)

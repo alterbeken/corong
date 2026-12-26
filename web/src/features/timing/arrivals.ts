@@ -6,6 +6,15 @@ export const weekdays = [1, 2, 3, 4, 5, 6, 7] as const
 export type Weekday = (typeof weekdays)[number]
 export const hours = Array.from({ length: 24 }, (_, hour) => hour)
 
+// Whole hours, first and last. None runs past midnight, so the four add up to the day.
+export const parts = [
+  { name: 'morning', first: 0, last: 10 },
+  { name: 'noon', first: 11, last: 14 },
+  { name: 'afternoon', first: 15, last: 17 },
+  { name: 'night', first: 18, last: 23 },
+] as const
+export type Part = (typeof parts)[number]
+
 // With fewer leads the busiest hour is the one where two people happened to write.
 export const fewestLeads = 30
 
@@ -21,10 +30,11 @@ export function timesInPeriod({ from, to }: Period, weekday: Weekday): number {
 
 export interface Arrivals {
   total: number
-  highest: number
   at: (weekday: Weekday, hour: number) => number
   onDay: (weekday: Weekday) => number
   inHour: (hour: number) => number
+  // Without a weekday of all of them.
+  inPart: (part: Part, weekday?: Weekday) => number
   // How often an hour of a weekday is in the period so far.
   times: (weekday: Weekday, hour?: number) => number
   // Of a whole day. Null while there are hours of it that have not been in the period.
@@ -48,6 +58,7 @@ const weekdayOf = (day: string) => new Date(day).getUTCDay() || 7
 export function arrivalsOf({ cells, ...period }: Heatmap, now?: Moment): Arrivals {
   const counts = new Map(cells.map(({ weekday, hour, leads }) => [weekday * 24 + hour, leads]))
   const at = (weekday: Weekday, hour: number) => counts.get(weekday * 24 + hour) ?? 0
+  const inHour = (hour: number) => sum(weekdays.map((weekday) => at(weekday, hour)))
   const onDay = (weekday: Weekday) => sum(hours.map((hour) => at(weekday, hour)))
   const days = new Map(weekdays.map((weekday) => [weekday, timesInPeriod(period, weekday)]))
   const unfinished = now?.day === period.to
@@ -57,10 +68,15 @@ export function arrivalsOf({ cells, ...period }: Heatmap, now?: Moment): Arrival
   }
   return {
     total: sum([...counts.values()]),
-    highest: Math.max(0, ...counts.values()),
     at,
     onDay,
-    inHour: (hour) => sum(weekdays.map((weekday) => at(weekday, hour))),
+    inHour,
+    inPart: ({ first, last }, weekday) =>
+      sum(
+        hours
+          .slice(first, last + 1)
+          .map((hour) => (weekday === undefined ? inHour(hour) : at(weekday, hour))),
+      ),
     times,
     perDay: (weekday) => {
       const often = times(weekday)
@@ -85,18 +101,26 @@ export interface Busiest<Item> {
 function busiest<Item>(
   { total }: Arrivals,
   items: readonly Item[],
-  leadsOf: (item: Item) => number,
+  // Null when it is not known.
+  leadsOf: (item: Item) => number | null,
 ): Busiest<Item> | undefined {
   if (total < fewestLeads) return undefined
-  const leads = Math.max(...items.map(leadsOf))
+  const leads = Math.max(0, ...items.map((item) => leadsOf(item) ?? 0))
+  // Nothing is the busiest when none has any. All leads can be from today, which has no
+  // average until it is over.
+  if (leads === 0) return undefined
   return { items: items.filter((item) => leadsOf(item) === leads), leads }
 }
 
 // By the average, so a weekday does not win for being in the period more often.
-export const busiestDays = (arrivals: Arrivals) =>
-  busiest(arrivals, weekdays, (weekday) => arrivals.perDay(weekday) ?? 0)
+export const busiestDays = (arrivals: Arrivals) => busiest(arrivals, weekdays, arrivals.perDay)
 
 export const busiestHours = (arrivals: Arrivals) => busiest(arrivals, hours, arrivals.inHour)
+
+// The one with the most leads. They are not equally long, so it can have quieter hours
+// than another.
+export const fullestParts = (arrivals: Arrivals) =>
+  busiest(arrivals, parts, (part) => arrivals.inPart(part))
 
 export const levels = [1, 2, 3, 4] as const
 export type Level = 0 | (typeof levels)[number]

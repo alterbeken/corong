@@ -1,8 +1,9 @@
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { Table, type Column } from '../../components/Table'
 import { saveAs } from '../../lib/download'
-import { formatNumber } from '../../lib/format'
+import { formatList, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { problemText, reportCsv } from './problems'
 import type { ImportJob, RowError } from './queries'
@@ -15,11 +16,30 @@ const columns: Column<RowError & { key: string }>[] = [
   { header: t('import.problem'), cell: (error) => problemText(error) },
 ]
 
+// What the API would accept, but may not be what was meant.
+function remarksOn({ notices }: ImportJob): string[] {
+  if (notices === undefined) return []
+  const remarks: string[] = []
+  if (notices.rows_without_external_id > 0) {
+    remarks.push(t('import.withoutCode', { count: formatNumber(notices.rows_without_external_id) }))
+  }
+  if (notices.rows_without_clock_time > 0) {
+    remarks.push(t('import.withoutClock', { count: formatNumber(notices.rows_without_clock_time) }))
+  }
+  if (notices.ignored_columns.length > 0) {
+    // In quotes, because a header can have commas of its own.
+    const columns = formatList(notices.ignored_columns.map((name) => `“${name}”`))
+    remarks.push(t('import.ignoredColumns', { columns }))
+  }
+  return remarks
+}
+
 // The counts of an import or its preview, and what is wrong with which row.
 export function ImportResult({ job }: { job: ImportJob }) {
   const rows = job.errors
     .slice(0, shownErrors)
     .map((error, index) => ({ ...error, key: String(index) }))
+  const remarks = remarksOn(job)
 
   return (
     <>
@@ -32,8 +52,18 @@ export function ImportResult({ job }: { job: ImportJob }) {
         <KpiTile label={t('import.duplicate')} value={formatNumber(job.duplicate_rows)} />
         <KpiTile label={t('import.failed')} value={formatNumber(job.error_rows)} />
       </KpiStrip>
+      {remarks.length > 0 && (
+        <Card tone="info">
+          <h3 className="text-title">{t('import.notices')}</h3>
+          <ul className="flex list-disc flex-col gap-1 pl-5 wrap-anywhere">
+            {remarks.map((remark) => (
+              <li key={remark}>{remark}</li>
+            ))}
+          </ul>
+        </Card>
+      )}
       {rows.length > 0 && (
-        <section className="flex max-w-3xl flex-col items-start gap-4">
+        <Card as="div">
           <Table
             caption={t('import.errors')}
             columns={columns}
@@ -50,16 +80,18 @@ export function ImportResult({ job }: { job: ImportJob }) {
             </p>
           )}
           {job.errors_truncated && <p>{t('import.errorsTruncated')}</p>}
-          <Button
-            variant="secondary"
-            onClick={() => {
-              const report = new Blob([reportCsv(job.errors)], { type: 'text/csv;charset=utf-8' })
-              saveAs(report, `masalah-${job.filename.replace(/\.csv$/i, '')}.csv`)
-            }}
-          >
-            {t('import.report')}
-          </Button>
-        </section>
+          <div>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const report = new Blob([reportCsv(job.errors)], { type: 'text/csv;charset=utf-8' })
+                saveAs(report, `masalah-${job.filename.replace(/\.csv$/i, '')}.csv`)
+              }}
+            >
+              {t('import.report')}
+            </Button>
+          </div>
+        </Card>
       )}
     </>
   )

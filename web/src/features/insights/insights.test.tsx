@@ -57,16 +57,26 @@ describe('insights on the overview', () => {
     renderApp('/')
     await screen.findByRole('region', { name: t('insights.title') })
     expect(await lines()).toEqual([
-      'Dari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300, dibandingkan dengan 10 dari 200Buka kecepatan respons',
-      'Dari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141, dibandingkan dengan 9 dari 118Buka perbandingan',
+      'Yang dihubungi dalam 1 jam lebih sering menangDari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300 (105 masih jalan), dibandingkan dengan 10 dari 200 (95 masih jalan)Buka kecepatan respons',
+      'WhatsApp lebih sering menangDari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141 (66 masih jalan), dibandingkan dengan 9 dari 118 (48 masih jalan)Buka perbandingan',
     ])
     expect(card().getByText(t('insights.note'))).toBeInTheDocument()
   })
 
+  it('say nothing about open leads when all have an outcome', async () => {
+    items = {
+      source: [breakdownItem(whatsapp, 141, 45, 96), breakdownItem(instagram, 118, 9, 109)],
+      partner: [],
+    }
+    renderApp('/')
+    await screen.findByRole('region', { name: t('insights.title') })
+    expect((await lines()).join()).toContain('45 dari 141, dibandingkan dengan 9 dari 118Buka')
+  })
+
   it('do not name a cause', () => {
-    const texts = (['source', 'partner', 'wait', 'note'] as const).map((key) =>
-      t(`insights.${key}`),
-    )
+    const texts = (
+      ['source', 'partner', 'wait', 'source.more', 'partner.less', 'wait.more', 'note'] as const
+    ).map((key) => t(`insights.${key}`))
     for (const text of texts) {
       expect(text).not.toMatch(/karena|sebab|akibat|membuat|berkat|gara-gara|sehingga|menyebabkan/i)
     }

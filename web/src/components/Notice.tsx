@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 
 const tones = {
-  info: 'border-tinta',
-  error: 'border-stempel text-stempel',
+  info: 'bg-info',
+  error: 'bg-galat text-buruk',
 }
 
 interface NoticeProps {
@@ -14,7 +14,7 @@ export function Notice({ tone = 'info', children }: NoticeProps) {
   return (
     <p
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-nota max-w-sm wrap-anywhere border px-2.5 py-1.5 ${tones[tone]}`}
+      className={`w-fit max-w-prose rounded-unsur px-4 py-2.5 wrap-anywhere ${tones[tone]}`}
     >
       {children}
     </p>

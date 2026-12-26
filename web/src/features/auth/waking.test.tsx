@@ -105,6 +105,10 @@ describe('a server that is still waking up', () => {
   it('is explained while a sign-in waits for it', async () => {
     renderApp('/masuk')
     await heading(t('signIn.title'))
+    // The first request may have been slow enough for a notice of its own.
+    await waitFor(() => {
+      expect(screen.queryByText(t('waking'))).not.toBeInTheDocument()
+    })
     sleepAt(loginUrl)
     fillAndSubmit()
     expect(await screen.findByText(t('waking'))).toBeInTheDocument()

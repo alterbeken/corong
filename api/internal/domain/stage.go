@@ -20,14 +20,18 @@ const (
 // In the order a lead goes through them. Won and lost both end it.
 var stageOrder = []Stage{StageNew, StageContacted, StageQualified, StageProposal, StageWon, StageLost}
 
-var ErrStageNotAllowed = errors.New("the lead cannot move to this stage")
+var (
+	ErrStageNotAllowed = errors.New("the lead cannot move to this stage")
+	ErrNotLastMove     = errors.New("only the last move of a lead can be undone")
+)
 
 func (s Stage) Valid() bool { return slices.Contains(stageOrder, s) }
 
 func (s Stage) Closed() bool { return s == StageWon || s == StageLost }
 
 // CanMoveTo allows skipping forward and losing a lead at any point. Nothing
-// goes back, and nothing leaves won or lost.
+// goes back, and nothing leaves won or lost. Undoing a move is not a move: its
+// event goes away, so a stage never has two times.
 func (s Stage) CanMoveTo(next Stage) bool {
 	if !s.Valid() || !next.Valid() || s.Closed() {
 		return false

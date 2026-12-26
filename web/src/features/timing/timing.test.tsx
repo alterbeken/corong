@@ -53,17 +53,28 @@ describe('page about arrival times', () => {
     expect(await figure(t('timing.busiestDay'))).toBe(
       'Hari paling ramaiSelasarata-rata 4,5 prospek seharisebelumnya Minggu',
     )
+    expect(await figure(t('timing.fullestPart'))).toBe(
+      'Paling banyak masukPagi00.00\u201310.59, 73,7% dari semua prospeksebelumnya Malam',
+    )
     expect(await figure(t('timing.busiestHour'))).toBe(
       'Jam paling ramai09.0073,7% dari semua prospeksebelumnya 21.00',
     )
-    expect(await figure(t('metric.leads'))).toBe('Prospek masuk38\u22125,0% memburuk dari 40')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk38\u22125,0% dari 40')
     expect(asked).toEqual([{ ...lastDays(30, todayIn(timezone)), compare: 'previous' }])
   })
 
   it('writes the number in every cell, with the average of a day below', async () => {
     renderApp('/waktu')
     await figure(t('timing.busiestDay'))
-    expect(cells(row('09.00'))).toEqual(['09.00', '20', '8', '0', '0', '0', '0', '0', '28'])
+    expect(cells(row('Pagi'))).toEqual([
+      'Pagi 00.00\u201310.59',
+      ...['20', '8', '0', '0', '0', '0', '0', '28'],
+    ])
+    expect(cells(row('Malam'))).toEqual([
+      'Malam 18.00\u201323.59',
+      ...['0', '10', '0', '0', '0', '0', '0', '10'],
+    ])
+    expect(screen.getAllByRole('row')).toHaveLength(7)
     expect(cells(row(t('timing.perDay')))).toEqual([
       'Rata-rata sehari',
       ...['4,0', '4,5', '0,0', '0,0', '0,0', '0,0', '0,0', ''],
@@ -92,7 +103,7 @@ describe('page about arrival times', () => {
     expect(await figure(t('timing.busiestDay'))).toBe(
       'Hari paling ramai\u2013perlu minimal 30 prospek',
     )
-    expect(cells(row('09.00')).slice(0, 5)).toEqual(['09.00', '\u2013', '\u2013', '2', '\u2013'])
+    expect(cells(row('Pagi')).slice(1, 5)).toEqual(['\u2013', '\u2013', '2', '\u2013'])
   })
 
   it('leaves the hours of today that are still to come open', async () => {
@@ -114,10 +125,31 @@ describe('page about arrival times', () => {
       )
       renderApp('/waktu?from=2026-10-29&to=2026-11-04')
       expect(await figure(t('timing.busiestDay'))).toContain('Kamisrata-rata 30,0 prospek')
-      expect(cells(row('10.00')).slice(3, 5)).toEqual(['0', '0'])
-      expect(cells(row('11.00')).slice(3, 5)).toEqual(['\u2013', '0'])
+      expect(cells(row('Pagi')).slice(3, 5)).toEqual(['5', '30'])
+      expect(cells(row('Siang')).slice(3, 5)).toEqual(['\u2013', '0'])
       expect(cells(row(t('timing.perDay'))).slice(3, 5)).toEqual(['\u2013', '30,0'])
       expect(screen.getByText(/Hari ini belum selesai/)).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: t('chart.asTable') }))
+      expect(cells(row('10.00')).slice(4, 6)).toEqual(['0', '0'])
+      expect(cells(row('11.00')).slice(4, 6)).toEqual(['\u2013', '0'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    ['only today', '2026-11-04'],
+    ['a quiet day and today', '2026-11-03'],
+  ])('names no busiest day before a full day had leads: %s', async (_, from) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T03:30:00Z') })
+    try {
+      const period = { from, to: '2026-11-04' }
+      server.use(answer({ timezone, current: heatmapOf([[3, 9, 40]], period) }))
+      renderApp(`/waktu?from=${from}&to=2026-11-04`)
+      expect(await figure(t('timing.busiestDay'))).toBe(
+        'Hari paling ramai\u2013belum cukup hari yang lengkap di periode ini',
+      )
+      expect(await figure(t('timing.busiestHour'))).toContain('09.00')
     } finally {
       vi.useRealTimers()
     }
@@ -136,6 +168,34 @@ describe('page about arrival times', () => {
     )
   })
 
+  it('counts the hours and days instead of naming more than three', async () => {
+    // Two leads in each of 20 hours, five hours on each of four days that are there four times.
+    const even = Array.from({ length: 20 }, (_, hour): [number, number, number] => [
+      2 + (hour % 4),
+      hour,
+      2,
+    ])
+    server.use(answer({ timezone, current: heatmapOf(even), previous: heatmapOf(even, october) }))
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestHour'))).toBe(
+      'Jam paling ramaiBeberapa jam20 jam sama ramainya, masing-masing 5,0% dari semua prospeksebelumnya beberapa jam',
+    )
+    expect(await figure(t('timing.busiestDay'))).toContain(
+      'Beberapa hari4 hari sama ramainya, rata-rata 2,5 prospek sehari',
+    )
+  })
+
+  it('still names three hours', async () => {
+    const three = heatmapOf([
+      [1, 9, 20],
+      [2, 10, 20],
+      [3, 11, 20],
+    ])
+    server.use(answer({ timezone, current: three, previous }))
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestHour'))).toContain('09.00, 10.00, dan 11.00')
+  })
+
   it('has a key without empty steps for a single lead', async () => {
     server.use(
       answer({ timezone, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),
@@ -145,7 +205,7 @@ describe('page about arrival times', () => {
     const key = within(screen.getByRole('list', { name: t('timing.key') }))
     expect(key.getAllByRole('listitem').map((step) => step.textContent)).toEqual(['0', '1'])
     // One lead on four or five Sundays.
-    expect(cells(row('23.00'))).toEqual(['23.00', '0', '0', '0', '0', '0', '0', '1', '1'])
+    expect(cells(row('Malam')).slice(1)).toEqual(['0', '0', '0', '0', '0', '0', '1', '1'])
   })
 
   it('says what to do when no leads came in', async () => {

@@ -15,7 +15,7 @@ export function FileField({ label, hint, error, ...props }: FieldProps & InputPr
         <input
           {...control}
           type="file"
-          className="rounded-nota w-full min-w-0 file:mr-3 file:min-h-9 file:cursor-pointer file:rounded-(--radius-nota) file:border file:border-solid file:border-tinta file:bg-transparent file:px-3.5 file:py-1.5 file:font-semibold file:text-tinta hover:file:bg-tinta/8 max-md:file:min-h-11 aria-invalid:text-stempel"
+          className="rounded-unsur w-full min-w-0 file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-(--radius-unsur) file:border-0 file:bg-lembut file:px-4 file:py-1.5 file:font-semibold file:text-aksen hover:file:bg-aksen/16 max-md:file:min-h-11 aria-invalid:text-buruk"
           {...props}
         />
       )}

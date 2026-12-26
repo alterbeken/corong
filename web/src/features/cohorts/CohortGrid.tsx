@@ -9,11 +9,8 @@ function WonCell({ won, highest }: { won: Won; highest: number }) {
   if (won.state === 'young') {
     return (
       <>
-        <span
-          aria-hidden="true"
-          className="mt-1.5 mb-1 block border-t border-dashed border-karbon"
-        />
-        <span className="block text-label text-karbon">
+        <span aria-hidden="true" className="mt-1.5 mb-1 block border-t border-dashed border-tepi" />
+        <span className="block text-label text-redup">
           {t('cohorts.ready', { day: formatShortDay(won.ready) })}
         </span>
       </>
@@ -21,9 +18,9 @@ function WonCell({ won, highest }: { won: Won; highest: number }) {
   }
   return (
     <>
-      <span aria-hidden="true" className="mb-1 block h-2">
+      <span aria-hidden="true" className="mb-1 block h-2.5 rounded-titik bg-latar">
         <span
-          className="block h-full bg-tinta"
+          className="block h-full rounded-titik bg-aksen"
           style={{ width: `${String(highest === 0 ? 0 : (won.share / highest) * 100)}%` }}
         />
       </span>
@@ -55,7 +52,7 @@ export function CohortGrid({ weeks, weekLabel }: CohortGridProps) {
       <colgroup>
         <col className="w-1/3 sm:w-1/4" />
       </colgroup>
-      <thead className="text-label text-karbon">
+      <thead className="text-label text-redup">
         <tr>
           <th scope="col" className="py-1 pr-2 text-left align-bottom font-normal">
             {t('cohorts.week')}
@@ -69,7 +66,7 @@ export function CohortGrid({ weeks, weekLabel }: CohortGridProps) {
       </thead>
       <tbody>
         {weeks.map((week) => (
-          <tr key={week.start} className="border-t border-karbon">
+          <tr key={week.start} className="border-t border-garis">
             <th scope="row" className="py-1.5 pr-2 text-left align-top font-normal">
               <span className="font-semibold">{weekLabel(week)}</span>{' '}
               <span className="block text-label">
