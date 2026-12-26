@@ -14,7 +14,7 @@ CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--strictPort"]
 FROM base AS build
 COPY . .
 # Part of the pages, so they are not secret and cannot be changed later.
-ARG VITE_REGISTRATION VITE_DEMO_EMAIL VITE_DEMO_PASSWORD
+ARG VITE_REGISTRATION VITE_DEMO_EMAIL VITE_DEMO_PASSWORD VITE_EXPORT_MAX_ROWS
 RUN npm run build
 
 # Serves the bundle and forwards /api to API_UPSTREAM, so the browser only

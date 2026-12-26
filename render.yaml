@@ -27,6 +27,7 @@ services:
       - key: REGISTRATION
         value: closed
       # The free database may send 5 GB a month. These make it slow to use that up.
+      # The pages name the first one: VITE_EXPORT_MAX_ROWS at Cloudflare has to be the same.
       - key: EXPORT_MAX_ROWS
         value: "5000"
       - key: RATE_LIMIT_EXPORT

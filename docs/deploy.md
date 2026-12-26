@@ -101,6 +101,13 @@ request.
    | `VITE_REGISTRATION` | `closed` |
    | `VITE_DEMO_EMAIL` | `akuntan@renovasi.example` |
    | `VITE_DEMO_PASSWORD` | the value of `SEED_VIEWER_PASSWORD` |
+   | `VITE_EXPORT_MAX_ROWS` | `5000`, the same as `EXPORT_MAX_ROWS` in `render.yaml` |
+
+   The last one is the number of rows that the list of leads names next to **Unduh CSV**.
+   The API does not tell the page its limit, so the two have to be the same. If this one is
+   higher, people start downloads that are refused, and every refusal uses up one of the
+   two they have per minute. Whoever changes `EXPORT_MAX_ROWS` changes this one too and
+   builds the pages again. Without it, or if it is not a plain number, no limit is named.
 
 4. Deploy, and write down the address: `https://corong.<your subdomain>.workers.dev`. The
    sign-in page opens, but signing in fails for now, because the Worker does not know the
@@ -152,6 +159,8 @@ curl -sI $WEB/masuk | grep -i content-security-policy
 Then in a private browser window:
 
 - **Coba demo** opens the overview of Renovasi Rapi, and the figures are not empty.
+- Below **Prospek**, the text next to **Unduh CSV** names 5.000 rows. Without a filter the
+  download is refused, with the dates of one month it works.
 - There is no link to register, and `/daftar` says that registration is closed.
 - Below **Sumber dan mitra** there is no button to add anything.
 - Signing in as `pemilik@renovasi.example` works with `SEED_PASSWORD` and fails with
