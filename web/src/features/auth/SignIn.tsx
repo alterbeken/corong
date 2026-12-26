@@ -78,7 +78,6 @@ export function SignIn({ session }: { session: Session }) {
             </Notice>
           )}
           <Button
-            variant="secondary"
             busy={demoBusy}
             disabled={busy}
             onClick={() => {
@@ -114,7 +113,13 @@ export function SignIn({ session }: { session: Session }) {
           {...register('password')}
         />
         <div>
-          <Button type="submit" busy={busy} disabled={demoBusy}>
+          <Button
+            type="submit"
+            // Most people at a demo have no account, so there it is the second choice.
+            variant={account === undefined ? 'primary' : 'secondary'}
+            busy={busy}
+            disabled={demoBusy}
+          >
             {busy ? t('signIn.busy') : t('signIn.submit')}
           </Button>
         </div>
