@@ -102,7 +102,8 @@ days ago, because a young week would look worse than it is.
   that always shows the same days, pick them.
 - Every number is compared with as many days right before the period. Counts and
   revenue change by percent, rates by percentage points, and the time to contact by
-  minutes, hours or days. A change that rounds to zero is not called better or worse.
+  minutes, hours or days. A small change is not called better or worse, see
+  [small changes](#small-changes).
 - The leads of the previous period have had more time to be won. In a recent period
   the win rate, the qualified rate and the revenue are therefore nearly always lower,
   also when nothing got worse. Until 30 days after the last day of the period, changes
@@ -138,6 +139,39 @@ days ago, because a young week would look worse than it is.
 - "Persentase terbesar" in the funnel is the step that loses the largest share of the
   leads that got there, not the largest number. By number the first steps would win
   nearly every time.
+
+## Small changes
+
+A change is green or red, and called better or worse for screen readers, if it is at least
+5% of the number before. Below that it is shown in the color of the text. The rule is
+`difference` in `web/src/features/reports/metrics.ts`, and the same for every number on every
+page:
+
+| Number | Before | Now | Shown | Part of the number before | Color |
+| --- | --- | --- | --- | --- | --- |
+| Leads | 1,177 | 1,174 | −0.3% | 0.3% | none |
+| Win rate | 12.4% | 12.8% | +0.4 points | 3.2% | none |
+| Win rate | 6.0% | 5.0% | −1.0 points | 16.7% | red |
+| Median time to contact | 118 minutes | 114 minutes | −4 minutes | 3.4% | none |
+| Median time to contact | 38 minutes | 47 minutes | +9 minutes | 23.7% | red |
+
+- Percentages and times are measured against the number before too, not in points or
+  minutes. One point is a lot for a win rate of 5% and little for one of 90%.
+- The percentage is rounded to one decimal first, so everything written as 5.0% is
+  treated the same. Exactly 5.0% has a color.
+- After a zero every change is large.
+
+Why 5%: with 1,000 leads in each of two periods in which nothing is different, chance alone
+moves their number by about 4.5% (one standard error, `sqrt(2/1000)`). A color below that
+would mostly report chance.
+
+This is a weaker rule than the one for differences that stand out, which also asks for 50
+leads and three standard errors. A color only says which way a number went that is on the
+page anyway, while those sentences claim that something is worth a look. So a color is no
+proof: with 40 leads, two fewer are 5% and red.
+
+A percentage near 100% rarely changes by 5% of itself. When the leads that were contacted go
+from 91% to 87%, that has no color, although the leads nobody contacted went from 9% to 13%.
 
 ## Differences that stand out
 

@@ -30,6 +30,31 @@ describe('difference with the previous period', () => {
     expect(difference('wait', 2700, 2710)).toEqual({ text: '0 menit', direction: 'same' })
   })
 
+  it.each([
+    // The example that started this: three leads fewer than 1.177.
+    ['count', 1174, 1177, '\u22120,3%'],
+    ['count', 1039, 1000, '+3,9%'],
+    ['rupiah', 96_000_000, 100_000_000, '\u22124,0%'],
+    // Of the rate before, not in points: 0,4 of 12,4 is 3%.
+    ['rate', 0.128, 0.124, '+0,4 poin'],
+    ['rate', 0.89, 0.93, '\u22124,0 poin'],
+    ['wait', 114 * 60, 118 * 60, '\u22124 menit'],
+  ] as const)('gives a small change without judging it: %s from %d to %d', (...change) => {
+    const [kind, current, previous, text] = change
+    expect(difference(kind, current, previous)).toEqual({ text, direction: 'same' })
+    expect(difference(kind, current, previous, true)).toEqual({ text, direction: 'same' })
+  })
+
+  it('judges a change from 5,0% on, as it is written', () => {
+    expect(difference('count', 1050, 1000)).toEqual({ text: '+5,0%', direction: 'better' })
+    expect(difference('count', 950, 1000)).toEqual({ text: '\u22125,0%', direction: 'worse' })
+    expect(difference('count', 10_496, 10_000)).toEqual({ text: '+5,0%', direction: 'better' })
+    expect(difference('count', 10_494, 10_000)).toEqual({ text: '+4,9%', direction: 'same' })
+    // Few points, but a sixth of the rate.
+    expect(difference('rate', 0.05, 0.06)).toEqual({ text: '\u22121,0 poin', direction: 'worse' })
+    expect(difference('wait', 45 * 60, 0)?.direction).toBe('worse')
+  })
+
   it('does not judge the rates and revenue of a young period, in either direction', () => {
     expect(difference('rate', 0.184, 0.228, true)).toEqual({ text: '\u22124,4 poin' })
     expect(difference('rate', 0.228, 0.184, true)).toEqual({ text: '+4,4 poin' })
@@ -55,14 +80,14 @@ describe('difference with the previous period', () => {
   it('rounds half a minute like the figures do', () => {
     // The median of an even number of leads can be half a minute.
     expect([formatWait(2730), formatWait(2700)]).toEqual(['46 menit', '45 menit'])
-    expect(difference('wait', 2730, 2700)).toEqual({ text: '+1 menit', direction: 'worse' })
-    expect(difference('wait', 2700, 2730)).toEqual({ text: '\u22121 menit', direction: 'better' })
+    expect(difference('wait', 2730, 2700)?.text).toBe('+1 menit')
+    expect(difference('wait', 2700, 2730)?.text).toBe('\u22121 menit')
   })
 
   it('sees no change between two waits that are written the same', () => {
     expect([formatWait(7615), formatWait(7505)]).toEqual(['2,1 jam', '2,1 jam'])
     expect(difference('wait', 7615, 7505)).toEqual({ text: '0 menit', direction: 'same' })
-    expect(difference('wait', 7800, 7505)?.direction).toBe('worse')
+    expect(difference('wait', 8100, 7505)?.direction).toBe('worse')
   })
 
   it('needs two numbers, and no share of nothing', () => {

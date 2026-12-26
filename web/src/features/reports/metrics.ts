@@ -46,8 +46,18 @@ export const formats: Record<Kind, (value: number) => string> = {
 
 export interface Difference {
   text: string
+  // same: no change, or one too small to call.
   direction?: 'better' | 'worse' | 'same'
 }
+
+// What a number has to change by, as a part of what it was, before that is called better
+// or worse. The reasons are in docs/analytics.md.
+export const smallestChange = 0.05
+
+// By the rounded percentage, so that what is written as 5,0% is always treated the same.
+// After a zero every change is large.
+const isSmall = (current: number, previous: number) =>
+  previous !== 0 && percentShown(Math.abs(current / previous - 1)) < smallestChange * 100
 
 // Both numbers are on the page, so their difference has to be the one a reader
 // gets from them: 18 minutes after 17 is +1, also when it was 40 seconds.
@@ -84,6 +94,7 @@ export function difference(
   }
   // What looks like no change is not called better or worse.
   if (text.replace(/^[+\u2212]/, '') === unchanged) return { text: unchanged, direction: 'same' }
+  if (isSmall(current, previous)) return { text, direction: 'same' }
   if (young && (kind === 'rate' || kind === 'rupiah')) return { text }
   const up = current > previous
   // Waiting is the one number where less is better.
