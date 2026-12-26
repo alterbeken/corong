@@ -295,6 +295,12 @@ const me = {
 
 const viewer = { ...me, role: 'viewer' }
 
+const demoEmail = 'akuntan@renovasi.example'
+const demoViewer = {
+  ...viewer,
+  user: { id: '3', email: demoEmail, display_name: 'Maria Simbolon' },
+}
+
 const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
 
 const refreshed = (who: typeof me) => ({
@@ -778,6 +784,15 @@ const shots: Shot[] = [
     },
   },
   {
+    // As someone who tries the demo.
+    name: 'prospek-demo',
+    path: '/prospek',
+    signedIn: true,
+    demo: true,
+    answers: { '/api/v1/auth/refresh': refreshed(demoViewer), '/api/v1/me': demoViewer },
+    prepare: table,
+  },
+  {
     name: 'prospek-terunduh',
     path: '/prospek?stage=won',
     signedIn: true,
@@ -1158,8 +1173,9 @@ async function serve() {
 
 const demoSettings = {
   VITE_REGISTRATION: 'closed',
-  VITE_DEMO_EMAIL: 'akuntan@renovasi.example',
+  VITE_DEMO_EMAIL: demoEmail,
   VITE_DEMO_PASSWORD: 'lihat lihat saja dulu',
+  VITE_EXPORT_MAX_ROWS: '5000',
 }
 
 const browser = await chromium.launch()

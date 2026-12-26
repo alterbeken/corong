@@ -1,12 +1,14 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 
 import { Button } from '../../components/Button'
 import { Notice } from '../../components/Notice'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
+import { exportMaxRows } from '../../lib/deployment'
 import { saveAs } from '../../lib/download'
+import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import type { LeadFilters } from './filters'
 
@@ -26,6 +28,8 @@ interface ExportLeadsProps {
 // still on its way is not saved: it would look like the one for the list on the screen.
 
 export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
+  const limit = exportMaxRows()
+  const aboutId = useId()
   const running = useRef<AbortController>(undefined)
   useEffect(
     () => () => {
@@ -53,13 +57,17 @@ export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
         <Button
           variant="secondary"
           busy={!ready || download.isPending}
+          aria-describedby={aboutId}
           onClick={() => {
             download.mutate()
           }}
         >
           {t(download.isPending ? 'export.busy' : 'export.action')}
         </Button>
-        <p className="text-label text-karbon">{t('export.what')}</p>
+        <div id={aboutId} className="max-w-prose text-label text-karbon">
+          <p>{t('export.what')}</p>
+          {limit !== undefined && <p>{t('export.limit', { count: formatNumber(limit) })}</p>}
+        </div>
       </div>
       {/* Always there: screen readers miss a text that arrives together with its region. */}
       <div aria-live="polite">

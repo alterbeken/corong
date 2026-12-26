@@ -66,6 +66,8 @@ const id = {
   'export.action': 'Unduh CSV',
   'export.busy': 'Menyiapkan berkas…',
   'export.what': 'Semua prospek yang cocok dengan filter di atas, bukan hanya yang tampil.',
+  'export.limit':
+    'Paling banyak {count} baris per berkas. Kalau prospeknya lebih dari itu, persempit dulu filternya, misalnya per beberapa bulan.',
   'export.done': 'Berkas {filename} sudah diunduh.',
   'export.tooMany':
     'Prospeknya terlalu banyak untuk satu berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh tiap bagiannya.',
