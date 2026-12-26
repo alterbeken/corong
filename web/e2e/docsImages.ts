@@ -15,7 +15,6 @@ const halfYear = 'from=2026-05-30&to=2026-11-25'
 // Without a heading it is the whole window, otherwise only the part below it.
 const pictures = [
   { name: 'overview', path: `/?${quarter}` },
-  { name: 'funnel', path: `/corong?${halfYear}`, heading: 'Prospek tertahan di mana' },
   { name: 'sources', path: `/perbandingan?${halfYear}`, heading: 'Sumber' },
   { name: 'partners', path: `/perbandingan?${halfYear}`, heading: 'Mitra' },
   {
