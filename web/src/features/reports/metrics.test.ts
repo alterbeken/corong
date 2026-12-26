@@ -58,6 +58,7 @@ describe('difference with the previous period', () => {
     ['wait', 38 * 60, 47 * 60, '\u22129 menit', 'better'],
     ['wait', 5 * 3600, 3600, '+4 jam', 'worse'],
     ['wait', 3600, 73 * 3600, '\u22123 hari', 'better'],
+    ['wait', 3600, 76 * 3600, '\u22123 hari 3 jam', 'better'],
     ['count', 13, 1, '+1.200,0%', 'better'],
     ['rate', 1, 0, '+100,0 poin', 'better'],
   ] as const)('%s from %d to %d', (kind, current, previous, text, direction) => {
@@ -173,12 +174,19 @@ describe('difference with the previous period', () => {
   })
 
   it('sees no change between two waits that are written the same', () => {
-    expect([formatWait(7615), formatWait(7505)]).toEqual(['2,1 jam', '2,1 jam'])
-    expect(difference('wait', 7615, 7505, alwaysComparable)).toEqual({
+    const [current, previous] = [77 * 3600, 77 * 3600 - 1200]
+    expect([formatWait(current), formatWait(previous)]).toEqual(['3 hari 5 jam', '3 hari 5 jam'])
+    expect(difference('wait', current, previous, alwaysComparable)).toEqual({
       text: '0 menit',
       direction: 'same',
     })
-    expect(difference('wait', 8100, 7505, alwaysComparable)?.direction).toBe('worse')
+  })
+
+  it('writes the change a reader gets from the two waits', () => {
+    expect(difference('wait', 7615, 7505, alwaysComparable)?.text).toBe('+2 menit')
+    expect(difference('wait', 50 * 3600, 47 * 3600 + 600, alwaysComparable)?.text).toBe(
+      '+2 jam 50 menit',
+    )
   })
 
   it('needs two numbers, and no share of nothing', () => {

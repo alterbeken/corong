@@ -45,8 +45,11 @@ describe('Indonesian number formats', () => {
   it.each([
     [46.9, '46 menit'],
     [60, '1 jam'],
-    [47 * 60 + 59, '47 jam'],
+    [114, '1 jam 54 menit'],
+    [47 * 60 + 59.9, '47 jam 59 menit'],
     [48 * 60, '2 hari'],
+    [76 * 60 + 59, '3 hari 4 jam'],
+    [7 * 1440 + 23 * 60, '7 hari'],
     [-3, '0 menit'],
   ])('writes a wait of %d minutes as %s', (minutes, expected) => {
     const start = Date.parse('2026-11-03T12:42:00Z')
@@ -69,14 +72,17 @@ describe('Indonesian number formats', () => {
   it.each([
     [0, '0 menit'],
     [89, '1 menit'],
-    [119 * 60, '119 menit'],
-    // 119.5 minutes would be shown as 120.
+    [114 * 60, '1 jam 54 menit'],
     [7_170, '2 jam'],
     [120 * 60, '2 jam'],
-    [12_400, '3,4 jam'],
+    [12_400, '3 jam 27 menit'],
     [48 * 3600, '2 hari'],
     [-9 * 60, '\u22129 menit'],
-    [60 * 3600, '2,5 hari'],
+    [60 * 3600, '2 hari 12 jam'],
+    // Rounds up into the next unit.
+    [48 * 3600 - 20, '2 hari'],
+    [7 * 86_400 - 60, '7 hari'],
+    [9.6 * 86_400, '10 hari'],
     [-36 * 3600, '\u221236 jam'],
   ])('writes a typical wait of %d seconds as %s', (seconds, expected) => {
     expect(formatWait(seconds)).toBe(expected)

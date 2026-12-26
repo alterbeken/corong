@@ -9,6 +9,7 @@ import {
   formatShortPercent,
   formatSignedPercent,
   formatWait,
+  formatWaitChange,
   percentShown,
 } from '../../lib/format'
 
@@ -60,11 +61,9 @@ const isSmall = (current: number, previous: number) =>
   previous !== 0 && percentShown(Math.abs(current / previous - 1)) < smallestChange * 100
 
 // Both numbers are on the page, so their difference has to be the one a reader
-// gets from them: 18 minutes after 17 is +1, also when it was 40 seconds.
+// gets from them.
 const shownPoints = (current: number, previous: number) =>
   (percentShown(current) - percentShown(previous)) / 100
-const shownSeconds = (current: number, previous: number) =>
-  (Math.round(current / 60) - Math.round(previous / 60)) * 60
 
 // What keeps a figure from being compared with the previous period, or from being called
 // better or worse. The same for every page, and explained in docs/analytics.md.
@@ -99,10 +98,7 @@ export function difference(
     text = formatPoints(shownPoints(current, previous))
     unchanged = formatPoints(0)
   } else if (kind === 'wait') {
-    // From two hours on the figures are rounded to more than a minute.
-    const alike = formatWait(current) === formatWait(previous)
-    const slower = alike ? 0 : shownSeconds(current, previous)
-    text = `${slower > 0 ? '+' : ''}${formatWait(slower)}`
+    text = formatWaitChange(current, previous)
     unchanged = formatWait(0)
   } else {
     if (previous === 0) return undefined
