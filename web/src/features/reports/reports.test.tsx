@@ -8,6 +8,7 @@ import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, rizalDetail, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
 import {
+  breakdownItem,
   daily,
   funnelOf,
   november,
@@ -98,13 +99,13 @@ const emptyOverview = {
 describe('overview', () => {
   it('shows every figure next to the previous period', async () => {
     renderApp('/')
-    expect(await figure(t('metric.leads'))).toBe('Prospek masuk347+11,2% membaik dari 312')
-    // The last 30 days: too early to say whether a rate got worse.
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk347+11,2% dari 312')
+    // The last 30 days: too early to compare a rate or the revenue.
     expect(await figure(t('metric.win_rate'))).toBe(
-      'Menang18,4%\u22124,4 poin dari 22,8%64 dari 347',
+      'Menang dari semua prospek18,4%64 dari 347belum bisa dibandingkanDari yang sudah selesai: 33,9% (64 dari 189)',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
-      'Median kontak pertama47 menit+9 menit memburuk dari 38 menit',
+      'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
     )
     expect(await figure(t('metric.revenue_idr'))).toContain('3 yang menang belum diisi nilainya')
   })
@@ -112,21 +113,24 @@ describe('overview', () => {
   it('judges the rates of a period that ended over a month ago', async () => {
     renderApp('/?from=2024-06-03&to=2024-06-30')
     expect(await figure(t('metric.win_rate'))).toBe(
-      'Menang18,4%\u22124,4 poin memburuk dari 22,8%64 dari 347',
+      'Menang dari semua prospek18,4%64 dari 347\u22124,4 poin memburuk dari 22,8%Dari yang sudah selesai: 33,9% (64 dari 189)',
     )
     expect(screen.getByText(t('report.openNote'))).toBeInTheDocument()
   })
 
   it.each([
-    ['/', '\u22126,8% dari Rp'],
+    ['/', 'belum bisa dibandingkan'],
     ['/?from=2024-06-03&to=2024-06-30', '\u22126,8% memburuk dari Rp'],
-  ])('judges the revenue only once the period ended over a month ago: %s', async (path, change) => {
-    // 186.4 million is 6.8% less than 200 million.
-    const previous = { ...overviewBefore, revenue_idr: 200_000_000 }
-    server.use(answer('overview', { timezone, current: overviewNow, previous }))
-    renderApp(path)
-    expect(await figure(t('metric.revenue_idr'))).toContain(change)
-  })
+  ])(
+    'compares the revenue only once the period ended over a month ago: %s',
+    async (path, change) => {
+      // 186.4 million is 6.8% less than 200 million.
+      const previous = { ...overviewBefore, revenue_idr: 200_000_000 }
+      server.use(answer('overview', { timezone, current: overviewNow, previous }))
+      renderApp(path)
+      expect(await figure(t('metric.revenue_idr'))).toContain(change)
+    },
+  )
 
   it('gives a small change without a color or a word about it', async () => {
     const previous = { ...overviewBefore, leads: 348 }
@@ -141,8 +145,10 @@ describe('overview', () => {
   it('has no rates for a period without leads', async () => {
     server.use(answer('overview', { timezone, current: emptyOverview, previous: overviewBefore }))
     renderApp('/')
-    expect(await figure(t('metric.leads'))).toBe('Prospek masuk0\u2212100,0% memburuk dari 312')
-    expect(await figure(t('metric.win_rate'))).toBe('Menang\u2013sebelumnya 22,8%')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk0\u2212100,0% dari 312')
+    expect(await figure(t('metric.win_rate'))).toBe(
+      'Menang dari semua prospek\u2013belum bisa dibandingkan',
+    )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama\u2013sebelumnya 38 menit',
     )
@@ -152,14 +158,16 @@ describe('overview', () => {
     server.use(answer('overview', { timezone, current: overviewNow, previous: emptyOverview }))
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347sebelumnya 0')
-    expect(await figure(t('metric.win_rate'))).toBe('Menang18,4%sebelumnya tidak ada64 dari 347')
-    expect(await figure(t('metric.revenue_idr'))).toContain('sebelumnya Rp\u00a00')
+    expect(await figure(t('metric.win_rate'))).toBe(
+      'Menang dari semua prospek18,4%64 dari 347sebelumnya tidak adaDari yang sudah selesai: 33,9% (64 dari 189)',
+    )
+    expect(await figure(t('metric.revenue_idr'))).toContain('belum bisa dibandingkan')
   })
 
   it('asks every report for the last 30 days at once', async () => {
     renderApp('/')
     await figure(t('metric.leads'))
-    await screen.findByRole('table', { name: t('funnel.caption') })
+    await screen.findByText(t('funnel.leak'))
     const period = { ...usual, compare: 'previous' }
     expect(queryOf('overview')).toEqual(period)
     expect(queryOf('funnel')).toEqual(period)
@@ -223,11 +231,45 @@ describe('overview', () => {
     fireEvent.change(await screen.findByLabelText(t('trend.metric')), {
       target: { value: 'win_rate' },
     })
-    await screen.findByRole('heading', { name: 'Menang per hari' })
+    await screen.findByRole('heading', { name: 'Menang dari semua prospek per hari' })
     await waitFor(() => {
       expect(queryOf('timeseries')?.metric).toBe('win_rate')
     })
     await arrivesAt(address, '/?metric=win_rate')
+  })
+
+  it.each([
+    ['/?metric=win_rate', 2],
+    ['/?metric=revenue_idr', 2],
+    ['/?metric=leads', 4],
+    ['/?metric=win_rate&from=2024-06-03&to=2024-06-30', 4],
+  ])('draws the previous period only where it can be compared: %s', async (path, columns) => {
+    renderApp(path)
+    const button = await screen.findByRole('button', { name: t('chart.asTable') })
+    await waitFor(() => {
+      expect(button).not.toHaveAttribute('aria-disabled')
+    })
+    expect(screen.queryAllByText(t('trend.early'))).toHaveLength(columns === 2 ? 1 : 0)
+    fireEvent.click(button)
+    expect(screen.getAllByRole('columnheader')).toHaveLength(columns)
+  })
+
+  it('names the sources by how many were won, and says which are too young', async () => {
+    const items = [breakdownItem(instagram, 100, 2, 18), breakdownItem(whatsapp, 1000, 184, 500)]
+    server.use(answer('breakdown', { timezone, current: { ...november, items } }))
+    renderApp('/')
+    const card = await screen.findByRole('region', { name: t('sources.whichWin') })
+    const rows = await within(card).findAllByRole('listitem')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      `${whatsapp.name}18,4%1.000 prospek`,
+      `${instagram.name}2,0%100 prospek, sebagian besar masih berjalan`,
+    ])
+  })
+
+  it('does not compare the sources when it is about one of them', async () => {
+    renderApp(`/?source_id=${whatsapp.id}`)
+    await figure(t('metric.leads'))
+    expect(screen.queryByRole('region', { name: t('sources.whichWin') })).not.toBeInTheDocument()
   })
 
   it('fails and recovers one report at a time', async () => {
@@ -236,7 +278,7 @@ describe('overview', () => {
     await figure(t('metric.leads'))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     click(t('action.retry'))
-    expect(await screen.findByRole('table', { name: t('funnel.caption') })).toBeInTheDocument()
+    expect(await screen.findByText(t('funnel.leak'))).toBeInTheDocument()
   })
 
   it('says what to do when no leads came in', async () => {
@@ -316,7 +358,7 @@ describe('a moved lead', () => {
       http.post(apiUrl(`/api/v1/leads/${rizal.id}/events`), () => HttpResponse.json(detail)),
     )
     renderApp('/corong')
-    await screen.findByText(/persentase terbesar/)
+    await screen.findByText(t('funnel.leak'))
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     fireEvent.click(await screen.findByRole('link', { name: rizal.contact_name }))
     fireEvent.change(await screen.findByLabelText(t('lead.moveTo')), {
@@ -365,7 +407,7 @@ describe('report filters', () => {
 
   it('wait for the button before they ask for other dates', async () => {
     const { address } = renderApp('/corong')
-    await screen.findByText(/persentase terbesar/)
+    await screen.findByText(t('funnel.leak'))
     expect(asked).toHaveLength(1)
     click(t('period.custom'))
     const from = screen.getByLabelText(t('filter.from'))
@@ -449,7 +491,7 @@ describe('report filters', () => {
 
   it('can all be cleared, without losing the focus', async () => {
     const { address } = renderApp(`/corong?from=2024-06-03&to=2024-09-30&source_id=${whatsapp.id}`)
-    await screen.findByText(/persentase terbesar/)
+    await screen.findByText(t('funnel.leak'))
     click(t('filter.clear'))
     await arrivesAt(address, '/corong')
     // The page is drawn a moment after the address changes.
@@ -478,17 +520,70 @@ describe('report filters', () => {
 })
 
 describe('funnel page', () => {
-  it('says how many stopped between the stages, and why', async () => {
+  it('says who is held up where, and where most are lost', async () => {
     renderApp('/corong')
-    const text = await screen.findByText(/persentase terbesar/)
-    expect(text.closest('p')).toHaveTextContent(
-      '\u2212117 Belum memenuhi syarat, persentase terbesar (43,7%): 71 tidak jadi, 46 masih berjalan',
+    const leak = await screen.findByText(t('funnel.leak'))
+    // 71 of 268. More are held up there too, but those can still get further.
+    expect(leak.closest('p')).toHaveTextContent(
+      'Kebocoran terbesar: dari 268 yang dihubungi, 71 gugur sebelum memenuhi syarat (26,5%).',
     )
+    expect(screen.getByText(/^Dari 347 yang masuk/)).toHaveTextContent(
+      'Dari 347 yang masuk, 64 sudah menang. Sisanya 283 prospek: 125 gugur, 158 masih jalan.',
+    )
+    const held = screen.getByRole('heading', { name: t('funnel.notQualified') }).closest('li')
+    expect(held).toHaveTextContent('43,7% dari 268 yang dihubungi')
+    expect(held).toHaveTextContent(t('stage.contacted.about'))
+    expect(held).toHaveTextContent('46 masih jalan71 gugur')
+  })
+
+  it('does not claim a leak when nobody was lost', async () => {
+    server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 0], []) }))
+    renderApp('/corong')
+    expect(await screen.findByText(/belum ada yang menang/)).toHaveTextContent(
+      'Dari 9 yang masuk, belum ada yang menang. Sisanya 9 prospek: 0 gugur, 9 masih jalan.',
+    )
+    expect(screen.queryByText(t('funnel.leak'))).not.toBeInTheDocument()
+  })
+
+  it.each(['chart', 'table'])(
+    'opens the list with the leads it counted, in the %s',
+    async (view) => {
+      renderApp(
+        `/corong?from=2024-06-03&to=2024-06-30&source_id=${whatsapp.id}&partner_id=${darma.id}`,
+      )
+      await screen.findByText(t('funnel.leak'))
+      if (view === 'table') click(t('chart.asTable'))
+      const links = screen.getAllByRole('link', { name: /tahapnya sekarang/ })
+      expect(links.map((link) => new URL((link as HTMLAnchorElement).href).searchParams)).toEqual(
+        ['new', 'contacted', 'qualified', 'proposal'].map(
+          (stage) =>
+            new URLSearchParams({
+              from: '2024-06-03',
+              to: '2024-06-30',
+              stage,
+              source_id: whatsapp.id,
+              partner_id: darma.id,
+            }),
+        ),
+      )
+      expect(links[1]).toHaveAccessibleName(
+        `${view === 'table' ? '46' : '46 masih jalan'}, buka daftar yang tahapnya sekarang Dihubungi`,
+      )
+    },
+  )
+
+  it('does not link to an empty list', async () => {
+    // Everybody was contacted, or was lost before that.
+    server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 1], [2, 1, 1, 1]) }))
+    renderApp('/corong')
+    await screen.findByText(t('funnel.leak'))
+    expect(screen.getAllByRole('link', { name: /tahapnya sekarang/ })).toHaveLength(3)
+    expect(screen.getByText('0 masih jalan')).toBeInTheDocument()
   })
 
   it('has the same numbers as a table', async () => {
-    renderApp('/corong')
-    await screen.findByText(/persentase terbesar/)
+    renderApp('/corong?from=2024-06-03&to=2024-06-30')
+    await screen.findByText(t('funnel.leak'))
     click(t('chart.asTable'))
     const row = screen.getByRole('rowheader', { name: t('stage.qualified') }).closest('tr')
     expect([...(row?.children ?? [])].map((cell) => cell.textContent)).toEqual([
@@ -502,6 +597,14 @@ describe('funnel page', () => {
       '59,4%',
     ])
   })
+
+  it('leaves the previous period out while it cannot be compared', async () => {
+    renderApp('/corong')
+    expect(await screen.findByText(t('funnel.early'))).toBeInTheDocument()
+    expect(screen.queryByText(/^sebelumnya/)).not.toBeInTheDocument()
+    click(t('chart.asTable'))
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6)
+  })
 })
 
 describe('speed page', () => {
@@ -511,7 +614,7 @@ describe('speed page', () => {
       'Belum dihubungi7922,8% dari semua prospeksebelumnya 61 (19,6%)',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
-      'Median kontak pertama47 menit+9 menit memburuk dari 38 menit',
+      'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
     )
     const groups = screen.getAllByRole('listitem').map((item) => item.textContent)
     expect(groups).toContain('5\u201315 menit42 (12,1%)33,3% menang')
@@ -535,7 +638,9 @@ describe('speed page', () => {
     server.use(answer('response-time', { timezone, current: waiting }))
     renderApp('/kecepatan')
     expect(await figure(t('speed.notContacted'))).toContain('6100,0% dari semua prospek')
-    expect(await figure(t('speed.p90'))).toBe('90% kontak pertama dalam\u2013')
+    expect(await figure(t('speed.p90'))).toBe(
+      '90% kontak pertama dalam\u2013dari 0 yang sudah dihubungi, 6 belum',
+    )
   })
 
   it('says what to do when no leads came in', async () => {

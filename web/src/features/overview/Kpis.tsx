@@ -1,90 +1,102 @@
-import { KpiStrip, KpiTile } from '../../components/Kpi'
-import { formatNumber } from '../../lib/format'
-import { t, type MessageKey } from '../../lib/i18n'
+import { KpiTile } from '../../components/Kpi'
+import { formatNumber, formatPercent } from '../../lib/format'
+import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
-import { formats, type Kind } from '../reports/metrics'
-import type { Overview, OverviewReport } from '../reports/queries'
-
-interface Figure {
-  label: MessageKey
-  kind: Kind
-  value: (overview: Overview) => number | null
-  // What the figure is made of, or what is missing from it.
-  note?: (overview: Overview) => string | undefined
-}
-
-const of = (part: number, whole: number) =>
-  whole === 0 ? undefined : t('kpi.of', { part: formatNumber(part), whole: formatNumber(whole) })
-
-const figures: Figure[] = [
-  { label: 'metric.leads', kind: 'count', value: ({ leads }) => leads },
-  {
-    label: 'metric.contacted_rate',
-    kind: 'rate',
-    value: (overview) => overview.contacted_rate,
-    note: ({ contacted, leads }) => of(contacted, leads),
-  },
-  {
-    label: 'metric.qualified_rate',
-    kind: 'rate',
-    value: (overview) => overview.qualified_rate,
-    note: ({ qualified, leads }) => of(qualified, leads),
-  },
-  {
-    label: 'metric.win_rate',
-    kind: 'rate',
-    value: (overview) => overview.win_rate,
-    note: ({ won, leads }) => of(won, leads),
-  },
-  {
-    label: 'metric.closed_win_rate',
-    kind: 'rate',
-    value: (overview) => overview.closed_win_rate,
-    note: ({ won, lost }) => of(won, won + lost),
-  },
-  {
-    label: 'metric.revenue_idr',
-    kind: 'rupiah',
-    value: (overview) => overview.revenue_idr,
-    note: ({ won_without_value: missing }) =>
-      missing === 0 ? undefined : t('kpi.withoutValue', { count: formatNumber(missing) }),
-  },
-  {
-    label: 'metric.median_seconds_to_contact',
-    kind: 'wait',
-    value: (overview) => overview.median_seconds_to_contact,
-  },
-]
+import { formats, type Comparable } from '../reports/metrics'
+import type { OverviewReport } from '../reports/queries'
 
 interface KpisProps {
   report: OverviewReport
-  young: boolean
+  comparable: Comparable
 }
 
-export function Kpis({ report, young }: KpisProps) {
+const orDash = (value: number | null, format: (value: number) => string) =>
+  value === null ? '\u2013' : format(value)
+
+export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
+  const {
+    leads,
+    contacted,
+    won,
+    lost,
+    closed_win_rate: closed,
+    won_without_value: missing,
+  } = current
   return (
-    <KpiStrip>
-      {figures.map((figure) => {
-        const value = figure.value(report.current)
-        const note = figure.note?.(report.current)
-        return (
-          <KpiTile
-            key={figure.label}
-            label={t(figure.label)}
-            value={value === null ? '\u2013' : formats[figure.kind](value)}
-          >
-            {report.previous !== undefined && (
-              <Comparison
-                kind={figure.kind}
-                value={value}
-                before={figure.value(report.previous)}
-                young={young}
-              />
-            )}
-            {note !== undefined && <p className="text-redup">{note}</p>}
-          </KpiTile>
-        )
-      })}
-    </KpiStrip>
+    // Beside the funnel they are below each other. On phones the first two have a row
+    // of their own, so no place stays empty.
+    <dl className="grid grid-cols-2 gap-3 md:gap-3.5 xl:grid-cols-1">
+      <KpiTile
+        main
+        wide
+        label={t('metric.revenue_idr')}
+        value={formats.rupiah(current.revenue_idr)}
+      >
+        <p>{t('kpi.revenueOf')}</p>
+        {previous !== undefined && (
+          <Comparison
+            kind="rupiah"
+            value={current.revenue_idr}
+            before={previous.revenue_idr}
+            comparable={comparable}
+            onDark
+          />
+        )}
+        {missing > 0 && <p>{t('kpi.withoutValue', { count: formatNumber(missing) })}</p>}
+      </KpiTile>
+      <KpiTile wide label={t('metric.win_rate')} value={orDash(current.win_rate, formats.rate)}>
+        {leads > 0 && (
+          <p className="text-redup">
+            {t('kpi.of', { part: formatNumber(won), whole: formatNumber(leads) })}
+          </p>
+        )}
+        {previous !== undefined && (
+          <Comparison
+            kind="rate"
+            value={current.win_rate}
+            before={previous.win_rate}
+            comparable={comparable}
+          />
+        )}
+        {closed !== null && (
+          <p className="text-redup">
+            {t('kpi.wonOfClosed', {
+              rate: formatPercent(closed),
+              won: formatNumber(won),
+              closed: formatNumber(won + lost),
+            })}
+          </p>
+        )}
+      </KpiTile>
+      <KpiTile label={t('metric.leads')} value={formatNumber(leads)}>
+        {previous !== undefined && (
+          <Comparison kind="count" value={leads} before={previous.leads} comparable={comparable} />
+        )}
+      </KpiTile>
+      <KpiTile
+        label={t('metric.median_seconds_to_contact')}
+        value={orDash(current.median_seconds_to_contact, formats.wait)}
+      >
+        {leads > 0 && (
+          <p className="text-redup">
+            {t('kpi.ofContacted', {
+              contacted: formatNumber(contacted),
+              missing: formatNumber(leads - contacted),
+            })}
+          </p>
+        )}
+        {previous !== undefined && (
+          <Comparison
+            kind="wait"
+            value={current.median_seconds_to_contact}
+            before={previous.median_seconds_to_contact}
+            comparable={{
+              ...comparable,
+              contacted: { now: current.contacted_rate, before: previous.contacted_rate },
+            }}
+          />
+        )}
+      </KpiTile>
+    </dl>
   )
 }

@@ -463,13 +463,13 @@ const shots: Shot[] = [
     path: '/',
     signedIn: true,
     broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').nth(3).waitFor(),
+    prepare: (page) => page.getByRole('alert').nth(4).waitFor(),
   },
   {
     name: 'corong',
     path: '/corong',
     signedIn: true,
-    prepare: (page) => page.getByText('persentase terbesar').waitFor(),
+    prepare: (page) => page.getByText('Kebocoran terbesar').waitFor(),
   },
   {
     name: 'corong-tabel',

@@ -92,7 +92,7 @@ for (const width of [1280, 375]) {
       await check(page, '/prospek', 'Prospek')
       if (width < 768) {
         await page.getByRole('button', { name: 'Filter', exact: true }).click()
-        await expect(page.getByLabel('Tahap')).toBeVisible()
+        await expect(page.getByLabel('Tahap sekarang')).toBeVisible()
         await expectNoViolations(page, 'the filters of the list')
       }
       await page.getByRole('link', { name: 'Pelanggan WhatsApp 1', exact: true }).click()

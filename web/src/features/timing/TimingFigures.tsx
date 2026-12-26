@@ -9,6 +9,7 @@ import {
 } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
+import type { Comparable } from '../reports/metrics'
 import { busiestDays, busiestHours, fewestLeads, type Arrivals, type Busiest } from './arrivals'
 
 interface BusiestTileProps<Item> {
@@ -31,12 +32,23 @@ function BusiestTile<Item>({ label, now, before, name, note }: BusiestTileProps<
   )
 }
 
-export function TimingFigures({ now, before }: { now: Arrivals; before: Arrivals | undefined }) {
+interface TimingFiguresProps {
+  now: Arrivals
+  before: Arrivals | undefined
+  comparable: Comparable
+}
+
+export function TimingFigures({ now, before, comparable }: TimingFiguresProps) {
   return (
     <KpiStrip>
       <KpiTile label={t('metric.leads')} value={formatNumber(now.total)}>
         {before !== undefined && (
-          <Comparison kind="count" value={now.total} before={before.total} young={false} />
+          <Comparison
+            kind="count"
+            value={now.total}
+            before={before.total}
+            comparable={comparable}
+          />
         )}
       </KpiTile>
       <BusiestTile

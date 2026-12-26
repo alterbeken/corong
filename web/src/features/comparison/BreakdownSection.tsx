@@ -10,8 +10,8 @@ import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { withFilter } from '../leads/filters'
 import { SourceName } from '../reference/SourceName'
-import { isYoung } from '../reports/filters'
-import { difference, formats, type Kind } from '../reports/metrics'
+import { comparableOf } from '../reports/filters'
+import { compare, formats, type Comparable, type Kind } from '../reports/metrics'
 import { NoLeads } from '../reports/NoLeads'
 import type { BreakdownItem, BreakdownReport } from '../reports/queries'
 import { useReportFilters } from '../reports/useReportFilters'
@@ -61,27 +61,29 @@ interface CellProps {
   // Undefined if it had no leads in the previous period.
   before: BreakdownItem | undefined
   highest: number
-  young: boolean
+  comparable: Comparable
 }
 
-// What the previous period had, when there is no change to give.
-function previously(value: number | null, before: number | null, write: (value: number) => string) {
-  if (before !== null) return t('kpi.before', { value: write(before) })
-  return value === null ? undefined : t('kpi.nothingBefore')
-}
+const contactedShare = ({ contacted, leads }: BreakdownItem) =>
+  leads === 0 ? null : contacted / leads
 
-function FigureCell({ figure: { id, kind, bar }, item, before, highest, young }: CellProps) {
+function FigureCell({ figure: { id, kind, bar }, item, before, highest, comparable }: CellProps) {
   const value = item[id]
   // The unit is in the header.
   const write = kind === 'rupiah' ? formatNumber : formats[kind]
-  const change = before && difference(kind, value, before[id], young)
+  const result =
+    before &&
+    compare(kind, value, before[id], {
+      ...comparable,
+      contacted: { now: contactedShare(item), before: contactedShare(before) },
+    })
+  const change = typeof result === 'object' ? result : undefined
+  let note: string | undefined
   // Without any leads before, saying so once per row is enough.
-  const note =
-    before === undefined
-      ? id === 'leads'
-        ? t('kpi.before', { value: formatNumber(0) })
-        : undefined
-      : previously(value, before[id], write)
+  if (before === undefined && id === 'leads') note = t('kpi.before', { value: formatNumber(0) })
+  if (result === 'uncountable') note = t('kpi.before', { value: write(before?.[id] ?? 0) })
+  if (result === 'nothing' && value !== null) note = t('kpi.nothingBefore')
+  // Too early to compare is said once, below the tables.
   return (
     <div>
       <div className="flex items-center justify-end gap-3">
@@ -135,7 +137,7 @@ export function BreakdownSection({
   const { data } = query
   const { items, sort, showSort, sortOf } = useSortedItems(data?.current.items, sortName)
   const titleId = useId()
-  const young = isYoung(filters, today)
+  const comparable = comparableOf(filters, today)
   const before = new Map(data?.previous?.items.map((item) => [item.id, item]))
 
   // A click in one table loads the other one again. It keeps its height
@@ -176,7 +178,7 @@ export function BreakdownSection({
             item={item}
             before={before.get(item.id)}
             highest={highest}
-            young={young}
+            comparable={comparable}
           />
         ),
       }
