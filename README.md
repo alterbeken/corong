@@ -96,7 +96,7 @@ starts without a mail server if registration is closed.
 `GET /healthz` answers while the process is up. `GET /readyz` answers 200 only when the
 database responds within 2 seconds, and 503 otherwise.
 
-To put a free demo online, with pages at Cloudflare, the API at Render and the database at
+To put a free demo online, with pages at Cloudflare, the API at Vercel and the database at
 Neon, follow [docs/deploy.md](docs/deploy.md). It also says how to go back to an earlier
 version.
 
@@ -197,7 +197,7 @@ docs/               reports, performance, roles, threats, deploy, decisions
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.
 - Old sessions, and leads after some years, are never deleted.
-- A free demo sleeps, and the first visitor waits about a minute.
+- A free demo sleeps, and the first visitor waits until it has started.
 - I have not tried it with a screen reader, on a real phone, in Firefox or in Safari. The browser
   tests run in Chromium, with automatic checks for accessibility.
 
