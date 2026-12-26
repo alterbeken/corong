@@ -64,7 +64,7 @@ export const add = (groups: Group[]): Group =>
 
 // The one that is furthest from the others. Only one, because a source that is far
 // below pushes the rest above the average, which would say the same thing twice.
-function furthest(about: 'source' | 'partner', items: BreakdownItem[]): Insight[] {
+export function furthest(about: 'source' | 'partner', items: BreakdownItem[]): Insight[] {
   const all = add(items)
   let best: Insight | undefined
   for (const { name, leads, won, lost } of items) {
@@ -79,7 +79,7 @@ function furthest(about: 'source' | 'partner', items: BreakdownItem[]): Insight[
 
 const hour = 3600
 
-function quickAnswers({ buckets }: ResponseTime): Insight[] {
+export function quickAnswers({ buckets }: ResponseTime): Insight[] {
   const quick = buckets.filter(({ to_seconds: to }) => to !== null && to <= hour)
   const slow = buckets.filter((bucket) => !quick.includes(bucket))
   const insight = { about: 'wait' as const, group: add(quick), rest: add(slow) }

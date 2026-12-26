@@ -438,7 +438,7 @@ describe('the first two weeks of a quarter', () => {
   it('do not from a report that has leads', async () => {
     stopClock('2027-01-03T03:00:00Z')
     renderApp('/respons')
-    await screen.findByText(t('speed.notContacted'), { selector: 'dt' })
+    await screen.findByText(t('metric.median_seconds_to_contact'), { selector: 'dt' })
     expect(screen.queryByRole('link', link)).not.toBeInTheDocument()
   })
 })

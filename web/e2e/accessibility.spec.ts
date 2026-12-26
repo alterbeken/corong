@@ -89,8 +89,10 @@ for (const width of [1280, 375]) {
       }
 
       await check(page, '/asal-prospek', 'Asal prospek')
-      await page.getByRole('button', { name: 'WhatsApp', exact: true }).click()
-      await expect(page.getByRole('button', { name: 'WhatsApp', pressed: true })).toBeVisible()
+      await page.getByRole('button', { name: 'Filter ini WhatsApp', exact: true }).click()
+      await expect(
+        page.getByRole('button', { name: 'Lepas filter WhatsApp', exact: true }),
+      ).toBeVisible()
       await expect(page.getByText(/^Memuat/)).toHaveCount(0)
       await expectNoViolations(page, 'comparison with a picked row')
     })

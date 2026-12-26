@@ -403,7 +403,7 @@ describe('a moved lead', () => {
       http.post(apiUrl(`/api/v1/leads/${rizal.id}/events`), () => HttpResponse.json(detail)),
     )
     renderApp('/respons')
-    await screen.findByText(t('speed.notContacted'), { selector: 'dt' })
+    await screen.findByText(t('metric.median_seconds_to_contact'), { selector: 'dt' })
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     fireEvent.click(await screen.findByRole('link', { name: rizal.contact_name }))
     fireEvent.change(await screen.findByLabelText(t('lead.moveTo')), {
@@ -425,6 +425,7 @@ describe('a moved lead', () => {
 describe('report filters', () => {
   it('go to the address, to every request, to the next report and to the list', async () => {
     const { address } = renderApp('/')
+    fireEvent.click(await screen.findByRole('button', { name: t('filter.more') }))
     await screen.findByRole('option', { name: whatsapp.name })
     fireEvent.change(screen.getByLabelText(t('leads.source')), { target: { value: whatsapp.id } })
     await screen.findByRole('button', { name: t('filter.clear') })
@@ -445,11 +446,33 @@ describe('report filters', () => {
     await screen.findByRole('heading', { level: 1, name: t('response.title') })
     expect(address()).toBe(`/respons${carried}`)
     expect(screen.getByRole('button', { name: 'Q3', pressed: true })).toBeInTheDocument()
+    const chip = 'Hapus filter Sumber: WhatsApp'
+    expect(await screen.findByRole('button', { name: chip })).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     await screen.findByRole('heading', { level: 1, name: t('leads.title') })
     expect(address()).toBe(`/prospek${carried}`)
+    expect(await screen.findByRole('button', { name: chip })).toBeInTheDocument()
   })
+
+  it.each(['/', '/asal-prospek', '/respons', '/kohort'])(
+    'can be removed one by one on %s, without losing the focus',
+    async (path) => {
+      const both = `source_id=${whatsapp.id}&partner_id=${darma.id}`
+      const { address } = renderApp(`${path}?${both}`)
+      const chips = () => screen.findByRole('group', { name: t('filter.active') })
+      const chip = (name: string) => within(document.body).findByRole('button', { name })
+      fireEvent.click(await chip(`Hapus filter Mitra: ${darma.name}`))
+      await arrivesAt(address, `${path}?source_id=${whatsapp.id}`)
+      expect(await chips()).toHaveFocus()
+      fireEvent.click(await chip(`Hapus filter Sumber: ${whatsapp.name}`))
+      await arrivesAt(address, path)
+      await waitFor(() => {
+        expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
+      })
+      expect(screen.getByRole('button', { name: 'Periode: Q4 2026' })).toHaveFocus()
+    },
+  )
 
   it('do not send what the address has wrong, but say so', async () => {
     const { address } = renderApp('/?from=2026-02-31&to=2026-03-31&source_id=whatsapp')
@@ -674,57 +697,62 @@ describe('how the numbers are counted', () => {
 })
 
 describe('how fast leads are contacted', () => {
-  // The page has a second block, about when they came in.
-  const block = async () => within(await screen.findByRole('region', { name: t('speed.title') }))
   const chart = async () => within(await screen.findByRole('region', { name: t('speed.caption') }))
-  const figure = async (label: string) => {
-    const term = await (await block()).findByText(label, { selector: 'dt' })
+  const typical = async () => {
+    const label = t('metric.median_seconds_to_contact')
+    const term = await screen.findByText(label, { selector: 'dt' })
     return term.parentElement?.textContent
   }
   const showTable = async () => {
     fireEvent.click((await chart()).getByRole('button', { name: t('chart.asTable') }))
   }
 
-  it('gives the old share of them only once it can be compared', async () => {
-    renderApp('/respons?from=2026-06-01&to=2026-08-31')
-    expect(await figure(t('speed.notContacted'))).toContain('sebelumnya 61 (19,6%)')
-  })
-
-  it('counts the leads nobody contacted, next to how long the others waited', async () => {
+  it('says how long they usually wait, and how many are missing from that', async () => {
     renderApp('/respons')
-    expect(await figure(t('speed.notContacted'))).toBe(
-      'Belum dihubungi7922,8% dari semua prospeksebelumnya 61',
-    )
-    expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
-      'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
+    expect(await typical()).toBe(
+      'Biasanya dihubungi dalam47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
     )
     const groups = (await chart()).getAllByRole('listitem').map((item) => item.textContent)
-    expect(groups).toContain('5\u201315 menit42 (12,1%)33,3% menang')
-    expect(groups.at(-1)).toBe('Belum dihubungi79 (22,8%)')
+    expect(groups).toHaveLength(6)
+    expect(groups).toContain('5\u201315 menit42 prospek33,3% menang')
+    // Said once, above.
+    expect(groups.join()).not.toMatch(/belum dihubungi/i)
     expect(queryOf('response-time')).toEqual({ ...usual, compare: 'previous' })
+  })
+
+  it('names the difference by waiting time, and that it need not be the reason', async () => {
+    renderApp('/respons')
+    await typical()
+    // 45 of 144 against 19 of 124.
+    expect(
+      screen.getByText(t('insights.wait.more'), { exact: false }).closest('p'),
+    ).toHaveTextContent(
+      'Yang dihubungi dalam 1 jam lebih sering menang: 31,3%, yang dihubungi lebih lama 15,3%.',
+    )
+    expect(screen.getByText(t('response.cause'))).toBeInTheDocument()
+  })
+
+  it('has no such sentence when the difference is not named', async () => {
+    const alike = responseTimeOf([100, 100, 100, 100, 60, 40], [20, 20, 20, 20, 12, 8], 80)
+    server.use(answer('response-time', { timezone, current: alike }))
+    renderApp('/respons')
+    await typical()
+    expect(screen.queryByText(t('response.cause'))).not.toBeInTheDocument()
+    expect(screen.queryByText(/dalam 1 jam lebih/)).not.toBeInTheDocument()
   })
 
   it('has the same numbers as a table', async () => {
     renderApp('/respons?from=2024-06-03&to=2024-06-30')
-    await figure(t('speed.notContacted'))
+    await typical()
     await showTable()
     const rows = within((await chart()).getByRole('table'))
       .getAllByRole('row')
       .slice(1)
     const cells = rows.map((row) => [...row.children].map((cell) => cell.textContent))
-    expect(cells).toHaveLength(7)
-    expect(cells[1]).toEqual(['5\u201315 menit', '42', '12,1%', '14', '33,3%', '47', '36,2%'])
-    expect(cells[6]).toEqual(['Belum dihubungi', '79', '22,8%', '0', '\u2013', '61', '\u2013'])
-  })
-
-  it('leaves the win rates of the previous period out while they cannot be compared', async () => {
-    renderApp('/respons')
-    await figure(t('speed.notContacted'))
-    await showTable()
-    expect(screen.queryByRole('columnheader', { name: t('speed.winRateBefore') })).toBeNull()
+    expect(cells).toHaveLength(6)
+    expect(cells[1]).toEqual(['5\u201315 menit', '42', '14', '33,3%'])
     // Of the leads that waited as long, not of all.
     expect(screen.getByRole('columnheader', { name: 'Menang di kelompok ini' })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: t('speed.leadsBefore') })).toBeInTheDocument()
   })
 
   it('says which win rates are of leads that are mostly still open', async () => {
@@ -735,7 +763,7 @@ describe('how fast leads are contacted', () => {
       answer('response-time', { timezone, current: { ...responseTimeNow, buckets: young } }),
     )
     renderApp('/respons')
-    await figure(t('speed.notContacted'))
+    await typical()
     const open = screen.getByText(t('sources.mostlyOpen'))
     expect(open.closest('li')).toHaveTextContent('Di bawah 5 menit')
     await showTable()
@@ -744,14 +772,15 @@ describe('how fast leads are contacted', () => {
     )
   })
 
-  it('has no times when nobody was contacted, but still says how many are waiting', async () => {
+  it('says that nobody was contacted instead of drawing empty bars', async () => {
     const waiting = { ...responseTimeOf([], [], 6), median_seconds: null, p90_seconds: null }
     server.use(answer('response-time', { timezone, current: waiting }))
     renderApp('/respons')
-    expect(await figure(t('speed.notContacted'))).toContain('6100,0% dari semua prospek')
-    expect(await figure(t('speed.p90'))).toBe(
-      '90% kontak pertama dalam\u2013dari 0 yang sudah dihubungi, 6 belum',
+    expect(await typical()).toBe(
+      'Biasanya dihubungi dalam\u2013dari 0 yang sudah dihubungi, 6 belum',
     )
+    expect((await chart()).getByText(t('speed.none'))).toBeInTheDocument()
+    expect((await chart()).queryByRole('listitem')).not.toBeInTheDocument()
   })
 
   it('says what to do when no leads came in', async () => {
@@ -759,7 +788,7 @@ describe('how fast leads are contacted', () => {
     server.use(answer('response-time', { timezone, current: nothing, previous: nothing }))
     renderApp('/respons')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
-    expect(screen.queryByText(t('speed.p90'))).not.toBeInTheDocument()
+    expect(screen.queryByText(t('metric.median_seconds_to_contact'))).not.toBeInTheDocument()
   })
 
   it('fails and recovers', async () => {
@@ -767,6 +796,6 @@ describe('how fast leads are contacted', () => {
     renderApp('/respons')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     click(t('action.retry'))
-    expect(await figure(t('metric.leads'))).toContain('347')
+    expect(await typical()).toContain('47 menit')
   })
 })

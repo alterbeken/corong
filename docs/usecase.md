@@ -119,8 +119,8 @@ if any. Hints of fields, questions before a change, errors and empty states do n
 2. Prospek masuk, Menang, Nilai menang. Desktop: one row. Phone: two side by side, the value below.
 3. Prospek tertahan di mana: key with totals, four bars whose open leads link to the list, the largest
    loss, "Lihat sebagai tabel".
-4. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the page with
-   the numbers. Not there if nothing stands out. Desktop: right of 3. Phone: below it.
+4. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the
+   sentence with the numbers. Not there if nothing stands out. Desktop: right of 3. Phone: below it.
 5. Trend, link "Menang per minggu masuk".
 
 **Menang per minggu masuk:** link back, period, "Filter lain", three figures, grid or table.

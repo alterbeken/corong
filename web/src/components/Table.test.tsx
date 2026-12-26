@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
 
 import { Table } from './Table'
 
@@ -64,8 +64,7 @@ describe('Table', () => {
     expect(screen.getAllByRole('row').at(-1)).toHaveTextContent('Menang64')
   })
 
-  it('picks a row by its button or anywhere else in it, once per click', () => {
-    const onPick = vi.fn()
+  it('has an action per row, whose header is only read out, and marks a row', () => {
     const rows = [
       { name: 'WhatsApp', count: '141' },
       { name: 'Tanpa mitra', count: '128' },
@@ -73,24 +72,24 @@ describe('Table', () => {
     render(
       <Table
         caption="Prospek"
-        columns={columns}
+        columns={[
+          ...columns,
+          {
+            header: 'Filter',
+            action: true,
+            cell: ({ name }: Line) => (name === 'WhatsApp' ? <button>Lepas</button> : null),
+          },
+        ]}
         rows={rows}
         rowKey={(line) => line.name}
-        pick={{
-          isPicked: ({ name }) => name === 'WhatsApp',
-          canPick: ({ name }) => name !== 'Tanpa mitra',
-          onPick,
-        }}
+        isMarked={({ name }) => name === 'WhatsApp'}
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'WhatsApp', pressed: true }))
-    expect(onPick).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByRole('cell', { name: '141' }))
-    expect(onPick).toHaveBeenCalledTimes(2)
-    expect(onPick).toHaveBeenLastCalledWith(rows[0])
-
-    fireEvent.click(screen.getByRole('cell', { name: '128' }))
-    expect(onPick).toHaveBeenCalledTimes(2)
-    expect(screen.queryByRole('button', { name: 'Tanpa mitra' })).not.toBeInTheDocument()
+    const header = screen.getByRole('columnheader', { name: 'Filter' })
+    expect(header.firstElementChild).toHaveClass('sr-only')
+    const [, marked, other] = screen.getAllByRole('row')
+    expect(marked).toHaveClass('bg-lembut')
+    expect(other).not.toHaveClass('bg-lembut')
+    expect(screen.getAllByRole('button')).toHaveLength(1)
   })
 })

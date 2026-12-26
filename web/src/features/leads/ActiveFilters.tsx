@@ -32,8 +32,8 @@ function Cross() {
   )
 }
 
-// Why the list is as short as it is, also when the filters came along from a report or
-// are folded away. Each of them goes with one click. The period has none, because the
+// Why the list or a report is about so few leads, also when the filters came along from another
+// page or are folded away. Each of them goes with one click. The period has none, because the
 // control for it always shows it.
 export function ActiveFilters({ api, filters, onRemove, onClear, ref }: ActiveFiltersProps) {
   const sources = useQuery(sourcesQuery(api))

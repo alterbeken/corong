@@ -1,16 +1,17 @@
 import { useIsFetching, useQueryClient, type Query } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { filterBarClass } from '../../components/filterBarClass'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
+import { ActiveFilters } from '../leads/ActiveFilters'
 import { withFilter } from '../leads/filters'
 import { focusPeriod } from '../period/focusPeriod'
 import { PeriodPicker } from '../period/PeriodPicker'
 import { UnusableDates } from '../period/UnusableDates'
 import { MoreFilters } from '../reference/MoreFilters'
-import { isFiltered, unusableDates, withoutFilters, withPeriod } from './filters'
+import { isFiltered, readReportFilters, unusableDates, withoutFilters, withPeriod } from './filters'
 import { useReportFilters } from './useReportFilters'
 
 // For screen readers. The words about loading go away without a sound when the numbers
@@ -38,11 +39,31 @@ function LoadedNote() {
   )
 }
 
+interface ReportFilterBarProps {
+  api: Api
+  // Where the source and the partner are picked in the tables of the page.
+  periodOnly?: boolean
+  // The sentence of the page, if it has one.
+  children?: ReactNode
+}
+
 // Scopes everything below it. All of it lives in the address.
-export function ReportFilterBar({ api }: { api: Api }) {
+export function ReportFilterBar({ api, periodOnly = false, children }: ReportFilterBarProps) {
   const { filters, params, changeParams, today } = useReportFilters()
+  const { source_id, partner_id } = filters
   const bar = useRef<HTMLDivElement>(null)
+  const active = useRef<HTMLDivElement>(null)
   const unusable = unusableDates(params, today)
+
+  const isNarrowed = source_id !== undefined || partner_id !== undefined
+
+  // The button that was clicked is about to disappear, and with the last chip its group.
+  const drop = (change: (current: URLSearchParams) => URLSearchParams) => {
+    changeParams(change)
+    const next = readReportFilters(change(params), today)
+    if (next.source_id !== undefined || next.partner_id !== undefined) active.current?.focus()
+    else focusPeriod(bar.current)
+  }
 
   return (
     <div className="flex flex-col gap-3">
@@ -55,30 +76,44 @@ export function ReportFilterBar({ api }: { api: Api }) {
             changeParams((current) => withPeriod(current, period))
           }}
         />
-        <MoreFilters
-          api={api}
-          startOpen
-          sourceId={filters.source_id}
-          partnerId={filters.partner_id}
-          onChange={(name, id) => {
-            changeParams((current) => withFilter(current, name, id))
-          }}
-        >
-          {isFiltered(params, today) && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                focusPeriod(bar.current)
-                changeParams(withoutFilters)
-              }}
-            >
-              {t('filter.clear')}
-            </Button>
-          )}
-        </MoreFilters>
+        {!periodOnly && (
+          <MoreFilters
+            api={api}
+            sourceId={source_id}
+            partnerId={partner_id}
+            onChange={(name, id) => {
+              changeParams((current) => withFilter(current, name, id))
+            }}
+          />
+        )}
+        {/* The control for the period shows it, so there is no chip to put this next to. */}
+        {!isNarrowed && isFiltered(params, today) && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              drop(withoutFilters)
+            }}
+          >
+            {t('filter.clear')}
+          </Button>
+        )}
       </div>
       <LoadedNote />
       {unusable !== undefined && <UnusableDates reason={unusable} today={today} />}
+      {children}
+      {isNarrowed && (
+        <ActiveFilters
+          ref={active}
+          api={api}
+          filters={{ source_id, partner_id }}
+          onRemove={(name) => {
+            drop((current) => withFilter(current, name, ''))
+          }}
+          onClear={() => {
+            drop(withoutFilters)
+          }}
+        />
+      )}
     </div>
   )
 }

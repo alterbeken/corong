@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { t } from '../../lib/i18n'
 import { stopClock } from '../../test/clock'
@@ -79,14 +79,14 @@ describe('comparison page', () => {
       'WhatsApp',
       '141+18,5% membaik',
       // 72 of the 141 are open, so nothing is said about these two.
-      '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
+      '22,0%31 dari 141sebagian besar masih jalan',
       '39.525.000',
-      '47 menit113 dari 141 dihubungisama seperti sebelumnya',
+      'Filter ini WhatsApp',
     ])
     // 48 of 118 are, so this one is judged.
     const ads = within(await section('source')).getByRole('row', { name: /Iklan Instagram/ })
     expect([...ads.children].map((cell) => cell.textContent).slice(2, 4)).toEqual([
-      '7,6%\u22123,4 poin memburukDari yang selesai: 12,9%',
+      '7,6%9 dari 118\u22123,4 poin memburuk',
       '11.475.000\u221235,7% memburuk',
     ])
     // Most leads of all of them together have an outcome.
@@ -95,9 +95,9 @@ describe('comparison page', () => {
     expect([...fresh.children].map((cell) => cell.textContent)).toEqual([
       'Formulir situs',
       '6sebelumnya 0',
-      '0,0%sebagian besar masih jalan',
+      '0 dari 6',
       '0',
-      '\u20135 dari 6 dihubungi',
+      'Filter ini Formulir situs',
     ])
   })
 
@@ -107,9 +107,9 @@ describe('comparison page', () => {
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5%',
-      '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
+      '22,0%31 dari 141sebagian besar masih jalan',
       '39.525.000',
-      '47 menit113 dari 141 dihubungisama seperti sebelumnya',
+      'Filter ini WhatsApp',
     ])
     // Why is said once for the page, not in every cell.
     expect(document.body.textContent.match(/belum bisa dibandingkan/gi)).toHaveLength(1)
@@ -136,7 +136,7 @@ describe('comparison page', () => {
       // 47 minutes before, when 119 of 149 were contacted.
       const [first] = within(table).getAllByRole('rowheader')
       expect(first).toHaveTextContent(darma.name)
-      const median = first?.closest('tr')?.lastElementChild
+      const median = first?.closest('tr')?.lastElementChild?.previousElementSibling
       expect(median).toHaveTextContent('5 menit20 dari 163 dihubungi\u221242 menit')
       expect(median).not.toHaveTextContent(t('change.better'))
     } finally {
@@ -145,36 +145,54 @@ describe('comparison page', () => {
   })
 
   it('keeps its usual order for an address that sorts by a column of before', async () => {
-    renderApp('/asal-prospek?sort_source=-closed_win_rate')
-    const table = await section('source')
-    expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
-    expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
+    renderApp('/asal-prospek?sort_source=-median_seconds_to_contact&sort_partner=-closed_win_rate')
+    // Partners answer, sources do not.
+    for (const [what, columns] of [
+      ['source', 5],
+      ['partner', 6],
+    ] as const) {
+      const table = await section(what)
+      expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
+      expect(within(table).getAllByRole('columnheader')).toHaveLength(columns)
+    }
   })
 
-  it('sorts by any column, remembers it in the address, and puts nothing last', async () => {
+  it('sorts by any column, remembers it in the address, and puts a few leads last', async () => {
+    const { source } = current
+    // The website would win with its two of three.
+    const few = breakdownItem({ id: 'aa', name: 'Pameran' }, 3, 2, 1)
+    current.source = [few, ...source]
+    onTestFinished(() => {
+      current.source = source
+    })
     const { address } = renderApp('/asal-prospek')
     const table = await section('source')
-    expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', 'Formulir situs'])
+    const last = ['Formulir situs', 'Pameran']
+    expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', ...last])
     expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
 
-    const median = t('metric.median_seconds_to_contact')
-    sortBy(table, median)
+    sortBy(table, t('metric.win_rate'))
     await waitFor(() => {
-      expect(namesIn(table)).toEqual(['Iklan Instagram', 'WhatsApp', 'Formulir situs'])
+      expect(header(table, t('metric.win_rate'))).toHaveAttribute('aria-sort', 'descending')
     })
-    expect(address()).toBe('/asal-prospek?sort_source=-median_seconds_to_contact')
-    expect(header(table, median)).toHaveAttribute('aria-sort', 'descending')
+    expect(address()).toBe('/asal-prospek?sort_source=-win_rate')
+    expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', ...last])
     expect(header(table, 'Prospek')).not.toHaveAttribute('aria-sort')
 
-    sortBy(table, median)
+    sortBy(table, t('metric.win_rate'))
     await waitFor(() => {
-      expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', 'Formulir situs'])
+      expect(namesIn(table)).toEqual(['Iklan Instagram', 'WhatsApp', ...last])
     })
-    expect(address()).toBe('/asal-prospek?sort_source=median_seconds_to_contact')
+    expect(address()).toBe('/asal-prospek?sort_source=win_rate')
 
+    // By another column they are in their place.
+    sortBy(table, t('comparison.revenue'))
+    await waitFor(() => {
+      expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', 'Pameran', 'Formulir situs'])
+    })
     sortBy(table, t('reference.name'))
     await waitFor(() => {
-      expect(namesIn(table)).toEqual(['Formulir situs', 'Iklan Instagram', 'WhatsApp'])
+      expect(namesIn(table)).toEqual(['Formulir situs', 'Iklan Instagram', 'Pameran', 'WhatsApp'])
     })
     // The other table has an order of its own.
     expect(namesIn(await section('partner'))).toEqual([
@@ -199,10 +217,12 @@ describe('comparison page', () => {
     })
   })
 
-  it('filters every report by a clicked row, and keeps the others to compare with', async () => {
+  it('filters every report by the button of a row, and keeps the others to compare with', async () => {
     const { address } = renderApp('/asal-prospek')
     const table = await section('source')
-    fireEvent.click(within(table).getByRole('button', { name: whatsapp.name }))
+    fireEvent.click(within(table).getByRole('cell', { name: '39.525.000' }))
+    expect(address()).toBe('/asal-prospek')
+    fireEvent.click(within(table).getByRole('button', { name: `Filter ini ${whatsapp.name}` }))
     await waitFor(() => {
       expect(address()).toBe(`/asal-prospek?source_id=${whatsapp.id}`)
     })
@@ -211,14 +231,21 @@ describe('comparison page', () => {
     })
     expect(askedLast('source')).not.toHaveProperty('source_id')
     expect(namesIn(await section('source'))).toHaveLength(3)
+    const undo = `Lepas filter ${whatsapp.name}`
     expect(
-      within(await section('source')).getByRole('button', { name: whatsapp.name, pressed: true }),
+      within(await section('source'))
+        .getAllByRole('button', { name: /filter/i })
+        .map(({ textContent }) => textContent),
+    ).toEqual([undo, 'Filter ini Iklan Instagram', 'Filter ini Formulir situs'])
+    expect(
+      await screen.findByRole('button', { name: `Hapus filter Sumber: ${whatsapp.name}` }),
     ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Filter lain/ })).not.toBeInTheDocument()
 
     const link = screen.getByRole('link', { name: t('response.title') })
     expect(link).toHaveAttribute('href', `/respons?source_id=${whatsapp.id}`)
 
-    fireEvent.click(within(await section('source')).getByRole('button', { name: whatsapp.name }))
+    fireEvent.click(within(await section('source')).getByRole('button', { name: undo }))
     await waitFor(() => {
       expect(address()).toBe('/asal-prospek')
     })
@@ -228,7 +255,7 @@ describe('comparison page', () => {
     const { address } = renderApp('/asal-prospek?sort_source=name&sort_partner=-win_rate')
     const table = await section('source')
     const scrollTo = vi.spyOn(window, 'scrollTo')
-    fireEvent.click(within(table).getByRole('button', { name: whatsapp.name }))
+    fireEvent.click(within(table).getByRole('button', { name: `Filter ini ${whatsapp.name}` }))
     const sorts = 'sort_source=name&sort_partner=-win_rate'
     await waitFor(() => {
       expect(address()).toBe(`/asal-prospek?${sorts}&source_id=${whatsapp.id}`)
@@ -263,14 +290,41 @@ describe('comparison page', () => {
       )
     expect((await cells(/WhatsApp/)).slice(3)).toEqual([
       '39.525.000sebelumnya 0',
-      '47 menit113 dari 141 dihubungisebelumnya tidak ada',
+      'Filter ini WhatsApp',
     ])
     expect((await cells(/Formulir situs/)).slice(3)).toEqual([
       '0sebelumnya 0',
-      '\u20135 dari 6 dihubungisebelumnya 40 menit',
+      'Filter ini Formulir situs',
     ])
     Object.assign(previous, { source, partner })
     current.source = usual
+  })
+
+  it('compares the win rate only with at least 50 leads before too', async () => {
+    const { source } = previous
+    previous.source = [breakdownItem(instagram, 49, 9, 40)]
+    onTestFinished(() => {
+      previous.source = source
+    })
+    renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
+    const row = within(await section('source')).getByRole('row', { name: /Iklan Instagram/ })
+    expect(row.children[2]).toHaveTextContent(/^7,6%9 dari 118$/)
+  })
+
+  it('says first what stands out, with both percentages', async () => {
+    const { source } = current
+    current.source = [breakdownItem(whatsapp, 141, 45, 30), breakdownItem(instagram, 118, 9, 61)]
+    onTestFinished(() => {
+      current.source = source
+    })
+    renderApp('/asal-prospek')
+    const table = await section('source')
+    const sentence = screen.getByText(/dari prospeknya/)
+    expect(sentence).toHaveTextContent(
+      'WhatsApp lebih sering menang: 31,9% dari prospeknya, sumber lainnya 7,6%.',
+    )
+    const order = sentence.compareDocumentPosition(table)
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
   })
 
   it('cannot filter by the leads without a partner', async () => {

@@ -348,8 +348,8 @@ so it is not.
 Each question gives at most one answer, the one with the widest gap in points. A source far
 below the others pushes them all above it, and naming those as well would say the same
 thing again. The widest gap comes first. When the page is filtered by a source, the
-first question is left out, and the second with a partner. If nothing stands out, Ringkasan has
-no such block.
+first question is left out, and the second with a partner. On Asal prospek both stay, because
+each table leaves out its own filter. If nothing stands out, Ringkasan has no such block.
 
 What the rules cannot do:
 

@@ -39,13 +39,14 @@ export function ComparisonPage({ api }: { api: Api }) {
   return (
     <>
       <PageHeader title={t('comparison.title')} />
-      <ReportFilterBar api={api} />
-      <EarlySentence
-        period={filters}
-        today={today}
-        compared={compared}
-        waiting={sources.data === undefined && sources.errorUpdateCount === 0}
-      />
+      <ReportFilterBar api={api} periodOnly>
+        <EarlySentence
+          period={filters}
+          today={today}
+          compared={compared}
+          waiting={sources.data === undefined && sources.errorUpdateCount === 0}
+        />
+      </ReportFilterBar>
       {nothing ? (
         <Card as="div">
           <NoLeads />
@@ -57,8 +58,7 @@ export function ComparisonPage({ api }: { api: Api }) {
             caption={t('comparison.caption', { what: t('comparison.source') })}
             loading={t('comparison.loadingSources')}
             query={sources}
-            filter="source_id"
-            sortName="sort_source"
+            about="source"
             nameless={'\u2013'}
             colorOf={colorOf}
           />
@@ -67,8 +67,7 @@ export function ComparisonPage({ api }: { api: Api }) {
             caption={t('comparison.caption', { what: t('comparison.partner') })}
             loading={t('comparison.loadingPartners')}
             query={partners}
-            filter="partner_id"
-            sortName="sort_partner"
+            about="partner"
             nameless={t('newLead.noPartner')}
           />
           {!failed && <CountingNotes notes={countingNotes(filters, today, compared)} />}

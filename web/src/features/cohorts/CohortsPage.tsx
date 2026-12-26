@@ -65,8 +65,9 @@ export function CohortsPage({ api }: { api: Api }) {
           {t('cohorts.back')}
         </TextLink>
       </PageHeader>
-      <ReportFilterBar api={api} />
-      {someYoung && <PageSentence>{t('cohorts.young')}</PageSentence>}
+      <ReportFilterBar api={api}>
+        {someYoung && <PageSentence>{t('cohorts.young')}</PageSentence>}
+      </ReportFilterBar>
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
           query.errorUpdateCount === 0 && <KpiLoading />
