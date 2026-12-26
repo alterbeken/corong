@@ -14,8 +14,11 @@ info:
 
     Every operation below /api/v1 is limited to a number of requests per minute:
     sign-in, registration, accepting an invite, refresh and sign-out by IP
-    address, ingestion by API key and everything else by user. Beyond it the answer
-    is a 429 with Retry-After.
+    address, ingestion by API key and everything else by user and IP address. Beyond
+    it the answer is a 429 with Retry-After.
+
+    A server can be set up to answer only through the address of the web app. Anywhere
+    else every operation but GET /healthz is a 403 then.
 servers:
   - url: http://localhost:8080
 # Every operation needs an access token unless it opts out with security: []. An
@@ -65,6 +68,8 @@ paths:
         Creates the organization, the user and the owner membership together,
         then signs the user in. The refresh token is only sent as a cookie. If the
         browser still had a session, that one is revoked.
+
+        A server can be set up without registration. Then the answer is always a 403.
       tags: [auth]
       security: []
       parameters:
@@ -78,6 +83,8 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/SignedIn"
+        "403":
+          $ref: "#/components/responses/Problem"
         "409":
           $ref: "#/components/responses/Problem"
         "422":
@@ -433,7 +440,8 @@ paths:
         hour, from all organizations together.
 
         A 503 without Retry-After means that the mail server did not take the
-        message. There is no new invite then, and an earlier one stays valid.
+        message. There is no new invite then, and an earlier one stays valid. A 409
+        means that this server has no mail server at all.
       tags: [organization]
       requestBody:
         required: true
@@ -451,6 +459,8 @@ paths:
         "401":
           $ref: "#/components/responses/Problem"
         "403":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         "422":
           $ref: "#/components/responses/Problem"

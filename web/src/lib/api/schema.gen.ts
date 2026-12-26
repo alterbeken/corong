@@ -58,6 +58,8 @@ export interface paths {
          * @description Creates the organization, the user and the owner membership together,
          *     then signs the user in. The refresh token is only sent as a cookie. If the
          *     browser still had a session, that one is revoked.
+         *
+         *     A server can be set up without registration. Then the answer is always a 403.
          */
         post: operations["register"];
         delete?: never;
@@ -315,7 +317,8 @@ export interface paths {
          *     hour, from all organizations together.
          *
          *     A 503 without Retry-After means that the mail server did not take the
-         *     message. There is no new invite then, and an earlier one stays valid.
+         *     message. There is no new invite then, and an earlier one stays valid. A 409
+         *     means that this server has no mail server at all.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -1890,6 +1893,7 @@ export interface operations {
         };
         responses: {
             201: components["responses"]["SignedIn"];
+            403: components["responses"]["Problem"];
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
@@ -2273,6 +2277,7 @@ export interface operations {
             };
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["Problem"];

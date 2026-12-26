@@ -268,6 +268,17 @@ func TestPostgresInviteThatCannotBeSent(t *testing.T) {
 	assert.NotContains(t, a.logs.String(), dewiEmail)
 }
 
+func TestPostgresInviteWithoutAMailServer(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.noMail = true })
+	owner := a.register(ownerEmail, "Renovasi Rapi")
+
+	body := a.must(http.StatusConflict, a.post(invitesPath, owner.access, map[string]string{"email": dewiEmail, "role": "viewer"}))
+	assert.Contains(t, body["detail"], "not set up to send email")
+	assert.Zero(t, a.count("SELECT count(*) FROM invites"))
+	assert.Zero(t, a.count("SELECT count(*) FROM audit_log"))
+}
+
 // The path of a request has the token in it, and somebody can mistype the rest.
 func TestPostgresInviteTokensStayOutOfTheLogs(t *testing.T) {
 	t.Parallel()

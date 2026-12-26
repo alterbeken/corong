@@ -194,6 +194,36 @@ func TestOtherOriginsCanReadTheRateLimit(t *testing.T) {
 	assert.Contains(t, limited.Header().Get("Access-Control-Expose-Headers"), "Retry-After")
 }
 
+// The API can have a public address of its own next to the one of the web app.
+func TestOnlyTheProxyGetsIn(t *testing.T) {
+	secret := strings.Repeat("p", 32)
+	limits := middleware.NewLimits(middleware.RateLimits{SignIn: 1, Refresh: 1, Ingest: 1, User: 1}, nil, time.Now, slog.New(slog.DiscardHandler))
+	router, err := NewRouter(Deps{Logger: slog.New(slog.DiscardHandler), DB: fakeDB{}, Limits: limits, ProxySecret: []byte(secret)})
+	require.NoError(t, err)
+	login := func(headers ...string) int {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/auth/login", nil)
+		for i := 0; i < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code
+	}
+
+	for _, address := range []string{"198.51.100.1", "198.51.100.2"} {
+		assert.Equal(t, http.StatusForbidden, login(middleware.ClientIPHeader, address, "X-Forwarded-For", address, "CF-Connecting-IP", address))
+	}
+	visitor := []string{middleware.ProxySecretHeader, secret, middleware.ClientIPHeader, "203.0.113.9"}
+	assert.Equal(t, http.StatusBadRequest, login(visitor...), "gets as far as the missing body")
+	assert.Equal(t, http.StatusTooManyRequests, login(append(visitor, "X-Forwarded-For", "198.51.100.3")...))
+	visitor[3] = "203.0.113.10"
+	assert.Equal(t, http.StatusBadRequest, login(visitor...), "the next visitor has a limit of their own")
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/healthz", nil))
+	assert.Equal(t, http.StatusOK, rec.Code, "the host checks this without the secret")
+}
+
 func TestContractNamesTheRateLimitEverywhere(t *testing.T) {
 	spec, err := oapi.GetSpec()
 	require.NoError(t, err)

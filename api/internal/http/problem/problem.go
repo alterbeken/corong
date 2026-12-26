@@ -71,6 +71,8 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusForbidden, "This account does not belong to an organization."), true
 	case errors.Is(err, domain.ErrEmailTaken):
 		return New(http.StatusConflict, "This email is already registered."), true
+	case errors.Is(err, domain.ErrRegistrationClosed):
+		return New(http.StatusForbidden, "Registration is closed on this server."), true
 	case errors.Is(err, domain.ErrNotFound):
 		return New(http.StatusNotFound, "This does not exist, or not in your organization."), true
 	case errors.Is(err, domain.ErrStageNotAllowed):
@@ -91,6 +93,8 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusForbidden, "This invite is for another email than the one of this account."), true
 	case errors.Is(err, domain.ErrMailNotSent):
 		return New(http.StatusServiceUnavailable, "The invite could not be sent by email, so there is none."), true
+	case errors.Is(err, domain.ErrNoMail):
+		return New(http.StatusConflict, "This server is not set up to send email, so it cannot invite anyone."), true
 	case errors.Is(err, domain.ErrFileImported):
 		return New(http.StatusConflict, "This file was imported before."), true
 	case errors.Is(err, domain.ErrTooManyImports):

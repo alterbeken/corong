@@ -1,4 +1,4 @@
-// seed fills an empty database with two demo businesses.
+// seed fills a database with two demo businesses, or renews them.
 package main
 
 import (
@@ -17,9 +17,6 @@ import (
 	"github.com/alterbeken/corong/api/internal/seed"
 )
 
-// Public, so it is only used where nobody else can sign in.
-const localPassword = "kopi tubruk pagi" //nolint:gosec // see above
-
 var scales = map[string]int{"small": 50_000, "large": 1_000_000}
 
 func main() {
@@ -33,6 +30,7 @@ func run() error {
 	number := flag.Uint64("seed", 1, "the same number and date give the same leads")
 	scale := flag.String("scale", "small", "small (50,000 leads) or large (1,000,000)")
 	untilText := flag.String("until", time.Now().Format(time.DateOnly), "first day without leads, the history covers the 18 months before it")
+	replace := flag.Bool("replace", false, "delete the two demo organizations and make them again, so that their history ends today")
 	flag.Parse()
 
 	leads, ok := scales[*scale]
@@ -43,16 +41,13 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("until: %w", err)
 	}
-	cfg, err := config.Load(os.Getenv)
+	cfg, err := config.LoadSeed(os.Getenv)
 	if err != nil {
 		return err
 	}
-	password := os.Getenv("SEED_PASSWORD")
-	if password == "" {
-		if cfg.Env == config.EnvProd {
-			return errors.New("SEED_PASSWORD: required in prod, it is the password of the demo accounts")
-		}
-		password = localPassword
+	passwords, err := readPasswords(cfg.Env, os.Getenv)
+	if err != nil {
+		return err
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -65,10 +60,11 @@ func run() error {
 
 	start := time.Now()
 	accounts, err := seed.Run(ctx, pool, seed.Options{
-		Seed: *number, Leads: leads, Until: until, Secret: auth.DataSecret(cfg.DataSecret), Password: password,
+		Seed: *number, Leads: leads, Until: until, Secret: auth.DataSecret(cfg.DataSecret),
+		OwnerPassword: passwords.owner, ViewerPassword: passwords.viewer, Replace: *replace,
 	})
 	if errors.Is(err, seed.ErrAlreadySeeded) {
-		fmt.Println("The demo organizations are already there, nothing changed.")
+		fmt.Println("The demo organizations are already there, nothing changed. To renew them, add -replace.")
 		return nil
 	}
 	if err != nil {
@@ -78,7 +74,7 @@ func run() error {
 	for _, a := range accounts {
 		fmt.Printf("  %-14s %-7s %s\n", a.Organization, a.Role, a.Email)
 	}
-	if password == localPassword {
+	if passwords.owner == localPassword {
 		fmt.Printf("Password: %s\n", localPassword)
 	}
 	return nil

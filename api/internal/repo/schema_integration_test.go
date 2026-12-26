@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/alterbeken/corong/api/db"
 	"github.com/alterbeken/corong/api/internal/domain"
 	"github.com/alterbeken/corong/api/internal/repo"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
@@ -123,4 +124,19 @@ func assertViolates(t *testing.T, err error, constraint string) {
 	var pgErr *pgconn.PgError
 	require.ErrorAs(t, err, &pgErr)
 	assert.Equal(t, constraint, pgErr.ConstraintName)
+}
+
+func TestPostgresCheckMigrations(t *testing.T) {
+	t.Parallel()
+	pool := testdb.New(t)
+	store := repo.NewStore(pool)
+	latest := db.LatestMigration()
+	require.Positive(t, latest)
+	require.NoError(t, store.CheckMigrations(t.Context(), latest))
+	assert.NoError(t, store.CheckMigrations(t.Context(), latest-1), "the previous version of the API still starts")
+	assert.ErrorContains(t, store.CheckMigrations(t.Context(), latest+1), "run make migrate first")
+
+	_, err := pool.Exec(t.Context(), "DROP TABLE goose_db_version")
+	require.NoError(t, err)
+	assert.ErrorContains(t, store.CheckMigrations(t.Context(), latest), "the database is at migration 0")
 }

@@ -8,11 +8,13 @@ import { PasswordField } from '../../components/PasswordField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import { ApiError } from '../../lib/api/errors'
+import { registrationClosed } from '../../lib/deployment'
 import { failureMessage } from '../../lib/api/failureMessage'
 import type { Session } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
 import { zodResolver } from '../../lib/zodResolver'
 import { AuthLayout } from './AuthLayout'
+import { WakingNotice } from './WakingNotice'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 
 const requiredText = z
@@ -40,6 +42,23 @@ type Registration = z.infer<typeof schema>
 const names = ['organization_name', 'display_name', 'email', 'password'] as const
 
 export function Register({ session }: { session: Session }) {
+  return registrationClosed() ? <Closed session={session} /> : <RegisterForm session={session} />
+}
+
+function Closed({ session }: { session: Session }) {
+  const { search } = useLocation()
+  return (
+    <AuthLayout title={t('register.closed')}>
+      <WakingNotice session={session} busy={false} />
+      <p className="max-w-prose">{t('register.closedAdvice')}</p>
+      <p>
+        <TextLink to={{ pathname: '/masuk', search }}>{t('register.signIn')}</TextLink>
+      </p>
+    </AuthLayout>
+  )
+}
+
+function RegisterForm({ session }: { session: Session }) {
   const { search } = useLocation()
   const { register, handleSubmit, setError, formState } = useForm<Registration>({
     resolver: zodResolver(schema),
@@ -58,12 +77,16 @@ export function Register({ session }: { session: Session }) {
         setError('email', { message: t('register.emailTaken') }, { shouldFocus: true })
         return
       }
-      setError('root.server', { message: failureMessage(error) })
+      const closed = error instanceof ApiError && error.status === 403
+      setError('root.server', {
+        message: closed ? t('register.closedAdvice') : failureMessage(error),
+      })
     }
   }
 
   return (
     <AuthLayout title={t('register.title')}>
+      <WakingNotice session={session} busy={busy} />
       <form
         // Keeps the password out of the address if the page ever submits by itself.
         method="post"

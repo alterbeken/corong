@@ -1,8 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 
+import { lastDays, withPeriod } from '../features/reports/filters'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
+import { todayIn } from '../lib/calendar'
+import { isDemoAccount } from '../lib/deployment'
+import { noticeAfterMs } from '../lib/patience'
 import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
 import { page } from './page'
@@ -15,13 +19,45 @@ export interface Services {
   queryClient: QueryClient
 }
 
+// In the usual 30 days of the demo data often nothing stands out, because most of those
+// leads are still open.
+const demoDays = 90
+
 export function createRoutes({ api, session, queryClient }: Services): RouteObject[] {
+  const loadMe = () => queryClient.query({ ...meQuery(api), staleTime: 'static' })
+
+  // Where a sign-in leads if nobody asked for a page.
+  async function firstPage(): Promise<string> {
+    try {
+      const { user, organization } = await loadMe()
+      if (!isDemoAccount(user.email)) return '/'
+      const today = todayIn(organization.timezone)
+      const search = withPeriod(new URLSearchParams(), lastDays(demoDays, today), today)
+      return `/?${search.toString()}`
+    } catch {
+      // The overview asks again, and says what is wrong if that fails too.
+      return '/'
+    }
+  }
+
+  // Waits for the session, but not for a server that takes long to wake up. Only the
+  // first page takes that time.
+  let patience: Promise<void> | undefined
+  async function startSoon() {
+    patience ??= new Promise((resolve) => setTimeout(resolve, noticeAfterMs))
+    await Promise.race([session.start(), patience])
+  }
+
   async function requireSession({ request }: LoaderFunctionArgs) {
-    await session.start()
+    const { pathname, search } = new URL(request.url)
+    // This is the address people are given, and most of them have no session. The sign-in
+    // page says more than a line about waiting, and whoever has one comes back here.
+    if (pathname === '/') await startSoon()
+    else await session.start()
     try {
       if (session.current().status === 'signedIn') {
         const sessionId = session.id()
-        const me = await queryClient.query({ ...meQuery(api), staleTime: 'static' })
+        const me = await loadMe()
         return { me, sessionId }
       }
     } catch (error) {
@@ -29,7 +65,6 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
       if (session.current().status !== 'signedOut') throw error
     }
     const state = session.current()
-    const { pathname, search } = new URL(request.url)
     const left = state.status === 'signedOut' && state.reason === 'left'
     return replace(signInPath(left ? '/' : pathname + search))
   }
@@ -45,10 +80,12 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     return session.current().status === 'signedIn' ? requireSession(args) : null
   }
 
+  // The page shows its form and WakingNotice if this takes long.
   async function requireNoSession({ request }: LoaderFunctionArgs) {
-    await session.start()
+    await startSoon()
     if (session.current().status === 'signedIn') {
-      return replace(returnPath(new URL(request.url).searchParams))
+      const path = returnPath(new URL(request.url).searchParams)
+      return replace(path === '/' ? await firstPage() : path)
     }
     return null
   }

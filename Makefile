@@ -56,6 +56,22 @@ demo: db-up ## Migrate, add the demo data and start everything
 	$(MAKE) seed
 	docker compose up --build
 
+# For the server from docs/deploy.md. Its secrets stay in a file git ignores instead
+# of the history of the shell. Example: make deployed-seed SEEDFLAGS=-replace
+DEPLOYED := set -a && . ./deploy.local && set +a && export APP_ENV=prod
+
+.PHONY: deployed-migrate
+deployed-migrate: ## Apply migrations to the database named in deploy.local
+	@$(DEPLOYED) && $(MAKE) migrate
+
+.PHONY: deployed-migrate-down
+deployed-migrate-down: ## Roll back the last migration there
+	@$(DEPLOYED) && $(MAKE) migrate-down
+
+.PHONY: deployed-seed
+deployed-seed: ## Add the demo there, or renew it with SEEDFLAGS=-replace
+	@$(DEPLOYED) && cd api && go run ./cmd/seed $(SEEDFLAGS)
+
 .PHONY: db-up
 db-up: ## Start only Postgres and wait until it accepts connections
 	docker compose up --detach --wait db
@@ -130,8 +146,9 @@ e2e: ## Run the browser tests against the production build, in a stack of their 
 
 .PHONY: e2e-up
 e2e-up: ## Build and start the stack of the browser tests, and leave it running
-	$(E2E_STACK) up --build --detach --wait
+	$(E2E_STACK) up --detach --wait db
 	$(MAKE) migrate DATABASE_URL='$(E2E_DATABASE_URL)'
+	$(E2E_STACK) up --build --detach --wait
 
 # Takes about ten minutes. Not in CI: a shared machine gives a different score every time.
 .PHONY: lighthouse

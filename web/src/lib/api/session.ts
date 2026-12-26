@@ -1,6 +1,7 @@
 import type { Client } from 'openapi-fetch'
 
-import { ApiError, refusal, unwrap, type ApiResult } from './errors'
+import { askAgainMs, wakingMs } from '../patience'
+import { ApiError, isWaking, refusal, unwrap, type ApiResult } from './errors'
 import type { components, paths } from './schema.gen'
 
 type Schemas = components['schemas']
@@ -82,6 +83,23 @@ function inTurn(call: () => Promise<void>): Promise<void> {
   })
 }
 
+// For the calls a visit begins with. The answer that the API is still waking up comes
+// from the proxy in front of it, so the request can be sent again. Each try is a turn of
+// its own: other tabs get theirs in between, and the note says when the last one began.
+async function patiently(call: (signal: AbortSignal) => Promise<void>): Promise<void> {
+  const signal = AbortSignal.timeout(wakingMs)
+  const deadline = Date.now() + wakingMs
+  for (;;) {
+    try {
+      await inTurn(() => call(signal))
+      return
+    } catch (error) {
+      if (!isWaking(error) || Date.now() + askAgainMs > deadline) throw error
+    }
+    await new Promise((resolve) => setTimeout(resolve, askAgainMs))
+  }
+}
+
 // A page that is closed or reloaded gives up its lock at once, but its request
 // goes on and the new cookie is still on its way. Nobody removes the note it
 // left, so the next one in turn sees it and waits for the cookie.
@@ -131,15 +149,22 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
     change({ status: 'signedIn', id: sessionId(accessToken), accessToken })
   }
 
+  // The form can be there before the browser's session is known, see WakingNotice.
+  // Its page has to hear about the sign-in too.
+  function acceptFromForm(token: Schemas['AccessToken']) {
+    if (current().status === 'starting') change({ status: 'signedOut', reason: 'none' })
+    accept(token)
+  }
+
   // Only while it is this tab's turn.
-  async function renew() {
+  async function renew(signal: AbortSignal) {
     // Signed out while this call was waiting.
     if (current().status === 'signedOut') return
     const result = await authApi.POST('/api/v1/auth/refresh', {
       params: clientHeader,
       // Lets the new cookie arrive even if the page is reloaded meanwhile.
       keepalive: true,
-      signal: AbortSignal.timeout(timeoutMs),
+      signal,
     })
     if (result.response.status === 401) {
       change({
@@ -155,7 +180,14 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
   }
 
   function refresh(): Promise<void> {
-    refreshing ??= inTurn(renew).finally(() => {
+    refreshing ??= (
+      current().status === 'starting'
+        ? patiently(async (signal) => {
+            // The form may have signed in between two tries.
+            if (current().status === 'starting') await renew(signal)
+          })
+        : inTurn(() => renew(AbortSignal.timeout(timeoutMs)))
+    ).finally(() => {
       refreshing = undefined
     })
     return refreshing
@@ -179,7 +211,7 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
       }
       let result = await attempt()
       if (result.response.status === 401 && page !== undefined) {
-        await renew()
+        await renew(AbortSignal.timeout(timeoutMs))
         result = await attempt()
       }
       accept(unwrap(result))
@@ -196,15 +228,17 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
     start,
 
     signIn: (credentials) =>
-      inTurn(async () => {
-        const signal = AbortSignal.timeout(timeoutMs)
-        accept(unwrap(await authApi.POST('/api/v1/auth/login', { body: credentials, signal })))
+      patiently(async (signal) => {
+        acceptFromForm(
+          unwrap(await authApi.POST('/api/v1/auth/login', { body: credentials, signal })),
+        )
       }),
 
     register: (registration) =>
-      inTurn(async () => {
-        const signal = AbortSignal.timeout(timeoutMs)
-        accept(unwrap(await authApi.POST('/api/v1/auth/register', { body: registration, signal })))
+      patiently(async (signal) => {
+        acceptFromForm(
+          unwrap(await authApi.POST('/api/v1/auth/register', { body: registration, signal })),
+        )
       }),
 
     acceptInvite: (token, answer) =>

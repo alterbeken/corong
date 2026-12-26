@@ -46,6 +46,8 @@ type AuthConfig struct {
 	MaxHashes int
 	// HashWait is HashWait except in tests.
 	HashWait time.Duration
+
+	RegistrationClosed bool
 }
 
 type Auth struct {
@@ -118,6 +120,9 @@ type IssuedTokens struct {
 }
 
 func (s *Auth) Register(ctx context.Context, r Registration) (IssuedTokens, error) {
+	if s.RegistrationClosed {
+		return IssuedTokens{}, domain.ErrRegistrationClosed
+	}
 	if err := auth.CheckPassword(r.Password, r.Email); err != nil {
 		return IssuedTokens{}, err
 	}

@@ -9,6 +9,8 @@ interface Shot {
   name: string
   path: string
   signedIn?: boolean
+  // As on a server that shows the demo and takes no registrations.
+  demo?: boolean
   // API paths that start like this answer 500, or do not answer at all.
   broken?: string
   pending?: string
@@ -19,6 +21,12 @@ interface Shot {
 }
 
 const table = (page: Page) => page.getByRole('table').first().waitFor()
+
+// Folded away on phones only.
+const openFilters = async (page: Page) => {
+  const open = page.getByRole('button', { name: /^Filter/ })
+  if (await open.isVisible()) await open.click()
+}
 
 // The code of the chart only loads once it is almost on the screen.
 const chart = async (page: Page) => {
@@ -287,6 +295,12 @@ const me = {
 
 const viewer = { ...me, role: 'viewer' }
 
+const demoEmail = 'akuntan@renovasi.example'
+const demoViewer = {
+  ...viewer,
+  user: { id: '3', email: demoEmail, display_name: 'Maria Simbolon' },
+}
+
 const claims = Buffer.from(JSON.stringify({ sid: '1' })).toString('base64url')
 
 const refreshed = (who: typeof me) => ({
@@ -357,6 +371,32 @@ const shots: Shot[] = [
       await page.getByText('Coba lagi dalam 18 detik.').waitFor()
     },
   },
+  { name: 'masuk-demo', path: '/masuk', demo: true },
+  {
+    name: 'masuk-demo-ditolak',
+    path: '/masuk',
+    demo: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Coba demo' }).click()
+      await page.getByRole('alert').waitFor()
+    },
+  },
+  {
+    name: 'masuk-menunggu',
+    path: '/masuk',
+    demo: true,
+    pending: '/api/v1/auth/refresh',
+    prepare: (page) => page.getByText('Server belum menjawab.').waitFor(),
+  },
+  {
+    // Whoever opens the address of the demo itself while the server sleeps.
+    name: 'alamat-awal-menunggu',
+    path: '/',
+    demo: true,
+    pending: '/api/v1/auth/refresh',
+    prepare: (page) => page.getByRole('button', { name: 'Coba demo' }).waitFor(),
+  },
+  { name: 'daftar-ditutup', path: '/daftar', demo: true },
   { name: 'daftar', path: '/daftar' },
   {
     name: 'daftar-galat',
@@ -716,6 +756,42 @@ const shots: Shot[] = [
     },
   },
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
+  {
+    name: 'prospek-difilter',
+    path: '/prospek?stage=won&from=2026-10-01',
+    signedIn: true,
+    prepare: table,
+  },
+  {
+    name: 'prospek-filter-terbuka',
+    path: '/prospek?stage=won&from=2026-10-01',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await openFilters(page)
+    },
+  },
+  {
+    name: 'prospek-cari-terlalu-panjang',
+    path: '/prospek',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await openFilters(page)
+      await page.getByRole('searchbox').fill('renovasi '.repeat(20))
+      await page.getByRole('button', { name: 'Cari' }).click()
+      await page.getByText('Paling banyak 120 karakter.').waitFor()
+    },
+  },
+  {
+    // As someone who tries the demo.
+    name: 'prospek-demo',
+    path: '/prospek',
+    signedIn: true,
+    demo: true,
+    answers: { '/api/v1/auth/refresh': refreshed(demoViewer), '/api/v1/me': demoViewer },
+    prepare: table,
+  },
   {
     name: 'prospek-terunduh',
     path: '/prospek?stage=won',
@@ -1087,15 +1163,25 @@ async function playApi(page: Page, { signedIn = false, broken, pending, answers:
   })
 }
 
-const server = await createServer({ server: { port: 0 }, logLevel: 'warn' })
-await server.listen()
-const origin = server.resolvedUrls?.local[0]
-if (origin === undefined) throw new Error('Vite did not report a local URL')
+async function serve() {
+  const server = await createServer({ server: { port: 0 }, logLevel: 'warn' })
+  await server.listen()
+  const origin = server.resolvedUrls?.local[0]
+  if (origin === undefined) throw new Error('Vite did not report a local URL')
+  return { server, origin }
+}
+
+const demoSettings = {
+  VITE_REGISTRATION: 'closed',
+  VITE_DEMO_EMAIL: demoEmail,
+  VITE_DEMO_PASSWORD: 'lihat lihat saja dulu',
+  VITE_EXPORT_MAX_ROWS: '5000',
+}
 
 const browser = await chromium.launch()
 const problems: string[] = []
 
-async function take(shot: Shot, width: number) {
+async function take(shot: Shot, width: number, origin: string) {
   const name = `${shot.name}-${String(width)}`
   const page = await browser.newPage({ viewport: { width, height: 900 } })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
@@ -1120,21 +1206,33 @@ async function take(shot: Shot, width: number) {
   await page.close()
 }
 
-try {
-  const names = process.argv.slice(2)
-  const queue = shots.filter(
-    ({ name }) => names.length === 0 || names.some((start) => name.startsWith(start)),
-  )
+async function takeAll(queue: Shot[]) {
+  if (queue.length === 0) return
+  const { server, origin } = await serve()
   const work = async () => {
     for (let shot = queue.shift(); shot !== undefined; shot = queue.shift()) {
       const current = shot
-      await Promise.all(widths.map((width) => take(current, width)))
+      await Promise.all(widths.map((width) => take(current, width, origin)))
     }
   }
-  await Promise.all([work(), work(), work()])
+  try {
+    await Promise.all([work(), work(), work()])
+  } finally {
+    await server.close()
+  }
+}
+
+try {
+  const names = process.argv.slice(2)
+  const wanted = shots.filter(
+    ({ name }) => names.length === 0 || names.some((start) => name.startsWith(start)),
+  )
+  await takeAll(wanted.filter(({ demo = false }) => !demo))
+  // Vite reads these when it starts, so the demo needs a server of its own.
+  Object.assign(process.env, demoSettings)
+  await takeAll(wanted.filter(({ demo = false }) => demo))
 } finally {
   await browser.close()
-  await server.close()
 }
 
 if (problems.length > 0) {

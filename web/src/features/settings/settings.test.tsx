@@ -287,6 +287,9 @@ describe('invites', () => {
     answer = () => problem(503)
     press(t('invites.submit'))
     expect(await screen.findByText(t('invites.notSent'))).toBeInTheDocument()
+    answer = () => problem(409)
+    press(t('invites.submit'))
+    expect(await screen.findByText(t('invites.noMail'))).toBeInTheDocument()
     answer = () => problem(429, undefined, { 'Retry-After': '6' })
     press(t('invites.submit'))
     expect(await screen.findByText(t('failure.tooMany', { seconds: 6 }))).toBeInTheDocument()
@@ -466,7 +469,7 @@ describe('activity', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Mengubah pengaturan: zona waktu jadi Asia/Makassar dan nomor telepon tidak disimpan',
+        'Mengubah pengaturan: zona waktu jadi WITA (Makassar) dan nomor telepon tidak disimpan',
       ),
     ).toBeInTheDocument()
 
