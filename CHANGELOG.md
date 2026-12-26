@@ -3,6 +3,30 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: fewer pages, and quarters
+
+- The menu has five items: Ringkasan, Prospek, Asal prospek, Respons and Pengaturan. The funnel is
+  on the overview, the speed and the hours are on Respons, an import starts from the list of leads,
+  and sources and partners are a section of the settings. Old addresses lead to the new ones.
+- Changed: a period is a quarter, or some days of one, instead of the last 7, 30 or 90 days or 12
+  months. In the first 14 days of a quarter the pages open with the one before.
+- Changed: the list of leads opens with a quarter too. "Semua waktu" shows all of them.
+- A page has at most one sentence that explains something. The rest is behind "Cara menghitung" at
+  its end. The p90, the shares per waiting time and the numbers of the period before next to the
+  hours are gone.
+- Every row of the sources and partners has a button that filters all reports by it. What is picked
+  is shown on every page and can be taken off there.
+- What stands out on the overview links to the sentence with the numbers.
+- A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It
+  sends nothing by itself.
+- The list says how long a new lead has been waiting, when others came in and when they ended. On
+  phones a lead takes two lines.
+- Changed: the revenue of a source or partner with fewer than 50 leads is not compared, like its win
+  rate.
+- Changed: an import takes files up to 4 MB, no longer 10, on every server. Vercel does not let more
+  through.
+- The limit of a CSV download is named when a file is too large, no longer before the click.
+
 ## Unreleased: a new look, and labels that say what is counted
 
 - The pages have a new look: white cards on a pale green, Plus Jakarta Sans, and one color for

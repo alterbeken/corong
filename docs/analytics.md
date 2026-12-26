@@ -172,7 +172,7 @@ back every year, such as around Lebaran.
 | Number of leads | | Today is in the period, because the day is not over |
 | Time to contact | | It got shorter, but a smaller share of the leads was contacted |
 | Win rate, revenue | Until 30 days after the last day of the period, and while more than half of its leads are open | |
-| Win rate of a source or partner | The same, decided for each row, and if it had fewer than 50 leads now or before | |
+| Win rate, revenue of a source or partner | The same, decided for each row, and if it had fewer than 50 leads now or before | |
 
 [Small changes](#small-changes) have no color either. The leads of the period before have had more
 time to be won, so without the third row a recent period would nearly always look worse. The last day
@@ -241,7 +241,8 @@ menghitung" at the end of each report.
 - A source or partner with fewer than 50 leads has only its counts, "2 dari 7", without a percentage
   or a bar. One lead that was won would be 100% and first. Sorted by Menang these rows are last in
   both directions, the one with the most leads first. Sorted by another column they are in their
-  place.
+  place. Their revenue is there, but not compared: one lead that was won before and none now would
+  be 100% less.
 - A row of which more than half of the leads are still open says so next to its win rate.
 - Only partners have the time to contact, because people answer and not a source.
 - The order of each table is in the address: `sort_source=-win_rate` is the highest win rate first.

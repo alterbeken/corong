@@ -1,7 +1,7 @@
 # What the app is used for
 
-Every page and every block has to help answer one of the questions below, or it is removed. This is
-the basis for phase 7a, which rearranges the web app without a database migration. How numbers are
+Every page and every block has to help answer one of the questions below, or it is removed. This was
+the basis for phase 7a, which rearranged the web app without a database migration. How numbers are
 counted is in [analytics.md](analytics.md), who may do what in [authz.md](authz.md).
 
 ## 1. Who uses it
@@ -28,11 +28,11 @@ any business. The first real users should correct this page.
 | 8 | Prospek yang baru lebih cepat jadi daripada yang dulu? | Once a quarter | See whether a change helped | Menang per minggu masuk |
 | 9 | Siapa yang boleh masuk, dari mana prospek dikirim? | Rarely | Invite, connect a form, add a source | Pengaturan |
 
-## 3. What happens to what is there today
+## 3. What happened to the old pages
 
 "Cara menghitung" is one button at the end of each report. It opens the notes that leave the page.
 
-| Today | Block | Decision | Where and why |
+| Old page | Block | Decision | Where and why |
 | --- | --- | --- | --- |
 | Menu | Headings Laporan, Prospek, Atur | Remove | Five items need no groups |
 | | Impor; Sumber dan mitra | Move | A button on Prospek; a section of Pengaturan. Neither answers a question of its own |
@@ -84,7 +84,7 @@ Sign-in, registration, invites and unknown addresses stay as they are.
   below the typical time on Respons. Without it a fast time can hide leads nobody answered.
 - **One word for lost leads:** "Tidak jadi", as the stage is called. "Gugur" goes.
 
-## 4. The new pages
+## 4. The pages
 
 The menu is **Ringkasan, Prospek, Asal prospek, Respons, Pengaturan**, on phones behind "Buka menu".
 Ringkasan is marked as current on the page of weeks too, Prospek on add, import and detail.
@@ -134,7 +134,9 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 4. How many are shown, "Tampilkan berikutnya", Unduh CSV.
 
 - "Menunggu" is "menunggu 3 jam" for a new lead. Other open stages have "masuk 12 hari lalu", because
-  the list does not know when a lead reached its stage. Won and lost ones have "selesai 3 Nov".
+  the list does not know when a lead reached its stage. Won and lost ones have "selesai 3 Nov",
+  with the year if it is another one. The time is written as everywhere, such as
+  "1 jam 54 menit".
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
   lead in the list has one, there is no column. The demo stores none, so it never shows the button.
@@ -148,8 +150,9 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
    "Filter ini", which becomes "Lepas filter".
 3. Mitra: the same, with "Biasanya dihubungi dalam". "Tanpa mitra" has no button.
 
-Menang is "12,5%" with a bar and "12 dari 96". Below 50 leads it is only "2 dari 7", and last when
-sorted, as on the card it replaces. Phone: cards with "Urutkan" above and the button at the bottom.
+Menang is "12,5%" with a bar and "12 dari 96". Below 50 leads it is only "2 dari 7", last when
+sorted, and the revenue is not compared. Phone: cards with "Urutkan" above and the button at the
+bottom.
 
 **Respons**
 

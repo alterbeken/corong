@@ -101,8 +101,8 @@ The rest of the time goes into counting 600,000 leads and sorting their waiting 
 A table with the numbers per day would avoid the counting, but not for medians, which
 cannot be added up. It would also have to be right again whenever a lead moves on. I
 left that out: it is a decision about how the product keeps its numbers, and only an
-organization with several hundred thousand leads needs it. Until then the dashboard will
-show 30 days by default, and a long period will be something people choose themselves.
+organization with several hundred thousand leads needs it. Until then the pages open with
+one quarter, about 90 days, and a long period is something people choose themselves.
 
 I also tried more `work_mem` (16 and 32 MB instead of 4). The medians did not get
 faster, and the overview failed with "No space left on device", because parallel
@@ -214,8 +214,8 @@ The phone is simulated: a slow 4G connection and a CPU four times slower than th
 laptop, which has a Pentium Gold 7505 and 8 GB of memory. The browser, the web server, the
 API and Postgres all ran on it.
 
-The pages looked different then, and the one with the cohorts opened with 30 days instead of 90.
-I have not measured the new ones.
+The pages were others then. The overview and the funnel are one page now, and so are speed and
+timing. Reports open with a quarter instead of 30 days. I have not measured the new ones.
 
 Each cell is before → after two changes: the code of the chart loads once the chart is
 almost on the screen, and the answer to a refresh says who is signed in, so the page does

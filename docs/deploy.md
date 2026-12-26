@@ -103,11 +103,10 @@ request.
    | `VITE_DEMO_PASSWORD` | the value of `SEED_VIEWER_PASSWORD` |
    | `VITE_EXPORT_MAX_ROWS` | `5000`, the same as `EXPORT_MAX_ROWS` at Vercel |
 
-   The last one is the number of rows that the list of leads names next to **Unduh CSV**.
-   The API does not tell the page its limit, so the two have to be the same. If this one is
-   higher, people start downloads that are refused, and every refusal uses up one of the
-   two they have per minute. Whoever changes `EXPORT_MAX_ROWS` changes this one too and
-   builds the pages again. Without it, or if it is not a plain number, no limit is named.
+   The last one is the number of rows that the page names after **Unduh CSV** was refused
+   because the file would be too large. The API does not tell the page its limit, so the two
+   have to be the same. Whoever changes `EXPORT_MAX_ROWS` changes this one too and builds the
+   pages again. Without it, or if it is not a plain number, no limit is named.
 
 4. Deploy, and write down the address: `https://corong.<your subdomain>.workers.dev`. The
    sign-in page opens, but signing in fails for now, because the Worker does not know the
