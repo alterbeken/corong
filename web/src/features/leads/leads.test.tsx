@@ -73,6 +73,9 @@ const fillHalf = (label: string) => {
   }
 }
 
+const admin = { ...owner, role: 'admin' as const }
+const viewer = { ...owner, role: 'viewer' as const }
+
 // The one of the clock in these tests, so far.
 const quarter = 'from=2026-10-01&to=2026-12-26'
 
@@ -88,13 +91,69 @@ describe('list of leads', () => {
     expect(row).not.toBeNull()
     const cells = within(row as HTMLElement).getAllByRole('cell')
     expect(cells.map((cell) => cell.textContent)).toEqual([
-      '3 Nov 2026, 19.42',
+      'Dihubungi',
+      'masuk 52 hari lalu',
       'Iklan Instagram',
       'Tukang Pak Darma',
-      'Dihubungi',
-      'setelah 47 menit',
       '11.830.000',
     ])
+    // No lead has a number, so there is no column that stays empty.
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6)
+  })
+
+  describe('opens a chat', () => {
+    const phone = '6281234567890'
+    const name = `WhatsApp ${rizal.contact_name}, buka di tab baru`
+    const show = async (me: typeof owner, contact_phone: string | null) => {
+      fake.signedInBefore(me)
+      const lead = { ...rizal, contact_phone }
+      server.use(
+        answerLeads({
+          items: [lead, { ...rizal, id: 'c2', contact_name: 'Ayu Lubis' }],
+          next_cursor: null,
+        }),
+        http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead })),
+      )
+      renderApp('/prospek')
+      await screen.findByRole('table')
+    }
+    const openDetail = async () => {
+      fireEvent.click(screen.getByRole('link', { name: rizal.contact_name }))
+      await heading(rizal.contact_name)
+    }
+
+    it.each([
+      ['an owner', owner],
+      ['an admin', admin],
+    ])('for %s, in the list and in the detail', async (_, me) => {
+      await show(me, phone)
+      const check = () => {
+        const link = screen.getByRole('link', { name })
+        expect(link).toHaveTextContent(/^WhatsApp /)
+        // Nothing is added to the address, such as a message.
+        expect(link).toHaveAttribute('href', `https://wa.me/${phone}`)
+        expect(link).toHaveAttribute('target', '_blank')
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      }
+      expect(screen.getByRole('columnheader', { name: 'WhatsApp' })).toBeInTheDocument()
+      check()
+      // The other one has no number, so nothing at all.
+      expect(screen.getAllByRole('row').at(-1)?.lastElementChild).toBeEmptyDOMElement()
+      await openDetail()
+      check()
+    })
+
+    it.each([
+      ['a viewer, who gets a masked number', viewer, '+62 8•• ••• 7890'],
+      ['a viewer, also if a full one would arrive', viewer, phone],
+      ['an owner when the number is not stored', owner, null],
+    ])('not for %s', async (_, me, stored) => {
+      await show(me, stored)
+      expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('columnheader', { name: 'WhatsApp' })).not.toBeInTheDocument()
+      await openDetail()
+      expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+    })
   })
 
   it('asks for what the address says and keeps the address up to date', async () => {

@@ -50,6 +50,14 @@ const id = {
   'leads.loading': 'Memuat daftar prospek…',
   'leads.name': 'Nama',
   'leads.created': 'Masuk',
+  'leads.waiting': 'Menunggu',
+  'leads.waitingFor': 'menunggu {duration}',
+  'leads.cameIn': 'masuk {duration} lalu',
+  'leads.justNow': 'baru saja masuk',
+  'leads.closed': 'selesai',
+  'leads.closedOn': 'selesai {day}',
+  'leads.whatsapp': 'WhatsApp',
+  'leads.whatsappAbout': '{name}, buka di tab baru',
   'leads.source': 'Sumber',
   'leads.partner': 'Mitra',
   'leads.stage': 'Tahap',
@@ -75,12 +83,11 @@ const id = {
   'leads.openAll': 'Lihat di semua waktu',
   'export.action': 'Unduh CSV',
   'export.busy': 'Menyiapkan berkas…',
-  'export.what': 'Semua prospek yang cocok dengan filter di atas, bukan hanya yang tampil.',
-  'export.limit':
-    'Paling banyak {count} baris per berkas. Kalau prospeknya lebih dari itu, persempit dulu filternya, misalnya per beberapa bulan.',
   'export.done': 'Berkas {filename} sudah diunduh.',
   'export.tooMany':
     'Prospeknya terlalu banyak untuk satu berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh tiap bagiannya.',
+  'export.tooManyOf':
+    'Paling banyak {count} prospek per berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh tiap bagiannya.',
   'filter.label': 'Filter prospek',
   'filter.stage': 'Tahap sekarang',
   'filter.more': 'Filter lain',
@@ -287,8 +294,8 @@ const id = {
   'column.created_at': 'Kapan prospek masuk. Tanggal dulu baru bulan.',
   'column.contact_name': 'Nama kontak.',
   'column.contact_phone': 'Nomor telepon.',
-  'column.source': 'Nama sumber, sama seperti di halaman Sumber dan mitra.',
-  'column.partner': 'Nama mitra, sama seperti di halaman Sumber dan mitra.',
+  'column.source': 'Nama sumber, sama seperti di Pengaturan, Sumber dan mitra.',
+  'column.partner': 'Nama mitra, sama seperti di Pengaturan, Sumber dan mitra.',
   'column.value_idr': 'Nilai dalam rupiah bulat.',
   'column.contacted_at': 'Kapan pertama dihubungi. Kosongkan kalau belum.',
   'column.later':
@@ -363,7 +370,7 @@ const id = {
   'settings.wit': 'WIT (Jayapura)',
   'settings.phones': 'Simpan nomor telepon prospek',
   'settings.phonesHint':
-    'Berlaku untuk prospek yang masuk setelah ini. Kalau tidak disimpan, nomor hanya dipakai untuk mengenali kontak yang sama.',
+    'Perlu dinyalakan supaya ada tombol WhatsApp di prospek. Berlaku untuk prospek yang masuk setelah ini. Kalau tidak disimpan, nomor hanya dipakai untuk mengenali kontak yang sama.',
   'settings.saved': 'Pengaturan tersimpan.',
   'members.title': 'Anggota',
   'members.pageTitle': 'Anggota dan undangan',
@@ -580,7 +587,7 @@ const id = {
     'Semua laporan dan daftar prospek jadi hanya tentang baris itu. Tabelnya sendiri tetap lengkap, supaya bisa dibandingkan.',
   'notes.few': 'Kurang dari {count} prospek',
   'notes.fewAbout':
-    'Hanya ditulis jumlahnya, misalnya 2 dari 7. Satu yang menang sudah mengubah persentasenya jauh.',
+    'Hanya ditulis jumlahnya, misalnya 2 dari 7, dan nilai menangnya tidak dibandingkan. Satu yang menang sudah mengubah keduanya jauh.',
   'notes.cause':
     'Dibandingkan dengan semua yang lainnya, dan hanya ditulis kalau bedanya cukup besar. Kenapa bedanya, tidak kelihatan dari angka ini.',
   'notes.median':

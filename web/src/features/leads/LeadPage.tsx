@@ -27,6 +27,7 @@ import { isJustAdded } from './justAdded'
 import { MoveLead } from './MoveLead'
 import { leadQuery, type Lead, type LeadDetail } from './queries'
 import { UndoMove } from './UndoMove'
+import { WhatsappLink } from './WhatsappLink'
 
 type Event = LeadDetail['events'][number]
 
@@ -106,7 +107,7 @@ export function LeadPage({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={title}>
+      <PageHeader title={title} action={detail && <WhatsappLink lead={detail.lead} />}>
         <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
       </PageHeader>
       {/* Over once it moved. */}

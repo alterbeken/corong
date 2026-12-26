@@ -16,31 +16,30 @@ import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { todayIn } from '../../lib/calendar'
-import { formatDateTime, formatNumber } from '../../lib/format'
+import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
 import { ExportLeads } from './ExportLeads'
 import { isFiltered, readFilters, withAllTime } from './filters'
-import { firstContact } from './firstContact'
 import { LeadFilterBar } from './LeadFilterBar'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
+import { waiting } from './waiting'
+import { whatsappUrl } from './whatsapp'
+import { WhatsappLink } from './WhatsappLink'
 
 const missing = (text: string) => <span className="text-redup">{text}</span>
 
-// Breaks between date and time only, so it takes two lines at most.
-function CreatedAt({ time }: { time: string }) {
-  const [date, clock] = time.split(', ')
-  return (
-    <span className="tabular-nums">
-      <span className="whitespace-nowrap">{date},</span>{' '}
-      <span className="whitespace-nowrap">{clock}</span>
-    </span>
-  )
+interface Shown {
+  now: Date
+  timeZone: string
+  colorOf: (id: string) => string | undefined
+  // Whether any lead has a chat to open. Without one the column would be empty.
+  chats: boolean
 }
 
-const columns = (timeZone: string, colorOf: (id: string) => string | undefined): Column<Lead>[] => [
+const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
   {
     header: t('leads.name'),
     cell: (lead) => (
@@ -53,14 +52,18 @@ const columns = (timeZone: string, colorOf: (id: string) => string | undefined):
       </Link>
     ),
   },
+  { header: t('leads.stage'), short: true, cell: ({ stage }) => t(`stage.${stage}`) },
   {
-    header: t('leads.created'),
-    cell: (lead) => <CreatedAt time={formatDateTime(lead.created_at, timeZone)} />,
+    header: t('leads.waiting'),
+    short: true,
+    cell: (lead) => (
+      <span className="text-sekunder xl:whitespace-nowrap">{waiting(lead, now, timeZone)}</span>
+    ),
   },
   {
     header: t('leads.source'),
     cell: ({ source }) => (
-      <span className="sm:block sm:min-w-26">
+      <span className="sm:block sm:min-w-28">
         <SourceName name={source.name} color={colorOf(source.id)} />
       </span>
     ),
@@ -69,18 +72,21 @@ const columns = (timeZone: string, colorOf: (id: string) => string | undefined):
     header: t('leads.partner'),
     cell: ({ partner }) => partner?.name ?? missing(t('leads.noPartner')),
   },
-  { header: t('leads.stage'), cell: ({ stage }) => t(`stage.${stage}`) },
-  {
-    header: t('leads.firstContact'),
-    cell: (lead) =>
-      lead.first_contacted_at === null ? missing(firstContact(lead)) : firstContact(lead),
-  },
   {
     header: t('leads.value'),
     numeric: true,
     cell: (lead) =>
       lead.value_idr === null ? missing(t('leads.unknown')) : formatNumber(lead.value_idr),
   },
+  ...(chats
+    ? [
+        {
+          header: t('leads.whatsapp'),
+          action: true,
+          cell: (lead: Lead) => <WhatsappLink lead={lead} />,
+        },
+      ]
+    : []),
 ]
 
 // The search may be for somebody who came in long ago.
@@ -101,7 +107,7 @@ function AllTimeLink() {
 
 export function Leads({ api }: { api: Api }) {
   usePageTitle(t('leads.title'))
-  const { organization } = useMe()
+  const { organization, role } = useMe()
   const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
   const [params] = useSearchParams()
@@ -154,9 +160,15 @@ export function Leads({ api }: { api: Api }) {
       <>
         <Table
           caption={t('leads.caption')}
-          columns={columns(organization.timezone, colorOf)}
+          columns={columns({
+            now: new Date(),
+            timeZone: organization.timezone,
+            colorOf,
+            chats: leads.some((lead) => whatsappUrl(lead, role) !== undefined),
+          })}
           rows={leads}
           rowKey={(lead) => lead.id}
+          narrow="short"
         />
         <div className="flex flex-col items-start gap-3">
           <p ref={count} tabIndex={-1}>
@@ -164,15 +176,6 @@ export function Leads({ api }: { api: Api }) {
           </p>
           {query.isFetchNextPageError && (
             <Notice tone="error">{failureMessage(query.error)}</Notice>
-          )}
-          {query.hasNextPage && (
-            <Button
-              variant="secondary"
-              busy={query.isFetchingNextPage}
-              onClick={() => void showMore()}
-            >
-              {t(query.isFetchingNextPage ? 'leads.loadingMore' : 'leads.more')}
-            </Button>
           )}
         </div>
       </>
@@ -196,19 +199,30 @@ export function Leads({ api }: { api: Api }) {
       />
       <LeadFilterBar api={api} />
       <Card as="div">
-        {leads?.length !== 0 && (
-          <ExportLeads
-            key={JSON.stringify(filters)}
-            api={api}
-            filters={filters}
-            ready={leads !== undefined || query.isError}
-          />
-        )}
         {/* Stays on the page, so screen readers notice when the text changes. */}
         <p role="status" className="sr-only">
           {summary}
         </p>
         {content}
+        {leads?.length !== 0 && (
+          <div className="flex flex-wrap items-start gap-3">
+            {query.hasNextPage && (
+              <Button
+                variant="secondary"
+                busy={query.isFetchingNextPage}
+                onClick={() => void showMore()}
+              >
+                {t(query.isFetchingNextPage ? 'leads.loadingMore' : 'leads.more')}
+              </Button>
+            )}
+            <ExportLeads
+              key={JSON.stringify(filters)}
+              api={api}
+              filters={filters}
+              ready={leads !== undefined || query.isError}
+            />
+          </div>
+        )}
       </Card>
     </>
   )

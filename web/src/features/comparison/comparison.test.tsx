@@ -293,14 +293,15 @@ describe('comparison page', () => {
       'Filter ini WhatsApp',
     ])
     expect((await cells(/Formulir situs/)).slice(3)).toEqual([
-      '0sebelumnya 0',
+      // Six leads now and four before are not compared.
+      '0',
       'Filter ini Formulir situs',
     ])
     Object.assign(previous, { source, partner })
     current.source = usual
   })
 
-  it('compares the win rate only with at least 50 leads before too', async () => {
+  it('compares the win rate and the revenue only with at least 50 leads now and before', async () => {
     const { source } = previous
     previous.source = [breakdownItem(instagram, 49, 9, 40)]
     onTestFinished(() => {
@@ -309,6 +310,24 @@ describe('comparison page', () => {
     renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
     const row = within(await section('source')).getByRole('row', { name: /Iklan Instagram/ })
     expect(row.children[2]).toHaveTextContent(/^7,6%9 dari 118$/)
+    expect(row.children[3]).toHaveTextContent(/^11\.475\.000$/)
+  })
+
+  it('does not call it worse when one of a few leads was won before', async () => {
+    const { source } = current
+    const { source: before } = previous
+    current.source = [breakdownItem(instagram, 6, 0, 6), breakdownItem(whatsapp, 50, 5, 45)]
+    previous.source = [breakdownItem(instagram, 60, 1, 59), breakdownItem(whatsapp, 50, 10, 40)]
+    onTestFinished(() => {
+      current.source = source
+      previous.source = before
+    })
+    renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
+    const table = within(await section('source'))
+    const few = table.getByRole('row', { name: /Iklan Instagram/ })
+    expect([...few.children].slice(2, 4).map((cell) => cell.textContent)).toEqual(['0 dari 6', '0'])
+    const enough = table.getByRole('row', { name: /WhatsApp/ })
+    expect(enough.children[3]).toHaveTextContent('50,0% memburuk')
   })
 
   it('says first what stands out, with both percentages', async () => {

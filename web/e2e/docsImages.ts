@@ -7,9 +7,9 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const [origin = 'http://localhost:5173', password = 'kopi tubruk pagi'] = process.argv.slice(2)
-// They end more than 30 days before the data does, so most leads have an outcome and every
+// Both end more than 30 days before the data does, so most leads have an outcome and every
 // change is judged. The half year before is in the data too.
-const quarter = 'from=2026-08-28&to=2026-11-25'
+const quarter = 'from=2026-07-01&to=2026-09-30'
 const halfYear = 'from=2026-05-30&to=2026-11-25'
 
 // Without a heading it is the whole window, otherwise only the part below it.
