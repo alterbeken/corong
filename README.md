@@ -5,7 +5,7 @@ off, which source and which partner convert, and how fast the team responds. It 
 service businesses in Indonesia that live on leads and bookings, such as renovation
 contractors, billiard halls, clinics and workshops. The web app is in Indonesian.
 
-![The overview: main figures of 90 days next to the 90 before, and three differences that stand out](docs/images/overview.png)
+![The overview of 90 days: where leads are held up, how many of them are still open or lost, and the main figures next to the 90 days before](docs/images/overview.png)
 
 ## What it does
 
@@ -131,7 +131,7 @@ most of these leads have an outcome.
 brought 2,783 leads, more than any other source, and 164 of them were won, or 5.9%. Referrals
 brought less than half as many leads and half as many customers again: 247 of 1,013, or 24.4%.
 
-![Sources: leads, win rate, revenue and median time to first contact](docs/images/sources.png)
+![Sources: leads, win rate, revenue, and the median time to first contact with how many leads it is made of](docs/images/sources.png)
 
 **One partner loses leads, and answers late.** Bangun Selaras wins 9.4% of its leads, the
 other three 12.9 to 13.7%. Half of its leads wait 8.5 hours or longer for the first contact,

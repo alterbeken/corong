@@ -58,8 +58,10 @@ not pull it down. It has a weakness of its own: if leads are lost faster than
 they are won, or the other way round, the first outcomes of a new period are not
 typical for the rest. It is `null` until the first lead is won or lost.
 
-The overview and the breakdown have both. When they are far apart, many leads are
-still open.
+The pages show the plain one as the main number, "Menang dari semua prospek". The closed one
+is a small line below it, "Dari yang sudah selesai", without a change: next to each other
+the two could go in opposite directions, one green and one red. When they are far apart, many
+leads are still open.
 
 ### Time to contact
 
@@ -81,7 +83,8 @@ their value.
 A lead nobody contacted has no time to contact. It is left out of the median and
 the p90 instead of counting as zero or as a very long wait. A partner who answers
 three leads quickly and ignores thirty therefore has a good median, so the
-response time report has `not_contacted` next to it. Median and p90 are
+response time report has `not_contacted` and the breakdown has `contacted`. The pages write
+both next to every median and p90: how many leads it is made of, and how many are missing. Median and p90 are
 interpolated: between 30 and 120 minutes the median is 75.
 
 ## The reports
@@ -99,7 +102,7 @@ leads in the period are left out. Leads without a partner are one item with a
 `null` id. `share` is the part of the leads in the report, after the filters.
 
 **Response time.** Leads grouped by their time to contact: up to 5 minutes, 15
-minutes, 1 hour, 4 hours, 24 hours, and longer. A lead that waited exactly 4
+minutes, 1 hour, 4 hours, 24 hours, and longer, each with how many were won and lost. A lead that waited exactly 4
 hours is in the group that starts at 4 hours. A higher win rate among quick
 answers does not prove that being quick is the reason.
 
@@ -115,47 +118,74 @@ days ago, because a young week would look worse than it is.
 
 - The period, source and partner are in the address, with the names the API uses.
   Without `from` and `to` a report is about the last 30 days including today, in
-  the organization's timezone. Such an address shows other days tomorrow. For a link
-  that always shows the same days, pick them.
+  the organization's timezone, and the page "Menang per minggu masuk" about the last 90. Such
+  an address shows other days tomorrow. Whatever period somebody picks is written into the
+  address, also if it is the usual one, and always shows the same days. With only `from`
+  a report runs until today.
+- The period, source and partner come along through the menu, to other reports and to the list
+  of leads, also by way of a page that has none, such as the import.
 - Every number is compared with as many days right before the period. Counts and
   revenue change by percent, rates by percentage points, and the time to contact by
   minutes, hours or days. A small change is not called better or worse, see
   [small changes](#small-changes).
 - The leads of the previous period have had more time to be won. In a recent period
   the win rate, the qualified rate and the revenue are therefore nearly always lower,
-  also when nothing got worse. Until 30 days after the last day of the period, changes
-  of a percentage or of the revenue are therefore shown without a color and not called
-  better or worse, in both directions. Counts and times keep theirs.
+  also when nothing got worse. Until 30 days after the last day of the period, percentages
+  and the revenue are therefore not compared at all. The pages say "belum bisa dibandingkan"
+  and leave out the number before, also in the chart and in tables.
+- While today is in the period, the change in the number of leads has no color and is not
+  called better or worse, because the day is not over.
+- A shorter time to contact is not called better if the share of contacted leads, as it is
+  written on the page, went down. Ignoring leads would otherwise look like progress.
 - The chart has a point per day up to 92 days, and per month above that. The first
   and last month are cut to the period.
 - A period ends today at the latest. Days to come would count as days without leads.
 - The speed page groups leads by how long they waited, with the win rate of each group
   beside it. A group can be small: one won lead out of two is 50%, so the number of leads
   is always there. Leads nobody contacted are a group of their own below the others.
-  They have no win rate, because a won lead counts as contacted.
+  They have no win rate, because a won lead counts as contacted. Leads that were lost without a
+  contact are among them. In a young period the win rates of the period before are left out.
+- A source, partner or waiting time of which more than half of the leads are still open says so
+  next to its win rate.
 - The comparison page has a table of sources and one of partners. A click on a row
   filters every report by it. The table of sources ignores the source filter and the
   table of partners the partner filter, because a single row compares with nothing. They
   do follow each other's filter.
-- The page about arrival times has a cell per weekday and hour with the number in it. The
-  shade is a quarter of the busiest cell each. A period of 30 days has five of two weekdays
+- The page about arrival times has a cell per weekday and part of the day with the number in it:
+  morning is 0:00 to 10:59, midday 11:00 to 14:59, afternoon 15:00 to 17:59 and evening 18:00 to
+  23:59. No part runs past midnight, so the four add up to the day. They are not equally long,
+  so the one named at the top has the most leads, not the most per hour. The single hours are in
+  the table. The shade is a quarter of the busiest cell each. A period of 30 days has five of two weekdays
   and four of the others, so the busiest day is the one with the highest average, not the
   highest count. Weekdays that are not in the period have a dash. A period that ends today
   counts today only for the hours that have begun: the average of a weekday is the sum of
   the averages of its hours. The hour that is going on counts as a whole one. While an hour
   of a weekday has not been in the period at all, that weekday has no average. The busiest
-  hour goes by the count. Below 30 leads no day or hour is called the busiest.
+  hour goes by the count. Below 30 leads no day, part or hour is called the busiest.
 - The cohort page leaves a share empty while the week is too young, and writes the day it
-  will be there. A dash means that no leads came in that week. The figures at the top add
-  up the leads of all weeks that are old enough. Each of those leads had the same number of
-  days, so unlike the win rate of the overview they can be compared with the previous
-  period right away, and their changes do have a color. In the last 30 days no week
-  is 30 days old yet, so that column needs a longer period.
+  will be there. A dash means that no leads came in that week. The three figures at the
+  top are about the same leads: those of all weeks that are old enough for 30 days. If there are
+  none, the weeks old enough for 14 days are used, or else for 7, and the longer spans have a
+  dash. Each from weeks of its own could say that more leads were won within 7 days than within
+  30. All of these leads had the same number of days, so unlike the win rate of the overview the
+  figures can be compared with the previous period right away, and their changes do have a color.
+  They are only compared if the previous period has weeks that are old enough for all three.
 - The order of each table is in the address too: `sort_source=-win_rate` is the highest
-  win rate first. Rows without a value are last in both directions.
-- "Persentase terbesar" in the funnel is the step that loses the largest share of the
-  leads that got there, not the largest number. By number the first steps would win
-  nearly every time.
+  win rate first. Rows without a value are last in both directions. The closed win rate is no
+  column of its own, so nothing is sorted by it.
+- The funnel page and the overview have four bars, for the leads that got to a stage and no
+  further. Each has two parts: still open (`open_here`) and lost (`lost_here`). There is no bar
+  for won leads, because nobody is held up there. The bar "Belum dihubungi" includes leads that
+  were lost without a contact.
+- The number of open leads in a bar opens the list of exactly those leads: the filter of the
+  list is the stage a lead is in now ("Tahap sekarang"), while a report counts who ever got to
+  a stage.
+- "Kebocoran terbesar" counts only the lost: the step that loses the largest share of the
+  leads that got there. By number the first steps would win nearly every time. When another
+  step loses more by number, the sentence names both. Without a lost lead there is no such
+  sentence.
+- "Nilai menang" is not the revenue of the period, and says so: "dari prospek yang masuk di
+  periode ini".
 
 ## Small changes
 
@@ -210,6 +240,7 @@ most of the average itself. A difference is only named if all of this is true:
 | Rule | Why |
 | --- | --- |
 | At least 50 leads in both groups | Two of five is 40%, and says nothing |
+| At most half of the leads in both groups are still open | They count as not won. An ad that started last week has a win rate of 0% whatever it is worth |
 | At least 5 wins and 5 leads that were not won would be expected in both groups if they were alike | Below that the next rule does not hold |
 | The gap is at least three standard errors | Two groups that are alike get this far apart in about 3 of 1,000 cases |
 | The gap is at least a fifth of the other group's rate | With 100,000 leads 40% and 41% are surely different, but nobody would act on it |
@@ -230,11 +261,11 @@ What the rules cannot do:
 - They do not say why. The sentences give two percentages and never a cause. Leads from ads
   may be won less often because of the ads, or because people click on them who only wanted
   a price. The note below them says so.
-- Open leads count as not won. If one group came in later than the other, for example because
-  a campaign has just started, it looks worse than it will in the end.
+- Open leads count as not won. A group that is mostly open is not named, but one that came in
+  somewhat later than the other still looks a little worse than it will in the end.
 - With 20 sources there are more chances for a coincidence than with three.
-- There is no rule for the time to contact of a partner. The breakdown gives a median, but
-  not how many leads it is made of, so a small number could not be ruled out.
+- There is no rule for the time to contact of a partner. The table of partners has the median
+  and how many of the leads it is made of.
 
 ## A known gap
 
