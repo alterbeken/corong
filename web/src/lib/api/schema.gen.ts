@@ -680,7 +680,7 @@ export interface paths {
          * @description Needs the admin or owner role. Rows that are fine are added, the others are
          *     reported. A file from /leads/export.csv can be imported too, with the same stages
          *     and times. The columns are those of /imports/template.csv, separated by commas
-         *     or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
+         *     or semicolons, up to 4 MB and 20,000 rows. A server can be set to another
          *     number of rows. Times without an offset are in the organization's timezone.
          *
          *     A file that added leads before gives a 409.

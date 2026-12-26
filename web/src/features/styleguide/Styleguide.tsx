@@ -752,7 +752,7 @@ export default function Styleguide() {
             options={[{ value: 'darma', label: 'Tukang Pak Darma' }]}
             error="Pilih salah satu."
           />
-          <FileField label="Berkas CSV" hint="Paling besar 10 MB." accept=".csv" />
+          <FileField label="Berkas CSV" hint="Paling besar 4 MB." accept=".csv" />
           <CheckboxField
             label="Simpan nomor telepon prospek"
             hint="Berlaku untuk prospek yang masuk setelah ini."

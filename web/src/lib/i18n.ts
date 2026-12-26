@@ -253,7 +253,7 @@ const id = {
   'import.columnExample': 'Contoh',
   'import.required': 'wajib',
   'import.file': 'Berkas CSV',
-  'import.fileHint': 'Paling besar 10 MB dan 20.000 baris.',
+  'import.fileHint': 'Paling besar 4 MB dan 20.000 baris.',
   'import.check': 'Periksa berkas',
   'import.checking': 'Memeriksa…',
   'import.preview': 'Hasil pemeriksaan',
@@ -322,7 +322,7 @@ const id = {
   'file.empty_file': 'Berkas ini kosong.',
   'file.not_utf8': 'Simpan ulang berkasnya sebagai CSV UTF-8.',
   'file.invalid_csv': 'Ini bukan berkas CSV yang utuh. Simpan ulang sebagai CSV, lalu coba lagi.',
-  'file.too_large': 'Berkas lebih besar dari 10 MB. Bagi menjadi beberapa berkas.',
+  'file.too_large': 'Berkas lebih besar dari 4 MB. Bagi menjadi beberapa berkas.',
   'file.too_many_rows': 'Lebih dari 20.000 baris. Bagi menjadi beberapa berkas.',
   'file.took_too_long':
     'Mengimpor berkas ini terlalu lama, jadi dihentikan. Tidak ada yang disimpan. Bagi menjadi beberapa berkas, lalu coba lagi.',

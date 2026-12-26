@@ -71,8 +71,8 @@ describe('DateTimeField', () => {
 
 describe('FileField', () => {
   it('has a label and a hint', () => {
-    render(<FileField label="Berkas CSV" hint="Paling besar 10 MB." />)
-    expect(screen.getByLabelText('Berkas CSV')).toHaveAccessibleDescription('Paling besar 10 MB.')
+    render(<FileField label="Berkas CSV" hint="Paling besar 4 MB." />)
+    expect(screen.getByLabelText('Berkas CSV')).toHaveAccessibleDescription('Paling besar 4 MB.')
   })
 })
 

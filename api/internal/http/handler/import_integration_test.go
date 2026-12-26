@@ -93,7 +93,7 @@ func TestPostgresImportLimits(t *testing.T) {
 	a.newSource(s.access, "Website")
 	const header = "created_at,contact_name,source\n"
 
-	assert.Equal(t, []string{"file too_large"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"besar.csv", header + strings.Repeat("x", 10<<20)})))
+	assert.Equal(t, []string{"file too_large"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"besar.csv", header + strings.Repeat("x", 4<<20)})))
 	assert.Equal(t, []string{"source missing_column"}, a.fieldCodes(a.post(importsPath, s.access, csvFile{"salah.csv", "created_at,contact_name\n"})))
 	assert.Equal(t, http.StatusUnsupportedMediaType, a.post(importsPath, s.access, map[string]any{"file": "x"}).Code)
 

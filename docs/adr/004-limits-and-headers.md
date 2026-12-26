@@ -77,7 +77,7 @@ many addresses, this does. A sign-in waits up to 5 seconds for its turn and then
 gets a 503 with `Retry-After`.
 
 **Uploads and imports have places.** Eight files may be on their way
-(`IMPORT_MAX_UPLOADS`), because each can take up 10 MB of memory, and two imports
+(`IMPORT_MAX_UPLOADS`), because each can take up 4 MB of memory, and two imports
 may run (`IMPORT_MAX_RUNNING`). One organization gets at most half of the places
 for uploads, since a slow upload can hold one for 30 seconds. Whenever a browser
 is refused, with a 401, a 429 or this 503, the rest of its body is read and thrown

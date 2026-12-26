@@ -160,6 +160,24 @@ describe('import', () => {
     expect(sent).toEqual([])
   })
 
+  it('does not send a file the server would refuse', async () => {
+    fake.signedInBefore()
+    renderApp('/impor')
+    const input = await screen.findByLabelText(t('import.file'))
+    const file = (bytes: number) => new File([new Uint8Array(bytes)], 'besar.csv')
+    fireEvent.change(input, { target: { files: [file(4 * 1024 * 1024 + 1)] } })
+    click(t('import.check'))
+    await waitFor(() => {
+      expect(input).toHaveAccessibleDescription(t('file.too_large'))
+    })
+    expect(input).toHaveFocus()
+    expect(sent).toEqual([])
+
+    fireEvent.change(input, { target: { files: [file(4 * 1024 * 1024)] } })
+    click(t('import.check'))
+    expect(await screen.findByText(t('import.previewNote'))).toBeInTheDocument()
+  })
+
   it('names the columns that are missing', async () => {
     fake.signedInBefore()
     server.use(
