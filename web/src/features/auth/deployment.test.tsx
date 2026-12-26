@@ -77,6 +77,14 @@ describe('the demo', () => {
     expect(address()).toBe('/corong')
   })
 
+  it('is the main button, and signing in the second one', async () => {
+    offer(owner.user.email, password)
+    renderApp('/masuk')
+    await heading(t('signIn.title'))
+    expect(button(t('signIn.demo'))).toHaveClass('bg-tinta')
+    expect(button(t('signIn.submit'))).not.toHaveClass('bg-tinta')
+  })
+
   it.each([
     ['', ''],
     [owner.user.email, ''],
@@ -86,6 +94,7 @@ describe('the demo', () => {
     renderApp('/masuk')
     await heading(t('signIn.title'))
     expect(button(t('signIn.demo'))).not.toBeInTheDocument()
+    expect(button(t('signIn.submit'))).toHaveClass('bg-tinta')
   })
 
   it.each([
