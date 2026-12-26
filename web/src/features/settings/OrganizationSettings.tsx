@@ -16,6 +16,7 @@ import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
 import { zodResolver } from '../../lib/zodResolver'
 import { SettingsPage } from './SettingsPage'
+import { indonesianZones, timezoneName } from './timezones'
 
 const schema = z.object({
   name: z
@@ -52,12 +53,7 @@ const renamed: Partial<Record<string, string>> = {
 }
 
 function timezoneOptions(current: string) {
-  const indonesian = [
-    { value: 'Asia/Jakarta', label: t('settings.wib') },
-    { value: 'Asia/Pontianak', label: t('settings.wibWest') },
-    { value: 'Asia/Makassar', label: t('settings.wita') },
-    { value: 'Asia/Jayapura', label: t('settings.wit') },
-  ]
+  const indonesian = indonesianZones()
   const known = new Set(indonesian.map(({ value }) => value))
   const listed = Intl.supportedValuesOf('timeZone').map((zone) => renamed[zone] ?? zone)
   // Not every browser has to know the one that is stored.
@@ -67,7 +63,7 @@ function timezoneOptions(current: string) {
     ...[...others]
       .filter((zone) => !known.has(zone))
       .sort()
-      .map((zone) => ({ value: zone, label: zone.replaceAll('_', ' ') })),
+      .map((zone) => ({ value: zone, label: timezoneName(zone) })),
   ]
 }
 
