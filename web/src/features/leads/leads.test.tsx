@@ -104,6 +104,25 @@ describe('list of leads', () => {
     expect(address()).toBe('/prospek')
   })
 
+  // Otherwise the list looks as if everything in it matched.
+  it('says that a text is too long to search for', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/prospek')
+    await screen.findByRole('table')
+    change(t('filter.search'), 'a'.repeat(121))
+    fireEvent.submit(screen.getByRole('search'))
+
+    expect(await screen.findByText(t('filter.searchLong'))).toBeInTheDocument()
+    expect(address()).toBe('/prospek')
+
+    change(t('filter.search'), 'a'.repeat(120))
+    fireEvent.submit(screen.getByRole('search'))
+    await waitFor(() => {
+      expect(address()).toBe(`/prospek?q=${'a'.repeat(120)}`)
+    })
+    expect(screen.queryByText(t('filter.searchLong'))).not.toBeInTheDocument()
+  })
+
   it('adds the next page below the first', async () => {
     fake.signedInBefore()
     server.use(

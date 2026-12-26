@@ -745,6 +745,17 @@ const shots: Shot[] = [
   },
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
   {
+    name: 'prospek-cari-terlalu-panjang',
+    path: '/prospek',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await page.getByRole('searchbox').fill('renovasi '.repeat(20))
+      await page.getByRole('button', { name: 'Cari' }).click()
+      await page.getByText('Paling banyak 120 karakter.').waitFor()
+    },
+  },
+  {
     name: 'prospek-terunduh',
     path: '/prospek?stage=won',
     signedIn: true,

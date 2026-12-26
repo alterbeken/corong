@@ -74,6 +74,7 @@ const id = {
   'filter.searchHint': 'Nama, kode, atau nomor telepon lengkap.',
   'filter.searchHintViewer': 'Nama atau kode.',
   'filter.searchShort': 'Tulis minimal 3 karakter.',
+  'filter.searchLong': 'Paling banyak 120 karakter. Nama atau kode saja cukup.',
   'filter.apply': 'Cari',
   'filter.clear': 'Hapus semua filter',
   'filter.allStages': 'Semua tahap',
