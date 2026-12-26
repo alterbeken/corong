@@ -14,6 +14,7 @@ export interface LeadFilters {
 export const filterNames = ['stage', 'source_id', 'partner_id', 'from', 'to', 'q'] as const
 
 export const minSearch = 3
+export const maxSearch = 120
 
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
@@ -25,7 +26,7 @@ const accepts: Record<keyof LeadFilters, (text: string) => boolean> = {
   partner_id: isId,
   from: isDay,
   to: isDay,
-  q: (text) => text.trim().length >= minSearch && text.length <= 120,
+  q: (text) => text.trim().length >= minSearch && text.length <= maxSearch,
 }
 
 // Leaves out what the API would refuse, so an address someone edited by hand

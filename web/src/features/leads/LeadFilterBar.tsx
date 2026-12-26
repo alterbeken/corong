@@ -9,7 +9,14 @@ import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { ReferenceFilters } from '../reference/ReferenceFilters'
-import { filterNames, minSearch, readFilters, withFilter, type LeadFilters } from './filters'
+import {
+  filterNames,
+  maxSearch,
+  minSearch,
+  readFilters,
+  withFilter,
+  type LeadFilters,
+} from './filters'
 import { stages } from './stages'
 
 export function LeadFilterBar({ api }: { api: Api }) {
@@ -41,9 +48,11 @@ export function LeadFilterBar({ api }: { api: Api }) {
         event.preventDefault()
         const entry = new FormData(event.currentTarget).get('q')
         const text = typeof entry === 'string' ? entry.trim() : ''
-        const short = text !== '' && text.length < minSearch
-        setSearchError(short ? t('filter.searchShort') : undefined)
-        if (short) search.current?.focus()
+        let problem: string | undefined
+        if (text !== '' && text.length < minSearch) problem = t('filter.searchShort')
+        if (text.length > maxSearch) problem = t('filter.searchLong')
+        setSearchError(problem)
+        if (problem !== undefined) search.current?.focus()
         else set('q', text)
       }}
       className="flex flex-col gap-4 border-y border-karbon py-4"
