@@ -5,8 +5,11 @@ import { Comparison } from '../reports/Comparison'
 import { formats, type Comparable, type Kind } from '../reports/metrics'
 import type { ResponseTime, ResponseTimeReport } from '../reports/queries'
 
-const share = ({ not_contacted, leads }: ResponseTime) =>
-  leads === 0 ? '' : ` (${formatPercent(not_contacted / leads)})`
+// A percentage only when it can be compared with the one of this period.
+function notContactedBefore({ not_contacted: count, leads }: ResponseTime, young: boolean) {
+  const share = young || leads === 0 ? '' : ` (${formatPercent(count / leads)})`
+  return formatNumber(count) + share
+}
 
 interface SpeedFiguresProps {
   report: ResponseTimeReport
@@ -56,7 +59,7 @@ export function SpeedFigures({ report, comparable }: SpeedFiguresProps) {
         <p className="text-redup">{t('speed.withLost')}</p>
         {previous !== undefined && (
           <p className="text-redup">
-            {t('kpi.before', { value: formatNumber(previous.not_contacted) + share(previous) })}
+            {t('kpi.before', { value: notContactedBefore(previous, comparable.young) })}
           </p>
         )}
       </KpiTile>

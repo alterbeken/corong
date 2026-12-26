@@ -97,7 +97,7 @@ function FigureCell({
     <div>
       <div className="flex items-center justify-end gap-3">
         {bar === true && (
-          <span aria-hidden="true" className="block h-2.5 w-14 xl:w-28">
+          <span aria-hidden="true" className="block h-2.5 w-14 sm:max-lg:w-8 xl:w-28">
             <span
               className="block h-full rounded-titik bg-aksen"
               style={{
@@ -194,7 +194,9 @@ export function BreakdownSection({
         colorOf === undefined || id === null || name === null ? (
           (name ?? nameless)
         ) : (
-          <SourceName name={name} color={colorOf(id)} />
+          <span className="[text-decoration:inherit] sm:block sm:min-w-29">
+            <SourceName name={name} color={colorOf(id)} />
+          </span>
         ),
     },
     ...figures.map((figure) => {

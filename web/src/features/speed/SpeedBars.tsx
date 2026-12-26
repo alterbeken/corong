@@ -30,7 +30,7 @@ export function SpeedBars({ current, previous, young }: SpeedBarsProps) {
         <div aria-hidden="true" className={`${columns} pb-1 text-label text-redup max-sm:hidden`}>
           <span>{t('speed.wait')}</span>
           <span className="col-span-2">{t('speed.leadsAndShare')}</span>
-          <span className="col-span-2">{t('speed.winRate')}</span>
+          <span className="col-span-2">{t('metric.win_rate')}</span>
         </div>
         <ol>
           {groups.map((group, index) => {

@@ -14,6 +14,8 @@ interface Shot {
   // API paths that start like this answer 500, or do not answer at all.
   broken?: string
   pending?: string
+  // With names of 100 characters and numbers a thousand times larger.
+  stretched?: boolean
   // Answers that differ from the usual ones.
   answers?: Record<string, unknown>
   // Brings the page into the state to show.
@@ -21,6 +23,9 @@ interface Shot {
 }
 
 const table = (page: Page) => page.getByRole('table').first().waitFor()
+
+// It tries a few times before it gives up.
+const failed = (page: Page) => page.getByRole('button', { name: 'Coba lagi' }).first().waitFor()
 
 // Folded away on phones only.
 const openFilters = async (page: Page) => {
@@ -326,6 +331,8 @@ const refreshed = (who: typeof me) => ({
   expires_in: 900,
   me: who,
 })
+
+const asViewer = { '/api/v1/auth/refresh': refreshed(viewer), '/api/v1/me': viewer }
 
 const apiKey = {
   id: 'k1',
@@ -652,6 +659,15 @@ const shots: Shot[] = [
     },
   },
   {
+    name: 'pengaturan-zona-waktu',
+    path: '/pengaturan',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByLabel('Zona waktu').selectOption('Asia/Makassar')
+      await page.getByText('ikut bergeser').waitFor()
+    },
+  },
+  {
     name: 'pengaturan-ditolak',
     path: '/pengaturan/api',
     signedIn: true,
@@ -777,7 +793,7 @@ const shots: Shot[] = [
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
   {
     name: 'prospek-difilter',
-    path: '/prospek?stage=won&from=2026-10-01',
+    path: `/prospek?stage=won&source_id=${adsId}&from=2026-10-01&to=2026-11-30&q=rizal`,
     signedIn: true,
     prepare: table,
   },
@@ -842,6 +858,38 @@ const shots: Shot[] = [
     signedIn: true,
     answers: { '/api/v1/leads': { items: [], next_cursor: null } },
     prepare: (page) => page.getByText('Impor berkas CSV, atau').waitFor(),
+  },
+  { name: 'prospek-memuat', path: '/prospek', signedIn: true, pending: '/api/v1/leads' },
+  {
+    name: 'prospek-gagal',
+    path: '/prospek',
+    signedIn: true,
+    broken: '/api/v1/leads',
+    prepare: failed,
+  },
+  {
+    name: 'prospek-detail-gagal',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    broken: '/api/v1/leads',
+    prepare: failed,
+  },
+  {
+    // From a report about a period that is over, so the list does not show it.
+    name: 'prospek-tersimpan',
+    path: '/prospek?from=2026-10-01&to=2026-10-31',
+    signedIn: true,
+    answers: { [`/api/v1/leads/${lead.id}`]: { lead, events: arrival, same_phone_leads: 0 } },
+    prepare: async (page) => {
+      await page.getByRole('link', { name: 'Tambah prospek' }).click()
+      await page.getByLabel('Nama kontak').fill('Rizal Hutagalung')
+      await page.getByLabel('Sumber', { exact: true }).selectOption('Iklan Instagram')
+      await page.route('**/api/v1/leads', (route) =>
+        route.fulfill({ status: 201, json: { lead, events: arrival, same_phone_leads: 0 } }),
+      )
+      await page.getByRole('button', { name: 'Simpan prospek' }).click()
+      await page.getByText('Prospek tersimpan').waitFor()
+    },
   },
   {
     name: 'prospek-tanpa-hasil',
@@ -919,6 +967,20 @@ const shots: Shot[] = [
     },
   },
   { name: 'sumber', path: '/sumber', signedIn: true, prepare: table },
+  { name: 'sumber-memuat', path: '/sumber', signedIn: true, pending: '/api/v1/sources' },
+  {
+    name: 'sumber-gagal',
+    path: '/sumber',
+    signedIn: true,
+    broken: '/api/v1/sources',
+    prepare: failed,
+  },
+  {
+    name: 'sumber-kosong',
+    path: '/sumber',
+    signedIn: true,
+    answers: { '/api/v1/sources': { items: [] }, '/api/v1/partners': { items: [] } },
+  },
   {
     name: 'impor',
     path: '/impor',
@@ -946,6 +1008,53 @@ const shots: Shot[] = [
     },
   },
   { name: 'impor-selesai', path: '/impor/1', signedIn: true, prepare: table },
+  { name: 'impor-ditolak', path: '/impor', signedIn: true, answers: asViewer },
+  { name: 'impor-memuat', path: '/impor/1', signedIn: true, pending: '/api/v1/imports' },
+  {
+    name: 'impor-gagal',
+    path: '/impor/1',
+    signedIn: true,
+    broken: '/api/v1/imports',
+    prepare: failed,
+  },
+  { name: 'panjang-ringkasan', path: '/', signedIn: true, stretched: true, prepare: chart },
+  { name: 'panjang-corong', path: '/corong', signedIn: true, stretched: true },
+  { name: 'panjang-kecepatan', path: '/kecepatan', signedIn: true, stretched: true },
+  { name: 'panjang-perbandingan', path: '/perbandingan', signedIn: true, stretched: true },
+  { name: 'panjang-waktu', path: '/waktu', signedIn: true, stretched: true },
+  { name: 'panjang-kohort', path: '/kohort', signedIn: true, stretched: true },
+  {
+    name: 'panjang-prospek',
+    path: `/prospek?source_id=${adsId}&from=2026-10-01`,
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
+  {
+    name: 'panjang-detail',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    stretched: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Hapus prospek' }).click()
+    },
+  },
+  { name: 'panjang-sumber', path: '/sumber', signedIn: true, stretched: true, prepare: table },
+  { name: 'panjang-impor', path: '/impor/1', signedIn: true, stretched: true, prepare: table },
+  {
+    name: 'panjang-anggota',
+    path: '/pengaturan/anggota',
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
+  {
+    name: 'panjang-aktivitas',
+    path: '/pengaturan/aktivitas',
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
   {
     name: 'gagal-dimuat',
     path: '/',
@@ -1220,7 +1329,28 @@ const answers: Record<string, unknown> = {
   },
 }
 
-async function playApi(page: Page, { signedIn = false, broken, pending, answers: own }: Shot) {
+const counts = ['leads', 'contacted', 'won', 'lost', 'reached', 'lost_here', 'open_here', 'count']
+const amounts = ['revenue_idr', 'value_idr', 'not_contacted', 'value']
+const names100 = ['name', 'contact_name', 'display_name', 'actor_name', 'filename']
+
+// Some names have words to break between, those of people do not.
+const longName = (name: string, key: string) =>
+  (key === 'contact_name' || key === 'display_name'
+    ? name.replaceAll(' ', '') + 'kusumawardhani'.repeat(8)
+    : `${name} dan Renovasi Rumah Tinggal, Ruko, Perkantoran, serta Perabot Kayu Jati se-Jawa Timur Raya`
+  ).slice(0, 100)
+
+const stretch = (answer: unknown): unknown =>
+  JSON.parse(JSON.stringify(answer), (key: string, value: unknown) => {
+    if (typeof value === 'number' && [...counts, ...amounts].includes(key)) return value * 1000
+    if (typeof value === 'string' && names100.includes(key)) return longName(value, key)
+    return value
+  })
+
+async function playApi(
+  page: Page,
+  { signedIn = false, stretched = false, broken, pending, answers: own }: Shot,
+) {
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
     const by = searchParams.get('by')
@@ -1231,7 +1361,7 @@ async function playApi(page: Page, { signedIn = false, broken, pending, answers:
     }
     const answer = own?.[operation] ?? answers[operation]
     return signedIn && answer !== undefined
-      ? route.fulfill({ json: answer })
+      ? route.fulfill({ json: stretched ? stretch(answer) : answer })
       : route.fulfill({
           status: 401,
           contentType: 'application/problem+json',

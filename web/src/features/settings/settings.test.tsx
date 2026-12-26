@@ -297,6 +297,27 @@ describe('invites', () => {
 })
 
 describe('organization settings', () => {
+  it('says how hours shift before another timezone is saved', async () => {
+    fake.signedInBefore()
+    renderApp('/pengaturan')
+    await heading(t('settings.organizationTitle'))
+    const pick = (value: string) => {
+      fireEvent.change(screen.getByLabelText(t('settings.timezone')), { target: { value } })
+    }
+    expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
+    pick('Asia/Makassar')
+    expect(
+      await screen.findByText(/bergeser: 09\.00 WIB menjadi 10\.00 WITA\./),
+    ).toBeInTheDocument()
+    // Another name for the same clock.
+    pick('Asia/Pontianak')
+    expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
+    pick('Asia/Jayapura')
+    expect(await screen.findByText(/menjadi 11\.00 WIT\./)).toBeInTheDocument()
+    pick('Asia/Jakarta')
+    expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
+  })
+
   it('sends only what was changed', async () => {
     fake.signedInBefore()
     const bodies: unknown[] = []

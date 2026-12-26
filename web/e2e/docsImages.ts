@@ -15,6 +15,7 @@ const halfYear = 'from=2026-05-30&to=2026-11-25'
 // Without a heading it is the whole window, otherwise only the part below it.
 const pictures = [
   { name: 'overview', path: `/?${quarter}` },
+  { name: 'funnel', path: `/corong?${halfYear}`, heading: 'Prospek tertahan di mana' },
   { name: 'sources', path: `/perbandingan?${halfYear}`, heading: 'Sumber' },
   { name: 'partners', path: `/perbandingan?${halfYear}`, heading: 'Mitra' },
   {
@@ -46,8 +47,12 @@ try {
     await page.waitForLoadState('networkidle')
     await page.evaluate('document.fonts.ready')
     const file = { path: fileURLToPath(new URL(`${name}.png`, folder)) }
-    if (heading === undefined) await page.screenshot(file)
-    else {
+    if (heading === undefined) {
+      // Wide enough for the main figures next to the funnel, and just as tall as they are.
+      await page.setViewportSize({ width: 1440, height: 1200 })
+      await page.screenshot(file)
+      await page.setViewportSize({ width: 1200, height: 1000 })
+    } else {
       const title = page.getByRole('heading', { level: 2, name: heading, exact: true })
       await page.locator('section', { has: title }).last().screenshot(file)
     }

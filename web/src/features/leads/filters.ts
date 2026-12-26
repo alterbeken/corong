@@ -1,4 +1,5 @@
-import { isDay } from '../../lib/calendar'
+import { isDay, todayIn } from '../../lib/calendar'
+import type { Lead } from './queries'
 import { stages, type Stage } from './stages'
 
 // The names are those of the API, so an address says the same as a request.
@@ -41,6 +42,19 @@ export function readFilters(params: URLSearchParams): LeadFilters {
     delete filters.to
   }
   return filters
+}
+
+// Whether a lead is in the list with these filters. The search also finds phone numbers,
+// which a page may not know, so it is not looked at.
+export function matches(filters: LeadFilters, lead: Lead, timeZone: string): boolean {
+  const day = todayIn(timeZone, new Date(lead.created_at))
+  return (
+    (filters.stage ?? lead.stage) === lead.stage &&
+    (filters.source_id ?? lead.source.id) === lead.source.id &&
+    (filters.partner_id ?? lead.partner?.id) === lead.partner?.id &&
+    (filters.from ?? day) <= day &&
+    (filters.to ?? day) >= day
+  )
 }
 
 // Keeps parameters that are not filters. An empty value removes the filter.

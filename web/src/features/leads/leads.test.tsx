@@ -103,6 +103,32 @@ describe('list of leads', () => {
     expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
   })
 
+  it('says which filters are in use, and takes them off one by one', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(
+      `/prospek?stage=contacted&source_id=${whatsapp.id}&from=2026-08-28&to=2026-11-25`,
+    )
+    const active = await screen.findByRole('group', { name: t('filter.active') })
+    await within(active).findByText(`Sumber: ${whatsapp.name}`)
+    expect(within(active).getByText('Tahap sekarang: Dihubungi')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^Hapus filter Masuk: 28 Agu/ }))
+    await waitFor(() => {
+      expect(address()).toBe(`/prospek?stage=contacted&source_id=${whatsapp.id}`)
+    })
+    expect(active).toHaveFocus()
+    // Faster than the page follows the address.
+    click('Hapus filter Tahap sekarang: Dihubungi')
+    click(`Hapus filter Sumber: ${whatsapp.name}`)
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
+    })
+    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
+  })
+
   // On wide screens the button is not there and the filters always are, which is up to the
   // style sheet: e2e/leads.spec.ts.
   it('says on the button for phones how many filters are in use', async () => {
@@ -247,6 +273,33 @@ describe('adding a lead', () => {
         },
       },
     ])
+  })
+
+  it.each([
+    ['', 'lead.added'],
+    ['?from=2026-11-01&to=2026-11-30', 'lead.added'],
+    ['?from=2026-01-01&to=2026-03-31', 'lead.addedHidden'],
+    [`?source_id=${whatsapp.id}`, 'lead.addedHidden'],
+  ] as const)('says whether the list shows it with the filters %s', async (search, message) => {
+    fake.signedInBefore()
+    server.use(
+      http.post(leadsUrl, () =>
+        HttpResponse.json(
+          { ...rizalDetail, events: rizalDetail.events.slice(0, 1) },
+          { status: 201 },
+        ),
+      ),
+    )
+    const { address } = renderApp(`/prospek${search}`)
+    fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
+    await fill()
+    click(t('newLead.submit'))
+    await heading(rizal.contact_name)
+    expect(screen.getByText(t(message))).toBeInTheDocument()
+    if (message === 'lead.added') return
+    fireEvent.click(screen.getByRole('link', { name: t('lead.allLeads') }))
+    await heading(t('leads.title'))
+    expect(address()).toBe('/prospek')
   })
 
   it('sends the time as it was typed, on the clock of the organization', async () => {
@@ -425,9 +478,15 @@ describe('one lead', () => {
     expect(screen.queryByRole('option', { name: t('stage.new') })).not.toBeInTheDocument()
 
     change(t('lead.moveTo'), 'won')
+    expect(screen.getByLabelText(t('lead.moveTo'))).toHaveAccessibleDescription(
+      t('stage.won.about'),
+    )
     change(t('lead.finalValue'), '12.400.000')
     click(t('lead.moveSubmit'))
     const confirm = await screen.findByRole('button', { name: 'Pindahkan ke Menang' })
+    expect(
+      screen.getByRole('group', { name: 'Pindahkan dari Dihubungi ke Menang, terjadi sekarang?' }),
+    ).toHaveFocus()
     expect(sent).toEqual([])
     fireEvent.click(confirm)
 
@@ -595,6 +654,9 @@ describe('one lead', () => {
     finish()
     change(t('lead.moveTime'), '2026-11-02T08:15')
     click(t('lead.moveSubmit'))
+    await screen.findByRole('group', {
+      name: 'Pindahkan dari Dihubungi ke Memenuhi syarat, terjadi 2 Nov 2026, 08.15 WIB?',
+    })
     fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Memenuhi syarat' }))
     await waitFor(() => {
       expect(field).toHaveAccessibleDescription(t('field.beforeLast'))
@@ -658,6 +720,7 @@ describe('one lead', () => {
     await heading(rizal.contact_name)
     click(t('lead.delete'))
     const question = await screen.findByRole('group', { name: /Hapus prospek Rizal/ })
+    expect(within(question).getByText(t('lead.deleteReports'))).toBeInTheDocument()
     fireEvent.click(within(question).getByRole('button', { name: t('lead.delete') }))
 
     await heading(t('leads.title'))

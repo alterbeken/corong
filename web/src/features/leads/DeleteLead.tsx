@@ -11,6 +11,7 @@ import { refusal } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { t } from '../../lib/i18n'
 import type { Lead } from './queries'
+import { nextStages } from './stages'
 
 export function DeleteLead({ api, lead }: { api: Api; lead: Lead }) {
   const headers = useChangeHeaders()
@@ -66,6 +67,8 @@ export function DeleteLead({ api, lead }: { api: Api; lead: Lead }) {
           }}
         >
           <p>{t('lead.deleteWarning')}</p>
+          <p>{t('lead.deleteReports')}</p>
+          {nextStages(lead.stage).includes('lost') && <p>{t('lead.deleteOrLost')}</p>}
         </Confirm>
       )}
     </div>

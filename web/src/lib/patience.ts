@@ -1,5 +1,5 @@
-// A free host puts the API to sleep when nobody uses it, and waking it up takes about
-// a minute.
+// The host may put the API to sleep when nobody uses it. How long waking it up takes is
+// up to the host, so no text promises a time.
 
 // After this long without an answer the page says why nothing happens.
 export const noticeAfterMs = 4_000
