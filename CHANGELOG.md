@@ -3,6 +3,20 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: leads that can be corrected
+
+- Adding and moving a lead takes the time when it happened, on the clock of the organization.
+- A lead can be edited, also after it was won, and its last move can be undone. Both are in the
+  activity log.
+- Changed: a lead that is lost straight from new needs an answer to whether it was contacted
+  (`was_contacted`).
+- Changed: winning a lead needs its final value, or `null` if it is not known. It no longer
+  keeps the estimate without a word.
+- The preview of an import counts rows without a code and dates without a time, and names the
+  columns it does not read.
+- Changed: an exported file has the time of each stage instead of `first_contacted_at` and
+  `closed_at`, and can be imported again with the same stages and times.
+
 ## Unreleased: a free public demo
 
 - Registration can be closed with `REGISTRATION=closed`. The API then starts without a mail

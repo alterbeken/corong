@@ -176,6 +176,10 @@ Then in a private browser window:
 Merging into `main` is enough. Render waits for the checks on GitHub, Cloudflare does not.
 Both need no secret at GitHub: they were given access to the repository instead.
 
+So for some minutes the new pages talk to the old API. It ignores fields it does not know, and
+what someone typed into a new one is lost without an error. If a version adds fields to a form,
+merge when nobody is working, and check that Render is done before entering anything.
+
 If the new version has a migration, run it **before** merging, from the branch:
 
 ```sh
