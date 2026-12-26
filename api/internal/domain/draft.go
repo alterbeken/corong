@@ -94,6 +94,34 @@ func (d *LeadDraft) Clean(now time.Time) []FieldError {
 	return wrong
 }
 
+// ParseMoment reads a time someone typed. Without an offset it is what the clocks
+// in loc show.
+func ParseMoment(text string, loc *time.Location) (time.Time, bool) {
+	// A layout with an offset does not look at loc.
+	for _, layout := range []string{"2006-01-02T15:04", "2006-01-02T15:04:05", "2006-01-02T15:04Z07:00", time.RFC3339} {
+		if t, err := time.ParseInLocation(layout, text, loc); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+// MoveTime checks when a move happened that came after last. Someone who types a
+// time gives no seconds, so the minute of the last event is that same moment.
+func MoveTime(at, last, now time.Time) (time.Time, error) {
+	at = notAhead(at, now)
+	if at.Equal(last.Truncate(time.Minute)) {
+		at = last
+	}
+	switch {
+	case at.After(now):
+		return at, Invalid("occurred_at", "in_future", "must not be in the future")
+	case at.Before(last):
+		return at, Invalid("occurred_at", "out_of_order", "must not be before the event that came last")
+	}
+	return at, nil
+}
+
 // notAhead forgives a sender whose clock runs a little fast.
 func notAhead(t, now time.Time) time.Time {
 	if t.After(now) && t.Sub(now) <= maxClockAhead {

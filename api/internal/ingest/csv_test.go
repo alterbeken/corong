@@ -1,6 +1,8 @@
 package ingest
 
 import (
+	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,8 +22,9 @@ func TestParseCSV(t *testing.T) {
 		"\"Sukmawati; Ni Luh\";23/12/2026 14:05;Referral;Rp 1.275.000;2026-12-23 15:00;2026-12-24T10:00:00+08:00;tidak dibaca\r\n" +
 		";;;;;;\r\n" +
 		"Rizal Hutagalung;2026-12-23;Iklan\r\n"
-	rows, err := ParseCSV([]byte(file), jakarta, testMaxRows)
+	parsed, err := ParseCSV([]byte(file), jakarta, testMaxRows)
 	require.NoError(t, err)
+	rows := parsed.Rows
 	require.Len(t, rows, 2)
 
 	value := int64(1_275_000)
@@ -41,8 +44,9 @@ func TestParseCSVRowErrors(t *testing.T) {
 	const file = "created_at,contact_name,source,value_idr,contacted_at\n" +
 		"12/23/2026,Wahyu,Iklan,\"1.275,50\",kemarin\n" +
 		",Wahyu,Iklan,1.5,\n"
-	rows, err := ParseCSV([]byte(file), jakarta, testMaxRows)
+	parsed, err := ParseCSV([]byte(file), jakarta, testMaxRows)
 	require.NoError(t, err)
+	rows := parsed.Rows
 
 	var got []string
 	for _, row := range rows {
@@ -81,8 +85,9 @@ func TestParseCSVRefusesTheFile(t *testing.T) {
 
 func TestParseCSVCountsRowsUpToTheLimit(t *testing.T) {
 	full := "created_at,contact_name,source\n" + strings.Repeat("2026-12-23,Wahyu,Iklan\n", testMaxRows)
-	rows, err := ParseCSV([]byte(full+",,\n"), jakarta, testMaxRows)
+	parsed, err := ParseCSV([]byte(full+",,\n"), jakarta, testMaxRows)
 	require.NoError(t, err, "empty lines do not count")
+	rows := parsed.Rows
 	assert.Len(t, rows, testMaxRows)
 
 	_, err = ParseCSV([]byte(full+"2026-12-23,Wahyu,Iklan\n"), jakarta, testMaxRows)
@@ -99,8 +104,9 @@ func TestParseCSVReportsAColumnOnce(t *testing.T) {
 }
 
 func TestParseCSVAllowsSeparatorsInText(t *testing.T) {
-	rows, err := ParseCSV([]byte("created_at,contact_name,source\n2026-12-23,\""+strings.Repeat(",", 2*maxSeparators)+"\n\",Iklan\n"), jakarta, testMaxRows)
+	parsed, err := ParseCSV([]byte("created_at,contact_name,source\n2026-12-23,\""+strings.Repeat(",", 2*maxSeparators)+"\n\",Iklan\n"), jakarta, testMaxRows)
 	require.NoError(t, err)
+	rows := parsed.Rows
 	assert.Equal(t, "Iklan", rows[0].Draft.Source)
 }
 
@@ -117,4 +123,80 @@ func TestParseRupiah(t *testing.T) {
 		_, ok := parseRupiah(text)
 		assert.False(t, ok, text)
 	}
+}
+
+func TestParseCSVIgnoredColumns(t *testing.T) {
+	many := func(n int) (names []string) {
+		for i := range n {
+			names = append(names, fmt.Sprintf("Kolom %d", i+1))
+		}
+		return names
+	}
+	const wahyu = "2026-12-23 09:00,Wahyu,Iklan"
+	for _, tt := range []struct {
+		name, header string
+		rows         []string
+		want         []string
+	}{
+		{"none", "", []string{wahyu}, []string{}},
+		{"known ones in another case", ", External_ID ,PARTNER", []string{wahyu}, []string{}},
+		{"as the file writes them", ",Catatan, Kota Asal ", []string{wahyu}, []string{"Catatan", "Kota Asal"}},
+		{"twice", ",Kota,Kota, Kota ", []string{wahyu}, []string{"Kota"}},
+		{"without a name", ",,  ,Kota,", []string{wahyu}, []string{"Kota"}},
+		{"longest name", "," + strings.Repeat("é", 60), []string{wahyu}, []string{strings.Repeat("é", 60)}},
+		{"long name", "," + strings.Repeat("é", 61), []string{wahyu}, []string{strings.Repeat("é", 60) + "…"}},
+		{"a line break in the name", ",\"Kota\nAsal\"", []string{wahyu}, []string{"Kota Asal"}},
+		{"control characters", ",Kota\x00Asal\x01", []string{wahyu}, []string{"Kota Asal"}},
+		{"a sign that turns the text around", ",Kota\u202eAsal", []string{wahyu}, []string{"KotaAsal"}},
+		{"only signs nobody sees", ",\u200b\u202e", []string{wahyu}, []string{}},
+		{"twenty", "," + strings.Join(many(20), ","), []string{wahyu}, many(20)},
+		{"more than twenty", "," + strings.Join(many(21), ","), []string{wahyu}, many(20)},
+
+		{"stage says the same", ",contacted_at,won_at,Stage", []string{
+			wahyu + ",,,new", wahyu + ",2026-12-23 10:00,,Contacted", wahyu + ",,2026-12-23 10:00, WON ",
+		}, []string{}},
+		{"stage says more than the times", ",contacted_at,won_at,Stage", []string{
+			wahyu + ",,,new", wahyu + ",2026-12-23 10:00,,won",
+		}, []string{"Stage"}},
+		{"stage in another language", ",stage", []string{wahyu + ",baru"}, []string{"stage"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			file := "created_at,contact_name,source" + tt.header + "\n" + strings.Join(tt.rows, "\n") + "\n"
+			parsed, err := ParseCSV([]byte(file), jakarta, testMaxRows)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, parsed.Ignored)
+		})
+	}
+}
+
+// Otherwise the partners in it would be lost without a word.
+func TestParseCSVReadsAColumnWithASignNobodySees(t *testing.T) {
+	parsed, err := ParseCSV([]byte("created_at,contact_name,source,\u200bpartner\n2026-12-23,Wahyu,Iklan,Darma\n"), jakarta, testMaxRows)
+	require.NoError(t, err)
+	assert.Equal(t, "Darma", parsed.Rows[0].Draft.Partner)
+	assert.Empty(t, parsed.Ignored)
+}
+
+func TestIgnoredColumnAsLongAsTheFile(t *testing.T) {
+	header := []string{"Kota\u202e" + strings.Repeat("a", MaxFileBytes)}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	names := ignored(header, false)
+	runtime.ReadMemStats(&after)
+	// Sixty characters, and one of them is not shown.
+	assert.Equal(t, []string{"Kota" + strings.Repeat("a", 55) + "…"}, names)
+	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(MaxFileBytes/10))
+}
+
+func TestParseCSVDatesWithoutATime(t *testing.T) {
+	const file = "created_at,contact_name,source,contacted_at,won_at\n" +
+		"2026-12-23,Wahyu,Iklan,24/12/2026,2026-12-25 00:00\n" +
+		"23/12/2026 14.05,Rizal,Iklan,2026-12-23T15:00:00+07:00,\n" +
+		"2026-12-23 09:00:00,Sukma,Iklan,kemarin,2026-12-25\n"
+	parsed, err := ParseCSV([]byte(file), jakarta, testMaxRows)
+	require.NoError(t, err)
+	require.Len(t, parsed.Rows, 3)
+	assert.Equal(t, map[string]bool{"created_at": true, "contacted_at": true}, parsed.Rows[0].NoClock, "midnight was written down for won_at")
+	assert.Empty(t, parsed.Rows[1].NoClock)
+	assert.Equal(t, map[string]bool{"won_at": true}, parsed.Rows[2].NoClock, "what is no date at all is an error instead")
 }

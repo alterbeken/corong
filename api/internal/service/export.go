@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,14 +14,13 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/ingest"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
 
-// The names an import uses too, as far as it has the column.
-var exportColumns = []string{
-	"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "stage",
-	"first_contacted_at", "closed_at",
-}
+// The columns of an import, and the stage for people who read the file. An import
+// works it out from the times.
+var exportColumns = append(slices.Clone(ingest.Columns), "stage")
 
 // Without the mark Excel reads the file in the character set of the computer.
 const byteOrderMark = "\ufeff"
@@ -39,15 +39,12 @@ func (s *Leads) Export(ctx context.Context, actor domain.Actor, f LeadFilter) ([
 	params.MaxRows = int32(s.MaxExportRows) + 1 //nolint:gosec // config keeps it far below the limit
 
 	var file []byte
-	// The entry comes with the leads or there is no file.
-	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
-		org, err := q.GetOrganization(ctx, actor.OrgID)
+	// The entry comes with the leads or there is no file. The stages of a lead and
+	// their times are two reads, and a move may be undone in between.
+	err = s.Store.InSnapshot(ctx, func(q *queries.Queries) error {
+		loc, err := locationOf(ctx, q, actor.OrgID)
 		if err != nil {
-			return fmt.Errorf("get organization: %w", err)
-		}
-		loc, err := time.LoadLocation(org.Timezone)
-		if err != nil {
-			return fmt.Errorf("load timezone: %w", err)
+			return err
 		}
 		rows, err := listLeads(ctx, q, params, f.Oldest)
 		if err != nil {
@@ -60,7 +57,11 @@ func (s *Leads) Export(ctx context.Context, actor domain.Actor, f LeadFilter) ([
 		for i := range rows {
 			maskFor(actor, &rows[i].Lead)
 		}
-		if file, err = exportFile(rows, loc); err != nil {
+		times, err := stageTimes(ctx, q, actor.OrgID, rows)
+		if err != nil {
+			return err
+		}
+		if file, err = exportFile(rows, times, loc); err != nil {
 			return err
 		}
 		return audit(ctx, q, actor, s.NewID(), s.Now(), "leads.exported", "organization", uuid.UUID(actor.OrgID), exportMeta(f, len(rows)))
@@ -68,18 +69,42 @@ func (s *Leads) Export(ctx context.Context, actor domain.Actor, f LeadFilter) ([
 	return file, err
 }
 
-func exportFile(rows []queries.GetLeadRow, loc *time.Location) ([]byte, error) {
+// stageTimes says when each lead reached the stages after new.
+func stageTimes(ctx context.Context, q *queries.Queries, org domain.OrgID, rows []queries.GetLeadRow) (map[domain.LeadID]map[domain.Stage]time.Time, error) {
+	ids := make([]uuid.UUID, len(rows))
+	times := make(map[domain.LeadID]map[domain.Stage]time.Time, len(rows))
+	for i, row := range rows {
+		ids[i] = uuid.UUID(row.Lead.ID)
+		times[row.Lead.ID] = map[domain.Stage]time.Time{}
+	}
+	events, err := q.ListStageTimes(ctx, queries.ListStageTimesParams{OrgID: org, LeadIds: ids})
+	if err != nil {
+		return nil, fmt.Errorf("list stage times: %w", err)
+	}
+	for _, e := range events {
+		times[e.LeadID][e.StageTo] = e.OccurredAt
+	}
+	return times, nil
+}
+
+func exportFile(rows []queries.GetLeadRow, times map[domain.LeadID]map[domain.Stage]time.Time, loc *time.Location) ([]byte, error) {
 	var file bytes.Buffer
 	file.WriteString(byteOrderMark)
 	w := csv.NewWriter(&file)
 	w.UseCRLF = true
 	// Errors stay in the writer until the end.
 	_ = w.Write(exportColumns)
-	at := func(t *time.Time) string {
-		if t == nil {
+	at := func(t time.Time) string {
+		if t.IsZero() {
 			return ""
 		}
-		return t.In(loc).Format(time.DateTime)
+		t = t.Truncate(time.Second)
+		text := t.In(loc).Format(time.DateTime)
+		// When the clocks go back an hour comes twice. Only the offset tells which.
+		if back, err := time.ParseInLocation(time.DateTime, text, loc); err != nil || !back.Equal(t) {
+			return t.In(loc).Format(time.RFC3339)
+		}
+		return text
 	}
 	for _, row := range rows {
 		l := row.Lead
@@ -87,9 +112,11 @@ func exportFile(rows []queries.GetLeadRow, loc *time.Location) ([]byte, error) {
 		if l.ValueIdr != nil {
 			value = strconv.FormatInt(*l.ValueIdr, 10)
 		}
+		reached := times[l.ID]
 		cells := []string{
-			textOf(l.ExternalID), at(&l.CreatedAt), l.ContactName, phoneOf(l.ContactPhone), row.SourceName, textOf(row.PartnerName),
-			value, string(l.CurrentStage), at(l.FirstContactedAt), at(l.ClosedAt),
+			textOf(l.ExternalID), at(l.CreatedAt), l.ContactName, phoneOf(l.ContactPhone), row.SourceName, textOf(row.PartnerName),
+			value, at(reached[domain.StageContacted]), at(reached[domain.StageQualified]), at(reached[domain.StageProposal]),
+			at(reached[domain.StageWon]), at(reached[domain.StageLost]), string(l.CurrentStage),
 		}
 		for i := range cells {
 			cells[i] = harmless(cells[i])

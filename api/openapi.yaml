@@ -771,7 +771,8 @@ paths:
       operationId: createLead
       summary: Add a lead by hand
       description: |
-        Needs the admin or owner role. The lead starts in the stage new, with the current time.
+        Needs the admin or owner role. The lead starts in the stage new. It came in at
+        created_at, or now if that is left out.
       tags: [leads]
       requestBody:
         required: true
@@ -803,6 +804,10 @@ paths:
         numbers are masked for the viewer role here too. Times are in the timezone of
         the organization. If more leads match than one file may have (EXPORT_MAX_ROWS),
         the answer is a 422 with too_many_rows and no file.
+
+        There is a column for the time of each stage, with the names of an import, so the
+        file can be imported again. Seconds are kept, fractions of them are not. A time
+        has an offset only in the hour that comes twice when the clocks go back.
 
         The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
         would run as a formula has an apostrophe in front.
@@ -860,6 +865,40 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+    patch:
+      operationId: updateLead
+      summary: Correct what is known about a lead
+      description: |
+        Needs the admin or owner role. Fields that are left out stay as they are, and
+        null empties one that can be empty. The value can still change after the lead
+        was won. The stage only changes through the events. The audit log says which
+        fields changed.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadUpdate"
+      responses:
+        "200":
+          description: The lead after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
     delete:
       operationId: deleteLead
       summary: Delete a lead and its events
@@ -885,7 +924,11 @@ paths:
       summary: Move a lead to another stage
       description: |
         Needs the admin or owner role. A lead can skip stages and can be lost from any
-        of them. It cannot go back, and won or lost is final: that gives a 409.
+        of them. It cannot go back and does not leave won or lost: that gives a 409. A
+        move that was a mistake can be undone with undoMove.
+
+        A lead that is lost straight from new needs was_contacted. If it was, the lead
+        moves to contacted and to lost at the same moment.
       tags: [leads]
       parameters:
         - $ref: "#/components/parameters/LeadId"
@@ -911,6 +954,37 @@ paths:
         "409":
           $ref: "#/components/responses/Problem"
         "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/{lead_id}/events/{event_id}:
+    delete:
+      operationId: undoMove
+      summary: Undo the last move of a lead
+      description: |
+        Needs the admin or owner role. The lead is then as it was before the move. If the
+        move changed the value, the one from before comes back, unless it was changed
+        again since or the move is from a version that did not keep it. Only the last event can be
+        undone, and not the one with which the lead came in: that gives a 409. The audit
+        log keeps that it happened.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The lead without the move
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
@@ -978,7 +1052,8 @@ paths:
       summary: Import leads from a CSV file
       description: |
         Needs the admin or owner role. Rows that are fine are added, the others are
-        reported. The columns are those of /imports/template.csv, separated by commas
+        reported. A file from /leads/export.csv can be imported too, with the same stages
+        and times. The columns are those of /imports/template.csv, separated by commas
         or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
         number of rows. Times without an offset are in the organization's timezone.
         
@@ -1370,6 +1445,13 @@ components:
       schema:
         type: string
         format: uuid
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
     SourceId:
       name: source_id
       in: path
@@ -1752,9 +1834,9 @@ components:
           type: string
           description: |
             One of api_key.created, api_key.revoked, invite.accepted, invite.created,
-            invite.restored, invite.revoked, lead.deleted, leads.exported,
-            member.removed, member.role_changed and organization.updated. More may be
-            added.
+            invite.restored, invite.revoked, lead.deleted, lead.move_undone,
+            lead.updated, leads.exported, member.removed, member.role_changed and
+            organization.updated. More may be added.
           example: member.role_changed
         entity:
           type: string
@@ -1766,8 +1848,8 @@ components:
           type: string
           nullable: true
           description: |
-            What it is called now: the name of a member or API key, the email of an
-            invite. null if it is gone or has no name.
+            What it is called now: the name of a member, API key or lead, the email of
+            an invite. null if it is gone or has no name.
         meta:
           type: object
           additionalProperties: true
@@ -2080,6 +2162,69 @@ components:
           example: WEB-2381
           x-oapi-codegen-extra-tags:
             validate: omitnil,singleline,max=120
+        created_at:
+          type: string
+          maxLength: 40
+          description: |
+            When the lead came in, now if left out. Without an offset it is the clock of
+            the organization. Not in the future.
+          example: 2026-12-25T09:00
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=40
+    LeadUpdate:
+      type: object
+      properties:
+        contact_name:
+          type: string
+          maxLength: 120
+          example: Wahyu Prasetyo
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,singleline,max=120
+        contact_phone:
+          type: string
+          nullable: true
+          maxLength: 40
+          description: |
+            As in LeadCreate. A number that was not kept cannot be seen, but it can be
+            replaced or removed.
+          example: 0812-3456-7890
+          x-go-type: domain.Patch[string]
+          x-go-type-import: &domain
+            path: github.com/alterbeken/corong/api/internal/domain
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: max=40
+        source_id:
+          type: string
+          format: uuid
+        partner_id:
+          type: string
+          format: uuid
+          nullable: true
+          x-go-type: domain.Patch[openapi_types.UUID]
+          x-go-type-import: *domain
+          x-go-type-skip-optional-pointer: true
+        value_idr:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+          maximum: 1000000000000
+          description: Whole rupiah, null while it is not known.
+          example: 1275000
+          x-go-type: domain.Patch[int64]
+          x-go-type-import: *domain
+          x-go-type-skip-optional-pointer: true
+          x-oapi-codegen-extra-tags:
+            validate: min=0,max=1000000000000
+        created_at:
+          type: string
+          maxLength: 40
+          description: |
+            When the lead came in, as in LeadCreate. Not after the event that came next.
+          example: 2026-12-25T09:00
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=40
     LeadMove:
       type: object
       required: [stage]
@@ -2089,12 +2234,33 @@ components:
         value_idr:
           type: integer
           format: int64
+          nullable: true
           minimum: 0
           maximum: 1000000000000
-          description: Whole rupiah. Leave it out while it is not known.
+          description: |
+            Whole rupiah, null if it is not known. Left out, the lead keeps the value it
+            has. Required to win a lead, because what it has until then is an estimate.
           example: 1275000
+          x-go-type: domain.Patch[int64]
+          x-go-type-import: *domain
+          x-go-type-skip-optional-pointer: true
           x-oapi-codegen-extra-tags:
-            validate: omitnil,min=0,max=1000000000000
+            validate: min=0,max=1000000000000
+        occurred_at:
+          type: string
+          maxLength: 40
+          description: |
+            When it happened, now if left out. Without an offset it is the clock of the
+            organization. Not in the future and not before the event that came last. A
+            time in the same minute as that event counts as the same moment.
+          example: 2026-12-25T09:00
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=40
+        was_contacted:
+          type: boolean
+          description: |
+            Whether someone talked to the lead before it was lost. Required to go from
+            new to lost, and not used for other moves.
     IngestLead:
       type: object
       required: [contact_name, source]
@@ -2259,10 +2425,31 @@ components:
             $ref: "#/components/schemas/ImportError"
         errors_truncated:
           type: boolean
+        notices:
+          $ref: "#/components/schemas/ImportNotices"
         created_at:
           type: string
           format: date-time
           description: Missing in a preview.
+    ImportNotices:
+      type: object
+      description: |
+        What is allowed but may not be what was meant. Only in a preview.
+      required: [rows_without_external_id, rows_without_clock_time, ignored_columns]
+      properties:
+        rows_without_external_id:
+          type: integer
+          description: Importing these rows again adds them again.
+        rows_without_clock_time:
+          type: integer
+          description: Rows with a date that has no time of day. It is read as midnight.
+        ignored_columns:
+          type: array
+          description: |
+            Names in the header that an import does not know, 20 at most. A column called
+            stage is only named if it disagrees with the times in the other columns.
+          items:
+            type: string
     ImportError:
       type: object
       required: [row, field, code, message]

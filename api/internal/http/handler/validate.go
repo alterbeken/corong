@@ -20,11 +20,20 @@ func newValidator() *validator.Validate {
 	v := validator.New(validator.WithRequiredStructEnabled())
 	// Fails only for an empty tag name or a nil function.
 	_ = v.RegisterValidation("singleline", singleLine)
+	// A field that is emptied has nothing to check.
+	v.RegisterCustomTypeFunc(patched[string], domain.Patch[string]{})
+	v.RegisterCustomTypeFunc(patched[int64], domain.Patch[int64]{})
 	v.RegisterTagNameFunc(func(f reflect.StructField) string {
 		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
 		return name
 	})
 	return v
+}
+
+func patched[T any](f reflect.Value) any {
+	var empty T
+	p, _ := f.Interface().(domain.Patch[T])
+	return valueOr(p.Value, empty)
 }
 
 // singleLine accepts text with at least one visible character and no control

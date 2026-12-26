@@ -129,13 +129,19 @@ func (in *intake) build(d domain.LeadDraft, source domain.SourceID, partner *dom
 	if d.ExternalID != "" {
 		row.ExternalID = &d.ExternalID
 	}
-	if d.Phone != "" {
-		row.ContactPhoneHash = in.secret.PhoneHash(in.org, d.Phone)
-		if in.storePhones {
-			row.ContactPhone = &d.Phone
-		}
-	}
+	row.ContactPhone, row.ContactPhoneHash = phoneColumns(in.secret, in.org, d.Phone, in.storePhones)
 	return newLead{row: row, events: events}, nil
+}
+
+// phoneColumns has the number itself only if the organization keeps it.
+func phoneColumns(secret auth.DataSecret, org domain.OrgID, phone string, store bool) (number *string, hash []byte) {
+	if phone == "" {
+		return nil, nil
+	}
+	if store {
+		number = &phone
+	}
+	return number, secret.PhoneHash(org, phone)
 }
 
 // insertLeads writes the leads with their events and reports which ones are

@@ -53,7 +53,7 @@ func TestExportFileSplitAtSemicolons(t *testing.T) {
 	for i, name := range names {
 		rows[i] = queries.GetLeadRow{Lead: queries.Lead{ContactName: name}, SourceName: "Website"}
 	}
-	file, err := exportFile(rows, time.UTC)
+	file, err := exportFile(rows, nil, time.UTC)
 	require.NoError(t, err)
 	parts := strings.FieldsFunc(string(file), func(r rune) bool { return r == ';' || r == '\n' })
 	assert.Greater(t, len(parts), 2*len(names))
@@ -74,14 +74,14 @@ func TestExportFile(t *testing.T) {
 	rows := []queries.GetLeadRow{
 		{
 			Lead: queries.Lead{
-				ExternalID: &formula, ContactName: "=1+1", ContactPhone: &phone, ValueIdr: &value,
-				CurrentStage: domain.StageContacted, CreatedAt: created, FirstContactedAt: &contacted,
+				ID: domain.LeadID{1}, ExternalID: &formula, ContactName: "=1+1", ContactPhone: &phone, ValueIdr: &value,
+				CurrentStage: domain.StageContacted, CreatedAt: created,
 			},
 			SourceName: "=1+1", PartnerName: &formula,
 		},
 		{Lead: queries.Lead{ContactName: "Wahyu, \"Bengkel\"\r\n=1+1", CurrentStage: domain.StageNew, CreatedAt: created}, SourceName: "Website"},
 	}
-	file, err := exportFile(rows, jakarta)
+	file, err := exportFile(rows, map[domain.LeadID]map[domain.Stage]time.Time{{1}: {domain.StageContacted: contacted}}, jakarta)
 	require.NoError(t, err)
 
 	text, hasMark := strings.CutPrefix(string(file), byteOrderMark)
@@ -90,8 +90,8 @@ func TestExportFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, [][]string{
 		exportColumns,
-		{"'=1+1", "2026-02-02 00:00:00", "'=1+1", "0081312345678", "'=1+1", "'=1+1", "1275000", "contacted", "2026-02-02 01:30:00", ""},
+		{"'=1+1", "2026-02-02 00:00:00", "'=1+1", "0081312345678", "'=1+1", "'=1+1", "1275000", "2026-02-02 01:30:00", "", "", "", "", "contacted"},
 		// The reader makes one character of a line break in a cell.
-		{"", "2026-02-02 00:00:00", "Wahyu, \"Bengkel\"\n'=1+1", "", "Website", "", "", "new", "", ""},
+		{"", "2026-02-02 00:00:00", "Wahyu, \"Bengkel\"\n'=1+1", "", "Website", "", "", "", "", "", "", "", "new"},
 	}, got)
 }

@@ -41,7 +41,9 @@ type tenantRequest struct {
 	// The answer when an ID belongs to another organization. If that is a 200, no
 	// lead may be in it, and leads says how many there are.
 	foreign int
-	leads   func(answer map[string]any) float64
+	// The answer for an ID in the body, if it is another one than for the path.
+	foreignBody int
+	leads       func(answer map[string]any) float64
 	// The answer is a CSV file instead, with a line for each lead. The audit log of
 	// the caller says so, even if there are none.
 	lines bool
@@ -110,6 +112,15 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 			path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound,
 			body: map[string]any{"stage": "won", "value_idr": 1_275_000},
 		}
+	},
+	"UpdateLead": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound, foreignBody: http.StatusUnprocessableEntity,
+			body: map[string]any{"contact_name": "Nama Baru " + own.slug, "source_id": own.source, "partner_id": own.partner, "contact_phone": "0812-1111-2222"},
+		}
+	},
+	"UndoMove": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"lead_id": own.lead, "event_id": own.moved}, foreign: http.StatusNotFound}
 	},
 	"UpdateMember": func(own fixtures) tenantRequest {
 		return tenantRequest{
@@ -214,8 +225,8 @@ type tenant struct {
 // fixtures are fresh rows of one organization. Some operations use them up.
 type fixtures struct {
 	tenant
-	source, partner, lead, imported, member, invite string
-	key                                             apiKey
+	source, partner, lead, moved, imported, member, invite string
+	key                                                    apiKey
 }
 
 func (a *testAPI) newFixtures(own tenant) fixtures {
@@ -230,6 +241,7 @@ func (a *testAPI) newFixtures(own tenant) fixtures {
 	})
 	// Contacted, or reports about the time to contact would have nothing to show.
 	a.must(http.StatusCreated, a.post(leadsPath+"/"+f.lead+"/events", own.access, map[string]any{"stage": "contacted"}))
+	f.moved = a.texts("SELECT id::text FROM lead_events WHERE lead_id = $1 AND stage_to = 'contacted'", f.lead)[0]
 	f.key = a.newKey(own.access, false)
 	report := a.must(http.StatusCreated, a.post(importsPath, own.access, csvFile{
 		mark + ".csv", "created_at,contact_name,source\n2026-01-05,Impor " + mark + ",Website\n",
@@ -318,6 +330,9 @@ func (a *testAPI) checkIsolation(t *testing.T, tenants []tenant, method, path st
 			t.Run(id.String()+" of "+other.slug, func(t *testing.T) {
 				theirs := newRequest(a.newFixtures(other))
 				mixed := id.replace(t, newRequest(a.newFixtures(own)), theirs)
+				if id.in == "body" && mixed.foreignBody != 0 {
+					mixed.foreign = mixed.foreignBody
+				}
 
 				ownBefore := a.tenantRows(own.id)
 				rec := a.sendAs(t, own, other, method, path, mixed)

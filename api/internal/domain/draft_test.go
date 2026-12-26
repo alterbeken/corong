@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestLeadDraftClean(t *testing.T) {
@@ -56,4 +57,60 @@ func TestLeadDraftClean(t *testing.T) {
 		assert.Empty(t, d.Clean(now))
 		assert.Equal(t, LeadDraft{ExternalID: "WEB-2381", ContactName: "Wahyu", Source: "Website", Phone: "6281234567890", CreatedAt: now}, d)
 	})
+}
+
+func TestParseMoment(t *testing.T) {
+	jayapura := time.FixedZone("WIT", 9*60*60)
+	at := func(hour, minute, second int) time.Time {
+		return time.Date(2026, 3, 2, hour, minute, second, 0, time.UTC)
+	}
+	for text, want := range map[string]time.Time{
+		"2026-03-02T09:00":          at(0, 0, 0),
+		"2026-03-02T09:00:42":       at(0, 0, 42),
+		"2026-03-02T09:00:00+07:00": at(2, 0, 0),
+		"2026-03-02T09:00:00Z":      at(9, 0, 0),
+		// The day before in UTC.
+		"2026-03-02T08:59": time.Date(2026, 3, 1, 23, 59, 0, 0, time.UTC),
+	} {
+		got, ok := ParseMoment(text, jayapura)
+		assert.True(t, ok, text)
+		assert.Equal(t, want, got, text)
+	}
+	for _, text := range []string{"", "kemarin", "2026-03-02", "02/03/2026 09:00", "2026-02-30T09:00", "2026-03-02T25:00", "2026-03-02T09:00 WIB"} {
+		_, ok := ParseMoment(text, jayapura)
+		assert.False(t, ok, text)
+	}
+}
+
+func TestMoveTime(t *testing.T) {
+	// The last event was at 09:00:42 and a half.
+	last := time.Date(2026, 3, 2, 9, 0, 42, 500_000_000, time.UTC)
+	minute := last.Truncate(time.Minute)
+	now := minute.Add(time.Hour)
+	for _, tt := range []struct {
+		name     string
+		at, want time.Time
+		code     string
+	}{
+		{"the minute of the last event", minute, last, ""},
+		{"exactly the last event", last, last, ""},
+		{"earlier in that minute, with seconds", minute.Add(41 * time.Second), time.Time{}, "out_of_order"},
+		{"the minute before", minute.Add(-time.Minute), time.Time{}, "out_of_order"},
+		{"the minute after", minute.Add(time.Minute), minute.Add(time.Minute), ""},
+		{"now", now, now, ""},
+		{"a fast clock", now.Add(5 * time.Minute), now, ""},
+		{"later than a fast clock", now.Add(5*time.Minute + time.Second), time.Time{}, "in_future"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := MoveTime(tt.at, last, now)
+			if tt.code == "" {
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+				return
+			}
+			var invalid *ValidationError
+			require.ErrorAs(t, err, &invalid)
+			assert.Equal(t, "occurred_at "+tt.code, invalid.Fields[0].Field+" "+invalid.Fields[0].Code)
+		})
+	}
 }
