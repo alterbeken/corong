@@ -9,13 +9,8 @@ import { t } from '../../lib/i18n'
 import { reportSearch } from '../reports/filters'
 import { breakdownQuery, responseTimeQuery } from '../reports/queries'
 import { useReportFilters } from '../reports/useReportFilters'
-import { insightsFrom, winRate, type Insight } from './rules'
-
-// Where the numbers behind it are.
-const paths = { source: '/asal-prospek', partner: '/asal-prospek', wait: '/respons' } as const
-
-const headline = ({ about, name = '', group, rest }: Insight) =>
-  t(`insights.${about}.${winRate(group) > winRate(rest) ? 'more' : 'less'}`, { name })
+import { insightsFrom } from './rules'
+import { headline, places } from './texts'
 
 // Several reports that count as one: it has failed when one of them has, and trying
 // again asks for what is missing.
@@ -70,7 +65,11 @@ export function InsightsCard({ api }: { api: Api }) {
         {insights.map((insight) => (
           <li key={insight.about}>
             <TextLink
-              to={{ pathname: paths[insight.about], search: reportSearch(params.toString()) }}
+              to={{
+                pathname: places[insight.about].pathname,
+                search: reportSearch(params.toString()),
+                hash: places[insight.about].id,
+              }}
             >
               {headline(insight)}
             </TextLink>

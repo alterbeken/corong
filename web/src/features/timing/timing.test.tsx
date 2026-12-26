@@ -44,29 +44,25 @@ beforeEach(() => {
   )
 })
 
-// Of the page this is only the block about when leads come in.
-const block = async () => within(await screen.findByRole('region', { name: t('timing.title') }))
 const chart = async () => within(await screen.findByRole('region', { name: t('timing.caption') }))
 const figure = async (label: string) => {
-  const term = await (await block()).findByText(label, { selector: 'dt' })
+  const term = await (await chart()).findByText(label, { selector: 'dt' })
   return term.parentElement?.textContent
 }
 const cells = (row: HTMLElement) => [...row.children].map((cell) => cell.textContent)
 const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) })
 
 describe('when leads come in', () => {
-  it('names the busiest day and hour, and those of the previous period', async () => {
+  it('names the busiest day and hour, and not the part with the most leads', async () => {
     renderApp('/respons')
     expect(await figure(t('timing.busiestDay'))).toBe(
-      'Hari paling ramaiSelasarata-rata 4,5 prospek seharisebelumnya Minggu',
-    )
-    expect(await figure(t('timing.fullestPart'))).toBe(
-      'Paling banyak masukPagi00.00\u201310.59, 73,7% dari semua prospeksebelumnya Malam',
+      'Hari paling ramaiSelasarata-rata 4,5 prospek sehari',
     )
     expect(await figure(t('timing.busiestHour'))).toBe(
-      'Jam paling ramai09.0073,7% dari semua prospeksebelumnya 21.00',
+      'Jam paling ramai09.0073,7% dari semua prospek',
     )
-    expect(await figure(t('metric.leads'))).toBe('Prospek masuk38\u22125,0% dari 40')
+    expect((await chart()).getAllByRole('term')).toHaveLength(2)
+    expect(document.body).not.toHaveTextContent(/paling banyak masuk/i)
     expect(asked).toEqual([{ from: '2026-10-01', to: '2026-12-26', compare: 'previous' }])
   })
 
@@ -89,16 +85,16 @@ describe('when leads come in', () => {
     expect(screen.getByRole('columnheader', { name: 'Senin' })).toBeInTheDocument()
   })
 
-  it('has the same numbers as a table, next to the previous period', async () => {
+  it('has the same numbers as a table, without the previous period', async () => {
     renderApp('/respons?from=2026-11-01&to=2026-11-30')
     await figure(t('timing.busiestDay'))
     fireEvent.click((await chart()).getByRole('button', { name: t('chart.asTable') }))
     const table = within(screen.getByRole('table'))
     expect(table.getAllByRole('row')).toHaveLength(27)
-    expect(cells(row('09.00'))).toEqual(['09.00', '28', '20', '8', '0', '0', '0', '0', '0', '0'])
+    expect(cells(row('09.00'))).toEqual(['09.00', '28', '20', '8', '0', '0', '0', '0', '0'])
     expect(cells(row(t('timing.all')))).toEqual([
       'Semua',
-      ...['38', '20', '18', '0', '0', '0', '0', '0', '40'],
+      ...['38', '20', '18', '0', '0', '0', '0', '0'],
     ])
   })
 
@@ -161,7 +157,7 @@ describe('when leads come in', () => {
     server.use(answer({ timezone, current: tie, previous }))
     renderApp('/respons')
     expect(await figure(t('timing.busiestDay'))).toBe(
-      'Hari paling ramaiSenin dan Selasarata-rata 4,0 prospek seharisebelumnya Minggu',
+      'Hari paling ramaiSenin dan Selasarata-rata 4,0 prospek sehari',
     )
   })
 
@@ -175,7 +171,7 @@ describe('when leads come in', () => {
     server.use(answer({ timezone, current: heatmapOf(even), previous: heatmapOf(even, october) }))
     renderApp('/respons')
     expect(await figure(t('timing.busiestHour'))).toBe(
-      'Jam paling ramaiBeberapa jam20 jam sama ramainya, masing-masing 5,0% dari semua prospeksebelumnya beberapa jam',
+      'Jam paling ramaiBeberapa jam20 jam sama ramainya, masing-masing 5,0% dari semua prospek',
     )
     expect(await figure(t('timing.busiestDay'))).toContain(
       'Beberapa hari4 hari sama ramainya, rata-rata 2,5 prospek sehari',
@@ -193,14 +189,15 @@ describe('when leads come in', () => {
     expect(await figure(t('timing.busiestHour'))).toContain('09.00, 10.00, dan 11.00')
   })
 
-  it('has a key without empty steps for a single lead', async () => {
+  it('names nothing as the busiest for a single lead, and needs no key', async () => {
     server.use(
       answer({ timezone, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),
     )
     renderApp('/respons')
-    expect(await figure(t('metric.leads'))).toBe('Prospek masuk1sebelumnya 0')
-    const key = within(screen.getByRole('list', { name: t('timing.key') }))
-    expect(key.getAllByRole('listitem').map((step) => step.textContent)).toEqual(['0', '1'])
+    expect(await figure(t('timing.busiestHour'))).toBe(
+      'Jam paling ramai\u2013perlu minimal 30 prospek',
+    )
+    expect((await chart()).queryByRole('list')).not.toBeInTheDocument()
     // One lead on four or five Sundays.
     expect(cells(row('Malam')).slice(1)).toEqual(['0', '0', '0', '0', '0', '0', '1', '1'])
   })
@@ -237,7 +234,7 @@ describe('when leads come in', () => {
     // that it is loading leaves nothing to announce.
     server.use(http.get(url, () => delay(50)))
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
-    expect(await figure(t('metric.leads'))).toContain('38')
+    expect(await figure(t('timing.busiestHour'))).toContain('09.00')
     expect(await screen.findByText(t('report.loaded'))).toHaveRole('status')
   })
 })

@@ -7,7 +7,8 @@ import { QueryFallback, type QueryState } from './QueryFallback'
 
 interface ChartPanelProps<Report> {
   title: string
-  // What the chart shows can be chosen here. Stays while a report is loading.
+  // Above the chart and the table, such as a choice of what they show. Stays while a report
+  // is loading.
   controls?: ReactNode
   // Needs more room than a line chart.
   tall?: boolean

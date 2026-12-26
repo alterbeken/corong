@@ -1,28 +1,8 @@
 import { formatAverage, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { levelOf, levels, parts, rangeOf, weekdays, type Arrivals } from './arrivals'
+import { levelOf, parts, weekdays, type Arrivals } from './arrivals'
 import { partHours } from './partHours'
 import { shades } from './shades'
-
-function Key({ highest }: { highest: number }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
-      <span id="arrivals-key">{t('timing.key')}</span>
-      <ul aria-labelledby="arrivals-key" className="flex flex-wrap gap-0.5 tabular-nums">
-        {([0, ...levels] as const).map((level) => {
-          const range = rangeOf(level, highest)
-          if (range === undefined) return null
-          const [from, to] = range.map(formatNumber)
-          return (
-            <li key={level} className={`rounded-titik px-2 py-0.5 ${shades[level]}`}>
-              {from === to ? from : `${from ?? ''}\u2013${to ?? ''}`}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
 
 const cell = 'h-6 rounded-titik px-0.5 text-center'
 
@@ -116,7 +96,6 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
   )
   return (
     <div className="flex max-w-4xl flex-col gap-3">
-      <Key highest={highest} />
       {wide ? (
         <div
           role="region"

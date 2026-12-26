@@ -30,13 +30,14 @@ export function Overview({ api }: { api: Api }) {
   return (
     <>
       <PageHeader title={t('overview.title')} />
-      <ReportFilterBar api={api} />
-      <EarlySentence
-        period={filters}
-        today={today}
-        compared={compared}
-        waiting={data === undefined && overview.errorUpdateCount === 0}
-      />
+      <ReportFilterBar api={api}>
+        <EarlySentence
+          period={filters}
+          today={today}
+          compared={compared}
+          waiting={data === undefined && overview.errorUpdateCount === 0}
+        />
+      </ReportFilterBar>
       <section aria-label={t('overview.figures')}>
         {data !== undefined ? (
           <Kpis report={data} comparable={comparableOf(filters, today, data.current)} />

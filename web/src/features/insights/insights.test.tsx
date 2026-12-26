@@ -58,11 +58,31 @@ describe('insights on the overview', () => {
     await screen.findByRole('region', { name: t('insights.title') })
     const links = card().getAllByRole('link')
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Yang dihubungi dalam 1 jam lebih sering menang', '/respons?from=2026-07-01&to=2026-09-30'],
-      ['WhatsApp lebih sering menang', '/asal-prospek?from=2026-07-01&to=2026-09-30'],
+      [
+        'Yang dihubungi dalam 1 jam lebih sering menang',
+        '/respons?from=2026-07-01&to=2026-09-30#waktu-menonjol',
+      ],
+      [
+        'WhatsApp lebih sering menang',
+        '/asal-prospek?from=2026-07-01&to=2026-09-30#sumber-menonjol',
+      ],
     ])
     expect(await lines()).toHaveLength(2)
     expect(card().queryByText(/%/)).not.toBeInTheDocument()
+  })
+
+  it('lead to the sentence with the numbers, which takes the focus', async () => {
+    renderApp('/?from=2026-07-01&to=2026-09-30')
+    await screen.findByRole('region', { name: t('insights.title') })
+    await card().findAllByRole('listitem')
+    fireEvent.click(card().getByRole('link', { name: 'WhatsApp lebih sering menang' }))
+    await screen.findByRole('heading', { level: 1, name: t('comparison.title') })
+    // 45 of 141 and 9 of 118.
+    const sentence = await screen.findByText(/31,9% dari prospeknya, sumber lainnya 7,6%\./)
+    await waitFor(() => {
+      expect(sentence).toHaveFocus()
+    })
+    expect(sentence).toHaveTextContent(/^WhatsApp lebih sering menang: /)
   })
 
   it('do not name a cause', () => {
@@ -78,7 +98,10 @@ describe('insights on the overview', () => {
     await screen.findByRole('region', { name: t('insights.title') })
     expect(await lines()).toEqual([expect.stringContaining('dalam 1 jam')])
     expect(asked).toEqual(['partner'])
-    expect(card().getByRole('link')).toHaveAttribute('href', `/respons?source_id=${whatsapp.id}`)
+    expect(card().getByRole('link')).toHaveAttribute(
+      'href',
+      `/respons?source_id=${whatsapp.id}#waktu-menonjol`,
+    )
   })
 
   it('only compare waits when the page is about one source and one partner', async () => {

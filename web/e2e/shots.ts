@@ -518,7 +518,7 @@ const shots: Shot[] = [
     path: '/respons',
     signedIn: true,
     prepare: async (page) => {
-      await page.getByText('90% kontak').waitFor()
+      await page.getByText('Biasanya dihubungi dalam').waitFor()
       await page.getByText('Hari paling ramai').waitFor()
     },
   },

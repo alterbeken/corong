@@ -38,6 +38,7 @@ import { SourceName } from '../reference/SourceName'
 import { HeldUp } from '../reports/HeldUp'
 import type { Cohort, Funnel, ResponseTime } from '../reports/queries'
 import { SpeedBars } from '../speed/SpeedBars'
+import { waitGroups } from '../speed/waits'
 import { ArrivalGrid } from '../timing/ArrivalGrid'
 import { arrivalsOf } from '../timing/arrivals'
 import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../../styles/contrast'
@@ -304,7 +305,6 @@ const funnelOf = (from: string, to: string, reached: number[], lost: number[]): 
 })
 
 const november = funnelOf('2026-11-01', '2026-11-30', [347, 268, 151, 102, 64], [12, 71, 23, 19])
-const october = funnelOf('2026-10-01', '2026-10-31', [312, 251, 149, 108, 71], [9, 80, 31, 28])
 
 const waits = [0, 300, 900, 3600, 14_400, 86_400]
 const waited = (period: Funnel, missing: number, groups: [number, number][]): ResponseTime => ({
@@ -330,14 +330,6 @@ const waitedNow: [number, number][] = [
   [63, 12],
   [44, 6],
   [17, 1],
-]
-const waitedBefore: [number, number][] = [
-  [38, 15],
-  [47, 17],
-  [66, 20],
-  [52, 12],
-  [35, 6],
-  [13, 1],
 ]
 
 const arrived = arrivalsOf({
@@ -414,35 +406,46 @@ function StyleguideCharts() {
   )
 }
 
-function StyleguidePickTable() {
+function StyleguideRowsTable() {
   const [picked, setPicked] = useState('')
   const [highestFirst, setHighestFirst] = useState(true)
   const byValue = [...leads].sort((a, b) => (highestFirst ? b.value - a.value : a.value - b.value))
   return (
     <Table
-      caption="Prospek, bisa diurutkan dan dipilih"
-      columns={leadColumns.map((column) =>
-        column.numeric === true
-          ? {
-              ...column,
-              sort: {
-                direction: highestFirst ? ('desc' as const) : ('asc' as const),
-                toggle: () => {
-                  setHighestFirst(!highestFirst)
+      caption="Prospek, bisa diurutkan dan difilter"
+      columns={[
+        ...leadColumns.map((column) =>
+          column.numeric === true
+            ? {
+                ...column,
+                sort: {
+                  direction: highestFirst ? ('desc' as const) : ('asc' as const),
+                  toggle: () => {
+                    setHighestFirst(!highestFirst)
+                  },
                 },
-              },
-            }
-          : column,
-      )}
+              }
+            : column,
+        ),
+        {
+          header: 'Filter',
+          action: true,
+          cell: ({ name }: (typeof leads)[number]) => (
+            <Button
+              variant={name === picked ? 'primary' : 'secondary'}
+              onClick={() => {
+                setPicked(name === picked ? '' : name)
+              }}
+            >
+              {name === picked ? 'Lepas filter' : 'Filter ini'}{' '}
+              <span className="sr-only">{name}</span>
+            </Button>
+          ),
+        },
+      ]}
       rows={byValue}
       rowKey={(lead) => lead.name}
-      pick={{
-        isPicked: ({ name }) => name === picked,
-        canPick: () => true,
-        onPick: ({ name }) => {
-          setPicked(name === picked ? '' : name)
-        },
-      }}
+      isMarked={({ name }) => name === picked}
     />
   )
 }
@@ -544,7 +547,7 @@ export default function Styleguide() {
             Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak tidak jadi setelah
             memenuhi syarat, jadi mulai dari penawaran yang belum dibalas.
           </p>
-          <p className="text-label text-redup">Median kontak pertama (menit)</p>
+          <p className="text-label text-redup">Biasanya dihubungi dalam</p>
         </div>
         <ul className="w-fit text-right tabular-nums">
           {[111_111_111, 186_412_500, 74_909_000, 8_888_888].map((amount) => (
@@ -615,15 +618,8 @@ export default function Styleguide() {
             jalan membuka daftar prospeknya.
           </p>
           <HeldUp funnel={november} filters={{ from: november.from, to: november.to }} />
-          <p className="max-w-prose">
-            Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
-            terjadi.
-          </p>
-          <SpeedBars
-            current={waited(november, 79, waitedNow)}
-            previous={waited(october, 61, waitedBefore)}
-            young={false}
-          />
+          <p className="max-w-prose">Dua ukuran ditulis berdampingan, tidak di dua sumbu.</p>
+          <SpeedBars groups={waitGroups(waited(november, 79, waitedNow))} />
           <p className="max-w-prose">
             Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
             Hari dibagi empat, per jamnya ada di tabel.
@@ -811,10 +807,10 @@ export default function Styleguide() {
           rowKey={(lead) => lead.name}
         />
         <p className="max-w-prose">
-          Judul kolom yang bergaris bawah mengurutkan, segitiga menunjukkan arahnya. Klik di mana
-          saja pada baris untuk memilihnya. Dengan keyboard, namanya adalah tombol.
+          Judul kolom yang bergaris bawah mengurutkan, segitiga menunjukkan arahnya. Tombol di ujung
+          baris memilihnya, dan baris yang terpilih berwarna.
         </p>
-        <StyleguidePickTable />
+        <StyleguideRowsTable />
       </Section>
     </main>
   )

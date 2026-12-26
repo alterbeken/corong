@@ -1,28 +1,36 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { Card } from '../../components/Card'
+import { KpiLoading } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { quickAnswers } from '../insights/rules'
+import { StandsOut } from '../insights/StandsOut'
 import { CountingNotes } from '../reports/CountingNotes'
 import { NoLeads } from '../reports/NoLeads'
+import { PageSentence } from '../reports/PageSentence'
 import { responseTimeQuery } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
-import { SpeedReport } from '../speed/SpeedReport'
-import { ArrivalReport } from '../timing/ArrivalReport'
+import { SpeedPanel } from '../speed/SpeedPanel'
+import { TypicalWait } from '../speed/TypicalWait'
+import { ArrivalPanel } from '../timing/ArrivalPanel'
 import { countingNotes } from './countingNotes'
 
 export function ResponsePage({ api }: { api: Api }) {
   usePageTitle(t('response.title'))
-  const { filters } = useReportFilters()
-  const { data } = useQuery(responseTimeQuery(api, filters))
+  const { filters, today } = useReportFilters()
+  const { data, errorUpdateCount } = useQuery(responseTimeQuery(api, filters))
+  const [difference] = data === undefined ? [] : quickAnswers(data.current)
 
   return (
     <>
       <PageHeader title={t('response.title')} />
-      <ReportFilterBar api={api} />
+      <ReportFilterBar api={api}>
+        {difference !== undefined && <PageSentence>{t('response.cause')}</PageSentence>}
+      </ReportFilterBar>
       {data?.current.leads === 0 ? (
         // Both parts are about the same leads, so it is said once.
         <Card as="div">
@@ -30,9 +38,18 @@ export function ResponsePage({ api }: { api: Api }) {
         </Card>
       ) : (
         <>
-          <SpeedReport api={api} />
-          <ArrivalReport api={api} />
-          <CountingNotes notes={countingNotes(filters)} />
+          {data === undefined ? (
+            // That it failed is said where the bars would be.
+            errorUpdateCount === 0 && <KpiLoading />
+          ) : (
+            <section aria-label={t('overview.figures')} className="flex flex-col gap-3 md:gap-3.5">
+              <TypicalWait report={data} />
+              {difference !== undefined && <StandsOut insight={difference} />}
+            </section>
+          )}
+          <SpeedPanel api={api} />
+          <ArrivalPanel api={api} />
+          <CountingNotes notes={countingNotes(filters, today)} />
         </>
       )}
     </>

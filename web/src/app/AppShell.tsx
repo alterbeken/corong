@@ -134,7 +134,7 @@ function Shell({
   const menuId = useId()
   const menuButton = useRef<HTMLButtonElement>(null)
 
-  const { key, pathname } = useLocation()
+  const { hash, key, pathname } = useLocation()
   const coming = useNavigation().location?.pathname
   const lastSeen = useLastSeen()
   // On the first page of a visit the focus stays at the top. After that a new shell means
@@ -145,9 +145,10 @@ function Shell({
   useEffect(() => {
     if (shownPath.current === pathname) return
     shownPath.current = pathname
-    // By now the code of the page has arrived and its title is there.
-    focusTitle()
-  }, [pathname])
+    // By now the code of the page has arrived and its title is there. A link can also lead to
+    // a part of the page, which has taken the focus itself.
+    if (hash === '' || document.activeElement?.id !== hash.slice(1)) focusTitle()
+  }, [pathname, hash])
 
   return (
     // Menu and content keep their widths and stand in the middle of a wide screen together.
