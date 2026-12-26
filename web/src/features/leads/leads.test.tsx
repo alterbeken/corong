@@ -92,6 +92,42 @@ describe('list of leads', () => {
     expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
   })
 
+  // On wide screens the button is not there and the filters always are, which is up to the
+  // style sheet: e2e/leads.spec.ts.
+  it('says on the button for phones how many filters are in use', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek')
+    await screen.findByRole('table')
+    const toggle = screen.getByRole('button', { name: t('filter.open') })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle).toHaveTextContent(t('filter.close'))
+    change(t('leads.stage'), 'won')
+    await waitFor(() => {
+      expect(asked.at(-1)?.toString()).toBe('stage=won')
+    })
+    change(t('filter.from'), '2026-11-01')
+    await waitFor(() => {
+      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01')
+    })
+
+    fireEvent.click(toggle)
+    expect(toggle).toHaveTextContent('Filter, 2 aktif')
+  })
+
+  it('does not fold away what is wrong with a filter', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek?from=2026-11-30&to=2026-11-01')
+    await screen.findByRole('table')
+    expect(screen.getByRole('button', { name: t('filter.close') })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(screen.getByText(t('filter.toBeforeFrom'))).toBeInTheDocument()
+  })
+
   it('does not search for two letters', async () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek')

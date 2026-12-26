@@ -70,6 +70,9 @@ const id = {
   'export.tooMany':
     'Prospeknya terlalu banyak untuk satu berkas. Persempit filternya, misalnya per beberapa bulan, lalu unduh tiap bagiannya.',
   'filter.label': 'Filter prospek',
+  'filter.open': 'Filter',
+  'filter.openActive': 'Filter, {count} aktif',
+  'filter.close': 'Tutup filter',
   'filter.search': 'Cari',
   'filter.searchHint': 'Nama, kode, atau nomor telepon lengkap.',
   'filter.searchHintViewer': 'Nama atau kode.',
