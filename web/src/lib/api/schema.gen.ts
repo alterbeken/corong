@@ -1606,6 +1606,12 @@ export interface components {
             share: number;
             /**
              * Format: int64
+             * @description Leads with a first contact. The median is about these only.
+             * @example 4
+             */
+            contacted: number;
+            /**
+             * Format: int64
              * @example 2
              */
             won: number;
@@ -1703,6 +1709,12 @@ export interface components {
              * @example 1
              */
             won: number;
+            /**
+             * Format: int64
+             * @description The leads that are neither won nor lost are still open.
+             * @example 1
+             */
+            lost: number;
             /**
              * Format: double
              * @example 0.5

@@ -627,14 +627,14 @@ func (q *Queries) Overview(ctx context.Context, arg OverviewParams) ([]OverviewR
 const responseTime = `-- name: ResponseTime :many
 WITH waits AS (
     SELECT l.created_at >= $1::timestamptz AS is_current,
-           l.current_stage = 'won' AS won,
+           l.current_stage = 'won' AS won, l.current_stage = 'lost' AS lost,
            date_part('epoch', l.first_contacted_at - l.created_at) AS wait
     FROM leads l
     WHERE l.org_id = $2 AND l.created_at >= $3 AND l.created_at < $4
       AND ($5::uuid IS NULL OR l.source_id = $5)
       AND ($6::uuid IS NULL OR l.partner_id = $6)
 ), sorted AS (
-    SELECT is_current, won, wait, COALESCE(width_bucket(wait, $7::float8[]), 0) AS bucket
+    SELECT is_current, won, lost, wait, COALESCE(width_bucket(wait, $7::float8[]), 0) AS bucket
     FROM waits
 )
 SELECT is_current::bool AS is_current,
@@ -643,6 +643,7 @@ SELECT is_current::bool AS is_current,
        count(*) AS leads,
        count(wait) AS contacted,
        count(*) FILTER (WHERE won) AS won,
+       count(*) FILTER (WHERE lost) AS lost,
        COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY wait), 0)::float8 AS median_wait,
        COALESCE(percentile_cont(0.9) WITHIN GROUP (ORDER BY wait), 0)::float8 AS p90_wait
 FROM sorted
@@ -667,6 +668,7 @@ type ResponseTimeRow struct {
 	Leads      int64
 	Contacted  int64
 	Won        int64
+	Lost       int64
 	MedianWait float64
 	P90Wait    float64
 }
@@ -699,6 +701,7 @@ func (q *Queries) ResponseTime(ctx context.Context, arg ResponseTimeParams) ([]R
 			&i.Leads,
 			&i.Contacted,
 			&i.Won,
+			&i.Lost,
 			&i.MedianWait,
 			&i.P90Wait,
 		); err != nil {

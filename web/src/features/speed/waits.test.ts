@@ -4,7 +4,7 @@ import { responseTimeNow } from '../../test/reports'
 import { waitGroups, waitLabel } from './waits'
 
 const label = (from_seconds: number, to_seconds: number | null) =>
-  waitLabel({ from_seconds, to_seconds, leads: 0, won: 0, win_rate: null })
+  waitLabel({ from_seconds, to_seconds, leads: 0, won: 0, lost: 0, win_rate: null })
 
 describe('groups of waiting times', () => {
   it.each([

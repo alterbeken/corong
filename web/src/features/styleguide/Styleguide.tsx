@@ -304,6 +304,7 @@ const waited = (period: Funnel, missing: number, groups: [number, number][]): Re
     to_seconds: waits[index + 1] ?? null,
     leads: count,
     won,
+    lost: Math.floor((count - won) / 2),
     win_rate: won / count,
   })),
 })

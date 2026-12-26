@@ -84,6 +84,8 @@ export const responseTimeOf = (
     to_seconds: waits[index + 1] ?? null,
     leads: leads[index] ?? 0,
     won: won[index] ?? 0,
+    // Half of the others, so most leads of every group have an outcome.
+    lost: Math.floor(((leads[index] ?? 0) - (won[index] ?? 0)) / 2),
     win_rate: ratio(won[index] ?? 0, leads[index]),
   })),
 })
@@ -139,6 +141,7 @@ export const breakdownItem = (
   name,
   leads,
   share: 0.5,
+  contacted: Math.max(won, Math.round(leads * 0.8)),
   won,
   lost,
   win_rate: ratio(won, leads),

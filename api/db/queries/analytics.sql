@@ -242,14 +242,14 @@ ORDER BY c.is_current DESC, c.leads DESC, p.name;
 -- which mean nothing where contacted is 0.
 WITH waits AS (
     SELECT l.created_at >= @current_from::timestamptz AS is_current,
-           l.current_stage = 'won' AS won,
+           l.current_stage = 'won' AS won, l.current_stage = 'lost' AS lost,
            date_part('epoch', l.first_contacted_at - l.created_at) AS wait
     FROM leads l
     WHERE l.org_id = @org_id AND l.created_at >= @scan_from AND l.created_at < @scan_to
       AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
       AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
 ), sorted AS (
-    SELECT is_current, won, wait, COALESCE(width_bucket(wait, @starts::float8[]), 0) AS bucket
+    SELECT is_current, won, lost, wait, COALESCE(width_bucket(wait, @starts::float8[]), 0) AS bucket
     FROM waits
 )
 SELECT is_current::bool AS is_current,
@@ -258,6 +258,7 @@ SELECT is_current::bool AS is_current,
        count(*) AS leads,
        count(wait) AS contacted,
        count(*) FILTER (WHERE won) AS won,
+       count(*) FILTER (WHERE lost) AS lost,
        COALESCE(percentile_cont(0.5) WITHIN GROUP (ORDER BY wait), 0)::float8 AS median_wait,
        COALESCE(percentile_cont(0.9) WITHIN GROUP (ORDER BY wait), 0)::float8 AS p90_wait
 FROM sorted
