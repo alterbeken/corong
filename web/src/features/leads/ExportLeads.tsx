@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useEffect, useId, useRef } from 'react'
+import { useLayoutEffect, useId, useRef } from 'react'
 
 import { Button } from '../../components/Button'
 import { Notice } from '../../components/Notice'
@@ -31,7 +31,9 @@ export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
   const limit = exportMaxRows()
   const aboutId = useId()
   const running = useRef<AbortController>(undefined)
-  useEffect(
+  // A plain effect stops it a moment after the list has changed, and a file can arrive
+  // in that moment.
+  useLayoutEffect(
     () => () => {
       running.current?.abort()
     },
@@ -64,7 +66,7 @@ export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
         >
           {t(download.isPending ? 'export.busy' : 'export.action')}
         </Button>
-        <div id={aboutId} className="max-w-prose text-label text-karbon">
+        <div id={aboutId} className="max-w-prose text-label text-redup">
           <p>{t('export.what')}</p>
           {limit !== undefined && <p>{t('export.limit', { count: formatNumber(limit) })}</p>}
         </div>
@@ -72,7 +74,7 @@ export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
       {/* Always there: screen readers miss a text that arrives together with its region. */}
       <div aria-live="polite">
         {download.isSuccess && (
-          <p className="mt-3 w-fit rounded-nota border border-tinta px-2.5 py-1.5">
+          <p className="mt-3 w-fit rounded-unsur bg-info px-4 py-2.5">
             {t('export.done', { filename })}
           </p>
         )}

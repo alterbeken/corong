@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { Confirm } from '../../components/Confirm'
 import { Notice } from '../../components/Notice'
 import { QueryFallback } from '../../components/QueryFallback'
@@ -148,7 +149,7 @@ function MemberList({ api, members }: { api: Api; members: Member[] }) {
     {
       header: t('members.name'),
       cell: (member) => (
-        <span className="wrap-anywhere">
+        <span className="max-sm:wrap-anywhere sm:block sm:max-w-60 sm:wrap-break-word">
           {member.user.display_name}
           {member.user.id === user.id && ` ${t('members.you')}`}
         </span>
@@ -194,8 +195,8 @@ function MemberList({ api, members }: { api: Api; members: Member[] }) {
 
   const Action = open?.action === 'role' ? RoleForm : RemoveMember
   return (
-    <section className="flex flex-col gap-5">
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
+    <Card>
+      <h2 ref={title} tabIndex={-1} className="text-title">
         {t('members.title')}
       </h2>
       <Table
@@ -223,7 +224,7 @@ function MemberList({ api, members }: { api: Api; members: Member[] }) {
           }}
         />
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -235,7 +236,9 @@ export function Members({ api }: { api: Api }) {
   return (
     <SettingsPage title={t('members.pageTitle')} errors={[members.error, invites.error]}>
       {members.data === undefined ? (
-        <QueryFallback query={members} loading={t('members.loading')} />
+        <Card as="div">
+          <QueryFallback query={members} loading={t('members.loading')} />
+        </Card>
       ) : (
         <MemberList api={api} members={members.data} />
       )}

@@ -37,7 +37,8 @@ func TestPostgresLeadColumnsFollowEvents(t *testing.T) {
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	source := a.newSource(s.access, "Website")
 	move := func(lead, stage string) int {
-		return a.post(leadsPath+"/"+lead+"/events", s.access, map[string]any{"stage": stage}).Code
+		// With what winning a lead and losing a new one need.
+		return a.post(leadsPath+"/"+lead+"/events", s.access, map[string]any{"stage": stage, "was_contacted": false, "value_idr": nil}).Code
 	}
 
 	paths := [][]string{{}, {"contacted"}, {"lost"}, {"won"}, {"contacted", "qualified", "proposal", "won"}, {"qualified", "lost"}}
@@ -112,13 +113,13 @@ func TestPostgresMoveLead(t *testing.T) {
 	a.now = a.now.Add(3 * time.Minute)
 	a.must(http.StatusCreated, a.post(events, s.access, map[string]any{"stage": "proposal", "value_idr": 8_450_000}))
 	a.now = a.now.Add(7 * time.Minute)
-	detail := a.must(http.StatusCreated, a.post(events, s.access, map[string]any{"stage": "won"}))
+	detail := a.must(http.StatusCreated, a.post(events, s.access, map[string]any{"stage": "won", "value_idr": 7_900_000}))
 
 	got := detail["lead"].(map[string]any)
 	assert.Equal(t, "won", got["stage"])
 	assert.Equal(t, "2026-03-02T09:03:00Z", got["first_contacted_at"])
 	assert.Equal(t, "2026-03-02T09:10:00Z", got["closed_at"])
-	assert.EqualValues(t, 8_450_000, got["value_idr"], "a move without a value keeps the old one")
+	assert.EqualValues(t, 7_900_000, got["value_idr"])
 
 	var timeline []string
 	for _, e := range detail["events"].([]any) {
@@ -126,7 +127,7 @@ func TestPostgresMoveLead(t *testing.T) {
 		timeline = append(timeline, fmt.Sprint(event["stage_from"], " ", event["stage_to"], " ", event["actor_name"], " ", event["value_idr"]))
 	}
 	assert.Equal(t, []string{
-		"<nil> new Sari Wulandari <nil>", "new proposal Sari Wulandari 8.45e+06", "proposal won Sari Wulandari <nil>",
+		"<nil> new Sari Wulandari <nil>", "new proposal Sari Wulandari 8.45e+06", "proposal won Sari Wulandari 7.9e+06",
 	}, timeline)
 
 	assert.Equal(t, http.StatusConflict, a.post(events, s.access, map[string]any{"stage": "lost"}).Code)
@@ -261,7 +262,7 @@ func TestPostgresListLeads(t *testing.T) {
 		ids[l.name] = a.newLead(access, l.source, fields)
 	}
 	access := a.signedIn(a.login("sari@renovasirapi.id", testPassword)).access
-	a.must(http.StatusCreated, a.post(leadsPath+"/"+ids["Eko"]+"/events", access, map[string]any{"stage": "won"}))
+	a.must(http.StatusCreated, a.post(leadsPath+"/"+ids["Eko"]+"/events", access, map[string]any{"stage": "won", "value_idr": nil}))
 
 	list := func(query string) ([]string, any) {
 		body := a.must(http.StatusOK, a.get(leadsPath+"?"+query, access))

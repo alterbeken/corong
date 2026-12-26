@@ -35,7 +35,7 @@ export function Field({
       {message !== undefined && (
         <p
           id={`${id}-message`}
-          className={`text-label ${error === undefined ? 'text-karbon' : 'text-stempel'}`}
+          className={`text-label ${error === undefined ? 'text-redup' : 'text-buruk'}`}
         >
           {message}
         </p>

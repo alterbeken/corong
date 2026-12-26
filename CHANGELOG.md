@@ -3,6 +3,44 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: a new look, and labels that say what is counted
+
+- The pages have a new look: white cards on a pale green, Plus Jakarta Sans, and one color for
+  each source on every page. The menu has three groups, and on a phone the filters are behind
+  one button.
+- The funnel has four bars for the leads that are held up, each split into open and lost. The
+  open ones link to the list with exactly those leads. The largest leak counts only the lost.
+- Changed: one win rate as the main number, of all leads. The one of closed leads is a small line.
+- Changed: percentages and revenue of a period that ended less than 30 days ago are not compared
+  with the period before. The number of leads has no color while today is in the period, and a
+  shorter wait is not called better when fewer leads were contacted.
+- The same holds for an older period of which more than half of the leads are still open, and
+  sources with fewer than 50 leads have no percentage on the overview.
+- Every median says how many leads it is made of and how many were not contacted. The breakdown
+  has `contacted` for that, and the groups of waiting times have `lost`.
+- Differences that stand out leave out groups of which most leads are still open.
+- The page with the cohorts is called "Menang per minggu masuk" and opens with 90 days. Its three
+  figures are about the same weeks.
+- Arrival times are shown per part of the day, and per hour in the table.
+- The period comes along through the whole menu. The filter of the list of leads is called
+  "Tahap sekarang".
+- Changed: the API of the demo runs at Vercel. `render.yaml` is gone, the settings are in
+  [docs/deploy.md](docs/deploy.md).
+
+## Unreleased: leads that can be corrected
+
+- Adding and moving a lead takes the time when it happened, on the clock of the organization.
+- A lead can be edited, also after it was won, and its last move can be undone. Both are in the
+  activity log.
+- Changed: a lead that is lost straight from new needs an answer to whether it was contacted
+  (`was_contacted`).
+- Changed: winning a lead needs its final value, or `null` if it is not known. It no longer
+  keeps the estimate without a word.
+- The preview of an import counts rows without a code and dates without a time, and names the
+  columns it does not read.
+- Changed: an exported file has the time of each stage instead of `first_contacted_at` and
+  `closed_at`, and can be imported again with the same stages and times.
+
 ## Unreleased: a free public demo
 
 - Registration can be closed with `REGISTRATION=closed`. The API then starts without a mail

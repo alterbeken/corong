@@ -14,6 +14,11 @@ const fieldMessages: Partial<Record<string, MessageKey>> = {
   invalid_phone: 'field.invalidPhone',
   out_of_range: 'field.outOfRange',
   already_member: 'field.alreadyMember',
+  invalid_time: 'field.invalidTime',
+  in_future: 'field.inFuture',
+  too_old: 'problem.too_old',
+  out_of_order: 'field.beforeLast',
+  after_next: 'field.afterNext',
   unknown_source: 'field.pickOne',
   unknown_partner: 'field.pickOne',
 }

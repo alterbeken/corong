@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, queryOptions, type QueryClient } from '@tanstack/react-query'
 
 import type { Api } from '../../lib/api/client'
 import { unwrap } from '../../lib/api/errors'
@@ -31,3 +31,13 @@ export const leadQuery = (api: Api, id: string) =>
         await api.GET('/api/v1/leads/{lead_id}', { params: { path: { lead_id: id } }, signal }),
       ),
   })
+
+// After a change to one lead. The answer already is its new detail, so only the lists
+// and the reports are asked for again.
+export async function leadChanged(queryClient: QueryClient, api: Api, detail: LeadDetail) {
+  queryClient.setQueryData(leadQuery(api, detail.lead.id).queryKey, detail)
+  await queryClient.invalidateQueries({
+    queryKey: ['leads'],
+    predicate: ({ queryKey }) => queryKey[1] !== 'detail',
+  })
+}

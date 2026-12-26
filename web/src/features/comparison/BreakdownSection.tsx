@@ -1,15 +1,18 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef } from 'react'
 
+import { Card } from '../../components/Card'
 import { Change } from '../../components/Change'
 import { QueryFallback } from '../../components/QueryFallback'
 import { SelectField } from '../../components/SelectField'
 import { Table, type Column } from '../../components/Table'
-import { formatNumber } from '../../lib/format'
+import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { mostlyOpen } from '../insights/rules'
 import { withFilter } from '../leads/filters'
-import { isYoung } from '../reports/filters'
-import { difference, formats, type Kind } from '../reports/metrics'
+import { SourceName } from '../reference/SourceName'
+import { comparableOf } from '../reports/filters'
+import { compare, formats, type Comparable, type Kind } from '../reports/metrics'
 import { NoLeads } from '../reports/NoLeads'
 import type { BreakdownItem, BreakdownReport } from '../reports/queries'
 import { useReportFilters } from '../reports/useReportFilters'
@@ -26,8 +29,7 @@ interface Figure {
 
 const figures: Figure[] = [
   { id: 'leads', header: t('leads.title'), kind: 'count', bar: true },
-  { id: 'win_rate', header: t('speed.winRate'), kind: 'rate', bar: true },
-  { id: 'closed_win_rate', header: t('metric.closed_win_rate'), kind: 'rate' },
+  { id: 'win_rate', header: t('metric.win_rate'), kind: 'rate', bar: true },
   { id: 'revenue_idr', header: t('comparison.revenue'), kind: 'rupiah' },
   {
     id: 'median_seconds_to_contact',
@@ -59,35 +61,54 @@ interface CellProps {
   // Undefined if it had no leads in the previous period.
   before: BreakdownItem | undefined
   highest: number
-  young: boolean
+  comparable: Comparable
+  // Of the bars. Without it they have the accent.
+  color: string | undefined
 }
 
-// What the previous period had, when there is no change to give.
-function previously(value: number | null, before: number | null, write: (value: number) => string) {
-  if (before !== null) return t('kpi.before', { value: write(before) })
-  return value === null ? undefined : t('kpi.nothingBefore')
-}
+const contactedShare = ({ contacted, leads }: BreakdownItem) =>
+  leads === 0 ? null : contacted / leads
 
-function FigureCell({ figure: { id, kind, bar }, item, before, highest, young }: CellProps) {
+function FigureCell({
+  figure: { id, kind, bar },
+  item,
+  before,
+  highest,
+  comparable,
+  color,
+}: CellProps) {
   const value = item[id]
   // The unit is in the header.
   const write = kind === 'rupiah' ? formatNumber : formats[kind]
-  const change = before && difference(kind, value, before[id], young)
+  const result =
+    before &&
+    compare(kind, value, before[id], {
+      ...comparable,
+      contacted: { now: contactedShare(item), before: contactedShare(before) },
+    })
+  const change = typeof result === 'object' ? result : undefined
+  let note: string | undefined
   // Without any leads before, saying so once per row is enough.
-  const note =
-    before === undefined
-      ? id === 'leads'
-        ? t('kpi.before', { value: formatNumber(0) })
-        : undefined
-      : previously(value, before[id], write)
+  if (before === undefined && id === 'leads') note = t('kpi.before', { value: formatNumber(0) })
+  if (result === 'uncountable') note = t('kpi.before', { value: write(before?.[id] ?? 0) })
+  if (result === 'nothing' && value !== null) note = t('kpi.nothingBefore')
+  if (result === 'alike') note = t('kpi.alike')
+  // Too early to compare is said once, below the tables.
+  // Below 1280px the lines under a number wrap, or five columns would not fit.
   return (
     <div>
       <div className="flex items-center justify-end gap-3">
         {bar === true && (
-          <span aria-hidden="true" className="block h-2 w-14 xl:w-28">
+          <span
+            aria-hidden="true"
+            className="block h-2.5 w-14 sm:max-md:hidden md:max-xl:w-8 xl:w-28"
+          >
             <span
-              className="block h-full bg-tinta"
-              style={{ width: `${String(highest === 0 ? 0 : ((value ?? 0) / highest) * 100)}%` }}
+              className="block h-full rounded-titik bg-aksen"
+              style={{
+                width: `${String(highest === 0 ? 0 : ((value ?? 0) / highest) * 100)}%`,
+                backgroundColor: color,
+              }}
             />
           </span>
         )}
@@ -95,12 +116,33 @@ function FigureCell({ figure: { id, kind, bar }, item, before, highest, young }:
           {value === null ? '\u2013' : write(value)}
         </span>
       </div>
+      {/* Who was never contacted has no time, so a short one can hide them. */}
+      {id === 'median_seconds_to_contact' && (
+        <div className="text-label text-redup sm:max-xl:whitespace-normal">
+          {t('comparison.contacted', {
+            contacted: formatNumber(item.contacted),
+            leads: formatNumber(item.leads),
+          })}
+        </div>
+      )}
       {change !== undefined && (
-        <div className="text-label">
+        <div className="text-label sm:max-xl:whitespace-normal">
           <Change value={change.text} direction={change.direction} />
         </div>
       )}
-      {change === undefined && note !== undefined && <div className="text-label">{note}</div>}
+      {change === undefined && note !== undefined && (
+        <div className="text-label whitespace-normal">{note}</div>
+      )}
+      {id === 'win_rate' && (
+        <div className="text-label whitespace-normal text-redup">
+          {item.closed_win_rate !== null && (
+            <p className="whitespace-nowrap sm:max-xl:whitespace-normal">
+              {t('comparison.ofClosed', { rate: formatPercent(item.closed_win_rate) })}
+            </p>
+          )}
+          {mostlyOpen(item) && <p>{t('sources.mostlyOpen')}</p>}
+        </div>
+      )}
     </div>
   )
 }
@@ -115,6 +157,8 @@ interface BreakdownSectionProps {
   sortName: string
   // The name of the row without an ID.
   nameless: string
+  // Only sources have colors.
+  colorOf?: (id: string) => string | undefined
 }
 
 export function BreakdownSection({
@@ -125,12 +169,12 @@ export function BreakdownSection({
   filter,
   sortName,
   nameless,
+  colorOf,
 }: BreakdownSectionProps) {
   const { filters, changeParams, today } = useReportFilters()
   const { data } = query
   const { items, sort, showSort, sortOf } = useSortedItems(data?.current.items, sortName)
   const titleId = useId()
-  const young = isYoung(filters, today)
   const before = new Map(data?.previous?.items.map((item) => [item.id, item]))
 
   // A click in one table loads the other one again. It keeps its height
@@ -152,7 +196,14 @@ export function BreakdownSection({
     {
       header: t('reference.name'),
       sort: sortOf('name'),
-      cell: ({ name }) => name ?? nameless,
+      cell: ({ id, name }) =>
+        colorOf === undefined || id === null || name === null ? (
+          (name ?? nameless)
+        ) : (
+          <span className="[text-decoration:inherit] sm:block sm:min-w-32">
+            <SourceName name={name} color={colorOf(id)} />
+          </span>
+        ),
     },
     ...figures.map((figure) => {
       const highest = Math.max(0, ...items.map((item) => item[figure.id] ?? 0))
@@ -166,7 +217,9 @@ export function BreakdownSection({
             item={item}
             before={before.get(item.id)}
             highest={highest}
-            young={young}
+            // By the row: one source can be mostly open while the others are not.
+            comparable={comparableOf(filters, today, item)}
+            color={item.id === null ? undefined : colorOf?.(item.id)}
           />
         ),
       }
@@ -174,8 +227,8 @@ export function BreakdownSection({
   ]
 
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
-      <h2 id={titleId} className="text-title font-semibold">
+    <Card aria-labelledby={titleId}>
+      <h2 id={titleId} className="text-title">
         {title}
       </h2>
       <div
@@ -218,6 +271,6 @@ export function BreakdownSection({
           </>
         )}
       </div>
-    </section>
+    </Card>
   )
 }

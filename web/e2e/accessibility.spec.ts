@@ -37,7 +37,7 @@ async function check(page: Page, path: string, name: string) {
 test('on phones a new page is named by the focus on its title', async ({ page, request }) => {
   await page.setViewportSize({ width: 375, height: 900 })
   await signIn(page, await addOrganization(request))
-  for (const name of ['Waktu masuk', 'Kohort mingguan', 'Prospek', 'Ringkasan']) {
+  for (const name of ['Waktu masuk', 'Menang per minggu masuk', 'Prospek', 'Ringkasan']) {
     await page.getByRole('button', { name: 'Buka menu' }).click()
     await page.getByRole('link', { name, exact: true }).click()
     await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeFocused()
@@ -65,6 +65,7 @@ for (const width of [1280, 375]) {
       await check(page, '/', 'Ringkasan')
       await expect(page.locator('.recharts-line-curve').first()).toBeVisible()
       await showTable(page)
+      if (width < 768) await page.getByRole('button', { name: 'Filter', exact: true }).click()
       await page.getByRole('button', { name: 'Pilih tanggal' }).click()
       await expectNoViolations(page, 'overview as a table with the dates open')
 
@@ -72,7 +73,7 @@ for (const width of [1280, 375]) {
         ['/corong', 'Corong prospek'],
         ['/kecepatan', 'Kecepatan respons'],
         ['/waktu', 'Waktu masuk'],
-        ['/kohort', 'Kohort mingguan'],
+        ['/kohort', 'Menang per minggu masuk'],
       ] as const) {
         await check(page, path, name)
         await showTable(page)
@@ -91,7 +92,7 @@ for (const width of [1280, 375]) {
       await check(page, '/prospek', 'Prospek')
       if (width < 768) {
         await page.getByRole('button', { name: 'Filter', exact: true }).click()
-        await expect(page.getByLabel('Tahap')).toBeVisible()
+        await expect(page.getByLabel('Tahap sekarang')).toBeVisible()
         await expectNoViolations(page, 'the filters of the list')
       }
       await page.getByRole('link', { name: 'Pelanggan WhatsApp 1', exact: true }).click()

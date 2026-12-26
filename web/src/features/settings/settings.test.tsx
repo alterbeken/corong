@@ -297,6 +297,46 @@ describe('invites', () => {
 })
 
 describe('organization settings', () => {
+  it('says how hours shift before another timezone is saved', async () => {
+    fake.signedInBefore()
+    renderApp('/pengaturan')
+    await heading(t('settings.organizationTitle'))
+    const pick = (value: string) => {
+      fireEvent.change(screen.getByLabelText(t('settings.timezone')), { target: { value } })
+    }
+    expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
+    pick('Asia/Makassar')
+    expect(
+      await screen.findByText(/bergeser: 09\.00 WIB menjadi 10\.00 WITA\./),
+    ).toBeInTheDocument()
+    // Another name for the same clock.
+    pick('Asia/Pontianak')
+    expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
+    pick('Asia/Jayapura')
+    expect(await screen.findByText(/menjadi 11\.00 WIT\./)).toBeInTheDocument()
+    pick('Asia/Jakarta')
+    expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [
+      'Asia/Jakarta',
+      'Pacific/Honolulu',
+      '09.00 WIB menjadi 16.00 Pacific/Honolulu, sehari sebelumnya.',
+    ],
+    [
+      'Pacific/Honolulu',
+      'Asia/Jakarta',
+      '09.00 Pacific/Honolulu menjadi 02.00 WIB, sehari sesudahnya.',
+    ],
+  ])('says when hours shift to another day: %s to %s', async (timezone, value, shift) => {
+    fake.signedInBefore({ ...owner, organization: { ...owner.organization, timezone } })
+    renderApp('/pengaturan')
+    await heading(t('settings.organizationTitle'))
+    fireEvent.change(screen.getByLabelText(t('settings.timezone')), { target: { value } })
+    expect(await screen.findByText(new RegExp(shift.replaceAll('.', '\\.')))).toBeInTheDocument()
+  })
+
   it('sends only what was changed', async () => {
     fake.signedInBefore()
     const bodies: unknown[] = []
@@ -481,6 +521,58 @@ describe('activity', () => {
     })
   })
 
+  it('says what changed about a lead', async () => {
+    fake.signedInBefore()
+    const updated = (id: string, meta: object, name: string | null = 'Rizal Hutagalung') =>
+      entry(id, 'lead.updated', name, meta)
+    const items = [
+      updated('1', {
+        fields: ['contact_name', 'contact_phone', 'value_idr'],
+        value_idr: { from: 10_000_000, to: 7_500_000 },
+      }),
+      updated('2', { fields: ['value_idr'], value_idr: { from: null, to: 0 } }),
+      updated('3', { fields: ['source_id', 'partner_id', 'created_at'] }, null),
+      updated('4', { fields: ['value_idr'], value_idr: 'x' }, 'Ayu Lubis'),
+      updated('5', {}, 'Wahyu Prasetyo'),
+      updated('6', { fields: ['notes', 3] }, 'Nyoman Wijaya'),
+      entry('7', 'lead.move_undone', 'Rizal Hutagalung', { from: 'won', to: 'contacted' }),
+      entry('8', 'lead.move_undone', null, {}),
+      entry('9', 'lead.move_undone', 'Ayu Lubis', {
+        from: 'won',
+        to: 'new',
+        occurred_at: '2026-11-28T02:10:00Z',
+      }),
+      updated(
+        '10',
+        {
+          fields: ['created_at'],
+          created_at: { from: '2026-11-28T02:10:00Z', to: '2026-11-27T02:00:00Z' },
+        },
+        'Ayu Lubis',
+      ),
+    ]
+    server.use(
+      http.get(apiUrl('/api/v1/org/audit-log'), () =>
+        HttpResponse.json({ items, next_cursor: null }),
+      ),
+    )
+    renderApp('/pengaturan/aktivitas')
+    for (const sentence of [
+      'Mengubah data prospek Rizal Hutagalung: nama kontak, nomor telepon, dan nilai dari Rp 10.000.000 jadi Rp 7.500.000',
+      'Mengubah data prospek Rizal Hutagalung: nilai dari kosong jadi Rp 0',
+      'Mengubah data prospek yang sudah tidak ada: sumber, mitra, dan waktu masuk',
+      'Mengubah data prospek Ayu Lubis: nilai',
+      'Mengubah data prospek Wahyu Prasetyo',
+      'Mengubah data prospek Nyoman Wijaya: notes',
+      'Membatalkan perpindahan terakhir prospek Rizal Hutagalung, dari Menang kembali ke Dihubungi',
+      'Membatalkan perpindahan terakhir prospek yang sudah tidak ada, dari ? kembali ke ?',
+      'Membatalkan perpindahan terakhir prospek Ayu Lubis, dari Menang (terjadi 28 Nov 2026, 09.10) kembali ke Baru',
+      'Mengubah data prospek Ayu Lubis: waktu masuk dari 28 Nov 2026, 09.10 jadi 27 Nov 2026, 09.00',
+    ]) {
+      expect(await screen.findByText(sentence)).toBeInTheDocument()
+    }
+  })
+
   it('says so when there is nothing yet', async () => {
     fake.signedInBefore()
     server.use(
@@ -490,5 +582,10 @@ describe('activity', () => {
     )
     renderApp('/pengaturan/aktivitas')
     expect(await screen.findByText(t('activity.empty'))).toBeInTheDocument()
+    // What is not written down is said as well.
+    const intro = screen.getByText(/^Di sini tercatat siapa/)
+    expect(intro).toHaveTextContent(/mengubah, menghapus, atau mengunduh data prospek/)
+    expect(intro).toHaveTextContent(/ditambah, diimpor, atau dipindahkan ada di riwayat/)
+    expect(intro).toHaveTextContent(/Sumber dan mitra tidak dicatat\./)
   })
 })

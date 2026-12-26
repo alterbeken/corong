@@ -43,6 +43,25 @@ func TestPostgresPasswords(t *testing.T) {
 	}
 }
 
+// The web app gives out the colors by ID, and they should be the same after every renewal.
+func TestPostgresSourcesKeepTheirOrder(t *testing.T) {
+	t.Parallel()
+	pool := testdb.New(t)
+	opts := options()
+	opts.Leads = 100
+	_, err := Run(t.Context(), pool, opts)
+	require.NoError(t, err)
+	for _, p := range profiles {
+		var names, want []string
+		require.NoError(t, pool.QueryRow(t.Context(),
+			"SELECT array_agg(s.name ORDER BY s.id) FROM sources s JOIN organizations o ON o.id = s.org_id WHERE o.slug = $1", p.slug).Scan(&names))
+		for _, source := range p.sources {
+			want = append(want, source.name)
+		}
+		assert.Equal(t, want, names)
+	}
+}
+
 func TestPostgresReplace(t *testing.T) {
 	t.Parallel()
 	pool := testdb.New(t)

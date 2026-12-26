@@ -217,6 +217,7 @@ type BreakdownItem struct {
 	Name       *string
 	Leads      int64
 	Share      float64
+	Contacted  int64
 	Won, Lost  int64
 	RevenueIDR int64
 	MedianWait *float64
@@ -238,7 +239,7 @@ func (s *Analytics) BySource(ctx context.Context, actor domain.Actor, f ReportFi
 			items := make([]BreakdownItem, len(period))
 			for i, r := range period {
 				items[i] = BreakdownItem{
-					ID: new(uuid.UUID(r.ID)), Name: &r.Name, Leads: r.Leads, Share: r.Share, Won: r.Won, Lost: r.Lost,
+					ID: new(uuid.UUID(r.ID)), Name: &r.Name, Leads: r.Leads, Share: r.Share, Contacted: r.Contacted, Won: r.Won, Lost: r.Lost,
 					RevenueIDR: r.RevenueIdr, MedianWait: ifAny(r.Contacted, r.MedianWait),
 				}
 			}
@@ -262,7 +263,7 @@ func (s *Analytics) ByPartner(ctx context.Context, actor domain.Actor, f ReportF
 			items := make([]BreakdownItem, len(period))
 			for i, r := range period {
 				items[i] = BreakdownItem{
-					ID: r.PartnerID, Name: r.Name, Leads: r.Leads, Share: r.Share, Won: r.Won, Lost: r.Lost,
+					ID: r.PartnerID, Name: r.Name, Leads: r.Leads, Share: r.Share, Contacted: r.Contacted, Won: r.Won, Lost: r.Lost,
 					RevenueIDR: r.RevenueIdr, MedianWait: ifAny(r.Contacted, r.MedianWait),
 				}
 			}
@@ -291,8 +292,8 @@ type ResponseTimes struct {
 type ResponseBucket struct {
 	FromSeconds int64
 	// ToSeconds is nil for the last bucket. The end itself is in the next one.
-	ToSeconds  *int64
-	Leads, Won int64
+	ToSeconds        *int64
+	Leads, Won, Lost int64
 }
 
 func (s *Analytics) ResponseTime(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[ResponseTimes], error) {
@@ -326,7 +327,8 @@ func responseTimes(rows []queries.ResponseTimeRow) ResponseTimes {
 			times.Leads, times.NotContacted = r.Leads, r.Leads-r.Contacted
 			times.Median, times.P90 = ifAny(r.Contacted, r.MedianWait), ifAny(r.Contacted, r.P90Wait)
 		case r.Bucket > 0:
-			times.Buckets[r.Bucket-1].Leads, times.Buckets[r.Bucket-1].Won = r.Leads, r.Won
+			bucket := &times.Buckets[r.Bucket-1]
+			bucket.Leads, bucket.Won, bucket.Lost = r.Leads, r.Won, r.Lost
 		}
 	}
 	return times

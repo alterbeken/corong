@@ -12,9 +12,15 @@ import { formatDays, formatDecimal, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { withFilter } from '../leads/filters'
-import { granularityOf } from '../reports/filters'
+import { comparableOf, granularityOf, isYoung } from '../reports/filters'
+import { lostUncontacted } from '../reports/funnelSteps'
 import { axisOf, formats, kinds, metrics, readMetric, type Metric } from '../reports/metrics'
-import { timeseriesQuery, type TimeseriesReport } from '../reports/queries'
+import {
+  funnelQuery,
+  overviewQuery,
+  timeseriesQuery,
+  type TimeseriesReport,
+} from '../reports/queries'
 import { pointsOf } from '../reports/series'
 import { useReportFilters } from '../reports/useReportFilters'
 
@@ -22,6 +28,7 @@ function tableColumns(
   metric: Metric,
   granularity: 'day' | 'month',
   highest: number,
+  compared: boolean,
 ): Column<Point>[] {
   // The year of a day is in the period above. A month that is cut short needs
   // its dates.
@@ -40,9 +47,13 @@ function tableColumns(
   }
   const unitName = kind === 'rupiah' ? 'Rp' : axis.name
   const unit = unitName === undefined ? '' : ` (${unitName})`
-  return [
+  const columns: Column<Point>[] = [
     { header: t('trend.day'), cell: ({ label, title }) => when(label, title) },
     { header: t('trend.current') + unit, numeric: true, cell: ({ value }) => write(value) },
+  ]
+  if (!compared) return columns
+  return [
+    ...columns,
     {
       header: t('trend.previousDay'),
       cell: ({ previousLabel, previousTitle }) => when(previousLabel, previousTitle),
@@ -62,11 +73,51 @@ const nothing = ({ current, previous }: TimeseriesReport, metric: Metric) => {
   )
 }
 
+// What the numbers are made of, for the two where that is easily taken for something else.
+function Basis({ api, metric }: { api: Api; metric: Metric }) {
+  const { filters } = useReportFilters()
+  const median = metric === 'median_seconds_to_contact'
+  // The page has asked for both already, for what is above.
+  const { data } = useQuery({ ...overviewQuery(api, filters), enabled: median })
+  const funnel = useQuery({ ...funnelQuery(api, filters), enabled: median })
+  let text
+  if (metric === 'revenue_idr') text = t('trend.revenueBasis')
+  if (median && data !== undefined) {
+    const { leads, contacted } = data.current
+    const lost = lostUncontacted(funnel.data?.current)
+    text = t(lost === 0 ? 'trend.medianBasis' : 'trend.medianBasisLost', {
+      contacted: formatNumber(contacted),
+      missing: formatNumber(leads - contacted),
+      lost: formatNumber(lost),
+    })
+  }
+  if (text === undefined) return null
+  return <p className="max-w-prose text-label text-redup">{text}</p>
+}
+
+// Leads that have just come in had no time to get that far, so their days and months are
+// low for another reason than that they are not over.
+const recent = {
+  contacted_rate: 'trend.recent.contacted_rate',
+  qualified_rate: 'trend.recent.qualified_rate',
+  win_rate: 'trend.recent.win_rate',
+  revenue_idr: 'trend.recent.revenue_idr',
+} as const
+
 export function TrendPanel({ api }: { api: Api }) {
   const { filters, params, changeParams, today } = useReportFilters()
   const metric = readMetric(params)
   const granularity = granularityOf(filters)
-  const query = useQuery(timeseriesQuery(api, filters, metric))
+  const kind = kinds[metric]
+  // The page has asked for it already.
+  const { data: overview } = useQuery(overviewQuery(api, filters))
+  // A line of the previous period would invite a comparison that cannot be made yet.
+  const early =
+    comparableOf(filters, today, overview?.current).young && (kind === 'rate' || kind === 'rupiah')
+  const query = useQuery({
+    ...timeseriesQuery(api, filters, metric),
+    select: (report) => (early ? { ...report, previous: undefined } : report),
+  })
   // On a phone the chart is far below the figures, and its code blocks the browser
   // for longer than the rest of the page together.
   const { near, ref } = useNearScreen()
@@ -75,12 +126,32 @@ export function TrendPanel({ api }: { api: Api }) {
   const name = t(`metric.${metric}`)
   const title = t(granularity === 'day' ? 'trend.perDay' : 'trend.perMonth', { metric: name })
 
+  const notes = (
+    <>
+      <Basis api={api} metric={metric} />
+      {isYoung(filters, today) && metric in recent && (
+        <p className="max-w-prose text-label text-redup">
+          {t(recent[metric as keyof typeof recent])}
+        </p>
+      )}
+    </>
+  )
+  // What a day or month that is not complete does to a sum. A rate is not lower for it.
+  const cutShort =
+    kind === 'rate'
+      ? undefined
+      : granularity === 'month'
+        ? t('trend.partMonths')
+        : filters.to === today && kind !== 'rupiah'
+          ? t('trend.partDay')
+          : undefined
+
   const chart = (report: TimeseriesReport) => {
     // Nothing is loading yet, so nothing says so either.
     if (!near) return null
     if (code.data === undefined) return <QueryFallback query={code} loading={t('chart.loading')} />
     const { LineChart } = code.data
-    const { current, previous = current } = report
+    const { current, previous } = report
     const points = pointsOf(report, granularity)
     return (
       <>
@@ -88,15 +159,13 @@ export function TrendPanel({ api }: { api: Api }) {
           title={title}
           points={points}
           current={formatDays(current.from, current.to)}
-          previous={formatDays(previous.from, previous.to)}
-          axis={axisOf(kinds[metric], highestOf(points))}
-          format={formats[kinds[metric]]}
+          previous={previous && formatDays(previous.from, previous.to)}
+          axis={axisOf(kind, highestOf(points))}
+          format={formats[kind]}
         />
-        {granularity === 'month' ? (
-          <p className="text-label text-karbon">{t('trend.partMonths')}</p>
-        ) : (
-          filters.to === today && <p className="text-label text-karbon">{t('trend.partDay')}</p>
-        )}
+        {notes}
+        {early && <p className="text-label text-redup">{t('trend.early')}</p>}
+        {cutShort !== undefined && <p className="text-label text-redup">{cutShort}</p>}
       </>
     )
   }
@@ -106,7 +175,7 @@ export function TrendPanel({ api }: { api: Api }) {
       <ChartPanel
         title={title}
         controls={
-          <div className="w-60">
+          <div className="w-72 max-w-full">
             <SelectField
               label={t('trend.metric')}
               options={metrics.map((one) => ({ value: one, label: t(`metric.${one}`) }))}
@@ -131,13 +200,16 @@ export function TrendPanel({ api }: { api: Api }) {
         table={(report) => {
           const points = pointsOf(report, granularity)
           return (
-            <Table
-              caption={title}
-              columns={tableColumns(metric, granularity, highestOf(points))}
-              rows={points}
-              rowKey={({ title: day, previousTitle }) => day + previousTitle}
-              narrow="table"
-            />
+            <>
+              <Table
+                caption={title}
+                columns={tableColumns(metric, granularity, highestOf(points), !early)}
+                rows={points}
+                rowKey={({ title: day, previousTitle }) => day + previousTitle}
+                narrow="table"
+              />
+              {notes}
+            </>
           )
         }}
       />

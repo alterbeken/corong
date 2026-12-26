@@ -4,7 +4,7 @@ import { Button } from './Button'
 
 interface ConfirmProps {
   question: string
-  // What cannot be undone.
+  // What it does, and whether it can be undone.
   children?: ReactNode
   action: string
   cancel: string
@@ -14,9 +14,9 @@ interface ConfirmProps {
   onCancel: () => void
 }
 
-// Asks before something that cannot be undone, right where it was started. It
-// takes the focus when it appears and gives it back to the button that opened
-// it, so that button has to stay on the page.
+// Asks before something with consequences, right where it was started. It takes the
+// focus when it appears and gives it back to the button that opened it, so that button
+// has to stay on the page.
 export function Confirm({
   question,
   children,
@@ -43,10 +43,9 @@ export function Confirm({
       role="group"
       aria-labelledby={questionId}
       tabIndex={-1}
-
-      className="rounded-nota flex max-w-prose flex-col gap-3 border border-tinta px-4 py-3"
+      className="flex max-w-prose flex-col gap-3 rounded-unsur bg-catatan p-4 sm:px-5"
     >
-      <p id={questionId} className="font-semibold">
+      <p id={questionId} className="font-semibold wrap-anywhere">
         {question}
       </p>
       {children}

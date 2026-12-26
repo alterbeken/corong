@@ -66,7 +66,7 @@ describe('downloading the leads', () => {
     expect(filename).toBe('prospek.csv')
     expect(await blob?.text()).toBe('nama\r\nRizal\r\n')
 
-    fireEvent.change(screen.getByLabelText(t('leads.stage')), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText(t('filter.stage')), { target: { value: 'new' } })
     await waitFor(() => {
       expect(
         screen.queryByText(t('export.done', { filename: 'prospek.csv' })),
@@ -132,7 +132,7 @@ describe('downloading the leads', () => {
       expect(asked).toEqual(['?stage=won'])
     })
 
-    fireEvent.change(screen.getByLabelText(t('leads.stage')), { target: { value: 'new' } })
+    fireEvent.change(screen.getByLabelText(t('filter.stage')), { target: { value: 'new' } })
     expect(await screen.findByRole('button', { name: t('export.action') })).toBeInTheDocument()
     arrive()
     // The next one goes through, so the first had its chance.

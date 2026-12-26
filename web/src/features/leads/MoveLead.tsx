@@ -1,67 +1,127 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { useForm } from 'react-hook-form'
+import { flushSync } from 'react-dom'
+import { useController, useForm, useWatch } from 'react-hook-form'
 import * as z from 'zod'
 
-import { useChangeHeaders } from '../../app/useMe'
+import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
+import { ChoiceField } from '../../components/ChoiceField'
 import { Confirm } from '../../components/Confirm'
+import { DateTimeField } from '../../components/DateTimeField'
 import { Notice } from '../../components/Notice'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
+import { showFieldErrors } from '../../lib/api/showFieldErrors'
+import { formatDateTime, formatNumber, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { timezoneName, timezoneShort } from '../../lib/timezones'
 import { zodResolver } from '../../lib/zodResolver'
 import { amountField, parseAmount } from './amount'
-import { leadQuery, type Lead } from './queries'
+import { leadChanged, type LeadDetail } from './queries'
 import { nextStages, type Stage } from './stages'
 
 const schema = z.object({
   stage: z.string().min(1, { error: () => t('field.pickOne') }),
-  value_idr: amountField,
+  // Null until someone types. Until then the field shows what suits the stage.
+  value_idr: amountField.nullable(),
+  occurred_at: z.string(),
+  was_contacted: z.enum(['', 'yes', 'no']),
 })
+
+type Values = z.infer<typeof schema>
+
+const schemaFromNew = schema.superRefine(({ stage, was_contacted: answer }, context) => {
+  if (stage === 'lost' && answer === '') {
+    context.addIssue({
+      code: 'custom',
+      path: ['was_contacted'],
+      message: t('field.pickOne'),
+    })
+  }
+})
+
+const fields = ['stage', 'value_idr', 'occurred_at', 'was_contacted'] as const
 
 interface Move {
   stage: Stage
   value: number | undefined
+  occurredAt: string | undefined
+  // Only for a lead that is lost straight from new.
+  wasContacted: boolean | undefined
 }
 
-export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
+// The time as it was typed. It already is on the clock of this zone, so it is not turned
+// into another one here.
+const typedTime = (time: string, zone: string) =>
+  `${formatDateTime(`${time}Z`, 'UTC')} ${timezoneShort(zone)}`
+
+const isAbout = (error: unknown, field: string) =>
+  error instanceof ApiError && error.fields.some((one) => one.field === field)
+
+export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
+  const { lead, events } = detail
   const headers = useChangeHeaders()
+  const { organization } = useMe()
   const queryClient = useQueryClient()
   const [asking, setAsking] = useState<Move>()
   const next = nextStages(lead.stage)
-  const { register, handleSubmit, reset, formState } = useForm<z.infer<typeof schema>>({
-    resolver: zodResolver(schema),
-    defaultValues: { stage: '', value_idr: '' },
+  const { register, handleSubmit, reset, setError, control, formState } = useForm<Values>({
+    resolver: zodResolver(lead.stage === 'new' ? schemaFromNew : schema),
+    defaultValues: { stage: '', value_idr: null, occurred_at: '', was_contacted: '' },
   })
   const { errors } = formState
+  const stage = useWatch({ control, name: 'stage' })
+  const chosen = next.find((candidate) => candidate === stage)
+  const winning = stage === 'won'
+  const { field: value } = useController({ control, name: 'value_idr' })
+  const estimate = winning && lead.value_idr !== null ? formatNumber(lead.value_idr) : ''
+  const shownValue = value.value ?? estimate
 
   const move = useMutation({
-    mutationFn: async ({ stage, value }: Move) =>
+    mutationFn: async ({ stage: to, value: amount, occurredAt, wasContacted }: Move) =>
       unwrap(
         await api.POST('/api/v1/leads/{lead_id}/events', {
           headers,
           params: { path: { lead_id: lead.id } },
-          body: { stage, value_idr: value },
+          body: {
+            stage: to,
+            // A win has to say that there is no value.
+            value_idr: to === 'won' ? (amount ?? null) : amount,
+            occurred_at: occurredAt,
+            was_contacted: wasContacted,
+          },
         }),
       ),
-    onSuccess: async (detail) => {
-      queryClient.setQueryData(leadQuery(api, lead.id).queryKey, detail)
+    onSuccess: async (moved) => {
       reset()
-      // Lists and reports. The answer already was the new detail.
-      await queryClient.invalidateQueries({
-        queryKey: ['leads'],
-        predicate: ({ queryKey }) => queryKey[1] !== 'detail',
-      })
+      await leadChanged(queryClient, api, moved)
     },
     onError: async (error) => {
-      // Someone else moved or deleted it. What the page shows is out of date.
-      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+      // Someone else moved or deleted it. What the page shows is out of date. A lead
+      // that is back in new needs an answer this form had no question for.
+      const unasked = lead.stage !== 'new' && isAbout(error, 'was_contacted')
+      if (unasked || (error instanceof ApiError && [404, 409].includes(error.status))) {
         reset()
         await queryClient.invalidateQueries({ queryKey: ['leads'] })
+        setError('root.server', {
+          message:
+            error instanceof ApiError && error.status === 404
+              ? failureMessage(error)
+              : t('lead.moveConflict'),
+        })
+        return
+      }
+      // The fields cannot take the focus while the question is open.
+      flushSync(() => {
+        setAsking(undefined)
+      })
+      if (!showFieldErrors(error, fields, setError)) {
+        setError('root.server', { message: failureMessage(error) })
       }
     },
     onSettled: () => {
@@ -73,20 +133,19 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
   useEffect(() => {
     if (move.isSuccess) title.current?.focus()
   }, [move.isSuccess])
-  const conflict = move.error instanceof ApiError && move.error.status === 409
+  // Not anymore once that move was undone.
+  const moved = move.data?.events.at(-1)?.id === events.at(-1)?.id ? move.data : undefined
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
+    <Card>
+      <h2 ref={title} tabIndex={-1} className="text-title">
         {t('lead.move')}
       </h2>
-      {move.isSuccess && (
-        <Notice>{t('lead.moved', { to: t(`stage.${move.data.lead.stage}`) })}</Notice>
+      {moved !== undefined && (
+        <Notice>{t('lead.moved', { to: t(`stage.${moved.lead.stage}`) })}</Notice>
       )}
-      {move.error !== null && (
-        <Notice tone="error">
-          {conflict ? t('lead.moveConflict') : failureMessage(move.error)}
-        </Notice>
+      {errors.root?.server !== undefined && (
+        <Notice tone="error">{errors.root.server.message}</Notice>
       )}
       {next.length === 0 ? (
         <p>{t('lead.final')}</p>
@@ -94,11 +153,19 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
         <form
           noValidate
           onSubmit={(event) =>
-            void handleSubmit(({ stage, value_idr: value }) => {
-              const chosen = next.find((candidate) => candidate === stage)
-              if (chosen === undefined) return
+            void handleSubmit((values) => {
+              const to = next.find((candidate) => candidate === values.stage)
+              if (to === undefined) return
               move.reset()
-              setAsking({ stage: chosen, value: parseAmount(value) })
+              setAsking({
+                stage: to,
+                value: parseAmount(shownValue),
+                occurredAt: values.occurred_at || undefined,
+                wasContacted:
+                  lead.stage === 'new' && to === 'lost'
+                    ? values.was_contacted === 'yes'
+                    : undefined,
+              })
             })(event)
           }
           className="flex flex-col gap-4"
@@ -110,18 +177,42 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
           >
             <SelectField
               label={t('lead.moveTo')}
+              hint={chosen && t(`stage.${chosen}.about`)}
               placeholder={t('lead.pickStage')}
-              options={next.map((stage) => ({ value: stage, label: t(`stage.${stage}`) }))}
+              options={next.map((one) => ({ value: one, label: t(`stage.${one}`) }))}
               error={errors.stage?.message}
               {...register('stage')}
             />
+            {lead.stage === 'new' && stage === 'lost' && (
+              <ChoiceField
+                label={t('lead.wasContacted')}
+                options={[
+                  { value: 'yes', label: t('lead.wasContactedYes') },
+                  { value: 'no', label: t('lead.wasContactedNo') },
+                ]}
+                error={errors.was_contacted?.message}
+                {...register('was_contacted')}
+              />
+            )}
             <TextField
-              label={t('lead.moveValue')}
-              hint={t('lead.moveValueHint')}
+              label={t(winning ? 'lead.finalValue' : 'lead.moveValue')}
+              hint={t(winning ? 'lead.finalValueHint' : 'lead.moveValueHint')}
               inputMode="numeric"
               autoComplete="off"
               error={errors.value_idr?.message}
-              {...register('value_idr')}
+              {...value}
+              value={shownValue}
+              onChange={({ target }) => {
+                // Emptied means no value for a won lead, and nothing typed for others.
+                value.onChange(target.value === '' && !winning ? null : target.value)
+              }}
+            />
+            <DateTimeField
+              label={t('lead.moveTime')}
+              hint={t('lead.moveTimeHint', { zone: timezoneName(organization.timezone) })}
+              timeZone={organization.timezone}
+              error={errors.occurred_at?.message}
+              {...register('occurred_at')}
             />
           </fieldset>
           <div>
@@ -136,6 +227,10 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
           question={t('lead.moveQuestion', {
             from: t(`stage.${lead.stage}`),
             to: t(`stage.${asking.stage}`),
+            time:
+              asking.occurredAt === undefined
+                ? t('lead.moveNow')
+                : typedTime(asking.occurredAt, organization.timezone),
           })}
           action={
             move.isPending
@@ -151,9 +246,19 @@ export function MoveLead({ api, lead }: { api: Api; lead: Lead }) {
             setAsking(undefined)
           }}
         >
-          <p>{t('lead.moveWarning')}</p>
+          {asking.stage === 'won' && (
+            <p>
+              {asking.value === undefined
+                ? t('lead.moveNoValue')
+                : t('lead.moveFinalValue', { value: formatRupiah(asking.value) })}
+            </p>
+          )}
+          {asking.wasContacted !== undefined && (
+            <p>{t(asking.wasContacted ? 'lead.moveContacted' : 'lead.moveNotContacted')}</p>
+          )}
+          <p>{t(asking.wasContacted === true ? 'lead.moveWarningTwice' : 'lead.moveWarning')}</p>
         </Confirm>
       )}
-    </section>
+    </Card>
   )
 }

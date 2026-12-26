@@ -71,25 +71,92 @@ const askedLast = (by: string) => asked.filter((query) => query.by === by).at(-1
 
 describe('comparison page', () => {
   it('shows every source next to its previous period, matched by ID', async () => {
-    renderApp('/perbandingan')
+    renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
     const row = within(await section('source')).getByRole('row', { name: /WhatsApp/ })
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5% membaik',
-      '22,0%\u22124,9 poin',
-      '44,9%\u22122,9 poin',
-      '39.525.000\u22123,1%',
-      '47 menit0 menit',
+      // 72 of the 141 are open, so nothing is said about these two.
+      '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
+      '39.525.000',
+      '47 menit113 dari 141 dihubungisama seperti sebelumnya',
     ])
+    // 48 of 118 are, so this one is judged.
+    const ads = within(await section('source')).getByRole('row', { name: /Iklan Instagram/ })
+    expect([...ads.children].map((cell) => cell.textContent).slice(2, 4)).toEqual([
+      '7,6%\u22123,4 poin memburukDari yang selesai: 12,9%',
+      '11.475.000\u221235,7% memburuk',
+    ])
+    expect(screen.getByText(/separuh prospek di satu baris/)).toBeInTheDocument()
+    expect(screen.queryByText(/Periode ini berakhir/)).not.toBeInTheDocument()
     const fresh = within(await section('source')).getByRole('row', { name: /Formulir situs/ })
     expect([...fresh.children].map((cell) => cell.textContent)).toEqual([
       'Formulir situs',
       '6sebelumnya 0',
-      '0,0%',
-      '\u2013',
+      '0,0%sebagian besar masih jalan',
       '0',
-      '\u2013',
+      '\u20135 dari 6 dihubungi',
     ])
+  })
+
+  it('only compares what a young period can be compared by', async () => {
+    renderApp('/perbandingan')
+    const row = within(await section('source')).getByRole('row', { name: /WhatsApp/ })
+    expect([...row.children].map((cell) => cell.textContent)).toEqual([
+      'WhatsApp',
+      '141+18,5%',
+      '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
+      '39.525.000',
+      '47 menit113 dari 141 dihubungisama seperti sebelumnya',
+    ])
+    // Why is said once, not in every cell: 72, 48 and 6 of the sources are open.
+    expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent(
+      'Periode ini berakhir hari ini, jadi persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya. 126 prospek masih jalan dan masih bisa menang.',
+    )
+  })
+
+  it('counts the open leads of the picked source', async () => {
+    renderApp(`/perbandingan?source_id=${instagram.id}`)
+    await section('source')
+    expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent('48 prospek masih jalan')
+  })
+
+  it('does not explain what is not left out', async () => {
+    const { source, partner } = current
+    current.source = [breakdownItem(whatsapp, 141, 31, 110)]
+    current.partner = [breakdownItem(darma, 141, 31, 110)]
+    try {
+      renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
+      await section('partner')
+      expect(screen.queryByText(/separuh prospek di satu baris/)).not.toBeInTheDocument()
+    } finally {
+      Object.assign(current, { source, partner })
+    }
+  })
+
+  it('shows who was not contacted next to a short wait, and does not praise it', async () => {
+    const { partner } = current
+    const quick = { contacted: 20, median_seconds_to_contact: 5 * 60 }
+    current.partner = [breakdownItem(darma, 163, 10, 120, quick), breakdownItem(selaras, 56, 5, 40)]
+    try {
+      renderApp('/perbandingan?sort_partner=median_seconds_to_contact')
+      const table = await section('partner')
+      // 47 minutes before, when 119 of 149 were contacted.
+      const [first] = within(table).getAllByRole('rowheader')
+      expect(first).toHaveTextContent(darma.name)
+      const median = first?.closest('tr')?.lastElementChild
+      expect(median).toHaveTextContent('5 menit20 dari 163 dihubungi\u221242 menit')
+      expect(median).not.toHaveTextContent(t('change.better'))
+    } finally {
+      current.partner = partner
+    }
+  })
+
+  it('keeps its usual order for an address that sorts by a column of before', async () => {
+    renderApp('/perbandingan?sort_source=-closed_win_rate')
+    const table = await section('source')
+    expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
   })
 
   it('sorts by any column, remembers it in the address, and puts nothing last', async () => {
@@ -187,25 +254,31 @@ describe('comparison page', () => {
 
   it('says what was there before when there is no change to give', async () => {
     const { source, partner } = previous
+    const { source: usual } = current
+    // Not mostly open, so all of it can be compared.
+    current.source = [
+      breakdownItem(whatsapp, 141, 31, 60),
+      breakdownItem(website, 6, 0, 3, { median_seconds_to_contact: null }),
+    ]
     previous.source = [
       breakdownItem(whatsapp, 119, 32, 35, { revenue_idr: 0, median_seconds_to_contact: null }),
       breakdownItem(website, 4, 0, 0, { median_seconds_to_contact: 40 * 60 }),
     ]
-    renderApp('/perbandingan')
+    renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
     const cells = async (name: RegExp) =>
       [...within(await section('source')).getByRole('row', { name }).children].map(
         (cell) => cell.textContent,
       )
-    expect((await cells(/WhatsApp/)).slice(4)).toEqual([
+    expect((await cells(/WhatsApp/)).slice(3)).toEqual([
       '39.525.000sebelumnya 0',
-      '47 menitsebelumnya tidak ada',
+      '47 menit113 dari 141 dihubungisebelumnya tidak ada',
     ])
     expect((await cells(/Formulir situs/)).slice(3)).toEqual([
-      '\u2013',
       '0sebelumnya 0',
-      '\u2013sebelumnya 40 menit',
+      '\u20135 dari 6 dihubungisebelumnya 40 menit',
     ])
     Object.assign(previous, { source, partner })
+    current.source = usual
   })
 
   it('cannot filter by the leads without a partner', async () => {

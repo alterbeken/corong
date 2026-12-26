@@ -1,9 +1,10 @@
 export const buttonVariants = {
-  primary: 'border-tinta bg-tinta text-kertas enabled:hover:bg-tinta/90',
-  secondary: 'border-tinta text-tinta enabled:hover:bg-tinta/8',
+  primary: 'border-transparent bg-aksen text-kartu enabled:hover:bg-aksen/90',
+  secondary: 'border-transparent bg-lembut text-aksen enabled:hover:bg-aksen/16',
   // For what cannot be undone. The label has to say what it does.
-  danger: 'border-stempel bg-stempel text-kertas enabled:hover:bg-stempel/90',
+  danger: 'border-transparent bg-buruk text-kartu enabled:hover:bg-buruk/90',
 }
 
 // Shared by buttons and by links that look like one.
-export const buttonClass = 'rounded-nota min-h-9 border max-md:min-h-11 px-3.5 py-1.5 font-semibold'
+export const buttonClass =
+  'min-h-10 rounded-unsur border px-4 py-1.5 font-semibold transition-colors max-md:min-h-11'

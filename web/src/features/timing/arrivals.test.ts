@@ -5,8 +5,10 @@ import {
   arrivalsOf,
   busiestDays,
   busiestHours,
+  fullestParts,
   levelOf,
   levels,
+  parts,
   rangeOf,
   timesInPeriod,
   weekdays,
@@ -132,6 +134,50 @@ describe('busiest days and hours', () => {
     const arrivals = arrivalsOf(heatmapOf([[3, 9, 30]], day))
     expect(arrivals.perDay(3)).toBe(30)
     expect(arrivals.perDay(4)).toBeNull()
+  })
+})
+
+describe('parts of the day', () => {
+  // One lead in the first hour, two in the second, and so on.
+  const arrivals = arrivalsOf(
+    heatmapOf(
+      weekdays.flatMap((weekday) =>
+        Array.from({ length: 24 }, (_, hour): [number, number, number] => [
+          weekday,
+          hour,
+          hour + 1,
+        ]),
+      ),
+    ),
+  )
+
+  it('hold every hour once', () => {
+    const all = parts.flatMap(({ first, last }) =>
+      Array.from({ length: last - first + 1 }, (_, index) => first + index),
+    )
+    expect(all).toEqual(Array.from({ length: 24 }, (_, hour) => hour))
+  })
+
+  it('add up to the day and to the period', () => {
+    // 1 to 11, 12 to 15, 16 to 18 and 19 to 24.
+    expect(parts.map((part) => arrivals.inPart(part, 3))).toEqual([66, 54, 51, 129])
+    for (const weekday of weekdays) {
+      const day = parts.reduce((sum, part) => sum + arrivals.inPart(part, weekday), 0)
+      expect(day).toBe(arrivals.onDay(weekday))
+    }
+    expect(parts.reduce((sum, part) => sum + arrivals.inPart(part), 0)).toBe(arrivals.total)
+  })
+
+  it('are named by how many came in, with enough leads', () => {
+    expect(fullestParts(arrivals)?.items.map(({ name }) => name)).toEqual(['night'])
+    expect(fullestParts(arrivalsOf(heatmapOf([[1, 9, 29]])))).toBeUndefined()
+    const tie = arrivalsOf(
+      heatmapOf([
+        [1, 10, 15],
+        [1, 11, 15],
+      ]),
+    )
+    expect(fullestParts(tie)?.items.map(({ name }) => name)).toEqual(['morning', 'noon'])
   })
 })
 

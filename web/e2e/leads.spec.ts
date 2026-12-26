@@ -9,7 +9,7 @@ test('phones fold the filters of the list away, wide screens do not', async ({ p
   await page.goto('/prospek')
   const first = page.getByRole('rowheader').first()
   await expect(first).toBeInViewport({ ratio: 1 })
-  const stage = page.getByLabel('Tahap')
+  const stage = page.getByLabel('Tahap sekarang')
   await expect(stage).toBeHidden()
 
   // With the keyboard, because a folded field must not be on the way either.

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
+import { rizal } from '../../test/leads'
 import { parseAmount } from './amount'
-import { readFilters, withFilter } from './filters'
+import { countFilters, matches, readFilters, withFilter } from './filters'
 import { nextStages } from './stages'
 
 const id = '0197a1c0-0000-7000-8000-0000000000a1'
@@ -56,6 +57,33 @@ describe('filters in the address', () => {
     const params = new URLSearchParams('stage=won&q=rizal')
     expect(withFilter(params, 'stage', 'lost').toString()).toBe('stage=lost&q=rizal')
     expect(withFilter(params, 'stage', '').toString()).toBe('q=rizal')
+  })
+})
+
+describe('the number of filters', () => {
+  it.each([
+    [{}, 0],
+    [{ from: '2026-11-01' }, 1],
+    [{ to: '2026-11-30' }, 1],
+    [{ from: '2026-11-01', to: '2026-11-30' }, 1],
+    [{ stage: 'won', from: '2026-11-01', to: '2026-11-30', q: 'rizal' }, 3],
+  ] as const)('counts a period once: %o', (filters, count) => {
+    expect(countFilters(filters)).toBe(count)
+  })
+})
+
+describe('whether the search finds a lead', () => {
+  it.each([
+    ['HUTA', true],
+    ['web-10', true],
+    [' rizal ', true],
+    ['Ayu', false],
+    ['9999', false],
+    // It can be the number of the lead, which is not always known here.
+    ['0812-3456-7890', true],
+    ['+62 812 3456', true],
+  ])('%s', (q, found) => {
+    expect(matches({ q }, rizal, 'Asia/Jakarta')).toBe(found)
   })
 })
 

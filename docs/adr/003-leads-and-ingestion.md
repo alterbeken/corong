@@ -11,8 +11,8 @@ right.
 
 ## Decisions
 
-**Events are the source of truth.** `lead_events` gets one row per stage change
-and is never updated. `leads` repeats the current stage, the first contact and
+**Events are the source of truth.** `lead_events` gets one row per stage change.
+`leads` repeats the current stage, the first contact and
 the closing time so that lists are fast. Both are written in one transaction, and
 the columns come from `domain.LeadState.Move`, the only place that knows the
 rules. An integration test works the columns out again from the events with SQL of
@@ -20,8 +20,22 @@ its own and compares.
 
 **Stages only go forward.** A lead may skip stages, and won and lost are the end.
 Moving back would leave two times for one stage, and every report would have to
-pick one. The price is that a wrong click cannot be undone, so the web app asks
-first.
+pick one.
+
+**A mistake is taken out, not corrected by another event.** At first a wrong click
+could not be undone. The only way around it was to delete the lead and type it again,
+which lost its history and moved it to today. Undoing removes the last event and works
+the columns out again from the ones that are left. Correcting when a lead came in changes
+the time of its first event. The audit log says who did it and what it was before, except
+for a name or a phone number, which it never holds. So the events can stay what the
+reports need: what happened, once.
+
+**An estimate becomes revenue only if someone says so.** There is one column for the
+value. Whoever wins a lead confirms the value or changes it, and leaving it empty
+means that it is not known. The API refuses a win that says nothing about the value.
+The move keeps the value from before, so undoing it brings the estimate back. Moves
+from before this change did not, and leave the value they set. Two columns would be
+clearer and need a migration.
 
 **A CSV file has one time column per stage, not a stage column.** A stage without
 a time cannot become an event without making up the time.

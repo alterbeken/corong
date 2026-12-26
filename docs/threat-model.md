@@ -89,8 +89,8 @@ This would be the worst one, because all of them share the same tables.
 - Removing someone or changing their role applies from the next request on:
   `TestPostgresMemberChangesApplyAtOnce`. Their open invites are revoked with it, by
   `invited_by` and not by a log: `TestPostgresInviteEndsWithTheRoleOfItsSender`.
-- Who changed members, keys, invites or settings, deleted a lead or exported leads is in
-  the audit log: `TestPostgresAuditLog`, `TestPostgresMemberChangesApplyAtOnce`,
+- Who changed members, keys, invites or settings, corrected or deleted a lead, undid a move or
+  exported leads is in the audit log: `TestPostgresAuditLog`, `TestPostgresMemberChangesApplyAtOnce`,
   `TestPostgresDeleteLead`, `TestPostgresExportsAreLogged`.
 - **Not done:** API keys made by someone who was removed keep working. The question
   before the removal says so.

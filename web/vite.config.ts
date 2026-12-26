@@ -12,6 +12,8 @@ export default defineConfig({
     // refresh cookie first-party (see docs/adr/001).
     proxy: { '/api': apiTarget },
   },
+  // Small files would become data: addresses, which the Content-Security-Policy refuses.
+  build: { assetsInlineLimit: 0 },
   test: {
     clearMocks: true,
     projects: [

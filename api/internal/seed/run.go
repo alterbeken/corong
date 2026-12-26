@@ -12,6 +12,7 @@ import (
 
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/platform"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
 
@@ -132,7 +133,9 @@ func addOrganization(ctx context.Context, tx pgx.Tx, p profile, opts Options, lo
 
 	sources := make([]domain.SourceID, len(p.sources))
 	for i, s := range p.sources {
-		sources[i] = domain.SourceID(uuid.New())
+		// In order, because the web app gives out the colors by ID. With random ones every
+		// renewal of the demo would shuffle them.
+		sources[i] = domain.SourceID(platform.NewID())
 		_, err := q.CreateSource(ctx, queries.CreateSourceParams{OrgID: org, ID: sources[i], Name: s.name, Kind: s.kind, CreatedAt: start})
 		if err != nil {
 			return fmt.Errorf("create source: %w", err)

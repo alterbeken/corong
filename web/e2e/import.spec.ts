@@ -38,7 +38,7 @@ test('someone who registers can import their leads and see them in the overview'
     await expect(page.getByRole('rowheader', { name, exact: true })).toBeVisible()
   }
 
-  await open('Impor prospek')
+  await open('Impor')
   await title('Impor prospek')
   await page
     .getByLabel('Berkas CSV')
@@ -58,7 +58,7 @@ test('someone who registers can import their leads and see them in the overview'
   // One of the twelve came in 45 days ago, so it is in the period before.
   await expect(figure('Prospek masuk')).toContainText(/^Prospek masuk11/)
   await expect(figure('Prospek masuk')).toContainText('dari 1')
-  await expect(figure('Menang')).toContainText('3 dari 11')
+  await expect(figure('Menang dari semua prospek')).toContainText('3 dari 11')
   // Eleven leads are too few to say that one source does better.
   await expect(page.getByText('Tidak ada selisih yang menonjol di periode ini.')).toBeVisible()
 })

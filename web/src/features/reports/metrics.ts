@@ -66,14 +66,31 @@ const shownPoints = (current: number, previous: number) =>
 const shownSeconds = (current: number, previous: number) =>
   (Math.round(current / 60) - Math.round(previous / 60)) * 60
 
-// Undefined when the previous value gives nothing to compare with. In a young
-// period many leads are still open, so its rates and its revenue change but are
-// not judged.
+// What keeps a figure from being compared with the previous period, or from being called
+// better or worse. The same for every page, and explained in docs/analytics.md.
+export interface Comparable {
+  // The period has just ended, or most of its leads are still open. Rates and revenue say
+  // little yet.
+  young: boolean
+  // Today is in the period, and more leads can come in.
+  unfinished: boolean
+  // For times: the share of the leads they are made of, now and before.
+  contacted?: { now: number | null; before: number | null }
+}
+
+// For figures that are about leads of the same age.
+export const alwaysComparable: Comparable = { young: false, unfinished: false }
+
+// Quick answers are no progress when fewer leads get one.
+const fewerContacted = ({ contacted }: Comparable) =>
+  contacted !== undefined && percentShown(contacted.now ?? 0) < percentShown(contacted.before ?? 0)
+
+// Undefined when the previous value gives nothing to compare with.
 export function difference(
   kind: Kind,
   current: number | null,
   previous: number | null,
-  young = false,
+  comparable: Comparable,
 ): Difference | undefined {
   if (current === null || previous === null) return undefined
   let text: string
@@ -95,10 +112,31 @@ export function difference(
   // What looks like no change is not called better or worse.
   if (text.replace(/^[+\u2212]/, '') === unchanged) return { text: unchanged, direction: 'same' }
   if (isSmall(current, previous)) return { text, direction: 'same' }
-  if (young && (kind === 'rate' || kind === 'rupiah')) return { text }
+  if (kind === 'count' && comparable.unfinished) return { text }
   const up = current > previous
+  if (kind !== 'wait') return { text, direction: up ? 'better' : 'worse' }
   // Waiting is the one number where less is better.
-  return { text, direction: up === (kind !== 'wait') ? 'better' : 'worse' }
+  if (up) return { text, direction: 'worse' }
+  return fewerContacted(comparable) ? { text } : { text, direction: 'better' }
+}
+
+// What to say about a figure and the one before: the difference, or why there is none.
+// nothing: there was no figure before. early: too young to compare. uncountable: only the
+// figure before can be given. alike: a reader sees the same figure twice.
+export function compare(
+  kind: Kind,
+  value: number | null,
+  before: number | null,
+  comparable: Comparable,
+): Difference | 'nothing' | 'early' | 'uncountable' | 'alike' {
+  if (before === null) return 'nothing'
+  if (comparable.young && (kind === 'rate' || kind === 'rupiah')) return 'early'
+  const change = difference(kind, value, before, comparable)
+  if (change === undefined || value === null) return 'uncountable'
+  // Amounts are written shorter in some places than in others, so those have to be equal.
+  const rounded = kind === 'rate' || kind === 'wait'
+  const alike = rounded ? formats[kind](value) === formats[kind](before) : value === before
+  return alike ? 'alike' : change
 }
 
 const waitUnits = [

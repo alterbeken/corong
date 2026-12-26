@@ -80,6 +80,14 @@ type ImportReport struct {
 	Total, OK, Duplicate, Failed int
 	Errors                       []ImportError
 	CreatedAt                    *time.Time
+	// Notices are only in a preview.
+	Notices *ImportNotices
+}
+
+// ImportNotices is what an import allows, but the sender may not have meant.
+type ImportNotices struct {
+	WithoutExternalID, WithoutClock int
+	IgnoredColumns                  []string
 }
 
 func (r ImportReport) Truncated() bool { return r.Failed > reportedRows }
@@ -112,7 +120,11 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 		if repeated {
 			return domain.ErrFileImported
 		}
-		rows, err := parseFor(ctx, q, actor.OrgID, content, s.MaxRows)
+		loc, err := locationOf(ctx, q, actor.OrgID)
+		if err != nil {
+			return err
+		}
+		file, err := ingest.ParseCSV(content, loc, s.MaxRows)
 		if err != nil {
 			return err
 		}
@@ -121,10 +133,11 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 			return err
 		}
 		var leads []newLead
-		leads, report = check(in, rows, now)
+		leads, report = check(in, file.Rows, now)
 		report.Filename = cleanFilename(filename)
 
 		if dryRun {
+			report.Notices = notices(file)
 			report.Duplicate, err = countKnown(ctx, q, actor.OrgID, leads)
 			report.OK = len(leads) - report.Duplicate
 			return err
@@ -153,16 +166,17 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	return report, err
 }
 
-func parseFor(ctx context.Context, q *queries.Queries, org domain.OrgID, content []byte, maxRows int) ([]ingest.Row, error) {
-	settings, err := q.GetOrganization(ctx, org)
-	if err != nil {
-		return nil, fmt.Errorf("get organization: %w", err)
+func notices(file ingest.File) *ImportNotices {
+	n := &ImportNotices{IgnoredColumns: file.Ignored}
+	for _, row := range file.Rows {
+		if row.Draft.ExternalID == "" {
+			n.WithoutExternalID++
+		}
+		if len(row.NoClock) > 0 {
+			n.WithoutClock++
+		}
 	}
-	loc, err := time.LoadLocation(settings.Timezone)
-	if err != nil {
-		return nil, fmt.Errorf("load timezone: %w", err)
-	}
-	return ingest.ParseCSV(content, loc, maxRows)
+	return n
 }
 
 // check separates the rows that can be stored from the ones that cannot.
@@ -178,6 +192,10 @@ func check(in *intake, rows []ingest.Row, now time.Time) ([]newLead, ImportRepor
 		}
 		problems := row.Errors
 		for _, e := range wrong {
+			// Midnight was not in the file, so it should not sound as if it was.
+			if e.Code == "out_of_order" && row.NoClock[e.Field] {
+				e.Code, e.Message = "out_of_order_midnight", e.Message+", and a date without a time is read as midnight"
+			}
 			if len(row.Errors) == 0 || (!unreadable[e.Field] && !strings.HasSuffix(e.Field, "_at")) {
 				problems = append(problems, e)
 			}

@@ -2,19 +2,47 @@ import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
-import { formats, type Kind } from '../reports/metrics'
+import { formats, type Comparable, type Kind } from '../reports/metrics'
 import type { ResponseTime, ResponseTimeReport } from '../reports/queries'
 
-const share = ({ not_contacted, leads }: ResponseTime) =>
-  leads === 0 ? '' : ` (${formatPercent(not_contacted / leads)})`
+// A percentage only when it can be compared with the one of this period.
+function notContactedBefore({ not_contacted: count, leads }: ResponseTime, young: boolean) {
+  const share = young || leads === 0 ? '' : ` (${formatPercent(count / leads)})`
+  return formatNumber(count) + share
+}
 
-export function SpeedFigures({ report, young }: { report: ResponseTimeReport; young: boolean }) {
+interface SpeedFiguresProps {
+  report: ResponseTimeReport
+  comparable: Comparable
+}
+
+const contactedShare = ({ not_contacted, leads }: ResponseTime) =>
+  leads === 0 ? null : 1 - not_contacted / leads
+
+export function SpeedFigures({ report, comparable }: SpeedFiguresProps) {
   const { current, previous } = report
+  const contacted = {
+    now: contactedShare(current),
+    before: previous === undefined ? null : contactedShare(previous),
+  }
 
   const tile = (label: string, kind: Kind, value: number | null, before?: number | null) => (
     <KpiTile label={label} value={value === null ? '\u2013' : formats[kind](value)}>
+      {kind === 'wait' && (
+        <p className="text-redup">
+          {t('kpi.ofContacted', {
+            contacted: formatNumber(current.leads - current.not_contacted),
+            missing: formatNumber(current.not_contacted),
+          })}
+        </p>
+      )}
       {before !== undefined && (
-        <Comparison kind={kind} value={value} before={before} young={young} />
+        <Comparison
+          kind={kind}
+          value={value}
+          before={before}
+          comparable={{ ...comparable, contacted }}
+        />
       )}
     </KpiTile>
   )
@@ -28,9 +56,10 @@ export function SpeedFigures({ report, young }: { report: ResponseTimeReport; yo
             share: formatPercent(current.not_contacted / current.leads),
           })}
         </p>
+        <p className="text-redup">{t('speed.withLost')}</p>
         {previous !== undefined && (
-          <p className="text-karbon">
-            {t('kpi.before', { value: formatNumber(previous.not_contacted) + share(previous) })}
+          <p className="text-redup">
+            {t('kpi.before', { value: notContactedBefore(previous, comparable.young) })}
           </p>
         )}
       </KpiTile>

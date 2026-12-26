@@ -68,7 +68,7 @@ export function SignIn({ session }: { session: Session }) {
       {expired && errors.root?.server === undefined && <Notice>{t('signIn.expired')}</Notice>}
       <WakingNotice session={session} busy={busy || demoBusy} />
       {account !== undefined && (
-        <div className="flex flex-col items-start gap-3 border-b border-tinta pb-5">
+        <div className="flex flex-col items-start gap-3 rounded-unsur bg-info p-4 sm:px-5">
           <p className="max-w-prose">{t('signIn.demoAbout')}</p>
           {demo.error !== null && (
             <Notice tone="error">

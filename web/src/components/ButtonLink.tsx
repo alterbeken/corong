@@ -6,7 +6,7 @@ import { buttonClass } from './buttonClass'
 export function ButtonLink(props: Omit<LinkProps, 'className'>) {
   return (
     <Link
-      className={`${buttonClass} inline-flex items-center border-tinta bg-tinta text-kertas hover:bg-tinta/90`}
+      className={`${buttonClass} inline-flex items-center border-transparent bg-aksen text-kartu hover:bg-aksen/90`}
       {...props}
     />
   )

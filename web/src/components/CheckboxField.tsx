@@ -21,13 +21,13 @@ export function CheckboxField({ label, hint, ...props }: CheckboxFieldProps) {
           id={id}
           type="checkbox"
           aria-describedby={hint === undefined ? undefined : `${id}-hint`}
-          className="size-4 shrink-0 accent-tinta"
+          className="size-4.5 shrink-0 accent-aksen"
           {...props}
         />
         {label}
       </label>
       {hint !== undefined && (
-        <p id={`${id}-hint`} className="text-label text-karbon">
+        <p id={`${id}-hint`} className="text-label text-redup">
           {hint}
         </p>
       )}

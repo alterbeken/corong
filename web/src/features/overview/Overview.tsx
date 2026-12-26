@@ -1,66 +1,91 @@
 import { useQuery } from '@tanstack/react-query'
+import { useId } from 'react'
 
+import { Card } from '../../components/Card'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
+import { formatDays } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { InsightsCard } from '../insights/InsightsCard'
-import { isYoung, reportSearch } from '../reports/filters'
-import { FunnelSummary } from '../reports/FunnelSummary'
+import { comparableOf, reportSearch } from '../reports/filters'
+import { lostUncontacted } from '../reports/funnelSteps'
+import { HeldUp } from '../reports/HeldUp'
 import { NoLeads } from '../reports/NoLeads'
+import { comparisonNote } from '../reports/notes'
 import { funnelQuery, overviewQuery } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { Kpis } from './Kpis'
+import { SourcesCard } from './SourcesCard'
 import { TrendPanel } from './TrendPanel'
 
 export function Overview({ api }: { api: Api }) {
   usePageTitle(t('overview.title'))
+  const funnelId = useId()
   const { filters, params, today } = useReportFilters()
   const overview = useQuery(overviewQuery(api, filters))
-  const young = isYoung(filters, today)
   const funnel = useQuery(funnelQuery(api, filters))
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('overview.title')}</h1>
+      <PageHeader title={t('overview.title')} about={t('overview.about')} />
       <ReportFilterBar api={api} />
-      <section
-        aria-label={t('overview.figures')}
-        // About as high as the figures, so the page does not jump when they arrive.
-        className={`flex flex-col items-start gap-3 *:w-full ${overview.errorUpdateCount === 0 ? 'min-h-120 md:min-h-72' : ''}`}
-      >
-        {overview.data === undefined ? (
-          <QueryFallback query={overview} loading={t('overview.loading')} />
-        ) : (
-          <>
-            <Kpis report={overview.data} young={young} />
-            <p className="max-w-prose text-label text-karbon">
-              {t(young ? 'report.youngNote' : 'report.openNote')}
-            </p>
-          </>
-        )}
-      </section>
-      <InsightsCard api={api} />
-      <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[3fr_2fr]">
-        <TrendPanel api={api} />
-        <section className="flex min-w-0 flex-col items-start gap-4 *:w-full">
-          <h2 className="text-title font-semibold">{t('funnel.title')}</h2>
+      <div className="grid items-start gap-3 md:gap-4.5 xl:grid-cols-[2fr_1fr]">
+        <Card aria-labelledby={funnelId}>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 id={funnelId} className="text-title">
+              {t('funnel.caption')}
+            </h2>
+            <p className="text-label text-redup">{formatDays(filters.from, filters.to)}</p>
+          </div>
           {funnel.data === undefined ? (
-            <QueryFallback query={funnel} loading={t('funnel.loading')} />
+            // About as high as the bars, so the page does not jump when they arrive.
+            <div
+              className={`flex flex-col gap-4 ${funnel.errorUpdateCount === 0 ? 'min-h-140' : ''}`}
+            >
+              <QueryFallback query={funnel} loading={t('funnel.loading')} />
+            </div>
           ) : funnel.data.current.stages[0]?.reached === 0 ? (
             <NoLeads />
           ) : (
-            <FunnelSummary funnel={funnel.data.current} />
+            <HeldUp funnel={funnel.data.current} filters={filters} />
           )}
           <div>
             <TextLink to={{ pathname: '/corong', search: reportSearch(params.toString()) }}>
               {t('funnel.open')}
             </TextLink>
           </div>
+        </Card>
+        <section aria-label={t('overview.figures')} className="flex flex-col gap-3">
+          {overview.data === undefined ? (
+            <Card as="div">
+              <div
+                className={`flex flex-col gap-4 ${overview.errorUpdateCount === 0 ? 'min-h-120' : ''}`}
+              >
+                <QueryFallback query={overview} loading={t('overview.loading')} />
+              </div>
+            </Card>
+          ) : (
+            <>
+              <Kpis
+                report={overview.data}
+                comparable={comparableOf(filters, today, overview.data.current)}
+                lostUncontacted={lostUncontacted(funnel.data?.current)}
+              />
+              <p className="max-w-prose text-label text-redup">
+                {comparisonNote(filters, today, overview.data.current)}
+              </p>
+            </>
+          )}
         </section>
       </div>
+      {/* One source has no others to be compared with. */}
+      {filters.source_id === undefined && <SourcesCard api={api} />}
+      <InsightsCard api={api} />
+      <TrendPanel api={api} />
     </>
   )
 }

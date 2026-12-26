@@ -45,12 +45,13 @@ func (q *Queries) InsertAuditEntry(ctx context.Context, arg InsertAuditEntryPara
 
 const listAuditLog = `-- name: ListAuditLog :many
 SELECT a.id, a.actor_user_id, actor.display_name AS actor_name, a.action, a.entity, a.entity_id, a.meta, a.created_at,
-       COALESCE(member.display_name, k.name, i.email::text, '')::text AS entity_name
+       COALESCE(member.display_name, k.name, i.email::text, l.contact_name, '')::text AS entity_name
 FROM audit_log a
 JOIN users actor ON actor.id = a.actor_user_id
 LEFT JOIN users member ON a.entity = 'member' AND member.id = a.entity_id
 LEFT JOIN api_keys k ON a.entity = 'api_key' AND k.org_id = a.org_id AND k.id = a.entity_id
 LEFT JOIN invites i ON a.entity = 'invite' AND i.org_id = a.org_id AND i.id = a.entity_id
+LEFT JOIN leads l ON a.entity = 'lead' AND l.org_id = a.org_id AND l.id = a.entity_id
 WHERE a.org_id = $1
   AND ($2::timestamptz IS NULL
        OR (a.created_at, a.id) < ($2::timestamptz, $3::uuid))

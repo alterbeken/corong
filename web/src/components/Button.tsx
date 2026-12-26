@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 
 import { buttonClass, buttonVariants } from './buttonClass'
 
-const inactive = 'cursor-not-allowed border-dashed border-karbon text-karbon'
+const inactive = 'cursor-not-allowed border-dashed border-tepi text-redup'
 
 interface ButtonProps extends Omit<ComponentProps<'button'>, 'className' | 'aria-disabled'> {
   variant?: keyof typeof buttonVariants
