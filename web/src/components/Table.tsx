@@ -62,6 +62,9 @@ export function Table<Row>({
   pick,
 }: TableProps<Row>) {
   const cards = narrow === 'cards'
+  // On a tablet many columns need less space in between, and even more smaller text.
+  const gap = columns.length > 4 ? 'sm:px-2 lg:px-3' : 'sm:px-3'
+  const text = columns.length > 6 ? 'sm:max-lg:text-label' : ''
   // Browsers drop the table semantics of elements that are not displayed as a
   // table, so the cards have to spell them out.
   const role = (name: AriaRole) => (cards ? { role: name } : {})
@@ -106,7 +109,7 @@ export function Table<Row>({
               {...role(index === 0 ? 'rowheader' : 'cell')}
               scope={index === 0 ? 'row' : undefined}
               data-label={column.header}
-              className={`px-1.5 py-2 ${pick === undefined ? 'align-baseline' : 'align-top'} sm:px-3 ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
+              className={`px-1.5 py-2 ${pick === undefined ? 'align-baseline' : 'align-top'} ${gap} ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
             >
               {index === 0 && canPick ? (
                 <button
@@ -127,52 +130,60 @@ export function Table<Row>({
   }
 
   return (
-    <table {...role('table')} className={`w-full border-collapse ${cards ? 'max-sm:block' : ''}`}>
-      <caption className={`pb-2 text-left font-semibold ${cards ? 'max-sm:block' : ''}`}>
-        {caption}
-      </caption>
-      <thead
-        {...role('rowgroup')}
-        className={cards ? (sorts ? 'max-sm:hidden' : 'max-sm:sr-only') : ''}
+    // Very long names and numbers may need more than a tablet has. Only then it scrolls.
+    <div className="relative min-w-0 sm:overflow-x-auto">
+      <table
+        {...role('table')}
+        className={`w-full border-collapse ${cards ? 'max-sm:block' : ''} ${text}`}
       >
-        <tr {...role('row')}>
-          {columns.map((column) => (
-            <th
-              key={column.header}
-              {...role('columnheader')}
-              scope="col"
-              aria-sort={
-                column.sort?.direction &&
-                (column.sort.direction === 'asc' ? 'ascending' : 'descending')
-              }
-              className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup sm:px-3 ${column.numeric ? 'text-right' : 'text-left'}`}
-            >
-              {column.sort === undefined ? (
-                column.header
-              ) : (
-                <button
-                  type="button"
-                  onClick={column.sort.toggle}
-                  className={`min-h-6 cursor-pointer rounded-titik underline underline-offset-2 max-md:min-h-11 ${column.numeric ? 'text-right' : 'text-left'} ${column.sort.direction === undefined ? '' : 'font-semibold text-tinta'}`}
-                >
-                  {/* On the inside, so the header lines up with its column. */}
-                  {column.numeric === true && <SortMark direction={column.sort.direction} />}
-                  {column.header}
-                  {column.numeric !== true && <SortMark direction={column.sort.direction} />}
-                </button>
-              )}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
-        {rows.map((row) => renderRow(row, false))}
-      </tbody>
-      {result !== undefined && (
-        <tfoot {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
-          {renderRow(result, true)}
-        </tfoot>
-      )}
-    </table>
+        <caption
+          className={`pb-2 text-left text-body font-semibold ${cards ? 'max-sm:block' : ''}`}
+        >
+          {caption}
+        </caption>
+        <thead
+          {...role('rowgroup')}
+          className={cards ? (sorts ? 'max-sm:hidden' : 'max-sm:sr-only') : ''}
+        >
+          <tr {...role('row')}>
+            {columns.map((column) => (
+              <th
+                key={column.header}
+                {...role('columnheader')}
+                scope="col"
+                aria-sort={
+                  column.sort?.direction &&
+                  (column.sort.direction === 'asc' ? 'ascending' : 'descending')
+                }
+                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'}`}
+              >
+                {column.sort === undefined ? (
+                  column.header
+                ) : (
+                  <button
+                    type="button"
+                    onClick={column.sort.toggle}
+                    className={`min-h-6 cursor-pointer rounded-titik underline underline-offset-2 max-md:min-h-11 ${column.numeric ? 'text-right' : 'text-left'} ${column.sort.direction === undefined ? '' : 'font-semibold text-tinta'}`}
+                  >
+                    {/* On the inside, so the header lines up with its column. */}
+                    {column.numeric === true && <SortMark direction={column.sort.direction} />}
+                    {column.header}
+                    {column.numeric !== true && <SortMark direction={column.sort.direction} />}
+                  </button>
+                )}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+          {rows.map((row) => renderRow(row, false))}
+        </tbody>
+        {result !== undefined && (
+          <tfoot {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+            {renderRow(result, true)}
+          </tfoot>
+        )}
+      </table>
+    </div>
   )
 }

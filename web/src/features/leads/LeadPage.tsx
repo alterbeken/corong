@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 
 import { useCanEdit, useLeadsPath, useMe } from '../../app/useMe'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList, type Fact } from '../../components/FactList'
+import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
@@ -15,11 +16,15 @@ import { ApiError } from '../../lib/api/errors'
 import { formatDateTime, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { useSourceColor } from '../reference/sourceColors'
+import { SourceName } from '../reference/SourceName'
 import { DeleteLead } from './DeleteLead'
 import { EditLead } from './EditLead'
+import { matches, readFilters } from './filters'
 import { firstContact } from './firstContact'
+import { isJustAdded } from './justAdded'
 import { MoveLead } from './MoveLead'
-import { leadQuery, type LeadDetail } from './queries'
+import { leadQuery, type Lead, type LeadDetail } from './queries'
 import { UndoMove } from './UndoMove'
 
 type Event = LeadDetail['events'][number]
@@ -33,14 +38,21 @@ function eventNote(event: Event): string {
     : `${actor}, ${t('lead.valueSet', { value: formatRupiah(event.value_idr) })}`
 }
 
-function facts({ lead, same_phone_leads: samePhone }: LeadDetail, timeZone: string): Fact[] {
+function facts(
+  { lead, same_phone_leads: samePhone }: LeadDetail,
+  timeZone: string,
+  colorOf: (id: string) => string | undefined,
+): Fact[] {
   const list: Fact[] = [
     { label: t('leads.stage'), value: t(`stage.${lead.stage}`) },
     {
       label: t('lead.value'),
       value: lead.value_idr === null ? t('leads.unknown') : formatRupiah(lead.value_idr),
     },
-    { label: t('leads.source'), value: lead.source.name },
+    {
+      label: t('leads.source'),
+      value: <SourceName name={lead.source.name} color={colorOf(lead.source.id)} />,
+    },
     { label: t('leads.partner'), value: lead.partner?.name ?? t('leads.noPartner') },
     { label: t('leads.created'), value: formatDateTime(lead.created_at, timeZone) },
     { label: t('leads.firstContact'), value: firstContact(lead) },
@@ -58,10 +70,27 @@ function facts({ lead, same_phone_leads: samePhone }: LeadDetail, timeZone: stri
   return list
 }
 
+// The list may still have the filters of a report, and then a new lead is not in it.
+function Added({ lead }: { lead: Lead }) {
+  const { organization } = useMe()
+  const [, search] = useLeadsPath().split('?')
+  if (matches(readFilters(new URLSearchParams(search)), lead, organization.timezone)) {
+    return <Notice>{t('lead.added')}</Notice>
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <Notice>{t('lead.addedHidden')}</Notice>
+      <TextLink to="/prospek">{t('lead.allLeads')}</TextLink>
+    </div>
+  )
+}
+
 export function LeadPage({ api }: { api: Api }) {
   const { leadId = '' } = useParams()
   const { organization } = useMe()
   const canEdit = useCanEdit()
+  const colorOf = useSourceColor(api)
+  const { state } = useLocation() as { state: unknown }
   const leadsPath = useLeadsPath()
   const query = useQuery(leadQuery(api, leadId))
   // 400 is an address that holds no ID at all.
@@ -70,7 +99,7 @@ export function LeadPage({ api }: { api: Api }) {
   const detail = gone ? undefined : query.data
   const title = detail?.lead.contact_name ?? t(gone ? 'lead.notFound' : 'lead.title')
   usePageTitle(title)
-  const known = detail && <FactList facts={facts(detail, organization.timezone)} />
+  const known = detail && <FactList facts={facts(detail, organization.timezone, colorOf)} />
   const history = useRef<HTMLHeadingElement>(null)
 
   return (
@@ -78,6 +107,8 @@ export function LeadPage({ api }: { api: Api }) {
       <PageHeader title={title}>
         <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
       </PageHeader>
+      {/* Over once it moved. */}
+      {isJustAdded(state) && detail?.events.length === 1 && <Added lead={detail.lead} />}
       {gone && (
         <Card as="div">
           <EmptyState title={t('lead.notFound')}>

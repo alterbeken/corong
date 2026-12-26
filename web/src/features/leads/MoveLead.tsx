@@ -17,9 +17,9 @@ import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
-import { formatNumber, formatRupiah } from '../../lib/format'
+import { formatDateTime, formatNumber, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { timezoneName } from '../../lib/timezones'
+import { timezoneName, timezoneShort } from '../../lib/timezones'
 import { zodResolver } from '../../lib/zodResolver'
 import { amountField, parseAmount } from './amount'
 import { leadChanged, type LeadDetail } from './queries'
@@ -55,6 +55,11 @@ interface Move {
   wasContacted: boolean | undefined
 }
 
+// The time as it was typed. It already is on the clock of this zone, so it is not turned
+// into another one here.
+const typedTime = (time: string, zone: string) =>
+  `${formatDateTime(`${time}Z`, 'UTC')} ${timezoneShort(zone)}`
+
 const isAbout = (error: unknown, field: string) =>
   error instanceof ApiError && error.fields.some((one) => one.field === field)
 
@@ -71,6 +76,7 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
   })
   const { errors } = formState
   const stage = useWatch({ control, name: 'stage' })
+  const chosen = next.find((candidate) => candidate === stage)
   const winning = stage === 'won'
   const { field: value } = useController({ control, name: 'value_idr' })
   const estimate = winning && lead.value_idr !== null ? formatNumber(lead.value_idr) : ''
@@ -148,15 +154,15 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
           noValidate
           onSubmit={(event) =>
             void handleSubmit((values) => {
-              const chosen = next.find((candidate) => candidate === values.stage)
-              if (chosen === undefined) return
+              const to = next.find((candidate) => candidate === values.stage)
+              if (to === undefined) return
               move.reset()
               setAsking({
-                stage: chosen,
+                stage: to,
                 value: parseAmount(shownValue),
                 occurredAt: values.occurred_at || undefined,
                 wasContacted:
-                  lead.stage === 'new' && chosen === 'lost'
+                  lead.stage === 'new' && to === 'lost'
                     ? values.was_contacted === 'yes'
                     : undefined,
               })
@@ -171,8 +177,9 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
           >
             <SelectField
               label={t('lead.moveTo')}
+              hint={chosen && t(`stage.${chosen}.about`)}
               placeholder={t('lead.pickStage')}
-              options={next.map((to) => ({ value: to, label: t(`stage.${to}`) }))}
+              options={next.map((one) => ({ value: one, label: t(`stage.${one}`) }))}
               error={errors.stage?.message}
               {...register('stage')}
             />
@@ -220,6 +227,10 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
           question={t('lead.moveQuestion', {
             from: t(`stage.${lead.stage}`),
             to: t(`stage.${asking.stage}`),
+            time:
+              asking.occurredAt === undefined
+                ? t('lead.moveNow')
+                : typedTime(asking.occurredAt, organization.timezone),
           })}
           action={
             move.isPending

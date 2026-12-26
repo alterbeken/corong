@@ -535,7 +535,7 @@ export default function Styleguide() {
           <p className="text-utama tabular-nums">{formatCompactRupiah(186_412_500)}</p>
           <p className="text-title">Prospek dari Iklan lebih jarang menang</p>
           <p className="max-w-prose">
-            Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak berhenti setelah
+            Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak gugur setelah
             memenuhi syarat, jadi mulai dari penawaran yang belum dibalas.
           </p>
           <p className="text-label text-redup">Median kontak pertama (menit)</p>

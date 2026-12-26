@@ -24,6 +24,7 @@ import { usePageTitle } from '../../lib/usePageTitle'
 import { zodResolver } from '../../lib/zodResolver'
 import { partnersQuery, sourcesQuery, type Partner, type Source } from '../reference/queries'
 import { amountField, parseAmount } from './amount'
+import { justAdded } from './justAdded'
 import { leadQuery } from './queries'
 
 const schema = z.object({
@@ -91,7 +92,7 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
       )
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
       queryClient.setQueryData(leadQuery(api, created.lead.id).queryKey, created)
-      await navigate(`/prospek/${created.lead.id}`, { replace: true })
+      await navigate(`/prospek/${created.lead.id}`, { replace: true, state: justAdded })
     } catch (error) {
       if (showFieldErrors(error, fields, setError)) return
       setError('root.server', { message: failureMessage(error) })

@@ -76,7 +76,7 @@ describe('comparison page', () => {
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5% membaik',
-      '22,0%\u22124,9 poin memburukDari yang selesai: 44,9%sebagian besar masih berjalan',
+      '22,0%\u22124,9 poin memburukDari yang selesai: 44,9%sebagian besar masih jalan',
       '39.525.000\u22123,1%',
       '47 menit113 dari 141 dihubungi0 menit',
     ])
@@ -84,7 +84,7 @@ describe('comparison page', () => {
     expect([...fresh.children].map((cell) => cell.textContent)).toEqual([
       'Formulir situs',
       '6sebelumnya 0',
-      '0,0%sebagian besar masih berjalan',
+      '0,0%sebagian besar masih jalan',
       '0',
       '\u20135 dari 6 dihubungi',
     ])
@@ -96,7 +96,7 @@ describe('comparison page', () => {
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5%',
-      '22,0%Dari yang selesai: 44,9%sebagian besar masih berjalan',
+      '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
       '39.525.000',
       '47 menit113 dari 141 dihubungi0 menit',
     ])

@@ -262,7 +262,7 @@ describe('overview', () => {
     const rows = await within(card).findAllByRole('listitem')
     expect(rows.map((row) => row.textContent)).toEqual([
       `${whatsapp.name}18,4%1.000 prospek`,
-      `${instagram.name}2,0%100 prospek, sebagian besar masih berjalan`,
+      `${instagram.name}2,0%100 prospek, sebagian besar masih jalan`,
     ])
   })
 
@@ -619,10 +619,15 @@ describe('funnel page', () => {
 })
 
 describe('speed page', () => {
+  it('gives the old share of them only once it can be compared', async () => {
+    renderApp('/kecepatan?from=2026-06-01&to=2026-08-31')
+    expect(await figure(t('speed.notContacted'))).toContain('sebelumnya 61 (19,6%)')
+  })
+
   it('counts the leads nobody contacted, next to how long the others waited', async () => {
     renderApp('/kecepatan')
     expect(await figure(t('speed.notContacted'))).toBe(
-      'Belum dihubungi7922,8% dari semua prospektermasuk yang tidak jadi tanpa dihubungisebelumnya 61 (19,6%)',
+      'Belum dihubungi7922,8% dari semua prospektermasuk yang gugur tanpa dihubungisebelumnya 61',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',

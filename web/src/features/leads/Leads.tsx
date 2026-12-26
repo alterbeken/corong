@@ -45,9 +45,9 @@ const columns = (timeZone: string, colorOf: (id: string) => string | undefined):
       <Link
         to={`/prospek/${lead.id}`}
         // The limit lets a very long word break without breaking normal names.
-        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11 max-sm:wrap-anywhere sm:max-w-60 sm:wrap-break-word"
+        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11 sm:max-w-40 lg:max-w-60"
       >
-        {lead.contact_name}
+        <span className="min-w-0 max-sm:wrap-anywhere sm:wrap-break-word">{lead.contact_name}</span>
       </Link>
     ),
   },
@@ -57,7 +57,11 @@ const columns = (timeZone: string, colorOf: (id: string) => string | undefined):
   },
   {
     header: t('leads.source'),
-    cell: ({ source }) => <SourceName name={source.name} color={colorOf(source.id)} />,
+    cell: ({ source }) => (
+      <span className="sm:block sm:min-w-26">
+        <SourceName name={source.name} color={colorOf(source.id)} />
+      </span>
+    ),
   },
   {
     header: t('leads.partner'),

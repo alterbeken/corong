@@ -45,7 +45,7 @@ export function Confirm({
       tabIndex={-1}
       className="flex max-w-prose flex-col gap-3 rounded-unsur bg-catatan p-4 sm:px-5"
     >
-      <p id={questionId} className="font-semibold">
+      <p id={questionId} className="font-semibold wrap-anywhere">
         {question}
       </p>
       {children}
