@@ -3,7 +3,14 @@ import { Link } from 'react-router'
 import { formatDays, formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadsPath, type ReportFilters } from './filters'
-import { largestLeak, lostShare, stepsOf, type OpenStage, type Step } from './funnelSteps'
+import {
+  largestLeaks,
+  lostShare,
+  stepsOf,
+  type Leaks,
+  type OpenStage,
+  type Step,
+} from './funnelSteps'
 import type { Funnel } from './queries'
 
 interface OpenCountProps {
@@ -59,6 +66,29 @@ function Lead({ funnel, steps }: { funnel: Funnel; steps: Step[] }) {
   )
 }
 
+function LeakNote({ share, most }: Leaks) {
+  const numbers = {
+    reached: formatNumber(share.reached),
+    lost: formatNumber(share.lost),
+    share: formatPercent(lostShare(share)),
+  }
+  return (
+    <p className="rounded-unsur bg-catatan px-4 py-3">
+      {most === undefined ? (
+        <>
+          <strong>{t('funnel.leak')}</strong> {t(`funnel.leak.${share.stage}`, numbers)}
+        </>
+      ) : (
+        <>
+          <strong>{t(`funnel.most.${most.stage}`)}</strong>{' '}
+          {t('funnel.mostLost', { lost: formatNumber(most.lost) })}{' '}
+          {t(`funnel.share.${share.stage}`, numbers)}
+        </>
+      )}
+    </p>
+  )
+}
+
 interface HeldUpProps {
   funnel: Funnel
   filters: ReportFilters
@@ -73,7 +103,7 @@ export function HeldUp({ funnel, filters, previous }: HeldUpProps) {
   const before = previous && stepsOf(previous)
   const widest = Math.max(1, ...[...steps, ...(before ?? [])].map(({ held }) => held))
   const width = (count: number) => ({ width: `${String((count / widest) * 100)}%` })
-  const leak = largestLeak(steps)
+  const leaks = largestLeaks(steps)
 
   return (
     <div className="flex flex-col gap-4">
@@ -142,16 +172,7 @@ export function HeldUp({ funnel, filters, previous }: HeldUpProps) {
           )
         })}
       </ol>
-      {leak !== undefined && (
-        <p className="rounded-unsur bg-catatan px-4 py-3">
-          <strong>{t('funnel.leak')}</strong>{' '}
-          {t(`funnel.leak.${leak.stage}`, {
-            reached: formatNumber(leak.reached),
-            lost: formatNumber(leak.lost),
-            share: formatPercent(lostShare(leak)),
-          })}
-        </p>
-      )}
+      {leaks !== undefined && <LeakNote {...leaks} />}
     </div>
   )
 }

@@ -76,19 +76,17 @@ describe('comparison page', () => {
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5% membaik',
-      '22,0%\u22124,9 poin memburuk',
-      '44,9%\u22122,9 poin memburuk',
+      '22,0%\u22124,9 poin memburukDari yang selesai: 44,9%sebagian besar masih berjalan',
       '39.525.000\u22123,1%',
-      '47 menit0 menit',
+      '47 menit113 dari 141 dihubungi0 menit',
     ])
     const fresh = within(await section('source')).getByRole('row', { name: /Formulir situs/ })
     expect([...fresh.children].map((cell) => cell.textContent)).toEqual([
       'Formulir situs',
       '6sebelumnya 0',
-      '0,0%',
-      '\u2013',
+      '0,0%sebagian besar masih berjalan',
       '0',
-      '\u2013',
+      '\u20135 dari 6 dihubungi',
     ])
   })
 
@@ -98,13 +96,37 @@ describe('comparison page', () => {
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5%',
-      '22,0%',
-      '44,9%',
+      '22,0%Dari yang selesai: 44,9%sebagian besar masih berjalan',
       '39.525.000',
-      '47 menit0 menit',
+      '47 menit113 dari 141 dihubungi0 menit',
     ])
     // Why is said once, not in every cell.
     expect(screen.getByText(/belum bisa dibandingkan/)).toBeInTheDocument()
+  })
+
+  it('shows who was not contacted next to a short wait, and does not praise it', async () => {
+    const { partner } = current
+    const quick = { contacted: 20, median_seconds_to_contact: 5 * 60 }
+    current.partner = [breakdownItem(darma, 163, 10, 120, quick), breakdownItem(selaras, 56, 5, 40)]
+    try {
+      renderApp('/perbandingan?sort_partner=median_seconds_to_contact')
+      const table = await section('partner')
+      // 47 minutes before, when 119 of 149 were contacted.
+      const [first] = within(table).getAllByRole('rowheader')
+      expect(first).toHaveTextContent(darma.name)
+      const median = first?.closest('tr')?.lastElementChild
+      expect(median).toHaveTextContent('5 menit20 dari 163 dihubungi\u221242 menit')
+      expect(median).not.toHaveTextContent(t('change.better'))
+    } finally {
+      current.partner = partner
+    }
+  })
+
+  it('keeps its usual order for an address that sorts by a column of before', async () => {
+    renderApp('/perbandingan?sort_source=-closed_win_rate')
+    const table = await section('source')
+    expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
   })
 
   it('sorts by any column, remembers it in the address, and puts nothing last', async () => {
@@ -211,14 +233,13 @@ describe('comparison page', () => {
       [...within(await section('source')).getByRole('row', { name }).children].map(
         (cell) => cell.textContent,
       )
-    expect((await cells(/WhatsApp/)).slice(4)).toEqual([
+    expect((await cells(/WhatsApp/)).slice(3)).toEqual([
       '39.525.000sebelumnya 0',
-      '47 menitsebelumnya tidak ada',
+      '47 menit113 dari 141 dihubungisebelumnya tidak ada',
     ])
     expect((await cells(/Formulir situs/)).slice(3)).toEqual([
-      '\u2013',
       '0sebelumnya 0',
-      '\u2013sebelumnya 40 menit',
+      '\u20135 dari 6 dihubungisebelumnya 40 menit',
     ])
     Object.assign(previous, { source, partner })
   })

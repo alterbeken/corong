@@ -21,7 +21,7 @@ import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { CohortFigures } from './CohortFigures'
 import { CohortGrid } from './CohortGrid'
-import { leadsIn, matured, spans, wonWithin } from './weeks'
+import { leadsIn, sameWeeks, spans, wonWithin } from './weeks'
 
 // The year only when the period has two of them.
 const labelIn =
@@ -52,7 +52,7 @@ export function CohortsPage({ api }: { api: Api }) {
   // A longer period only helps when it is not that long already.
   const tooShort =
     data !== undefined &&
-    matured(data.current.cohorts, 30).weeks === 0 &&
+    sameWeeks(data.current.cohorts).longest !== 30 &&
     filters.from > lastDays(90, today).from
   const note = (
     <p className="max-w-prose text-label text-redup">

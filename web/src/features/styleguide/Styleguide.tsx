@@ -623,9 +623,11 @@ export default function Styleguide() {
           <SpeedBars
             current={waited(november, 79, waitedNow)}
             previous={waited(october, 61, waitedBefore)}
+            young={false}
           />
           <p className="max-w-prose">
             Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
+            Hari dibagi empat, per jamnya ada di tabel.
           </p>
           <ArrivalGrid arrivals={arrived} />
           <p className="max-w-prose">

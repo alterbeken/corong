@@ -6,8 +6,9 @@ import { Change } from '../../components/Change'
 import { QueryFallback } from '../../components/QueryFallback'
 import { SelectField } from '../../components/SelectField'
 import { Table, type Column } from '../../components/Table'
-import { formatNumber } from '../../lib/format'
+import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { mostlyOpen } from '../insights/rules'
 import { withFilter } from '../leads/filters'
 import { SourceName } from '../reference/SourceName'
 import { comparableOf } from '../reports/filters'
@@ -28,8 +29,7 @@ interface Figure {
 
 const figures: Figure[] = [
   { id: 'leads', header: t('leads.title'), kind: 'count', bar: true },
-  { id: 'win_rate', header: t('speed.winRate'), kind: 'rate', bar: true },
-  { id: 'closed_win_rate', header: t('metric.closed_win_rate'), kind: 'rate' },
+  { id: 'win_rate', header: t('metric.win_rate'), kind: 'rate', bar: true },
   { id: 'revenue_idr', header: t('comparison.revenue'), kind: 'rupiah' },
   {
     id: 'median_seconds_to_contact',
@@ -62,12 +62,21 @@ interface CellProps {
   before: BreakdownItem | undefined
   highest: number
   comparable: Comparable
+  // Of the bars. Without it they have the accent.
+  color: string | undefined
 }
 
 const contactedShare = ({ contacted, leads }: BreakdownItem) =>
   leads === 0 ? null : contacted / leads
 
-function FigureCell({ figure: { id, kind, bar }, item, before, highest, comparable }: CellProps) {
+function FigureCell({
+  figure: { id, kind, bar },
+  item,
+  before,
+  highest,
+  comparable,
+  color,
+}: CellProps) {
   const value = item[id]
   // The unit is in the header.
   const write = kind === 'rupiah' ? formatNumber : formats[kind]
@@ -88,10 +97,13 @@ function FigureCell({ figure: { id, kind, bar }, item, before, highest, comparab
     <div>
       <div className="flex items-center justify-end gap-3">
         {bar === true && (
-          <span aria-hidden="true" className="block h-2.5 w-14 rounded-titik bg-latar xl:w-28">
+          <span aria-hidden="true" className="block h-2.5 w-14 xl:w-28">
             <span
               className="block h-full rounded-titik bg-aksen"
-              style={{ width: `${String(highest === 0 ? 0 : ((value ?? 0) / highest) * 100)}%` }}
+              style={{
+                width: `${String(highest === 0 ? 0 : ((value ?? 0) / highest) * 100)}%`,
+                backgroundColor: color,
+              }}
             />
           </span>
         )}
@@ -99,12 +111,31 @@ function FigureCell({ figure: { id, kind, bar }, item, before, highest, comparab
           {value === null ? '\u2013' : write(value)}
         </span>
       </div>
+      {/* Who was never contacted has no time, so a short one can hide them. */}
+      {id === 'median_seconds_to_contact' && (
+        <div className="text-label text-redup">
+          {t('comparison.contacted', {
+            contacted: formatNumber(item.contacted),
+            leads: formatNumber(item.leads),
+          })}
+        </div>
+      )}
       {change !== undefined && (
         <div className="text-label">
           <Change value={change.text} direction={change.direction} />
         </div>
       )}
       {change === undefined && note !== undefined && <div className="text-label">{note}</div>}
+      {id === 'win_rate' && (
+        <div className="text-label whitespace-normal text-redup">
+          {item.closed_win_rate !== null && (
+            <p className="whitespace-nowrap">
+              {t('comparison.ofClosed', { rate: formatPercent(item.closed_win_rate) })}
+            </p>
+          )}
+          {mostlyOpen(item) && <p>{t('sources.mostlyOpen')}</p>}
+        </div>
+      )}
     </div>
   )
 }
@@ -179,6 +210,7 @@ export function BreakdownSection({
             before={before.get(item.id)}
             highest={highest}
             comparable={comparable}
+            color={item.id === null ? undefined : colorOf?.(item.id)}
           />
         ),
       }

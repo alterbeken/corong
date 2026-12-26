@@ -536,6 +536,17 @@ describe('funnel page', () => {
     expect(held).toHaveTextContent('46 masih jalan71 gugur')
   })
 
+  it('says both when most are lost at one step and the largest share at another', async () => {
+    const funnel = funnelOf([3462, 3117, 1634, 1010, 378], [107, 941, 388, 407])
+    server.use(answer('funnel', { timezone, current: funnel }))
+    renderApp('/corong')
+    const note = await screen.findByText(t('funnel.most.contacted'))
+    expect(note.closest('p')).toHaveTextContent(
+      'Paling banyak gugur sebelum memenuhi syarat: 941 prospek. Persentase terbesar ada di tahap Penawaran: 407 dari 1.010 yang dapat penawaran gugur (40,3%).',
+    )
+    expect(screen.queryByText(t('funnel.leak'))).not.toBeInTheDocument()
+  })
+
   it('does not claim a leak when nobody was lost', async () => {
     server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 0], []) }))
     renderApp('/corong')
@@ -574,7 +585,7 @@ describe('funnel page', () => {
 
   it('does not link to an empty list', async () => {
     // Everybody was contacted, or was lost before that.
-    server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 1], [2, 1, 1, 1]) }))
+    server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 1], [2, 0, 0, 0]) }))
     renderApp('/corong')
     await screen.findByText(t('funnel.leak'))
     expect(screen.getAllByRole('link', { name: /tahapnya sekarang/ })).toHaveLength(3)
@@ -611,7 +622,7 @@ describe('speed page', () => {
   it('counts the leads nobody contacted, next to how long the others waited', async () => {
     renderApp('/kecepatan')
     expect(await figure(t('speed.notContacted'))).toBe(
-      'Belum dihubungi7922,8% dari semua prospeksebelumnya 61 (19,6%)',
+      'Belum dihubungi7922,8% dari semua prospektermasuk yang tidak jadi tanpa dihubungisebelumnya 61 (19,6%)',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
@@ -623,14 +634,41 @@ describe('speed page', () => {
   })
 
   it('has the same numbers as a table', async () => {
-    renderApp('/kecepatan')
+    renderApp('/kecepatan?from=2024-06-03&to=2024-06-30')
     await figure(t('speed.notContacted'))
+    expect(screen.queryByText(/tidak ditampilkan/)).not.toBeInTheDocument()
     click(t('chart.asTable'))
     const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
     const cells = rows.map((row) => [...row.children].map((cell) => cell.textContent))
     expect(cells).toHaveLength(7)
     expect(cells[1]).toEqual(['5\u201315 menit', '42', '12,1%', '14', '33,3%', '47', '36,2%'])
     expect(cells[6]).toEqual(['Belum dihubungi', '79', '22,8%', '0', '\u2013', '61', '\u2013'])
+  })
+
+  it('leaves the win rates of the previous period out while they cannot be compared', async () => {
+    renderApp('/kecepatan')
+    await figure(t('speed.notContacted'))
+    expect(screen.getByText(/tidak ditampilkan/)).toHaveTextContent(t('speed.early'))
+    click(t('chart.asTable'))
+    expect(screen.queryByRole('columnheader', { name: t('speed.winRateBefore') })).toBeNull()
+    expect(screen.getByRole('columnheader', { name: t('speed.leadsBefore') })).toBeInTheDocument()
+  })
+
+  it('says which win rates are of leads that are mostly still open', async () => {
+    const { buckets } = responseTimeNow
+    // 12 won and 3 lost of 31: 16 are open. With 4 lost it would be 15.
+    const young = buckets.map((bucket, index) => (index === 0 ? { ...bucket, lost: 3 } : bucket))
+    server.use(
+      answer('response-time', { timezone, current: { ...responseTimeNow, buckets: young } }),
+    )
+    renderApp('/kecepatan')
+    await figure(t('speed.notContacted'))
+    const open = screen.getByText(t('sources.mostlyOpen'))
+    expect(open.closest('li')).toHaveTextContent('Di bawah 5 menit')
+    click(t('chart.asTable'))
+    expect(screen.getByText(t('sources.mostlyOpen')).closest('tr')).toHaveTextContent(
+      'Di bawah 5 menit',
+    )
   })
 
   it('has no times when nobody was contacted, but still says how many are waiting', async () => {

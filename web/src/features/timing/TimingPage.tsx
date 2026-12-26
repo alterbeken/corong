@@ -79,10 +79,10 @@ export function TimingPage({ api }: { api: Api }) {
   const { filters, today } = useReportFilters()
   const query = useQuery({ ...heatmapQuery(api, filters), select: read })
   const { data } = query
-  const note = (
+  const note = (about: 'timing.partNote' | 'timing.note') => (
     <p className="max-w-prose text-label text-redup">
       {data?.now.unfinished === true && `${t('timing.today')} `}
-      {t('timing.note')}
+      {t(about)}
     </p>
   )
 
@@ -110,7 +110,7 @@ export function TimingPage({ api }: { api: Api }) {
         chart={({ now }) => (
           <>
             <ArrivalGrid arrivals={now} />
-            {note}
+            {note('timing.partNote')}
           </>
         )}
         table={({ now, before }) => (
@@ -133,7 +133,7 @@ export function TimingPage({ api }: { api: Api }) {
                 narrow="table"
               />
             </div>
-            {note}
+            {note('timing.note')}
           </>
         )}
       />
