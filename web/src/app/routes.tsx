@@ -17,9 +17,20 @@ export interface Services {
 }
 
 export function createRoutes({ api, session, queryClient }: Services): RouteObject[] {
+  // Waits for the session, but not for a server that takes long to wake up. Only the
+  // first page takes that time.
   let patience: Promise<void> | undefined
+  async function startSoon() {
+    patience ??= new Promise((resolve) => setTimeout(resolve, noticeAfterMs))
+    await Promise.race([session.start(), patience])
+  }
+
   async function requireSession({ request }: LoaderFunctionArgs) {
-    await session.start()
+    const { pathname, search } = new URL(request.url)
+    // This is the address people are given, and most of them have no session. The sign-in
+    // page says more than a line about waiting, and whoever has one comes back here.
+    if (pathname === '/') await startSoon()
+    else await session.start()
     try {
       if (session.current().status === 'signedIn') {
         const sessionId = session.id()
@@ -31,7 +42,6 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
       if (session.current().status !== 'signedOut') throw error
     }
     const state = session.current()
-    const { pathname, search } = new URL(request.url)
     const left = state.status === 'signedOut' && state.reason === 'left'
     return replace(signInPath(left ? '/' : pathname + search))
   }
@@ -47,11 +57,9 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     return session.current().status === 'signedIn' ? requireSession(args) : null
   }
 
-  // Does not wait for a server that takes long to wake up. The page shows its form and
-  // WakingNotice then. Only the first of these pages takes that time.
+  // The page shows its form and WakingNotice if this takes long.
   async function requireNoSession({ request }: LoaderFunctionArgs) {
-    patience ??= new Promise((resolve) => setTimeout(resolve, noticeAfterMs))
-    await Promise.race([session.start(), patience])
+    await startSoon()
     if (session.current().status === 'signedIn') {
       return replace(returnPath(new URL(request.url).searchParams))
     }
