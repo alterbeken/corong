@@ -93,7 +93,7 @@ test('an exported file brings every stage back in another organization', async (
 }) => {
   await signIn(page, await addOrganization(request))
   const download = async (from: Page) => {
-    await from.goto('/prospek')
+    await from.goto('/prospek?period=all')
     const file = from.waitForEvent('download')
     await from.getByRole('button', { name: 'Unduh CSV' }).click()
     return readFile(await (await file).path(), 'utf8')
@@ -105,7 +105,7 @@ test('an exported file brings every stage back in another organization', async (
   const context = await browser.newContext()
   const other = await context.newPage()
   await signIn(other, await addOrganization(request, false))
-  await other.goto('/impor')
+  await other.goto('/prospek/impor')
   await other
     .getByLabel('Berkas CSV')
     .setInputFiles({ name: 'unduhan.csv', mimeType: 'text/csv', buffer: Buffer.from(exported) })

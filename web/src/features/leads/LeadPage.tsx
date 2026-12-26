@@ -13,6 +13,7 @@ import { TextLink } from '../../components/TextLink'
 import { Timeline } from '../../components/Timeline'
 import type { Api } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
+import { todayIn } from '../../lib/calendar'
 import { formatDateTime, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -74,13 +75,14 @@ function facts(
 function Added({ lead }: { lead: Lead }) {
   const { organization } = useMe()
   const [, search] = useLeadsPath().split('?')
-  if (matches(readFilters(new URLSearchParams(search)), lead, organization.timezone)) {
+  const today = todayIn(organization.timezone)
+  if (matches(readFilters(new URLSearchParams(search), today), lead, organization.timezone)) {
     return <Notice>{t('lead.added')}</Notice>
   }
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <Notice>{t('lead.addedHidden')}</Notice>
-      <TextLink to="/prospek">{t('lead.allLeads')}</TextLink>
+      <TextLink to="/prospek?period=all">{t('lead.allLeads')}</TextLink>
     </div>
   )
 }

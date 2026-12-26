@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, problem } from '../../test/fakeApi'
 import { darma, instagram, selaras, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
@@ -33,6 +34,7 @@ const previous = {
 let asked: Record<string, string>[]
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
   asked = []
   const fake = new FakeApi()
@@ -71,7 +73,7 @@ const askedLast = (by: string) => asked.filter((query) => query.by === by).at(-1
 
 describe('comparison page', () => {
   it('shows every source next to its previous period, matched by ID', async () => {
-    renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
+    renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
     const row = within(await section('source')).getByRole('row', { name: /WhatsApp/ })
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
@@ -100,7 +102,7 @@ describe('comparison page', () => {
   })
 
   it('only compares what a young period can be compared by', async () => {
-    renderApp('/perbandingan')
+    renderApp('/asal-prospek')
     const row = within(await section('source')).getByRole('row', { name: /WhatsApp/ })
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
@@ -116,7 +118,7 @@ describe('comparison page', () => {
   })
 
   it('counts the open leads of the picked source', async () => {
-    renderApp(`/perbandingan?source_id=${instagram.id}`)
+    renderApp(`/asal-prospek?source_id=${instagram.id}`)
     await section('source')
     expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent('48 prospek masih jalan')
   })
@@ -126,7 +128,7 @@ describe('comparison page', () => {
     current.source = [breakdownItem(whatsapp, 141, 31, 110)]
     current.partner = [breakdownItem(darma, 141, 31, 110)]
     try {
-      renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
+      renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
       await section('partner')
       expect(screen.queryByText(/separuh prospek di satu baris/)).not.toBeInTheDocument()
     } finally {
@@ -139,7 +141,7 @@ describe('comparison page', () => {
     const quick = { contacted: 20, median_seconds_to_contact: 5 * 60 }
     current.partner = [breakdownItem(darma, 163, 10, 120, quick), breakdownItem(selaras, 56, 5, 40)]
     try {
-      renderApp('/perbandingan?sort_partner=median_seconds_to_contact')
+      renderApp('/asal-prospek?sort_partner=median_seconds_to_contact')
       const table = await section('partner')
       // 47 minutes before, when 119 of 149 were contacted.
       const [first] = within(table).getAllByRole('rowheader')
@@ -153,14 +155,14 @@ describe('comparison page', () => {
   })
 
   it('keeps its usual order for an address that sorts by a column of before', async () => {
-    renderApp('/perbandingan?sort_source=-closed_win_rate')
+    renderApp('/asal-prospek?sort_source=-closed_win_rate')
     const table = await section('source')
     expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
     expect(within(table).getAllByRole('columnheader')).toHaveLength(5)
   })
 
   it('sorts by any column, remembers it in the address, and puts nothing last', async () => {
-    const { address } = renderApp('/perbandingan')
+    const { address } = renderApp('/asal-prospek')
     const table = await section('source')
     expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', 'Formulir situs'])
     expect(header(table, 'Prospek')).toHaveAttribute('aria-sort', 'descending')
@@ -170,7 +172,7 @@ describe('comparison page', () => {
     await waitFor(() => {
       expect(namesIn(table)).toEqual(['Iklan Instagram', 'WhatsApp', 'Formulir situs'])
     })
-    expect(address()).toBe('/perbandingan?sort_source=-median_seconds_to_contact')
+    expect(address()).toBe('/asal-prospek?sort_source=-median_seconds_to_contact')
     expect(header(table, median)).toHaveAttribute('aria-sort', 'descending')
     expect(header(table, 'Prospek')).not.toHaveAttribute('aria-sort')
 
@@ -178,7 +180,7 @@ describe('comparison page', () => {
     await waitFor(() => {
       expect(namesIn(table)).toEqual(['WhatsApp', 'Iklan Instagram', 'Formulir situs'])
     })
-    expect(address()).toBe('/perbandingan?sort_source=median_seconds_to_contact')
+    expect(address()).toBe('/asal-prospek?sort_source=median_seconds_to_contact')
 
     sortBy(table, t('reference.name'))
     await waitFor(() => {
@@ -195,7 +197,7 @@ describe('comparison page', () => {
   })
 
   it('opens with the order of the address, also from the list on phones', async () => {
-    renderApp('/perbandingan?sort_partner=leads')
+    renderApp('/asal-prospek?sort_partner=leads')
     const table = await section('partner')
     expect(namesIn(table)).toEqual([selaras.name, t('newLead.noPartner'), darma.name])
     const [, choice] = await screen.findAllByLabelText(t('comparison.sort'))
@@ -208,11 +210,11 @@ describe('comparison page', () => {
   })
 
   it('filters every report by a clicked row, and keeps the others to compare with', async () => {
-    const { address } = renderApp('/perbandingan')
+    const { address } = renderApp('/asal-prospek')
     const table = await section('source')
     fireEvent.click(within(table).getByRole('button', { name: whatsapp.name }))
     await waitFor(() => {
-      expect(address()).toBe(`/perbandingan?source_id=${whatsapp.id}`)
+      expect(address()).toBe(`/asal-prospek?source_id=${whatsapp.id}`)
     })
     await waitFor(() => {
       expect(askedLast('partner')).toMatchObject({ source_id: whatsapp.id })
@@ -223,27 +225,27 @@ describe('comparison page', () => {
       within(await section('source')).getByRole('button', { name: whatsapp.name, pressed: true }),
     ).toBeInTheDocument()
 
-    const link = screen.getByRole('link', { name: t('funnel.title') })
-    expect(link).toHaveAttribute('href', `/corong?source_id=${whatsapp.id}`)
+    const link = screen.getByRole('link', { name: t('response.title') })
+    expect(link).toHaveAttribute('href', `/respons?source_id=${whatsapp.id}`)
 
     fireEvent.click(within(await section('source')).getByRole('button', { name: whatsapp.name }))
     await waitFor(() => {
-      expect(address()).toBe('/perbandingan')
+      expect(address()).toBe('/asal-prospek')
     })
   })
 
   it('keeps the order through a pick and through clearing, without scrolling away', async () => {
-    const { address } = renderApp('/perbandingan?sort_source=name&sort_partner=-win_rate')
+    const { address } = renderApp('/asal-prospek?sort_source=name&sort_partner=-win_rate')
     const table = await section('source')
     const scrollTo = vi.spyOn(window, 'scrollTo')
     fireEvent.click(within(table).getByRole('button', { name: whatsapp.name }))
     const sorts = 'sort_source=name&sort_partner=-win_rate'
     await waitFor(() => {
-      expect(address()).toBe(`/perbandingan?${sorts}&source_id=${whatsapp.id}`)
+      expect(address()).toBe(`/asal-prospek?${sorts}&source_id=${whatsapp.id}`)
     })
     fireEvent.click(await screen.findByRole('button', { name: t('filter.clear') }))
     await waitFor(() => {
-      expect(address()).toBe(`/perbandingan?${sorts}`)
+      expect(address()).toBe(`/asal-prospek?${sorts}`)
     })
     sortBy(await section('source'), t('reference.name'))
     await waitFor(() => {
@@ -264,7 +266,7 @@ describe('comparison page', () => {
       breakdownItem(whatsapp, 119, 32, 35, { revenue_idr: 0, median_seconds_to_contact: null }),
       breakdownItem(website, 4, 0, 0, { median_seconds_to_contact: 40 * 60 }),
     ]
-    renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
+    renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
     const cells = async (name: RegExp) =>
       [...within(await section('source')).getByRole('row', { name }).children].map(
         (cell) => cell.textContent,
@@ -282,11 +284,11 @@ describe('comparison page', () => {
   })
 
   it('cannot filter by the leads without a partner', async () => {
-    const { address } = renderApp('/perbandingan')
+    const { address } = renderApp('/asal-prospek')
     const row = within(await section('partner')).getByRole('row', { name: /Tanpa mitra/ })
     expect(within(row).queryByRole('button')).not.toBeInTheDocument()
     fireEvent.click(row)
-    expect(address()).toBe('/perbandingan')
+    expect(address()).toBe('/asal-prospek')
   })
 
   it('fails and recovers one table at a time', async () => {
@@ -298,7 +300,7 @@ describe('comparison page', () => {
           : undefined,
       ),
     )
-    renderApp('/perbandingan')
+    renderApp('/asal-prospek')
     expect(await section('source')).toBeInTheDocument()
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     broken = false
@@ -316,7 +318,7 @@ describe('comparison page', () => {
         }),
       ),
     )
-    renderApp('/perbandingan')
+    renderApp('/asal-prospek')
     await waitFor(() => {
       expect(screen.getAllByText(t('report.empty'))).toHaveLength(1)
     })

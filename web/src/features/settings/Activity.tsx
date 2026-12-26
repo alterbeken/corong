@@ -92,11 +92,8 @@ export function Activity({ api }: { api: Api }) {
   }
 
   return (
-    <SettingsPage title={t('activity.title')} errors={[query.error]}>
-      <Card as="div">
-        <p className="max-w-prose text-redup">{t('activity.intro')}</p>
-        {content}
-      </Card>
+    <SettingsPage title={t('activity.title')} about={t('activity.intro')} errors={[query.error]}>
+      <Card as="div">{content}</Card>
     </SettingsPage>
   )
 }

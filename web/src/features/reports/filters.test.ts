@@ -1,29 +1,39 @@
 import { describe, expect, it } from 'vitest'
 
 import {
-  activeFilters,
   comparableOf,
   granularityOf,
+  isFiltered,
   isYoung,
-  lastDays,
   leadsPath,
   previousPeriod,
   readReportFilters,
   reportSearch,
   unusableDates,
-  usualDays,
   withoutFilters,
   withPeriod,
 } from './filters'
 
 const today = '2026-11-30'
-const usual = { from: '2026-11-01', to: '2026-11-30' }
+// Q4, up to today.
+const usual = { from: '2026-10-01', to: '2026-11-30' }
+const november = { from: '2026-11-01', to: '2026-11-30' }
 const id = '0197a1c0-0000-7000-8000-0000000000a1'
 const read = (address: string) => readReportFilters(new URLSearchParams(address), today)
 
 describe('report filters in the address', () => {
-  it('are the last 30 days when nothing is said', () => {
+  it('are the usual quarter when nothing is said', () => {
     expect(read('')).toEqual(usual)
+    expect(readReportFilters(new URLSearchParams(), '2027-01-14')).toEqual({
+      from: '2026-10-01',
+      to: '2026-12-31',
+    })
+    expect(readReportFilters(new URLSearchParams(), '2027-01-15')).toEqual({
+      from: '2027-01-01',
+      to: '2027-01-15',
+    })
+    // Only the list of leads knows this one.
+    expect(read('period=all')).toEqual(usual)
   })
 
   it('are read with the names of the API', () => {
@@ -33,17 +43,6 @@ describe('report filters in the address', () => {
       source_id: id,
       partner_id: id,
     })
-  })
-
-  it('are 90 days on the page about weeks, unless there is a period', () => {
-    const days = usualDays('/kohort')
-    const readThere = (address: string) =>
-      readReportFilters(new URLSearchParams(address), today, days)
-    expect(readThere('')).toEqual({ from: '2026-09-02', to: today })
-    expect(readThere('from=2026-11-01&to=2026-11-30')).toEqual(usual)
-    expect(['/', '/corong', '/kecepatan', '/perbandingan', '/waktu'].map(usualDays)).toEqual([
-      30, 30, 30, 30, 30,
-    ])
   })
 
   it('go on until today when only the first day is given, as in the list of leads', () => {
@@ -102,38 +101,43 @@ describe('report filters in the address', () => {
     expect(read(reportSearch(`?${address}`))).toEqual(first)
     // Changing it leaves no second one behind.
     const params = new URLSearchParams(address)
-    expect(withPeriod(params, lastDays(7, today)).toString()).toBe('from=2026-11-24&to=2026-11-30')
+    expect(withPeriod(params, november).toString()).toBe('from=2026-11-01&to=2026-11-30')
   })
 
-  it('write down 30 days that do not end today', () => {
+  it('write down days that do not end today', () => {
     const period = { from: '2026-10-31', to: '2026-11-29' }
     const written = withPeriod(new URLSearchParams(), period)
     expect(written.toString()).toBe('from=2026-10-31&to=2026-11-29')
     expect(readReportFilters(written, today)).toEqual(period)
   })
 
-  it('write a picked period down, also the usual one, and keep the rest', () => {
-    const params = new URLSearchParams(`from=2026-01-01&to=2026-01-31&metric=win_rate`)
-    expect(withPeriod(params, lastDays(30, today)).toString()).toBe(
-      'from=2026-11-01&to=2026-11-30&metric=win_rate',
-    )
-    expect(withPeriod(params, lastDays(7, today)).toString()).toBe(
-      'from=2026-11-24&to=2026-11-30&metric=win_rate',
-    )
+  it('write a picked quarter down with its last day, also the usual one, and keep the rest', () => {
+    const params = new URLSearchParams('from=2026-01-01&to=2026-01-31&metric=win_rate')
+    const written = withPeriod(params, { from: '2026-10-01', to: '2026-12-31' })
+    expect(written.toString()).toBe('from=2026-10-01&to=2026-12-31&metric=win_rate')
+    expect(readReportFilters(written, today)).toEqual(usual)
+    expect(withPeriod(new URLSearchParams('period=all'), november).has('period')).toBe(false)
   })
 
-  it('are counted, with a period as one', () => {
-    const count = (address: string) => activeFilters(new URLSearchParams(address), today)
-    expect(count('metric=win_rate')).toBe(0)
-    expect(count('from=2026-11-01&to=2026-11-30')).toBe(1)
-    expect(count(`from=2026-01-01&to=2026-03-31&source_id=${id}&partner_id=${id}`)).toBe(3)
-    expect(count('from=2026-02-31&to=2026-03-31&source_id=whatsapp')).toBe(0)
+  it.each([
+    ['', false],
+    ['metric=win_rate', false],
+    // The usual quarter, written down.
+    ['from=2026-10-01&to=2026-12-31', false],
+    ['from=2026-10-01&to=2026-11-30', false],
+    ['from=2026-02-31&to=2026-03-31&source_id=whatsapp', false],
+    ['from=2026-11-01&to=2026-11-30', true],
+    ['from=2026-07-01&to=2026-09-30', true],
+    [`source_id=${id}`, true],
+    [`partner_id=${id}`, true],
+  ])('are only set when they differ from the usual ones: %s', (address, filtered) => {
+    expect(isFiltered(new URLSearchParams(address), today)).toBe(filtered)
   })
 
   it('go along to another report, and with dates to the list of leads', () => {
     expect(reportSearch(`?metric=win_rate&source_id=${id}`)).toBe(`?source_id=${id}`)
     expect(reportSearch('?metric=win_rate')).toBe('')
-    expect(leadsPath({ ...usual, source_id: id })).toBe(
+    expect(leadsPath({ ...november, source_id: id })).toBe(
       `/prospek?from=2026-11-01&to=2026-11-30&source_id=${id}`,
     )
   })
@@ -141,15 +145,15 @@ describe('report filters in the address', () => {
 
 describe('ways to other pages', () => {
   it('lead to the leads of one stage, with everything the report is about', () => {
-    expect(leadsPath({ ...usual, source_id: id, partner_id: id }, 'qualified')).toBe(
+    expect(leadsPath({ ...november, source_id: id, partner_id: id }, 'qualified')).toBe(
       `/prospek?from=2026-11-01&to=2026-11-30&stage=qualified&source_id=${id}&partner_id=${id}`,
     )
   })
 
   it('leave behind what only the list of leads or one report has', () => {
-    expect(reportSearch('?to=2026-11-30&stage=won&q=budi&sort_source=-leads&metric=win_rate')).toBe(
-      '?to=2026-11-30',
-    )
+    expect(
+      reportSearch('?to=2026-11-30&period=all&stage=won&q=budi&sort_source=-leads&metric=win_rate'),
+    ).toBe('?to=2026-11-30')
   })
 
   it('keep the number of the chart when the filters go', () => {
@@ -160,7 +164,16 @@ describe('ways to other pages', () => {
 
 describe('periods', () => {
   it('are compared with as many days right before', () => {
-    expect(previousPeriod(usual)).toEqual({ from: '2026-10-02', to: '2026-10-31' })
+    expect(previousPeriod(november)).toEqual({ from: '2026-10-02', to: '2026-10-31' })
+    // By as many days, not by the name of the quarter: Q1 has 90 and Q4 has 92.
+    expect(previousPeriod({ from: '2027-01-01', to: '2027-03-31' })).toEqual({
+      from: '2026-10-03',
+      to: '2026-12-31',
+    })
+    expect(previousPeriod({ from: '2027-01-01', to: '2027-01-15' })).toEqual({
+      from: '2026-12-17',
+      to: '2026-12-31',
+    })
     expect(previousPeriod({ from: today, to: today })).toEqual({
       from: '2026-11-29',
       to: '2026-11-29',
@@ -173,7 +186,10 @@ describe('periods', () => {
       from: '2028-01-30',
       to: '2028-02-29',
     })
-    expect(lastDays(365, '2028-12-31')).toEqual({ from: '2028-01-02', to: '2028-12-31' })
+    expect(previousPeriod({ from: '2028-01-01', to: '2028-02-29' })).toEqual({
+      from: '2027-11-02',
+      to: '2027-12-31',
+    })
   })
 
   it('are drawn by day up to 92 days', () => {

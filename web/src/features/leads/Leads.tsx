@@ -1,7 +1,8 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
+import { focusTitle } from '../../app/focusTitle'
 import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { ButtonLink } from '../../components/ButtonLink'
@@ -14,16 +15,17 @@ import { Table, type Column } from '../../components/Table'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { failureMessage } from '../../lib/api/failureMessage'
+import { todayIn } from '../../lib/calendar'
 import { formatDateTime, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
 import { ExportLeads } from './ExportLeads'
-import { readFilters } from './filters'
+import { isFiltered, readFilters, withAllTime } from './filters'
 import { firstContact } from './firstContact'
 import { LeadFilterBar } from './LeadFilterBar'
-import { leadsQuery, type Lead } from './queries'
+import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
 
 const missing = (text: string) => <span className="text-redup">{text}</span>
 
@@ -81,16 +83,37 @@ const columns = (timeZone: string, colorOf: (id: string) => string | undefined):
   },
 ]
 
+// The search may be for somebody who came in long ago.
+function AllTimeLink() {
+  const [params] = useSearchParams()
+  return (
+    <TextLink
+      replace
+      to={{ search: withAllTime(params).toString() }}
+      onClick={() => {
+        focusTitle()
+      }}
+    >
+      {t('leads.openAll')}
+    </TextLink>
+  )
+}
+
 export function Leads({ api }: { api: Api }) {
   usePageTitle(t('leads.title'))
   const { organization } = useMe()
   const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
   const [params] = useSearchParams()
-  const filters = readFilters(params)
+  const today = todayIn(organization.timezone)
+  const filters = readFilters(params, today)
   const query = useInfiniteQuery(leadsQuery(api, filters))
   const leads = query.data?.pages.flatMap((page) => page.items)
-  const filtered = Object.keys(filters).length > 0
+  const allTime = filters.from === undefined && filters.to === undefined
+  // Without a lead now or ever there is something else to do than to pick another period.
+  const oldest = useQuery(oldestLeadQuery(api))
+  let nothing: 'leads.empty' | 'leads.noMatch' | 'report.empty' = 'leads.empty'
+  if (oldest.data !== null) nothing = isFiltered(params, today) ? 'leads.noMatch' : 'report.empty'
   const count = useRef<HTMLParagraphElement>(null)
 
   const showMore = async () => {
@@ -100,7 +123,7 @@ export function Leads({ api }: { api: Api }) {
   }
 
   let summary = ''
-  if (leads?.length === 0) summary = t(filtered ? 'leads.noMatch' : 'leads.empty')
+  if (leads?.length === 0) summary = oldest.isPending ? '' : t(nothing)
   else if (leads !== undefined) {
     summary = t(query.hasNextPage ? 'leads.shown' : 'leads.shownAll', {
       count: formatNumber(leads.length),
@@ -110,17 +133,22 @@ export function Leads({ api }: { api: Api }) {
   let content
   if (leads === undefined) {
     content = <QueryFallback query={query} loading={t('leads.loading')} />
+  } else if (leads.length === 0 && oldest.isPending) {
+    content = <p className="text-redup">{t('leads.loading')}</p>
   } else if (leads.length === 0) {
-    content = filtered ? (
-      <EmptyState title={t('leads.noMatch')}>
-        <p>{t('leads.noMatchAdvice')}</p>
-      </EmptyState>
-    ) : (
-      <EmptyState title={t('leads.empty')}>
-        <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>
-        {canEdit && <TextLink to="/impor">{t('import.title')}</TextLink>}
-      </EmptyState>
-    )
+    content =
+      nothing === 'leads.empty' ? (
+        <EmptyState title={t('leads.empty')}>
+          <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>
+        </EmptyState>
+      ) : (
+        <EmptyState title={t(nothing)}>
+          {nothing === 'leads.noMatch' && (
+            <p>{t(allTime ? 'leads.noMatchAll' : 'leads.noMatchAdvice')}</p>
+          )}
+          {!allTime && <AllTimeLink />}
+        </EmptyState>
+      )
   } else {
     content = (
       <>
@@ -155,7 +183,16 @@ export function Leads({ api }: { api: Api }) {
     <>
       <PageHeader
         title={t('leads.title')}
-        action={canEdit && <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>}
+        action={
+          canEdit && (
+            <div className="flex flex-wrap gap-3">
+              <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>
+              <ButtonLink variant="secondary" to="/prospek/impor">
+                {t('leads.import')}
+              </ButtonLink>
+            </div>
+          )
+        }
       />
       <LeadFilterBar api={api} />
       <Card as="div">

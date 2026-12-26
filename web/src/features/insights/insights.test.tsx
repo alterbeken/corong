@@ -57,8 +57,8 @@ describe('insights on the overview', () => {
     renderApp('/')
     await screen.findByRole('region', { name: t('insights.title') })
     expect(await lines()).toEqual([
-      'Yang dihubungi dalam 1 jam lebih sering menangDari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300 (105 masih jalan), dibandingkan dengan 10 dari 200 (95 masih jalan)Buka kecepatan respons',
-      'WhatsApp lebih sering menangDari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141 (66 masih jalan), dibandingkan dengan 9 dari 118 (48 masih jalan)Buka perbandingan',
+      'Yang dihubungi dalam 1 jam lebih sering menangDari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300 (105 masih jalan), dibandingkan dengan 10 dari 200 (95 masih jalan)Buka Respons',
+      'WhatsApp lebih sering menangDari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141 (66 masih jalan), dibandingkan dengan 9 dari 118 (48 masih jalan)Buka Asal prospek',
     ])
     expect(card().getByText(t('insights.note'))).toBeInTheDocument()
   })
@@ -89,7 +89,7 @@ describe('insights on the overview', () => {
     expect(asked).toEqual(['partner'])
     expect(card().getByRole('link', { name: t('insights.openSpeed') })).toHaveAttribute(
       'href',
-      `/kecepatan?source_id=${whatsapp.id}`,
+      `/respons?source_id=${whatsapp.id}`,
     )
   })
 

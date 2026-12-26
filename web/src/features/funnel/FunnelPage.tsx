@@ -74,7 +74,7 @@ export function FunnelPage({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={t('funnel.title')} about={t('funnel.about')} />
+      <PageHeader title={t('funnel.title')} />
       <ReportFilterBar api={api} />
       <ChartPanel
         title={t('funnel.caption')}

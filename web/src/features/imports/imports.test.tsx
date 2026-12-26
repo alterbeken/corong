@@ -68,7 +68,7 @@ const click = (name: string) => {
 describe('import', () => {
   it('shows what would happen before it saves anything', async () => {
     fake.signedInBefore()
-    const { address, session } = renderApp('/impor')
+    const { address, session } = renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
 
@@ -80,7 +80,7 @@ describe('import', () => {
 
     click('Impor 203 prospek')
     await screen.findByRole('heading', { level: 1, name: t('import.done') })
-    expect(address()).toBe(`/impor/${id}`)
+    expect(address()).toBe(`/prospek/impor/${id}`)
     expect(screen.getByText('november.csv, 1 Des 2026, 10.20')).toBeInTheDocument()
     expect(sent[1]).toEqual({ dryRun: 'false', page })
   })
@@ -103,7 +103,7 @@ describe('import', () => {
         { once: true },
       ),
     )
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
 
@@ -132,7 +132,7 @@ describe('import', () => {
         } satisfies ImportJob),
       ),
     )
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     await screen.findByText(t('import.previewNote'))
@@ -141,7 +141,7 @@ describe('import', () => {
 
   it('forgets the preview when another file is chosen', async () => {
     fake.signedInBefore()
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     await screen.findByText(t('import.previewNote'))
@@ -153,7 +153,7 @@ describe('import', () => {
 
   it('wants a file', async () => {
     fake.signedInBefore()
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     fireEvent.click(await screen.findByRole('button', { name: t('import.check') }))
     expect(await screen.findByText(t('file.required'))).toBeInTheDocument()
     expect(screen.getByLabelText(t('import.file'))).toHaveFocus()
@@ -162,7 +162,7 @@ describe('import', () => {
 
   it('does not send a file the server would refuse', async () => {
     fake.signedInBefore()
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     const input = await screen.findByLabelText(t('import.file'))
     const file = (bytes: number) => new File([new Uint8Array(bytes)], 'besar.csv')
     fireEvent.change(input, { target: { files: [file(4 * 1024 * 1024 + 1)] } })
@@ -188,7 +188,7 @@ describe('import', () => {
         ]),
       ),
     )
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     await waitFor(() => {
@@ -201,7 +201,7 @@ describe('import', () => {
   it('refuses the same file twice', async () => {
     fake.signedInBefore()
     server.use(http.post(importsUrl, () => problem(409)))
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('import.repeated'))
@@ -214,7 +214,7 @@ describe('import', () => {
         HttpResponse.json({ ...preview, ok_rows: 0, error_rows: 0, errors: [] }),
       ),
     )
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     expect(await screen.findByText(t('import.allKnown'))).toBeInTheDocument()
@@ -222,7 +222,7 @@ describe('import', () => {
 
   it('shows a failed import next to its button', async () => {
     fake.signedInBefore()
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
@@ -236,7 +236,7 @@ describe('import', () => {
   it('says what to do with a file that takes too long', async () => {
     const tooLong = () => problem(422, [{ field: 'file', code: 'took_too_long', message: '' }])
     fake.signedInBefore()
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
@@ -255,7 +255,7 @@ describe('import', () => {
   it('asks to try again when other imports are in the way', async () => {
     fake.signedInBefore()
     server.use(http.post(importsUrl, () => problem(503, undefined, { 'Retry-After': '10' })))
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
@@ -263,7 +263,7 @@ describe('import', () => {
 
   it('keeps the preview when the import has to wait for others', async () => {
     fake.signedInBefore()
-    const { address } = renderApp('/impor')
+    const { address } = renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
@@ -275,12 +275,12 @@ describe('import', () => {
 
     click('Impor 203 prospek')
     await screen.findByRole('heading', { level: 1, name: t('import.done') })
-    expect(address()).toBe(`/impor/${id}`)
+    expect(address()).toBe(`/prospek/impor/${id}`)
   })
 
   it('is not for viewers', async () => {
     fake.signedInBefore({ ...owner, role: 'viewer' })
-    renderApp('/impor')
+    renderApp('/prospek/impor')
     expect(await screen.findByText(t('import.forbidden'))).toBeInTheDocument()
     expect(screen.queryByLabelText(t('import.file'))).not.toBeInTheDocument()
   })

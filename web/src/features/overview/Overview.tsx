@@ -31,7 +31,7 @@ export function Overview({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={t('overview.title')} about={t('overview.about')} />
+      <PageHeader title={t('overview.title')} />
       <ReportFilterBar api={api} />
       <div className="grid items-start gap-3 md:gap-4.5 xl:grid-cols-[2fr_1fr]">
         <Card aria-labelledby={funnelId}>
@@ -86,6 +86,11 @@ export function Overview({ api }: { api: Api }) {
       {filters.source_id === undefined && <SourcesCard api={api} />}
       <InsightsCard api={api} />
       <TrendPanel api={api} />
+      <div>
+        <TextLink to={{ pathname: '/kohort', search: reportSearch(params.toString()) }}>
+          {t('cohorts.title')}
+        </TextLink>
+      </div>
     </>
   )
 }

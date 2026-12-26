@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
-import { afterAll, afterEach } from 'vitest'
+import { afterAll, afterEach, vi } from 'vitest'
 
 import { LockQueue } from './locks'
 import { server } from './server'
@@ -19,6 +19,7 @@ window.scrollTo = () => undefined
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   server.resetHandlers()
 })
 

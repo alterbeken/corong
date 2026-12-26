@@ -2,13 +2,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { useCanEdit, useChangeHeaders } from '../../app/useMe'
+import { useCanEdit, useChangeHeaders, useLeadsPath } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { FileField } from '../../components/FileField'
 import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
+import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
@@ -123,7 +124,7 @@ function ImportForm({ api }: { api: Api }) {
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
       if (job.id === undefined) return
       queryClient.setQueryData(importQuery(api, job.id).queryKey, job)
-      await navigate(`/impor/${job.id}`, { replace: true })
+      await navigate(`/prospek/impor/${job.id}`, { replace: true })
     },
   })
 
@@ -223,12 +224,16 @@ function ImportForm({ api }: { api: Api }) {
 export function NewImport({ api }: { api: Api }) {
   usePageTitle(t('import.title'))
   const canEdit = useCanEdit()
+  const leadsPath = useLeadsPath()
 
   return (
     <>
-      <PageHeader title={t('import.title')} about={canEdit ? t('import.intro') : undefined} />
+      <PageHeader title={t('import.title')}>
+        <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
+      </PageHeader>
       {canEdit ? (
         <>
+          <p className="max-w-prose">{t('import.intro')}</p>
           <ImportForm api={api} />
         </>
       ) : (

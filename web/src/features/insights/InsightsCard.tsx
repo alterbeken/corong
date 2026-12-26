@@ -14,9 +14,9 @@ import { useReportFilters } from '../reports/useReportFilters'
 import { fewestLeads, insightsFrom, openOf, winRate, type Group, type Insight } from './rules'
 
 const texts = {
-  source: { sentence: 'insights.source', path: '/perbandingan', link: 'insights.openComparison' },
-  partner: { sentence: 'insights.partner', path: '/perbandingan', link: 'insights.openComparison' },
-  wait: { sentence: 'insights.wait', path: '/kecepatan', link: 'insights.openSpeed' },
+  source: { sentence: 'insights.source', path: '/asal-prospek', link: 'insights.openComparison' },
+  partner: { sentence: 'insights.partner', path: '/asal-prospek', link: 'insights.openComparison' },
+  wait: { sentence: 'insights.wait', path: '/respons', link: 'insights.openSpeed' },
 } as const
 
 const counts = (group: Group) => {

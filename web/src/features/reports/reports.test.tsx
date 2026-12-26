@@ -2,8 +2,8 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, rizalDetail, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
@@ -11,6 +11,7 @@ import {
   breakdownItem,
   daily,
   funnelOf,
+  heatmapOf,
   november,
   october,
   overviewBefore,
@@ -20,12 +21,12 @@ import {
   responseTimeOf,
 } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
-import { lastDays } from './filters'
 
 const timezone = 'Asia/Jakarta'
 const report = (name: string) => apiUrl(`/api/v1/analytics/${name}`)
-const today = todayIn(timezone)
-const usual = lastDays(30, today)
+// The usual quarter on the day of the clock below, and a year that ends then.
+const usual = { from: '2026-10-01', to: '2026-12-26' }
+const year = { from: '2025-12-27', to: '2026-12-26' }
 
 let asked: { name: string; query: Record<string, string> }[]
 
@@ -36,6 +37,7 @@ const answer = (name: string, body: unknown) =>
   })
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
   asked = []
   const fake = new FakeApi()
@@ -58,6 +60,7 @@ beforeEach(() => {
       current: responseTimeNow,
       previous: responseTimeBefore,
     }),
+    answer('heatmap', { timezone, current: heatmapOf([[1, 9, 40]]) }),
     answer('breakdown', { timezone, current: { ...november, items: [] } }),
     answer('timeseries', {
       timezone,
@@ -100,7 +103,7 @@ describe('overview', () => {
   it('shows every figure next to the previous period', async () => {
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347+11,2% dari 312')
-    // The last 30 days: too early to compare a rate or the revenue.
+    // It ends today: too early to compare a rate or the revenue.
     expect(await figure(t('metric.win_rate'))).toBe(
       'Menang dari semua prospek18,4%64 dari 347belum bisa dibandingkanDari yang sudah selesai: 33,9% (64 dari 189)',
     )
@@ -209,7 +212,7 @@ describe('overview', () => {
     expect(await figure(t('metric.revenue_idr'))).toContain('belum bisa dibandingkan')
   })
 
-  it('asks every report for the last 30 days at once', async () => {
+  it('asks every report for the usual quarter at once', async () => {
     renderApp('/')
     await figure(t('metric.leads'))
     await screen.findByText(t('funnel.leak'))
@@ -319,13 +322,13 @@ describe('overview', () => {
   it.each([
     // Up to today, and long over. The first is by day and the second by month.
     [usual, 'win_rate', ['recent.win_rate']],
-    [lastDays(365, today), 'win_rate', ['recent.win_rate']],
-    [lastDays(365, today), 'contacted_rate', ['recent.contacted_rate']],
+    [year, 'win_rate', ['recent.win_rate']],
+    [year, 'contacted_rate', ['recent.contacted_rate']],
     [usual, 'revenue_idr', ['recent.revenue_idr']],
     // The first month is short as well.
-    [lastDays(365, today), 'revenue_idr', ['recent.revenue_idr', 'partMonths']],
+    [year, 'revenue_idr', ['recent.revenue_idr', 'partMonths']],
     [usual, 'leads', ['partDay']],
-    [lastDays(365, today), 'leads', ['partMonths']],
+    [year, 'leads', ['partMonths']],
     [usual, 'median_seconds_to_contact', ['partDay']],
     [{ from: '2024-01-01', to: '2024-06-30' }, 'win_rate', []],
     [{ from: '2024-01-01', to: '2024-06-30' }, 'revenue_idr', ['partMonths']],
@@ -481,8 +484,8 @@ describe('a moved lead', () => {
       http.get(apiUrl(`/api/v1/leads/${rizal.id}`), () => HttpResponse.json(rizalDetail)),
       http.post(apiUrl(`/api/v1/leads/${rizal.id}/events`), () => HttpResponse.json(detail)),
     )
-    renderApp('/corong')
-    await screen.findByText(t('funnel.leak'))
+    renderApp('/respons')
+    await screen.findByText(t('speed.notContacted'), { selector: 'dt' })
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     fireEvent.click(await screen.findByRole('link', { name: rizal.contact_name }))
     fireEvent.change(await screen.findByLabelText(t('lead.moveTo')), {
@@ -492,139 +495,70 @@ describe('a moved lead', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Memenuhi syarat' }))
     await screen.findByText('Dipindahkan ke Memenuhi syarat.')
 
-    const before = asked.length
-    fireEvent.click(screen.getByRole('link', { name: t('funnel.title') }))
+    const times = () => asked.filter(({ name }) => name === 'response-time').length
+    expect(times()).toBe(1)
+    fireEvent.click(screen.getByRole('link', { name: t('response.title') }))
     await waitFor(() => {
-      expect(asked).toHaveLength(before + 1)
+      expect(times()).toBe(2)
     })
   })
 })
 
 describe('report filters', () => {
-  it('go to the address, to every request and to the next report', async () => {
+  it('go to the address, to every request, to the next report and to the list', async () => {
     const { address } = renderApp('/')
     await screen.findByRole('option', { name: whatsapp.name })
     fireEvent.change(screen.getByLabelText(t('leads.source')), { target: { value: whatsapp.id } })
     await screen.findByRole('button', { name: t('filter.clear') })
-    click('7 hari')
-    const week = lastDays(7, today)
-    const search = `?source_id=${whatsapp.id}&from=${week.from}&to=${week.to}`
-    await arrivesAt(address, `/${search}`)
-    await screen.findByRole('button', { name: '7 hari', pressed: true })
+    click('Q3')
+    const quarter = { from: '2026-07-01', to: '2026-09-30' }
+    const dates = 'from=2026-07-01&to=2026-09-30'
+    await arrivesAt(address, `/?source_id=${whatsapp.id}&${dates}`)
     await waitFor(() => {
       expect(queryOf('overview')).toEqual({
-        ...week,
+        ...quarter,
         source_id: whatsapp.id,
         compare: 'previous',
       })
     })
 
-    fireEvent.click(screen.getByRole('link', { name: t('funnel.title') }))
-    await screen.findByRole('heading', { level: 1, name: t('funnel.title') })
-    expect(new URL(address(), 'http://x').searchParams.get('source_id')).toBe(whatsapp.id)
-    expect(new URL(address(), 'http://x').searchParams.get('from')).toBe(week.from)
+    const carried = `?${dates}&source_id=${whatsapp.id}`
+    fireEvent.click(screen.getByRole('link', { name: t('response.title') }))
+    await screen.findByRole('heading', { level: 1, name: t('response.title') })
+    expect(address()).toBe(`/respons${carried}`)
+    expect(screen.getByRole('button', { name: 'Q3', pressed: true })).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('link', { name: t('report.openLeads') }))
+    fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     await screen.findByRole('heading', { level: 1, name: t('leads.title') })
-    expect(address()).toBe(`/prospek?from=${week.from}&to=${week.to}&source_id=${whatsapp.id}`)
+    expect(address()).toBe(`/prospek${carried}`)
   })
 
-  it('wait for the button before they ask for other dates', async () => {
-    const { address } = renderApp('/corong')
-    await screen.findByText(t('funnel.leak'))
-    expect(asked).toHaveLength(1)
-    click(t('period.custom'))
-    const from = screen.getByLabelText(t('filter.from'))
-    const to = screen.getByLabelText(t('filter.to'))
-    fireEvent.change(from, { target: { value: '2024-06-03' } })
-    fireEvent.change(to, { target: { value: today } })
-
-    expect(asked).toHaveLength(1)
-
-    click(t('period.apply'))
-    expect(screen.getByText(t('period.tooLong'))).toBeInTheDocument()
-    expect(address()).toBe('/corong')
-
-    fireEvent.change(to, { target: { value: '2999-12-31' } })
-    click(t('period.apply'))
-    expect(screen.getByText(t('period.future'))).toBeInTheDocument()
-
-    fireEvent.change(to, { target: { value: '2024-06-01' } })
-    click(t('period.apply'))
-    expect(screen.getByText(t('filter.toBeforeFrom'))).toBeInTheDocument()
-
-    fireEvent.change(to, { target: { value: '2024-09-30' } })
-    click(t('period.apply'))
-    await arrivesAt(address, '/corong?from=2024-06-03&to=2024-09-30')
-    await waitFor(() => {
-      expect(queryOf('funnel')).toMatchObject({ from: '2024-06-03', to: '2024-09-30' })
-    })
-  })
-
-  it('do not send what the address has wrong, and can clear it', async () => {
+  it('do not send what the address has wrong, but say so', async () => {
     const { address } = renderApp('/corong?from=2026-02-31&to=2026-03-31&source_id=whatsapp')
-    await screen.findByRole('button', { name: '30 hari', pressed: true })
+    await screen.findByRole('button', { name: 'Q4', pressed: true })
     await waitFor(() => {
       expect(queryOf('funnel')).toEqual({ ...usual, compare: 'previous' })
     })
-    click(t('filter.clear'))
-    await arrivesAt(address, '/corong')
-  })
-
-  it.each([
-    ['/corong?to=2026-01-31', 'report.unusableNoStart', 30],
-    ['/corong?from=2020-01-01', 'report.unusableTooLong', 30],
-    ['/kohort?to=2026-01-31', 'report.unusableNoStart', 90],
-  ] as const)('say that the dates of %s are not the ones shown', async (path, key, days) => {
-    server.use(answer('cohorts', { timezone, current: { ...november, cohorts: [] } }))
-    renderApp(path)
-    expect(await screen.findByText(t(key, { days }))).toBeInTheDocument()
-    click(t('filter.clear'))
+    // What is shown is the usual quarter, so there is nothing to clear. Picking it puts the
+    // address right.
+    expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+    click('Q4')
+    await arrivesAt(address, '/corong?from=2026-10-01&to=2026-12-31&source_id=whatsapp')
     await waitFor(() => {
-      expect(screen.queryByText(t(key, { days }))).not.toBeInTheDocument()
+      expect(screen.queryByText(/yang ditampilkan Q4 2026/)).not.toBeInTheDocument()
     })
   })
 
-  it('need both dates', async () => {
-    const { address } = renderApp('/corong?from=2024-06-03&to=2024-09-30')
-    const to = await screen.findByLabelText(t('filter.to'))
-    fireEvent.change(to, { target: { value: '' } })
-    click(t('period.apply'))
-    expect(to).toBeInvalid()
-    expect(screen.getByLabelText(t('filter.from'))).toBeValid()
-    expect(screen.getByText(t('period.missing'))).toBeInTheDocument()
-    expect(address()).toBe('/corong?from=2024-06-03&to=2024-09-30')
-  })
-
-  it('write the last 30 days down when somebody picks them, by button or by date', async () => {
-    const { address } = renderApp('/corong?from=2024-06-03&to=2024-09-30')
-    const from = await screen.findByLabelText(t('filter.from'))
-    fireEvent.change(from, { target: { value: usual.from } })
-    fireEvent.change(screen.getByLabelText(t('filter.to')), { target: { value: usual.to } })
-    click(t('period.apply'))
-    const written = `/corong?from=${usual.from}&to=${usual.to}`
-    await arrivesAt(address, written)
-    fireEvent.click(await screen.findByRole('button', { name: '30 hari', pressed: true }))
-    await arrivesAt(address, written)
-    click('7 hari')
-    await screen.findByRole('button', { name: '7 hari', pressed: true })
-    click('30 hari')
-    await arrivesAt(address, written)
-  })
-
-  it('are behind a button on phones, which says how many are set', async () => {
-    renderApp(`/corong?from=2024-06-03&to=2024-09-30&source_id=${whatsapp.id}`)
-    const button = await screen.findByRole('button', { name: 'Filter, 2 aktif' })
-    expect(button).toHaveAttribute('aria-expanded', 'false')
-    const fields = document.getElementById(button.getAttribute('aria-controls') ?? '')
-    expect(fields).toContainElement(screen.getByRole('button', { name: '7 hari' }))
-    expect(fields).toHaveClass('hidden')
-    // The period stays in sight.
-    expect(fields).not.toContainElement(screen.getByText(/^3 Jun.+30 Sep 2024, dibandingkan/))
-
-    fireEvent.click(button)
-    expect(button).toHaveAccessibleName(t('filter.close'))
-    expect(fields).not.toHaveClass('hidden')
+  it.each([
+    ['/corong?to=2026-01-31', 'period.unusableNoStart'],
+    ['/corong?from=2020-01-01', 'period.unusableTooLong'],
+    ['/kohort?to=2026-01-31', 'period.unusableNoStart'],
+    ['/respons?from=2026-03-31&to=2026-03-01', 'period.unusable'],
+  ] as const)('say that the dates of %s are not the ones shown', async (path, key) => {
+    server.use(answer('cohorts', { timezone, current: { ...november, cohorts: [] } }))
+    renderApp(path)
+    expect(await screen.findByText(t(key, { quarter: 'Q4 2026' }))).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Q4', pressed: true })).toBeInTheDocument()
   })
 
   it('can all be cleared, without losing the focus', async () => {
@@ -633,27 +567,25 @@ describe('report filters', () => {
     click(t('filter.clear'))
     await arrivesAt(address, '/corong')
     // The page is drawn a moment after the address changes.
-    await screen.findByRole('button', { name: '30 hari', pressed: true })
-    expect(screen.getByRole('button', { name: '7 hari' })).toHaveFocus()
+    await screen.findByRole('button', { name: 'Q4', pressed: true })
+    expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+    // Without a style sheet the button for phones is there too, and comes last.
+    expect(screen.getByRole('button', { name: 'Periode: Q4 2026' })).toHaveFocus()
   })
 
   it('use the day it is for the organization', async () => {
     // 1 December in Jayapura, still 30 November in Jakarta.
-    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
-    try {
-      const fake = new FakeApi()
-      fake.signedInBefore({
-        ...owner,
-        organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
-      })
-      server.use(...fake.handlers)
-      renderApp('/corong')
-      await waitFor(() => {
-        expect(queryOf('funnel')).toMatchObject({ from: '2026-11-02', to: '2026-12-01' })
-      })
-    } finally {
-      vi.useRealTimers()
-    }
+    stopClock('2026-11-30T16:00:00Z')
+    const fake = new FakeApi()
+    fake.signedInBefore({
+      ...owner,
+      organization: { ...owner.organization, timezone: 'Asia/Jayapura' },
+    })
+    server.use(...fake.handlers)
+    renderApp('/corong')
+    await waitFor(() => {
+      expect(queryOf('funnel')).toMatchObject({ from: '2026-10-01', to: '2026-12-01' })
+    })
   })
 })
 
@@ -787,32 +719,45 @@ describe('funnel page', () => {
   })
 })
 
-describe('speed page', () => {
+describe('how fast leads are contacted', () => {
+  // The page has a second block, about when they came in.
+  const block = async () => within(await screen.findByRole('region', { name: t('speed.title') }))
+  const chart = async () => within(await screen.findByRole('region', { name: t('speed.caption') }))
+  const figure = async (label: string) => {
+    const term = await (await block()).findByText(label, { selector: 'dt' })
+    return term.parentElement?.textContent
+  }
+  const showTable = async () => {
+    fireEvent.click((await chart()).getByRole('button', { name: t('chart.asTable') }))
+  }
+
   it('gives the old share of them only once it can be compared', async () => {
-    renderApp('/kecepatan?from=2026-06-01&to=2026-08-31')
+    renderApp('/respons?from=2026-06-01&to=2026-08-31')
     expect(await figure(t('speed.notContacted'))).toContain('sebelumnya 61 (19,6%)')
   })
 
   it('counts the leads nobody contacted, next to how long the others waited', async () => {
-    renderApp('/kecepatan')
+    renderApp('/respons')
     expect(await figure(t('speed.notContacted'))).toBe(
       'Belum dihubungi7922,8% dari semua prospektermasuk yang gugur tanpa dihubungisebelumnya 61',
     )
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
     )
-    const groups = screen.getAllByRole('listitem').map((item) => item.textContent)
+    const groups = (await chart()).getAllByRole('listitem').map((item) => item.textContent)
     expect(groups).toContain('5\u201315 menit42 (12,1%)33,3% menang')
     expect(groups.at(-1)).toBe('Belum dihubungi79 (22,8%)')
     expect(queryOf('response-time')).toEqual({ ...usual, compare: 'previous' })
   })
 
   it('has the same numbers as a table', async () => {
-    renderApp('/kecepatan?from=2024-06-03&to=2024-06-30')
+    renderApp('/respons?from=2024-06-03&to=2024-06-30')
     await figure(t('speed.notContacted'))
     expect(screen.queryByText(/tidak ditampilkan/)).not.toBeInTheDocument()
-    click(t('chart.asTable'))
-    const rows = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    await showTable()
+    const rows = within((await chart()).getByRole('table'))
+      .getAllByRole('row')
+      .slice(1)
     const cells = rows.map((row) => [...row.children].map((cell) => cell.textContent))
     expect(cells).toHaveLength(7)
     expect(cells[1]).toEqual(['5\u201315 menit', '42', '12,1%', '14', '33,3%', '47', '36,2%'])
@@ -820,10 +765,10 @@ describe('speed page', () => {
   })
 
   it('leaves the win rates of the previous period out while they cannot be compared', async () => {
-    renderApp('/kecepatan')
+    renderApp('/respons')
     await figure(t('speed.notContacted'))
     expect(screen.getByText(/tidak ditampilkan/)).toHaveTextContent(t('speed.early'))
-    click(t('chart.asTable'))
+    await showTable()
     expect(screen.queryByRole('columnheader', { name: t('speed.winRateBefore') })).toBeNull()
     // Of the leads that waited as long, not of all.
     expect(screen.getByRole('columnheader', { name: 'Menang di kelompok ini' })).toBeInTheDocument()
@@ -837,11 +782,11 @@ describe('speed page', () => {
     server.use(
       answer('response-time', { timezone, current: { ...responseTimeNow, buckets: young } }),
     )
-    renderApp('/kecepatan')
+    renderApp('/respons')
     await figure(t('speed.notContacted'))
     const open = screen.getByText(t('sources.mostlyOpen'))
     expect(open.closest('li')).toHaveTextContent('Di bawah 5 menit')
-    click(t('chart.asTable'))
+    await showTable()
     expect(screen.getByText(t('sources.mostlyOpen')).closest('tr')).toHaveTextContent(
       'Di bawah 5 menit',
     )
@@ -850,7 +795,7 @@ describe('speed page', () => {
   it('has no times when nobody was contacted, but still says how many are waiting', async () => {
     const waiting = { ...responseTimeOf([], [], 6), median_seconds: null, p90_seconds: null }
     server.use(answer('response-time', { timezone, current: waiting }))
-    renderApp('/kecepatan')
+    renderApp('/respons')
     expect(await figure(t('speed.notContacted'))).toContain('6100,0% dari semua prospek')
     expect(await figure(t('speed.p90'))).toBe(
       '90% kontak pertama dalam\u2013dari 0 yang sudah dihubungi, 6 belum',
@@ -860,14 +805,14 @@ describe('speed page', () => {
   it('says what to do when no leads came in', async () => {
     const nothing = { ...responseTimeOf([], [], 0), median_seconds: null, p90_seconds: null }
     server.use(answer('response-time', { timezone, current: nothing, previous: nothing }))
-    renderApp('/kecepatan')
+    renderApp('/respons')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
     expect(screen.queryByText(t('speed.p90'))).not.toBeInTheDocument()
   })
 
   it('fails and recovers', async () => {
     server.use(http.get(report('response-time'), () => problem(422), { once: true }))
-    renderApp('/kecepatan')
+    renderApp('/respons')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     click(t('action.retry'))
     expect(await figure(t('metric.leads'))).toContain('347')
