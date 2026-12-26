@@ -30,13 +30,18 @@ export function ChoiceField({ label, error, options, ...props }: ChoiceFieldProp
             key={value}
             className="flex min-h-9 w-fit cursor-pointer items-center gap-2 max-md:min-h-11"
           >
-            <input type="radio" value={value} className="size-4 shrink-0 accent-tinta" {...props} />
+            <input
+              type="radio"
+              value={value}
+              className="size-4.5 shrink-0 accent-aksen"
+              {...props}
+            />
             {text}
           </label>
         ))}
       </div>
       {error !== undefined && (
-        <p id={`${id}-message`} className="text-label text-stempel">
+        <p id={`${id}-message`} className="text-label text-buruk">
           {error}
         </p>
       )}

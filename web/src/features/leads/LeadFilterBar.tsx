@@ -1,9 +1,10 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 
 import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { DateField } from '../../components/DateField'
+import { FilterPanel } from '../../components/FilterPanel'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
@@ -39,13 +40,8 @@ export function LeadFilterBar({ api }: { api: Api }) {
   const active = Object.keys(filters).length
   const backwards = filters.from !== undefined && (params.get('to') ?? filters.from) < filters.from
 
-  // Only phones fold the filters away, so that the list is on the first screen. What is
-  // wrong with one of them has to be seen.
+  // What is wrong with one of them has to be seen.
   const [open, setOpen] = useState(backwards)
-  const fieldsId = useId()
-  let toggle = t('filter.open')
-  if (active > 0) toggle = t('filter.openActive', { count: active })
-  if (open) toggle = t('filter.close')
 
   return (
     <form
@@ -63,23 +59,13 @@ export function LeadFilterBar({ api }: { api: Api }) {
         if (problem !== undefined) search.current?.focus()
         else set('q', text)
       }}
-      className="border-y border-karbon py-4 max-md:py-3"
     >
-      <div className="md:hidden">
-        <Button
-          variant="secondary"
-          aria-expanded={open}
-          aria-controls={fieldsId}
-          onClick={() => {
-            setOpen(!open)
-          }}
-        >
-          {toggle}
-        </Button>
-      </div>
-      <div
-        id={fieldsId}
-        className={`${open ? 'flex max-md:pt-4' : 'hidden md:flex'} flex-col gap-4`}
+      <FilterPanel
+        active={active}
+        open={open}
+        onToggle={() => {
+          setOpen(!open)
+        }}
       >
         <div className="grid grid-cols-2 items-start gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-5">
           <SelectField
@@ -152,7 +138,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
             )}
           </div>
         </div>
-      </div>
+      </FilterPanel>
     </form>
   )
 }

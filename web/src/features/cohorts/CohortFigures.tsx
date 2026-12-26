@@ -35,7 +35,7 @@ export function CohortFigures({ report: { current, previous } }: { report: Cohor
                 young={false}
               />
             )}
-            <p className="text-karbon">
+            <p className="text-redup">
               {share === null
                 ? t('cohorts.noneOld', { days })
                 : t('cohorts.of', {

@@ -6,6 +6,7 @@ import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { ChoiceField } from '../../components/ChoiceField'
 import { Confirm } from '../../components/Confirm'
 import { DateTimeField } from '../../components/DateTimeField'
@@ -130,8 +131,8 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
   const moved = move.data?.events.at(-1)?.id === events.at(-1)?.id ? move.data : undefined
 
   return (
-    <section className="flex flex-col gap-4">
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
+    <Card>
+      <h2 ref={title} tabIndex={-1} className="text-title">
         {t('lead.move')}
       </h2>
       {moved !== undefined && (
@@ -247,6 +248,6 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
           <p>{t(asking.wasContacted === true ? 'lead.moveWarningTwice' : 'lead.moveWarning')}</p>
         </Confirm>
       )}
-    </section>
+    </Card>
   )
 }

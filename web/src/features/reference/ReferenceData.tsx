@@ -3,8 +3,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
@@ -12,7 +14,9 @@ import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { PartnerForm } from './PartnerForm'
 import { partnersQuery, sourcesQuery, type Partner, type Source } from './queries'
+import { sourceColors } from './sourceColors'
 import { SourceForm } from './SourceForm'
+import { SourceName } from './SourceName'
 
 interface FormSlot<Row> {
   // Undefined while adding.
@@ -78,8 +82,8 @@ function ReferenceSection<Row extends { id: string; name: string }>({
   }
 
   return (
-    <section className="flex flex-col gap-5">
-      <h2 className="text-title font-semibold">{title}</h2>
+    <Card>
+      <h2 className="text-title">{title}</h2>
       {rows.length === 0 ? (
         <EmptyState title={empty.title}>
           <p>{canEdit ? empty.advice : t('reference.onlyAdmins')}</p>
@@ -91,7 +95,6 @@ function ReferenceSection<Row extends { id: string; name: string }>({
             columns={canEdit ? [...columns, edit] : columns}
             rows={rows}
             rowKey={(row) => row.id}
-            narrow="table"
           />
         </div>
       )}
@@ -114,17 +117,20 @@ function ReferenceSection<Row extends { id: string; name: string }>({
           })}
         </div>
       )}
-    </section>
+    </Card>
   )
 }
 
-const sourceColumns: Column<Source>[] = [
-  {
-    header: t('reference.name'),
-    cell: ({ name }) => <span className="wrap-anywhere">{name}</span>,
-  },
-  { header: t('sources.kind'), cell: ({ kind }) => t(`kind.${kind}`) },
-]
+const sourceColumns = (sources: Source[]): Column<Source>[] => {
+  const colors = sourceColors(sources)
+  return [
+    {
+      header: t('reference.name'),
+      cell: ({ id, name }) => <SourceName name={name} color={colors.get(id)} />,
+    },
+    { header: t('sources.kind'), cell: ({ kind }) => t(`kind.${kind}`) },
+  ]
+}
 
 const partnerColumns: Column<Partner>[] = [
   {
@@ -145,19 +151,21 @@ export function ReferenceData({ api }: { api: Api }) {
 
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <h1 className="text-total font-bold">{t('reference.title')}</h1>
-        <p className="max-w-prose">{t('reference.intro')}</p>
-      </div>
+      <PageHeader title={t('reference.title')} about={t('reference.intro')} />
       {sources.data === undefined || partners.data === undefined ? (
-        <QueryFallback query={sources.data === undefined ? sources : partners} loading={loading} />
+        <Card as="div">
+          <QueryFallback
+            query={sources.data === undefined ? sources : partners}
+            loading={loading}
+          />
+        </Card>
       ) : (
-        <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-2">
+        <div className="grid items-start gap-4.5 xl:grid-cols-2">
           <ReferenceSection
             title={t('sources.title')}
             caption={t('sources.caption')}
             empty={{ title: t('sources.empty'), advice: t('sources.emptyAdvice') }}
-            columns={sourceColumns}
+            columns={sourceColumns(sources.data)}
             rows={sources.data}
             queryKey={sourcesQuery(api).queryKey}
             form={({ row, ...slot }) => <SourceForm api={api} source={row} {...slot} />}

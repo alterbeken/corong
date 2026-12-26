@@ -93,9 +93,9 @@ export function TrendPanel({ api }: { api: Api }) {
           format={formats[kinds[metric]]}
         />
         {granularity === 'month' ? (
-          <p className="text-label text-karbon">{t('trend.partMonths')}</p>
+          <p className="text-label text-redup">{t('trend.partMonths')}</p>
         ) : (
-          filters.to === today && <p className="text-label text-karbon">{t('trend.partDay')}</p>
+          filters.to === today && <p className="text-label text-redup">{t('trend.partDay')}</p>
         )}
       </>
     )

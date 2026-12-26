@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useRef } from 'react'
 import { useParams } from 'react-router'
 
-import { useCanEdit, useMe } from '../../app/useMe'
+import { useCanEdit, useLeadsPath, useMe } from '../../app/useMe'
+import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList, type Fact } from '../../components/FactList'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
 import { Timeline } from '../../components/Timeline'
@@ -60,6 +62,7 @@ export function LeadPage({ api }: { api: Api }) {
   const { leadId = '' } = useParams()
   const { organization } = useMe()
   const canEdit = useCanEdit()
+  const leadsPath = useLeadsPath()
   const query = useQuery(leadQuery(api, leadId))
   // 400 is an address that holds no ID at all.
   const gone =
@@ -72,33 +75,38 @@ export function LeadPage({ api }: { api: Api }) {
 
   return (
     <>
-      <div className="flex flex-col items-start gap-2">
-        <h1 className="text-total font-bold wrap-anywhere">{title}</h1>
-        <TextLink to="/prospek">{t('lead.back')}</TextLink>
-      </div>
+      <PageHeader title={title}>
+        <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
+      </PageHeader>
       {gone && (
-        <EmptyState title={t('lead.notFound')}>
-          <p>{t('lead.notFoundAdvice')}</p>
-        </EmptyState>
+        <Card as="div">
+          <EmptyState title={t('lead.notFound')}>
+            <p>{t('lead.notFoundAdvice')}</p>
+          </EmptyState>
+        </Card>
       )}
-      {!gone && detail === undefined && <QueryFallback query={query} loading={t('lead.loading')} />}
+      {!gone && detail === undefined && (
+        <Card as="div">
+          <QueryFallback query={query} loading={t('lead.loading')} />
+        </Card>
+      )}
       {detail !== undefined && (
-        <div className="grid items-start gap-x-12 gap-y-8 xl:grid-cols-2">
-          <div className="flex flex-col gap-8">
+        <div className="grid items-start gap-4.5 xl:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-4.5">
             {canEdit ? (
               <EditLead api={api} lead={detail.lead}>
                 {known}
               </EditLead>
             ) : (
-              <section className="flex flex-col gap-3">
-                <h2 className="text-title font-semibold">{t('lead.facts')}</h2>
+              <Card>
+                <h2 className="text-title">{t('lead.facts')}</h2>
                 {known}
-              </section>
+              </Card>
             )}
             {canEdit && <MoveLead api={api} detail={detail} />}
           </div>
-          <section className="flex flex-col gap-3">
-            <h2 ref={history} tabIndex={-1} className="text-title font-semibold">
+          <Card>
+            <h2 ref={history} tabIndex={-1} className="text-title">
               {t('lead.history')}
             </h2>
             <Timeline
@@ -116,8 +124,12 @@ export function LeadPage({ api }: { api: Api }) {
             {canEdit && (
               <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
             )}
-          </section>
-          {canEdit && <DeleteLead api={api} lead={detail.lead} />}
+          </Card>
+          {canEdit && (
+            <Card as="div">
+              <DeleteLead api={api} lead={detail.lead} />
+            </Card>
+          )}
         </div>
       )}
     </>

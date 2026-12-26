@@ -64,7 +64,7 @@ describe('cohort page', () => {
       ['9\u201315 Nov 0 prospek', '\u2013', '\u2013', '\u2013'],
       ['23\u201329 Nov 30 prospek', 'mulai 7 Des', 'mulai 14 Des', 'mulai 30 Des'],
     ])
-    expect(asked).toEqual([{ ...lastDays(30, todayIn(timezone)), compare: 'previous' }])
+    expect(asked).toEqual([{ ...lastDays(90, todayIn(timezone)), compare: 'previous' }])
   })
 
   it('compares only weeks that are old enough, and judges that', async () => {
@@ -82,7 +82,8 @@ describe('cohort page', () => {
   it('says how to see a column that is empty for every week', async () => {
     const young = [cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 1)]
     server.use(answer({ timezone, current: { ...november, cohorts: young }, previous }))
-    renderApp('/kohort')
+    const { from, to } = lastDays(30, todayIn(timezone))
+    renderApp(`/kohort?from=${from}&to=${to}`)
     expect(await figure('Menang dalam 30 hari')).toBe(
       'Menang dalam 30 hari\u2013sebelumnya 20,0%belum ada prospek dari minggu yang sudah lewat 30 hari',
     )
@@ -129,7 +130,7 @@ describe('cohort page', () => {
     expect(screen.queryByText('Menang dalam 7 hari')).not.toBeInTheDocument()
   })
 
-  it('asks for the last 30 days of the organization, not of Jakarta', async () => {
+  it('asks for the last 90 days of the organization, not of Jakarta', async () => {
     // 1 December in Jayapura, still 30 November in Jakarta.
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-30T16:00:00Z') })
     try {
@@ -141,7 +142,7 @@ describe('cohort page', () => {
       server.use(...fake.handlers)
       renderApp('/kohort')
       await waitFor(() => {
-        expect(asked).toEqual([{ from: '2026-11-02', to: '2026-12-01', compare: 'previous' }])
+        expect(asked).toEqual([{ from: '2026-09-03', to: '2026-12-01', compare: 'previous' }])
       })
     } finally {
       vi.useRealTimers()

@@ -5,6 +5,7 @@ import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { Confirm } from '../../components/Confirm'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
@@ -206,7 +207,7 @@ function InviteList({ api, invites }: { api: Api; invites: Invite[] }) {
 
   return (
     <>
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
+      <h2 ref={title} tabIndex={-1} className="text-title">
         {t('invites.title')}
       </h2>
       {invites.length === 0 ? (
@@ -258,15 +259,15 @@ function InviteList({ api, invites }: { api: Api; invites: Invite[] }) {
 
 export function Invites({ api, query }: { api: Api; query: UseQueryResult<Invite[]> }) {
   return (
-    <section className="flex flex-col gap-5">
+    <Card>
       {query.data === undefined ? (
         <>
-          <h2 className="text-title font-semibold">{t('invites.title')}</h2>
+          <h2 className="text-title">{t('invites.title')}</h2>
           <QueryFallback query={query} loading={t('invites.loading')} />
         </>
       ) : (
         <InviteList api={api} invites={query.data} />
       )}
-    </section>
+    </Card>
   )
 }

@@ -15,7 +15,7 @@ function DropLine({ drop }: { drop: Drop }) {
       )}
       {drop.share !== null && ` (${formatPercent(drop.share)})`}
       {drop.count > 0 && (
-        <span className="text-karbon">
+        <span className="text-redup">
           {': '}
           {t('funnel.split', { lost: formatNumber(drop.lost), open: formatNumber(drop.open) })}
         </span>
@@ -44,7 +44,7 @@ export function FunnelBars({ current, previous }: { current: Funnel; previous?: 
           return (
             <li key={stage.stage}>
               <div
-                className={`grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[10rem_1fr_9rem] ${won ? 'bg-rangkap font-semibold max-sm:px-2' : ''}`}
+                className={`grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 py-1.5 sm:grid-cols-[10rem_1fr_9rem] ${won ? 'rounded-unsur bg-lembut font-semibold max-sm:px-3' : ''}`}
               >
                 <span className={won ? 'sm:pl-3' : ''}>{stageLabel(stage.stage)}</span>
                 <span className="max-sm:order-last max-sm:col-span-2">
@@ -62,7 +62,7 @@ export function FunnelBars({ current, previous }: { current: Funnel; previous?: 
           )
         })}
       </ol>
-      <p className="text-label text-karbon">{t('funnel.barsNote')}</p>
+      <p className="text-label text-redup">{t('funnel.barsNote')}</p>
     </div>
   )
 }

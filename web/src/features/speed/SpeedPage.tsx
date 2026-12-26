@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ChartPanel } from '../../components/ChartPanel'
+import { KpiLoading } from '../../components/Kpi'
+import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { formatNumber, formatPercent } from '../../lib/format'
@@ -38,7 +40,7 @@ const columns: Column<Row>[] = [
 ]
 
 // Below the chart and the table: both show the win rates it is about.
-const note = <p className="max-w-prose text-label text-karbon">{t('speed.note')}</p>
+const note = <p className="max-w-prose text-label text-redup">{t('speed.note')}</p>
 
 export function SpeedPage({ api }: { api: Api }) {
   usePageTitle(t('speed.title'))
@@ -48,11 +50,11 @@ export function SpeedPage({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('speed.title')}</h1>
+      <PageHeader title={t('speed.title')} about={t('speed.about')} />
       <ReportFilterBar api={api} />
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
-          query.errorUpdateCount === 0 && <div className="min-h-50 md:min-h-28.5" />
+          query.errorUpdateCount === 0 && <KpiLoading />
         : data.current.leads > 0 && (
             <section aria-label={t('overview.figures')}>
               <SpeedFigures report={data} young={isYoung(filters, today)} />

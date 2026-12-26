@@ -2,30 +2,72 @@
    produces nothing. static keeps every variable in the output, used or not. */
 @theme static {
   --color-*: initial;
-  --color-kertas: #f8fafc; /* page background, text on filled buttons */
-  --color-tinta: #17347a; /* text, buttons, this period */
-  --color-karbon: #5f6b7a; /* previous period, secondary text, input borders, table lines */
-  --color-rangkap: #f7d3db; /* result rows and selected rows, nothing else */
-  --color-stempel: #b4232c; /* worse, errors */
-  --color-lunas: #1c6b4a; /* better */
+  --color-latar: #eef4ef; /* page, and boxes inside a card */
+  --color-kartu: #ffffff; /* cards, inputs, text on filled buttons */
+  --color-tinta: #1e2b24; /* text */
+  --color-sekunder: #3f5047; /* running text next to something louder */
+  --color-redup: #5c6b62; /* notes, labels of figures, headers of tables */
+  --color-tepi: #7b8a81; /* input borders, the previous period */
+  --color-garis: #dde6df; /* lines between rows, nothing that has to be seen */
+  --color-lembut: #dcebe2; /* second buttons, picked rows, the row with the result */
+  --color-aksen: #256b4c; /* what can be clicked, this period */
+  --color-hutan: #17462f; /* the one dark card of a page */
+  --color-hutan-teks: #ffffff;
+  --color-hutan-redup: #c4e0cf;
+  --color-corong-1: #2f7d5b; /* bars, from strong to faint */
+  --color-corong-2: #5a9e7c;
+  --color-corong-3: #8cc3a4;
+  --color-catatan: #fff3dc; /* a remark about the numbers */
+  --color-info: #e2eff8; /* how something went, and other remarks */
+  --color-buruk: #b3322a; /* worse, errors */
+  --color-galat: #fcebe8; /* behind an error */
+  --color-baik: #17713a; /* better */
 
-  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  /* One per source, in the order the sources were made, see sourceColors.ts. A new
+     color goes at the end, or every source after it changes. */
+  --color-sumber-1: #d98e1f;
+  --color-sumber-2: #3a9d6a;
+  --color-sumber-3: #3b82b8;
+  --color-sumber-4: #c8528a;
+  --color-sumber-5: #7a5cc4;
+  --color-sumber-6: #22a0ad;
+  --color-sumber-7: #8a6040;
+  --color-sumber-8: #a8a024;
+  --color-sumber-9: #3f4c80;
+  --color-sumber-10: #c08bd8;
+
+  --font-sans: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
 
   --text-*: initial;
   --text-label: 0.8125rem;
-  --text-label--line-height: 1.125rem;
+  --text-label--line-height: 1.1875rem;
   --text-body: 0.9375rem;
-  --text-body--line-height: 1.375rem;
+  --text-body--line-height: 1.4375rem;
   /* Inputs on phones: iOS zooms the page in on anything below 16px. */
   --text-input: 1rem;
   --text-input--line-height: 1.375rem;
-  --text-title: 1.25rem;
-  --text-title--line-height: 1.625rem;
-  --text-total: 1.75rem;
-  --text-total--line-height: 2.125rem;
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.5rem;
+  --text-title--font-weight: 700;
+  /* These grow with the screen: 24 to 30, 24 to 32 and 32 to 40px. */
+  --text-judul: clamp(1.5rem, 1.35rem + 0.65vw, 1.875rem);
+  --text-judul--line-height: 1.2;
+  --text-judul--letter-spacing: -0.02em;
+  --text-judul--font-weight: 800;
+  --text-angka: clamp(1.5rem, 1.3rem + 0.9vw, 2rem);
+  --text-angka--line-height: 1.25;
+  --text-angka--letter-spacing: -0.01em;
+  --text-angka--font-weight: 800;
+  --text-utama: clamp(2rem, 1.8rem + 0.9vw, 2.5rem);
+  --text-utama--line-height: 1.15;
+  --text-utama--letter-spacing: -0.02em;
+  --text-utama--font-weight: 800;
 
   --radius-*: initial;
-  --radius-nota: 3px;
+  --radius-kartu: 22px;
+  --radius-unsur: 14px; /* buttons, inputs, boxes in a card */
+  --radius-dalam: 10px; /* inside one of those, and bars */
+  --radius-titik: 4px; /* swatches */
 
   --shadow-*: initial;
 }
@@ -33,10 +75,34 @@
 /* Not switched on anywhere yet. The values are here so the contrast test
    covers them before pages depend on them. */
 [data-theme='dark'] {
-  --color-kertas: #141b2e;
-  --color-tinta: #c9d7f7;
-  --color-karbon: #93a0b5;
-  --color-rangkap: #4a2635;
-  --color-stempel: #ff9a94;
-  --color-lunas: #7fcba2;
+  --color-latar: #121b16;
+  --color-kartu: #1b2620;
+  --color-tinta: #e4eee7;
+  --color-sekunder: #c2d0c7;
+  --color-redup: #a0b1a7;
+  --color-tepi: #7c8d83;
+  --color-garis: #2f3d35;
+  --color-lembut: #263a2f;
+  --color-aksen: #84caa3;
+  --color-hutan: #1f5a3d;
+  --color-hutan-teks: #ffffff;
+  --color-hutan-redup: #c4e0cf;
+  --color-corong-1: #6cb893;
+  --color-corong-2: #4c9270;
+  --color-corong-3: #35694f;
+  --color-catatan: #3a3018;
+  --color-info: #1c3242;
+  --color-buruk: #ff9d92;
+  --color-galat: #42231f;
+  --color-baik: #8bdc9e;
+  --color-sumber-1: #e3a03a;
+  --color-sumber-2: #4db07d;
+  --color-sumber-3: #5a9fd4;
+  --color-sumber-4: #dc72a5;
+  --color-sumber-5: #9a80de;
+  --color-sumber-6: #3bb5c2;
+  --color-sumber-7: #b08560;
+  --color-sumber-8: #bdb53c;
+  --color-sumber-9: #7486c4;
+  --color-sumber-10: #cfa0e4;
 }

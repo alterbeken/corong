@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useId } from 'react'
 
+import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { QueryFallback, type QueryState } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
@@ -25,7 +26,7 @@ function InsightLine({ insight, search }: { insight: Insight; search: string }) 
   const { about, name = '', group, rest } = insight
   const { sentence, path, link } = texts[about]
   return (
-    <li className="flex flex-wrap items-baseline gap-x-8 gap-y-1 border-karbon py-2 not-first:border-t">
+    <li className="flex flex-wrap items-baseline gap-x-8 gap-y-1 border-garis py-2.5 not-first:border-t">
       {/* All as wide, so the links are below each other. */}
       <div className="w-full max-w-prose">
         <p>
@@ -35,7 +36,7 @@ function InsightLine({ insight, search }: { insight: Insight; search: string }) 
             rest: formatPercent(winRate(rest)),
           })}
         </p>
-        <p className="text-label text-karbon">
+        <p className="text-label text-redup">
           {t('insights.counts', { group: counts(group), rest: counts(rest) })}
         </p>
       </div>
@@ -106,14 +107,14 @@ export function InsightsCard({ api }: { api: Api }) {
               />
             ))}
           </ul>
-          <p className="max-w-prose text-label text-karbon">{t('insights.note')}</p>
+          <p className="max-w-prose text-label text-redup">{t('insights.note')}</p>
         </>
       )
   }
 
   return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-3">
-      <h2 id={titleId} className="text-title font-semibold">
+    <Card aria-labelledby={titleId}>
+      <h2 id={titleId} className="text-title">
         {t('insights.title')}
       </h2>
       <div
@@ -122,6 +123,6 @@ export function InsightsCard({ api }: { api: Api }) {
       >
         {content}
       </div>
-    </section>
+    </Card>
   )
 }

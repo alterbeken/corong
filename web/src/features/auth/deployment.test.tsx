@@ -111,8 +111,8 @@ describe('the demo', () => {
     offer(owner.user.email, password)
     renderApp('/masuk')
     await heading(t('signIn.title'))
-    expect(button(t('signIn.demo'))).toHaveClass('bg-tinta')
-    expect(button(t('signIn.submit'))).not.toHaveClass('bg-tinta')
+    expect(button(t('signIn.demo'))).toHaveClass('bg-aksen')
+    expect(button(t('signIn.submit'))).not.toHaveClass('bg-aksen')
   })
 
   it.each([
@@ -124,7 +124,7 @@ describe('the demo', () => {
     renderApp('/masuk')
     await heading(t('signIn.title'))
     expect(button(t('signIn.demo'))).not.toBeInTheDocument()
-    expect(button(t('signIn.submit'))).toHaveClass('bg-tinta')
+    expect(button(t('signIn.submit'))).toHaveClass('bg-aksen')
   })
 
   it.each([

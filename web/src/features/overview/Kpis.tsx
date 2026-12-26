@@ -81,7 +81,7 @@ export function Kpis({ report, young }: KpisProps) {
                 young={young}
               />
             )}
-            {note !== undefined && <p className="text-karbon">{note}</p>}
+            {note !== undefined && <p className="text-redup">{note}</p>}
           </KpiTile>
         )
       })}

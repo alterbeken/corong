@@ -134,8 +134,8 @@ describe('overview', () => {
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347\u22120,3% dari 348')
     const change = screen.getByText('\u22120,3%')
-    expect(change).not.toHaveClass('text-stempel')
-    expect(change).not.toHaveClass('text-lunas')
+    expect(change).not.toHaveClass('text-buruk')
+    expect(change).not.toHaveClass('text-baik')
   })
 
   it('has no rates for a period without leads', async () => {
@@ -416,14 +416,35 @@ describe('report filters', () => {
     expect(address()).toBe('/corong?from=2024-06-03&to=2024-09-30')
   })
 
-  it('leave the last 30 days out of the address, also when picked by date', async () => {
+  it('write the last 30 days down when somebody picks them, by button or by date', async () => {
     const { address } = renderApp('/corong?from=2024-06-03&to=2024-09-30')
     const from = await screen.findByLabelText(t('filter.from'))
     fireEvent.change(from, { target: { value: usual.from } })
     fireEvent.change(screen.getByLabelText(t('filter.to')), { target: { value: usual.to } })
     click(t('period.apply'))
-    await arrivesAt(address, '/corong')
-    await screen.findByRole('button', { name: '30 hari', pressed: true })
+    const written = `/corong?from=${usual.from}&to=${usual.to}`
+    await arrivesAt(address, written)
+    fireEvent.click(await screen.findByRole('button', { name: '30 hari', pressed: true }))
+    await arrivesAt(address, written)
+    click('7 hari')
+    await screen.findByRole('button', { name: '7 hari', pressed: true })
+    click('30 hari')
+    await arrivesAt(address, written)
+  })
+
+  it('are behind a button on phones, which says how many are set', async () => {
+    renderApp(`/corong?from=2024-06-03&to=2024-09-30&source_id=${whatsapp.id}`)
+    const button = await screen.findByRole('button', { name: 'Filter, 2 aktif' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    const fields = document.getElementById(button.getAttribute('aria-controls') ?? '')
+    expect(fields).toContainElement(screen.getByRole('button', { name: '7 hari' }))
+    expect(fields).toHaveClass('hidden')
+    // The period stays in sight.
+    expect(fields).not.toContainElement(screen.getByText(/^3 Jun.+30 Sep 2024, dibandingkan/))
+
+    fireEvent.click(button)
+    expect(button).toHaveAccessibleName(t('filter.close'))
+    expect(fields).not.toHaveClass('hidden')
   })
 
   it('can all be cleared, without losing the focus', async () => {

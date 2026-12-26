@@ -1,8 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 
+import { Card } from '../../components/Card'
+import { PageHeader } from '../../components/PageHeader'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { useSourceColor } from '../reference/sourceColors'
 import { isYoung } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { breakdownQuery } from '../reports/queries'
@@ -13,6 +16,7 @@ import { BreakdownSection } from './BreakdownSection'
 export function ComparisonPage({ api }: { api: Api }) {
   usePageTitle(t('comparison.title'))
   const { filters, today } = useReportFilters()
+  const colorOf = useSourceColor(api)
   const { source_id, partner_id, ...period } = filters
   // Each table leaves out its own filter. With it only the chosen row would be
   // left, and nothing to compare it with.
@@ -26,10 +30,12 @@ export function ComparisonPage({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('comparison.title')}</h1>
+      <PageHeader title={t('comparison.title')} about={t('comparison.about')} />
       <ReportFilterBar api={api} />
       {nothing ? (
-        <NoLeads />
+        <Card as="div">
+          <NoLeads />
+        </Card>
       ) : (
         <>
           {!failed && <p className="max-w-prose">{t('comparison.intro')}</p>}
@@ -41,6 +47,7 @@ export function ComparisonPage({ api }: { api: Api }) {
             filter="source_id"
             sortName="sort_source"
             nameless={'\u2013'}
+            colorOf={colorOf}
           />
           <BreakdownSection
             title={t('partners.title')}
@@ -52,7 +59,7 @@ export function ComparisonPage({ api }: { api: Api }) {
             nameless={t('newLead.noPartner')}
           />
           {!failed && (
-            <p className="max-w-prose text-label text-karbon">
+            <p className="max-w-prose text-label text-redup">
               {t(isYoung(filters, today) ? 'report.youngNote' : 'report.openNote')}{' '}
               {t('comparison.note')}
             </p>

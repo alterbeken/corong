@@ -3,6 +3,8 @@ import { NavLink } from 'react-router'
 
 import { useMe } from '../../app/useMe'
 import { Notice } from '../../components/Notice'
+import { PageHeader } from '../../components/PageHeader'
+import { segmentClass, segmentsClass } from '../../components/segmentClass'
 import { ApiError } from '../../lib/api/errors'
 import { t, type MessageKey } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -30,20 +32,20 @@ export function SettingsPage({ title, errors = [], children }: SettingsPageProps
 
   return (
     <>
-      <h1 className="text-total font-bold">{title}</h1>
+      <PageHeader title={title} />
       {forbidden ? (
         <Notice>{t('settings.forbidden')}</Notice>
       ) : (
         <>
-          <nav aria-label={t('settings.sections')} className="border-b border-karbon">
-            <ul className="flex flex-wrap gap-x-5">
+          <nav aria-label={t('settings.sections')}>
+            <ul className={`${segmentsClass} bg-kartu`}>
               {sections.map(({ path, label }) => (
                 <li key={path}>
                   <NavLink
                     to={path}
                     end
-                    className={({ isPending }) =>
-                      `flex min-h-9 items-center border-b-2 hover:underline hover:underline-offset-2 aria-[current=page]:border-tinta aria-[current=page]:font-semibold max-md:min-h-11 ${isPending ? 'border-dashed border-karbon' : 'border-transparent'}`
+                    className={({ isActive, isPending }) =>
+                      `${segmentClass(isActive)} border border-dashed ${isPending ? 'border-tepi' : 'border-transparent'}`
                     }
                   >
                     {t(label)}

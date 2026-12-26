@@ -3,6 +3,7 @@ import { useRef } from 'react'
 
 import { useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
 import { QueryFallback } from '../../components/QueryFallback'
@@ -92,8 +93,10 @@ export function Activity({ api }: { api: Api }) {
 
   return (
     <SettingsPage title={t('activity.title')} errors={[query.error]}>
-      <p className="max-w-prose">{t('activity.intro')}</p>
-      {content}
+      <Card as="div">
+        <p className="max-w-prose text-redup">{t('activity.intro')}</p>
+        {content}
+      </Card>
     </SettingsPage>
   )
 }

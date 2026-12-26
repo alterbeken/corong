@@ -32,7 +32,7 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
       const { user, organization } = await loadMe()
       if (!isDemoAccount(user.email)) return '/'
       const today = todayIn(organization.timezone)
-      const search = withPeriod(new URLSearchParams(), lastDays(demoDays, today), today)
+      const search = withPeriod(new URLSearchParams(), lastDays(demoDays, today))
       return `/?${search.toString()}`
     } catch {
       // The overview asks again, and says what is wrong if that fails too.

@@ -47,9 +47,30 @@ function Retry({ query }: { query: QueryState }) {
   )
 }
 
+// Where the content will be. It does not move, the words already say that something is
+// coming.
+function Placeholder() {
+  return (
+    <div aria-hidden="true" className="flex max-w-xl flex-col gap-2.5">
+      <span className="h-5 w-4/5 rounded-dalam bg-latar" />
+      <span className="h-5 w-3/5 rounded-dalam bg-latar" />
+      <span className="h-5 w-2/5 rounded-dalam bg-latar" />
+    </div>
+  )
+}
+
 // What stands in for the content while a query has no data yet.
 export function QueryFallback({ query, loading }: QueryFallbackProps) {
-  if (query.errorUpdateCount === 0) return <p role="status">{loading}</p>
+  if (query.errorUpdateCount === 0) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p role="status" className="text-redup">
+          {loading}
+        </p>
+        <Placeholder />
+      </div>
+    )
+  }
   // Stays while trying again, so the button keeps the keyboard focus.
   return (
     <>

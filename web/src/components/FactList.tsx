@@ -11,7 +11,7 @@ export function FactList({ facts }: { facts: Fact[] }) {
     <dl className="grid max-w-prose grid-cols-[auto_1fr] gap-x-6 gap-y-1.5">
       {facts.map(({ label, value }) => (
         <Fragment key={label}>
-          <dt className="text-karbon">{label}</dt>
+          <dt className="text-redup">{label}</dt>
           <dd className="min-w-0 wrap-anywhere tabular-nums">{value}</dd>
         </Fragment>
       ))}

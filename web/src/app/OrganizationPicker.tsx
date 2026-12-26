@@ -49,7 +49,7 @@ export function OrganizationPicker({
   if (others.length === 0) return null
 
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className="flex flex-col items-start gap-2 px-3.5">
       <Button
         variant="secondary"
         busy={go.isPending}
@@ -72,7 +72,7 @@ export function OrganizationPicker({
         id={listId}
         hidden={!open}
         aria-label={t('organizations.list')}
-        className="w-full border-l border-karbon"
+        className="w-full rounded-unsur bg-kartu p-1"
       >
         {others.map(({ id, name, role }) => (
           <li key={id}>
@@ -82,10 +82,10 @@ export function OrganizationPicker({
               onClick={() => {
                 if (!go.isPending) go.mutate(id)
               }}
-              className="rounded-nota flex min-h-9 w-full cursor-pointer flex-col justify-center px-2.5 py-1 text-left hover:underline hover:underline-offset-2 max-md:min-h-11"
+              className="flex min-h-10 w-full cursor-pointer flex-col justify-center rounded-dalam px-3 py-1.5 text-left hover:underline hover:underline-offset-2 max-md:min-h-11"
             >
               <span className="font-semibold wrap-anywhere">{name}</span>
-              <span className="text-label text-karbon">{t(`role.${role}`)}</span>
+              <span className="text-label text-redup">{t(`role.${role}`)}</span>
             </button>
           </li>
         ))}

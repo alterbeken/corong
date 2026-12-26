@@ -44,7 +44,7 @@ interface TableProps<Row> {
   columns: Column<Row>[]
   rows: Row[]
   rowKey: (row: Row) => string
-  // The line the table adds up to, drawn on the result color.
+  // The line the table adds up to, on a color of its own.
   result?: Row
   // Below 640px rows become cards. Tables with a few short columns can stay
   // tables, which keeps the numbers comparable down the column.
@@ -72,8 +72,8 @@ export function Table<Row>({
     const canPick = !isResult && pick?.canPick(row) === true
     const picked = canPick && pick.isPicked(row)
     const colors = isResult
-      ? 'bg-rangkap font-semibold'
-      : `border-karbon not-first:border-t ${picked ? 'bg-rangkap' : canPick ? 'hover:bg-tinta/8' : ''}`
+      ? 'bg-lembut font-semibold'
+      : `border-garis not-first:border-t ${picked ? 'bg-lembut' : canPick ? 'hover:bg-latar' : ''}`
     return (
       <tr
         key={rowKey(row)}
@@ -90,32 +90,29 @@ export function Table<Row>({
               }
             : undefined
         }
-        className={`${colors} ${canPick ? 'cursor-pointer' : ''} ${cards ? 'max-sm:block max-sm:py-2' : ''}`}
+        className={`${colors} ${canPick ? 'cursor-pointer' : ''} ${cards ? 'max-sm:block max-sm:py-2.5' : ''}`}
       >
         {columns.map((column, index) => {
           const Cell = index === 0 ? 'th' : 'td'
           const layout = cards
             ? index === 0
-              ? 'max-sm:block max-sm:font-semibold'
-              : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:empty:hidden max-sm:before:text-left max-sm:before:font-normal max-sm:before:whitespace-normal max-sm:before:content-[attr(data-label)] ${isResult || picked ? '' : 'max-sm:before:text-karbon'}`
+              ? 'max-sm:block max-sm:py-0.5 max-sm:font-semibold'
+              : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:py-0.5 max-sm:empty:hidden max-sm:before:text-left max-sm:before:font-normal max-sm:before:whitespace-normal max-sm:before:content-[attr(data-label)] ${isResult || picked ? '' : 'max-sm:before:text-redup'}`
             : ''
-          const figure =
-            isResult && index === mainFigure
-              ? 'font-bold sm:text-total sm:font-stretch-semi-expanded'
-              : ''
+          const figure = isResult && index === mainFigure ? 'font-bold sm:text-title' : ''
           return (
             <Cell
               key={column.header}
               {...role(index === 0 ? 'rowheader' : 'cell')}
               scope={index === 0 ? 'row' : undefined}
               data-label={column.header}
-              className={`px-1.5 py-1 ${pick === undefined ? 'align-baseline' : 'align-top'} sm:px-3 ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
+              className={`px-1.5 py-2 ${pick === undefined ? 'align-baseline' : 'align-top'} sm:px-3 ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
             >
               {index === 0 && canPick ? (
                 <button
                   type="button"
                   aria-pressed={picked}
-                  className="rounded-nota cursor-pointer text-left font-semibold underline underline-offset-2"
+                  className="cursor-pointer rounded-titik text-left font-semibold text-aksen underline underline-offset-2"
                 >
                   {column.cell(row)}
                 </button>
@@ -148,7 +145,7 @@ export function Table<Row>({
                 column.sort?.direction &&
                 (column.sort.direction === 'asc' ? 'ascending' : 'descending')
               }
-              className={`px-1.5 py-1 align-bottom text-label font-normal font-stretch-semi-condensed text-karbon sm:px-3 ${column.numeric ? 'text-right' : 'text-left'}`}
+              className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup sm:px-3 ${column.numeric ? 'text-right' : 'text-left'}`}
             >
               {column.sort === undefined ? (
                 column.header
@@ -156,7 +153,7 @@ export function Table<Row>({
                 <button
                   type="button"
                   onClick={column.sort.toggle}
-                  className={`rounded-nota min-h-6 cursor-pointer underline underline-offset-2 max-md:min-h-11 ${column.numeric ? 'text-right' : 'text-left'} ${column.sort.direction === undefined ? '' : 'font-semibold text-tinta'}`}
+                  className={`min-h-6 cursor-pointer rounded-titik underline underline-offset-2 max-md:min-h-11 ${column.numeric ? 'text-right' : 'text-left'} ${column.sort.direction === undefined ? '' : 'font-semibold text-tinta'}`}
                 >
                   {/* On the inside, so the header lines up with its column. */}
                   {column.numeric === true && <SortMark direction={column.sort.direction} />}

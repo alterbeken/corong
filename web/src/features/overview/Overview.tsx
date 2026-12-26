@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useId } from 'react'
 
+import { Card } from '../../components/Card'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
@@ -17,6 +20,7 @@ import { TrendPanel } from './TrendPanel'
 
 export function Overview({ api }: { api: Api }) {
   usePageTitle(t('overview.title'))
+  const funnelId = useId()
   const { filters, params, today } = useReportFilters()
   const overview = useQuery(overviewQuery(api, filters))
   const young = isYoung(filters, today)
@@ -24,7 +28,7 @@ export function Overview({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('overview.title')}</h1>
+      <PageHeader title={t('overview.title')} about={t('overview.about')} />
       <ReportFilterBar api={api} />
       <section
         aria-label={t('overview.figures')}
@@ -32,21 +36,25 @@ export function Overview({ api }: { api: Api }) {
         className={`flex flex-col items-start gap-3 *:w-full ${overview.errorUpdateCount === 0 ? 'min-h-120 md:min-h-72' : ''}`}
       >
         {overview.data === undefined ? (
-          <QueryFallback query={overview} loading={t('overview.loading')} />
+          <Card as="div">
+            <QueryFallback query={overview} loading={t('overview.loading')} />
+          </Card>
         ) : (
           <>
             <Kpis report={overview.data} young={young} />
-            <p className="max-w-prose text-label text-karbon">
+            <p className="max-w-prose text-label text-redup">
               {t(young ? 'report.youngNote' : 'report.openNote')}
             </p>
           </>
         )}
       </section>
       <InsightsCard api={api} />
-      <div className="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[3fr_2fr]">
+      <div className="grid items-start gap-4.5 xl:grid-cols-[3fr_2fr]">
         <TrendPanel api={api} />
-        <section className="flex min-w-0 flex-col items-start gap-4 *:w-full">
-          <h2 className="text-title font-semibold">{t('funnel.title')}</h2>
+        <Card aria-labelledby={funnelId}>
+          <h2 id={funnelId} className="text-title">
+            {t('funnel.title')}
+          </h2>
           {funnel.data === undefined ? (
             <QueryFallback query={funnel} loading={t('funnel.loading')} />
           ) : funnel.data.current.stages[0]?.reached === 0 ? (
@@ -59,7 +67,7 @@ export function Overview({ api }: { api: Api }) {
               {t('funnel.open')}
             </TextLink>
           </div>
-        </section>
+        </Card>
       </div>
     </>
   )

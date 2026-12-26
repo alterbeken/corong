@@ -17,7 +17,7 @@ export function PasswordField(props: Omit<ComponentProps<typeof TextField>, 'typ
           onChange={(event) => {
             setVisible(event.target.checked)
           }}
-          className="size-4 accent-tinta"
+          className="size-4.5 accent-aksen"
         />
         {t('password.show')}
       </label>

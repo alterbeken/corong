@@ -5,6 +5,7 @@ import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { CheckboxField } from '../../components/CheckboxField'
 import { Confirm } from '../../components/Confirm'
 import { CopyBlock } from '../../components/CopyBlock'
@@ -64,7 +65,7 @@ function KeyForm({ api, onCreated }: { api: Api; onCreated: (created: CreatedKey
       onSubmit={(event) => void handleSubmit(submit)(event)}
       className="flex flex-col gap-4"
     >
-      <h2 className="text-title font-semibold">{t('apiKeys.new')}</h2>
+      <h2 className="text-title">{t('apiKeys.new')}</h2>
       {errors.root?.server !== undefined && (
         <Notice tone="error">{errors.root.server.message}</Notice>
       )}
@@ -97,8 +98,8 @@ function NewKey({ created, onDone }: { created: CreatedKey; onDone: () => void }
     title.current?.focus()
   }, [])
   return (
-    <section className="flex flex-col gap-4">
-      <h2 ref={title} tabIndex={-1} className="text-title font-semibold">
+    <Card>
+      <h2 ref={title} tabIndex={-1} className="text-title">
         {t('apiKeys.createdTitle', { name: created.api_key.name })}
       </h2>
       <p className="max-w-prose">{t('apiKeys.onlyOnce')}</p>
@@ -109,7 +110,7 @@ function NewKey({ created, onDone }: { created: CreatedKey; onDone: () => void }
       <div>
         <Button onClick={onDone}>{t('apiKeys.done')}</Button>
       </div>
-    </section>
+    </Card>
   )
 }
 
@@ -117,8 +118,8 @@ function Example({ api, created }: { api: Api; created: CreatedKey | undefined }
   const { data: sources } = useQuery(sourcesQuery(api))
   const source = sources?.[0]?.name
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-title font-semibold">{t('apiKeys.example')}</h2>
+    <Card>
+      <h2 className="text-title">{t('apiKeys.example')}</h2>
       <p className="max-w-prose">
         {t('apiKeys.exampleIntro')} {created === undefined && t('apiKeys.exampleKey')}
       </p>
@@ -137,7 +138,7 @@ function Example({ api, created }: { api: Api; created: CreatedKey | undefined }
           secret: created?.api_key.require_signature === true ? created.signing_secret : undefined,
         })}
       />
-    </section>
+    </Card>
   )
 }
 
@@ -212,7 +213,7 @@ function KeyList({ api, keys }: { api: Api; keys: ApiKey[] }) {
       numeric: true,
       cell: ({ last_used_at: usedAt }) =>
         usedAt === null ? (
-          <span className="text-karbon">{t('apiKeys.neverUsed')}</span>
+          <span className="text-redup">{t('apiKeys.neverUsed')}</span>
         ) : (
           formatDate(usedAt, timezone)
         ),
@@ -232,7 +233,7 @@ function KeyList({ api, keys }: { api: Api; keys: ApiKey[] }) {
             {t('invites.revoke')}
           </Button>
         ) : (
-          <span className="text-karbon">
+          <span className="text-redup">
             {t('apiKeys.revokedAt', { date: formatDate(key.revoked_at, timezone) })}
           </span>
         ),
@@ -240,7 +241,7 @@ function KeyList({ api, keys }: { api: Api; keys: ApiKey[] }) {
   ]
 
   return (
-    <section className="flex flex-col gap-5">
+    <Card>
       <h2 ref={title} tabIndex={-1} className="sr-only">
         {t('apiKeys.caption')}
       </h2>
@@ -274,7 +275,7 @@ function KeyList({ api, keys }: { api: Api; keys: ApiKey[] }) {
           }}
         />
       )}
-    </section>
+    </Card>
   )
 }
 
@@ -288,19 +289,23 @@ export function ApiKeys({ api }: { api: Api }) {
     <SettingsPage title={t('apiKeys.title')} errors={[query.error]}>
       <p className="max-w-prose">{t('apiKeys.intro')}</p>
       {query.data === undefined ? (
-        <QueryFallback query={query} loading={t('apiKeys.loading')} />
+        <Card as="div">
+          <QueryFallback query={query} loading={t('apiKeys.loading')} />
+        </Card>
       ) : (
         <>
           <KeyList api={api} keys={query.data} />
           {created === undefined ? (
             <div ref={form}>
-              <KeyForm
-                api={api}
-                onCreated={(key) => {
-                  setCreated(key)
-                  void queryClient.invalidateQueries({ queryKey: apiKeysQuery(api).queryKey })
-                }}
-              />
+              <Card as="div">
+                <KeyForm
+                  api={api}
+                  onCreated={(key) => {
+                    setCreated(key)
+                    void queryClient.invalidateQueries({ queryKey: apiKeysQuery(api).queryKey })
+                  }}
+                />
+              </Card>
             </div>
           ) : (
             <NewKey

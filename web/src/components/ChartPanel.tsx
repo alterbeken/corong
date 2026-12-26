@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 
 import { t } from '../lib/i18n'
 import { Button } from './Button'
+import { Card } from './Card'
 import { QueryFallback, type QueryState } from './QueryFallback'
 
 interface ChartPanelProps<Report> {
@@ -43,12 +44,11 @@ export function ChartPanel<Report>({
   }
 
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
-      <h2 id={titleId} className="text-title font-semibold">
-        {title}
-      </h2>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        {controls}
+    <Card aria-labelledby={titleId}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id={titleId} className="text-title">
+          {title}
+        </h2>
         {/* Not removed while loading, so it keeps the focus. */}
         <Button
           variant="secondary"
@@ -61,12 +61,13 @@ export function ChartPanel<Report>({
           {t(asTable ? 'chart.asChart' : 'chart.asTable')}
         </Button>
       </div>
+      {controls}
       {/* As high as a chart while one is coming, so the page does not jump. */}
       <div
         className={`flex flex-col items-start gap-3 *:w-full ${drawn || (data === undefined && query.errorUpdateCount === 0) ? 'min-h-72' : ''}`}
       >
         {content}
       </div>
-    </section>
+    </Card>
   )
 }

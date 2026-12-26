@@ -25,7 +25,7 @@ function BusiestTile<Item>({ label, now, before, name, note }: BusiestTileProps<
     <KpiTile label={label} value={now === undefined ? '\u2013' : names(now)}>
       <p>{now === undefined ? t('timing.tooFew', { count: fewestLeads }) : note(now.leads)}</p>
       {before !== undefined && (
-        <p className="text-karbon">{t('kpi.before', { value: names(before) })}</p>
+        <p className="text-redup">{t('kpi.before', { value: names(before) })}</p>
       )}
     </KpiTile>
   )

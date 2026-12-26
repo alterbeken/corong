@@ -2,8 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
+import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
@@ -31,12 +33,18 @@ export function ImportPage({ api }: { api: Api }) {
     content = <Notice>{t('import.forbidden')}</Notice>
   } else if (gone) {
     content = (
-      <EmptyState title={t('import.notFound')}>
-        <p>{t('import.notFoundAdvice')}</p>
-      </EmptyState>
+      <Card as="div">
+        <EmptyState title={t('import.notFound')}>
+          <p>{t('import.notFoundAdvice')}</p>
+        </EmptyState>
+      </Card>
     )
   } else if (query.data === undefined) {
-    content = <QueryFallback query={query} loading={t('import.loading')} />
+    content = (
+      <Card as="div">
+        <QueryFallback query={query} loading={t('import.loading')} />
+      </Card>
+    )
   } else {
     const { filename, created_at: time } = query.data
     content = (
@@ -56,7 +64,7 @@ export function ImportPage({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-total font-bold">{title}</h1>
+      <PageHeader title={title} />
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
         <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
