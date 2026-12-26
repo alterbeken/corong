@@ -14,6 +14,8 @@ first.
 - Changed: percentages and revenue of a period that ended less than 30 days ago are not compared
   with the period before. The number of leads has no color while today is in the period, and a
   shorter wait is not called better when fewer leads were contacted.
+- The same holds for an older period of which more than half of the leads are still open, and
+  sources with fewer than 50 leads have no percentage on the overview.
 - Every median says how many leads it is made of and how many were not contacted. The breakdown
   has `contacted` for that, and the groups of waiting times have `lost`.
 - Differences that stand out leave out groups of which most leads are still open.
