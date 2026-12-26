@@ -70,8 +70,9 @@ function ChangeLine({ figure: { id, kind }, item, before, comparable }: CellProp
     if (id !== 'leads') return null
     return <p>{t('kpi.before', { value: formatNumber(0) })}</p>
   }
-  // One lead more or less would change the rate of a few by a lot.
-  if (id === 'win_rate' && !hasRate(before)) return null
+  // One won lead more or less would change both of a few by a lot.
+  const isOfWon = id === 'win_rate' || id === 'revenue_idr'
+  if (isOfWon && !(hasRate(item) && hasRate(before))) return null
   const result = compare(kind, value, before[id], {
     ...comparable,
     contacted: { now: contactedShare(item), before: contactedShare(before) },

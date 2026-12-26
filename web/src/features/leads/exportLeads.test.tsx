@@ -77,26 +77,29 @@ describe('downloading the leads', () => {
     })
   })
 
-  it('says before the click how many fit in one file, if the build knows', async () => {
+  it('comes after the list, without a word about the limit', async () => {
     vi.stubEnv('VITE_EXPORT_MAX_ROWS', '5000')
     renderApp('/prospek')
-    await screen.findByRole('table')
-    expect(screen.getByText(t('export.limit', { count: '5.000' }))).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('export.action') })).toHaveAccessibleDescription(
-      /Paling banyak 5\.000 baris per berkas.*persempit dulu filternya/,
+    const table = await screen.findByRole('table')
+    const button = screen.getByRole('button', { name: t('export.action') })
+    expect(table.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(document.body).not.toHaveTextContent('5.000')
+  })
+
+  it('says how many fit in one file when there are too many, if the build knows', async () => {
+    vi.stubEnv('VITE_EXPORT_MAX_ROWS', '5000')
+    server.use(
+      answerWith(() => problem(422, [{ field: 'rows', code: 'too_many_rows', message: '' }])),
+    )
+    renderApp('/prospek')
+    await download()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Paling banyak 5\.000 prospek per berkas.*Persempit filternya/,
     )
   })
 
   it.each(['', '0', 'banyak', '5.000', '-5'])('says no number when it is "%s"', async (value) => {
     vi.stubEnv('VITE_EXPORT_MAX_ROWS', value)
-    renderApp('/prospek')
-    await screen.findByRole('table')
-    expect(screen.getByRole('button', { name: t('export.action') })).toHaveAccessibleDescription(
-      t('export.what'),
-    )
-  })
-
-  it('advises a narrower filter when there are too many', async () => {
     server.use(
       answerWith(() => problem(422, [{ field: 'rows', code: 'too_many_rows', message: '' }])),
     )

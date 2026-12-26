@@ -5,8 +5,8 @@
 // takes the links away.
 export const registrationClosed = () => import.meta.env.VITE_REGISTRATION === 'closed'
 
-// The most leads the API puts in one file, by its setting EXPORT_MAX_ROWS. It only says so
-// when it refuses, and a refusal counts as a download. Undefined if nobody said it here.
+// The most leads the API puts in one file, by its setting EXPORT_MAX_ROWS. The API refuses a
+// larger file without a number. Undefined if nobody said it here.
 export function exportMaxRows(): number | undefined {
   const text = import.meta.env.VITE_EXPORT_MAX_ROWS ?? ''
   return /^[1-9]\d*$/.test(text) ? Number(text) : undefined

@@ -811,6 +811,17 @@ export default function Styleguide() {
           baris memilihnya, dan baris yang terpilih berwarna.
         </p>
         <StyleguideRowsTable />
+        <p className="max-w-prose">
+          Di ponsel, daftar panjang memakai kartu pendek: nama dan tombolnya, lalu satu baris di
+          bawahnya. Kolom lain ada di halaman detail.
+        </p>
+        <Table
+          caption="Prospek, kartu pendek"
+          columns={leadColumns.map((column) => ({ ...column, short: column.header === 'Tahap' }))}
+          rows={leads}
+          rowKey={(lead) => lead.name}
+          narrow="short"
+        />
       </Section>
     </main>
   )

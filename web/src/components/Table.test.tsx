@@ -64,6 +64,31 @@ describe('Table', () => {
     expect(screen.getAllByRole('row').at(-1)).toHaveTextContent('Menang64')
   })
 
+  it('keeps the name, the action and what is short on a short card', () => {
+    render(
+      <Table
+        caption="Prospek"
+        columns={[
+          { header: 'Nama', cell: () => 'Rizal' },
+          { header: 'Tahap', short: true, cell: () => 'Baru' },
+          { header: 'Mitra', cell: () => 'Darma' },
+          { header: 'Tombol', action: true, cell: () => 'Buka' },
+        ]}
+        rows={[0]}
+        rowKey={String}
+        narrow="short"
+      />,
+    )
+    const hidden = (role: 'cell' | 'columnheader') =>
+      screen
+        .getAllByRole(role)
+        .filter(({ classList }) => classList.contains('max-sm:hidden'))
+        .map(({ textContent }) => textContent)
+    // A header without its cells would count one column too many.
+    expect(hidden('cell')).toEqual(['Darma'])
+    expect(hidden('columnheader')).toEqual(['Mitra'])
+  })
+
   it('has an action per row, whose header is only read out, and marks a row', () => {
     const rows = [
       { name: 'WhatsApp', count: '141' },
