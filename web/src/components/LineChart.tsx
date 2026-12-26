@@ -22,10 +22,6 @@ export interface Point {
 }
 
 export interface Axis {
-  // The axis counts in this many of the values' unit, for example 60 for
-  // minutes when the values are seconds.
-  unit: number
-  name?: string
   whole?: boolean
   format: (value: number) => string
 }
@@ -93,7 +89,7 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
     (series[index - 1] ?? null) === null && (series[index + 1] ?? null) === null
   const previousValues = points.map((point) => point.previous)
   const top = Math.max(highest, ...previousValues.map((value) => value ?? 0))
-  const ticks = axisTicks(top / axis.unit, axis.whole)
+  const ticks = axisTicks(top, axis.whole)
 
   const dot =
     (series: (number | null)[], color: string, marked: number) =>
@@ -122,7 +118,6 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
       )
     }
 
-  const inUnits = (value: number | null) => (value === null ? null : value / axis.unit)
   const line = { type: 'linear', strokeWidth: 2.5, isAnimationActive: false } as const
 
   return (
@@ -174,7 +169,7 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
         {previous !== undefined && (
           <Line
             {...line}
-            dataKey={(point: Point) => inUnits(point.previous)}
+            dataKey={(point: Point) => point.previous}
             name={previous}
             stroke="var(--color-tepi)"
             strokeDasharray={previousDash}
@@ -184,7 +179,7 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
         )}
         <Line
           {...line}
-          dataKey={(point: Point) => inUnits(point.value)}
+          dataKey={(point: Point) => point.value}
           name={current}
           stroke="var(--color-aksen)"
           dot={dot(values, 'var(--color-aksen)', peak)}

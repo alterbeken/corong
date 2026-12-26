@@ -212,14 +212,7 @@ const id = {
   'reference.actions': 'Tindakan',
   'reference.saved': '{name} tersimpan.',
   'reference.name': 'Nama',
-  'sources.whichWin': 'Sumber mana yang jadi penjualan',
-  'sources.whichWinAbout': 'Berapa persen prospek dari tiap sumber yang sudah menang.',
-  'sources.whichWinFew':
-    'Sumber dengan kurang dari {count} prospek ada di bawah, tanpa persentase.',
-  'sources.won': '{won} dari {leads} menang',
   'sources.mostlyOpen': 'sebagian besar masih jalan',
-  'sources.mostlyOpenCount': 'sebagian besar masih jalan: {count}',
-  'sources.tooFew': 'terlalu sedikit untuk dibandingkan',
   'sources.title': 'Sumber',
   'sources.caption': 'Asal prospek',
   'sources.kind': 'Jenis',
@@ -540,41 +533,62 @@ const id = {
   'overview.title': 'Ringkasan',
   'overview.figures': 'Angka utama',
   'overview.loading': 'Memuat angka utama…',
-  'insights.title': 'Selisih yang menonjol',
-  'insights.loading': 'Memuat selisih yang menonjol…',
-  'insights.source': 'Dari prospek {name}, {rate} menang. Dari sumber lainnya, {rest}.',
-  'insights.partner':
-    'Dari prospek yang ditangani {name}, {rate} menang. Dari prospek lainnya, {rest}.',
-  'insights.wait':
-    'Dari prospek yang dihubungi dalam 1 jam, {rate} menang. Dari yang dihubungi setelahnya, {rest}.',
-  'insights.counts': '{group}, dibandingkan dengan {rest}',
-  'insights.openComparison': 'Buka Asal prospek',
-  'insights.openSpeed': 'Buka Respons',
+  'insights.title': 'Yang menonjol',
+  'insights.loading': 'Memuat yang menonjol…',
   'insights.source.more': '{name} lebih sering menang',
   'insights.source.less': '{name} lebih jarang menang',
   'insights.partner.more': '{name} lebih sering menang',
   'insights.partner.less': '{name} lebih jarang menang',
   'insights.wait.more': 'Yang dihubungi dalam 1 jam lebih sering menang',
   'insights.wait.less': 'Yang dihubungi dalam 1 jam lebih jarang menang',
-  'insights.note':
-    'Ini hanya selisih seberapa sering prospek menang di periode ini, bukan penjelasan kenapa. Kelompok yang berbeda bisa berisi prospek yang berbeda pula, dan prospek yang masih jalan dihitung belum menang.',
-  'insights.none': 'Belum ada prospek untuk dibandingkan.',
-  'insights.empty': 'Tidak ada selisih yang menonjol di periode ini.',
-  'insights.emptyAdvice':
-    'Selisih baru ditulis kalau kedua kelompok berisi minimal {count} prospek, minimal separuhnya sudah selesai, dan bedanya cukup besar. Coba periode yang lebih panjang atau yang lebih lama lewat.',
-  'report.openNote': 'Prospek yang masih jalan dihitung belum menang.',
-  'report.endsToday': 'Periode ini berakhir hari ini',
-  'report.endsLately': 'Periode ini berakhir kurang dari 30 hari lalu',
-  'report.young':
-    '{ends}, jadi persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya.',
-  'report.stillOpen': '{open} prospek masih jalan dan masih bisa menang.',
-  'report.mostlyOpen':
-    'Lebih dari separuh prospeknya masih jalan ({open} dari {leads}), jadi persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya.',
   'report.filter': 'Filter laporan',
   'report.loaded': 'Laporan selesai dimuat.',
   'report.empty': 'Tidak ada prospek yang masuk pada periode ini.',
   'report.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau impor berkas CSV.',
   'report.emptyViewer': 'Pilih periode lain, atau kurangi filternya.',
+  'report.early': 'Persentase dan nilai menang belum bisa dibandingkan, masih terlalu dini.',
+  'notes.open': 'Cara menghitung',
+  'notes.before': 'Dibandingkan dengan',
+  'notes.beforeAbout': '{dates}, yaitu {days} hari tepat sebelum periode ini.',
+  'notes.wait': 'Perubahan persentase dan nilai menang',
+  'notes.waitUntil':
+    'Baru ditulis mulai {day}, kalau minimal separuh prospeknya sudah selesai. Sebelum itu masih banyak yang bisa menang.',
+  'notes.waitOpen':
+    'Baru ditulis kalau minimal separuh prospeknya sudah selesai. Sekarang masih banyak yang bisa menang.',
+  'notes.winRate':
+    'Persentase dari semua prospek yang masuk di periode ini. Yang masih jalan dihitung belum menang, jadi angkanya masih bisa naik.',
+  'notes.revenue': 'Dari prospek yang masuk di periode ini, walaupun menangnya baru belakangan.',
+  'notes.notContacted': 'Termasuk yang tidak jadi sebelum sempat dihubungi.',
+  'notes.leak': 'Kebocoran terbesar',
+  'notes.leakAbout':
+    'Tahap dengan persentase tidak jadi paling besar. Tahap yang dicapai kurang dari {count} prospek tidak ikut dibandingkan.',
+  'notes.insights':
+    'Hanya muncul kalau bedanya cukup besar. Kedua kelompok berisi minimal {count} prospek, dan minimal separuhnya sudah selesai.',
+  'notes.trend': 'Grafik',
+  'notes.trendAbout': 'Semua angka dicatat di tanggal prospek masuk.',
+  'notes.trendMonths': 'Bulan pertama dan terakhir hanya berisi hari di dalam periode.',
+  'notes.trendRecent':
+    'Menang dan nilai menang biasanya turun di ujung kanan, karena prospeknya masih baru.',
+  'notes.stages': 'Arti tiap tahap',
+  'notes.mostlyOpen': 'Sebagian besar masih jalan',
+  'notes.mostlyOpenAbout':
+    'Lebih dari separuh prospek di baris itu belum selesai. Perubahan persentase dan nilainya belum ditulis.',
+  'notes.rows': 'Yang ada di tabel',
+  'notes.rowsAbout': 'Hanya sumber dan mitra yang punya prospek di periode ini.',
+  'notes.pick': 'Pilih satu baris',
+  'notes.pickAbout':
+    'Semua laporan jadi hanya tentang sumber atau mitra itu. Klik lagi untuk melepasnya.',
+  'notes.median':
+    'Separuh prospek dihubungi lebih cepat dari ini, separuhnya lebih lama. Yang belum dihubungi tidak ikut dihitung.',
+  'notes.waitGroups':
+    'Dari semua prospek yang menunggu selama itu, termasuk yang masih jalan. Kalau yang cepat lebih sering menang, belum tentu karena cepatnya.',
+  'notes.busiestDay':
+    'Yang rata-rata prospeknya paling banyak, karena tidak semua hari muncul sama sering. Hari ini hanya dihitung sampai jam sekarang.',
+  'notes.parts':
+    'Panjangnya tidak sama, jadi angka terbesar belum tentu yang paling ramai per jam. Angka per jam ada di tabel.',
+  'notes.hours': 'Jam di tabel',
+  'notes.hoursAbout':
+    'Baris 19.00 berisi yang masuk dari 19.00 sampai sebelum 20.00. Jam yang belum pernah lewat ditandai –.',
   'period.label': 'Periode',
   'period.year': 'Tahun',
   'period.quarter': 'Q{number} {year}',
@@ -592,9 +606,7 @@ const id = {
     'Rentang tanggalnya lebih dari 2 tahun, jadi yang ditampilkan {quarter}.',
   'period.unusable': 'Tanggalnya tidak bisa dipakai, jadi yang ditampilkan {quarter}.',
   'metric.leads': 'Prospek masuk',
-  'metric.contacted_rate': 'Dihubungi',
-  'metric.qualified_rate': 'Memenuhi syarat',
-  'metric.win_rate': 'Menang dari semua prospek',
+  'metric.win_rate': 'Menang',
   'metric.revenue_idr': 'Nilai menang',
   'metric.median_seconds_to_contact': 'Median kontak pertama',
   'kpi.of': '{part} dari {whole}',
@@ -602,12 +614,8 @@ const id = {
   'kpi.before': 'sebelumnya {value}',
   'kpi.nothingBefore': 'sebelumnya tidak ada',
   'kpi.alike': 'sama seperti sebelumnya',
-  'kpi.early': 'belum bisa dibandingkan',
-  'kpi.revenueOf': 'dari prospek yang masuk di periode ini',
-  'kpi.wonOfClosed': 'Dari yang sudah selesai: {rate} ({won} dari {closed})',
+  'kpi.wonOfClosed': 'Dari yang sudah selesai: {rate}',
   'kpi.ofContacted': 'dari {contacted} yang sudah dihubungi, {missing} belum',
-  'kpi.ofContactedLost':
-    'dari {contacted} yang sudah dihubungi, {missing} belum, {lost} di antaranya sudah gugur',
   'kpi.withoutValue': '{count} yang menang belum diisi nilainya',
   'chart.asTable': 'Lihat sebagai tabel',
   'chart.asChart': 'Lihat sebagai grafik',
@@ -620,36 +628,16 @@ const id = {
   'trend.current': 'Periode ini',
   'trend.previousDay': 'Tanggal sebelumnya',
   'trend.previous': 'Periode sebelumnya',
-  'trend.partDay': 'Hari ini belum selesai, jadi titik terakhir masih bisa berubah.',
-  'trend.partMonths':
-    'Bulan pertama dan terakhir bisa lebih rendah, karena hanya hari di dalam periode yang dihitung.',
-  'trend.early': 'Periode sebelumnya tidak ditampilkan, karena angka ini belum bisa dibandingkan.',
-  'trend.revenueBasis':
-    'Nilainya dicatat di tanggal prospek masuk, bukan tanggal menang, dan hanya dari prospek yang masuk di periode ini.',
-  'trend.medianBasis':
-    'Dihitung dari {contacted} prospek yang sudah dihubungi. {missing} lainnya belum dihubungi, jadi tidak ikut dihitung.',
-  'trend.medianBasisLost':
-    'Dihitung dari {contacted} prospek yang sudah dihubungi. {missing} lainnya belum dihubungi, {lost} di antaranya sudah gugur, jadi tidak ikut dihitung.',
-  'trend.recent.contacted_rate':
-    'Prospek yang baru masuk bisa saja belum sempat dihubungi, jadi angka yang paling baru bisa lebih rendah dan masih bisa naik.',
-  'trend.recent.qualified_rate':
-    'Prospek yang baru masuk belum sempat memenuhi syarat, jadi angka yang paling baru hampir selalu lebih rendah dan masih bisa naik.',
-  'trend.recent.win_rate':
-    'Prospek yang baru masuk belum sempat menang, jadi angka yang paling baru hampir selalu lebih rendah dan masih bisa naik.',
-  'trend.recent.revenue_idr':
-    'Prospek yang baru masuk belum sempat menang, jadi angka yang paling baru hampir selalu lebih rendah dan masih bisa naik.',
   'trend.empty': 'Belum ada angka untuk grafik ini.',
   'trend.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau pilih angka yang lain.',
-  'funnel.title': 'Corong prospek',
   'funnel.caption': 'Prospek tertahan di mana',
   'funnel.tableCaption': 'Prospek per tahap',
   'funnel.loading': 'Memuat corong…',
-  'funnel.open': 'Buka corong lengkap',
   'funnel.stage': 'Tahap',
   'funnel.fromPrevious': 'Lolos dari tahap sebelumnya',
   'funnel.fromAll': 'Dari semua prospek',
   'funnel.reached': 'Sampai tahap ini',
-  'funnel.lostHere': 'Gugur (tahap Tidak jadi)',
+  'funnel.lostHere': 'Tidak jadi di tahap ini',
   'funnel.openHere': 'Masih di tahap ini',
   'funnel.reachedBefore': 'Jumlah periode sebelumnya',
   'funnel.fromPreviousBefore': 'Lolos, periode sebelumnya',
@@ -658,45 +646,26 @@ const id = {
   'funnel.notQualified': 'Belum memenuhi syarat',
   'funnel.noProposal': 'Belum sampai penawaran',
   'funnel.notWon': 'Belum menang',
-  'funnel.lead': 'Dari {leads} yang masuk, {won} sudah menang.',
-  'funnel.leadNoneWon': 'Dari {leads} yang masuk, belum ada yang menang:',
-  'funnel.rest': 'Sisanya {rest} prospek:',
-  'funnel.lostCount': '{count} gugur',
+  'funnel.lostCount': '{count} tidak jadi',
   'funnel.openCount': '{count} masih jalan',
-  'funnel.heldBefore': 'sebelumnya {count} (masih jalan + gugur)',
   'funnel.openList': 'buka daftar yang tahapnya sekarang {stage}',
   'funnel.keyOpen': 'Masih jalan',
-  'funnel.keyLost': 'Gugur (tahap Tidak jadi)',
   'funnel.of.new': '{share} dari {reached} yang masuk',
   'funnel.of.contacted': '{share} dari {reached} yang dihubungi',
   'funnel.of.qualified': '{share} dari {reached} yang memenuhi syarat',
   'funnel.of.proposal': '{share} dari {reached} yang dapat penawaran',
   'funnel.leak': 'Kebocoran terbesar:',
-  'funnel.leak.new': 'dari {reached} yang masuk, {lost} gugur sebelum dihubungi ({share}).',
+  'funnel.leak.new': 'dari {reached} yang masuk, {lost} tidak jadi sebelum dihubungi ({share}).',
   'funnel.leak.contacted':
-    'dari {reached} yang dihubungi, {lost} gugur sebelum memenuhi syarat ({share}).',
+    'dari {reached} yang dihubungi, {lost} tidak jadi sebelum memenuhi syarat ({share}).',
   'funnel.leak.qualified':
-    'dari {reached} yang memenuhi syarat, {lost} gugur sebelum dapat penawaran ({share}).',
+    'dari {reached} yang memenuhi syarat, {lost} tidak jadi sebelum dapat penawaran ({share}).',
   'funnel.leak.proposal':
-    'dari {reached} yang dapat penawaran, {lost} gugur sebelum menang ({share}).',
-  'funnel.most.new': 'Paling banyak gugur sebelum dihubungi:',
-  'funnel.most.contacted': 'Paling banyak gugur sebelum memenuhi syarat:',
-  'funnel.most.qualified': 'Paling banyak gugur sebelum dapat penawaran:',
-  'funnel.most.proposal': 'Paling banyak gugur sebelum menang:',
-  'funnel.mostLost': '{lost} prospek.',
-  'funnel.share.new':
-    'Persentase terbesar ada di tahap Baru: {lost} dari {reached} yang masuk gugur ({share}).',
-  'funnel.share.contacted':
-    'Persentase terbesar ada di tahap Dihubungi: {lost} dari {reached} yang dihubungi gugur ({share}).',
-  'funnel.share.qualified':
-    'Persentase terbesar ada di tahap Memenuhi syarat: {lost} dari {reached} yang memenuhi syarat gugur ({share}).',
-  'funnel.share.proposal':
-    'Persentase terbesar ada di tahap Penawaran: {lost} dari {reached} yang dapat penawaran gugur ({share}).',
-  'funnel.passedOver':
-    'Tahap yang dicapai kurang dari {count} prospek tidak ikut dibandingkan persentasenya.',
-  'funnel.early':
-    'Angka periode sebelumnya tidak ditampilkan, karena belum bisa dibandingkan. {ends}.',
-  'funnel.stillOpen': '{open} prospek masih jalan dan masih bisa maju.',
+    'dari {reached} yang dapat penawaran, {lost} tidak jadi sebelum menang ({share}).',
+  'funnel.most.new': 'Paling banyak tidak jadi sebelum dihubungi: {lost} prospek.',
+  'funnel.most.contacted': 'Paling banyak tidak jadi sebelum memenuhi syarat: {lost} prospek.',
+  'funnel.most.qualified': 'Paling banyak tidak jadi sebelum dapat penawaran: {lost} prospek.',
+  'funnel.most.proposal': 'Paling banyak tidak jadi sebelum menang: {lost} prospek.',
   'response.title': 'Respons',
   'speed.title': 'Kecepatan respons',
   'speed.caption': 'Berapa lama prospek menunggu dihubungi',
@@ -710,9 +679,6 @@ const id = {
   'speed.winRate': 'Menang di kelompok ini',
   'speed.winRateBefore': 'Menang di kelompok ini, periode sebelumnya',
   'speed.notContacted': 'Belum dihubungi',
-  'speed.withLost': 'termasuk yang gugur tanpa dihubungi',
-  'speed.early':
-    'Yang menang di periode sebelumnya tidak ditampilkan, karena belum bisa dibandingkan.',
   'speed.shareOfLeads': '{share} dari semua prospek',
   'speed.p90': '90% kontak pertama dalam',
   'speed.minutes': 'menit',
@@ -720,8 +686,6 @@ const id = {
   'speed.below': 'Di bawah {to} {unit}',
   'speed.between': '{from}\u2013{to} {unit}',
   'speed.from': '{from} {unit} atau lebih',
-  'speed.note':
-    'Yang menang dihitung dari semua prospek di kelompok yang sama, dan yang masih jalan dihitung belum menang. Kalau yang cepat dihubungi lebih sering menang, belum tentu karena cepatnya. Yang belum dihubungi termasuk yang gugur (tahap Tidak jadi) tanpa pernah dihubungi.',
   'timing.title': 'Waktu masuk',
   'timing.caption': 'Kapan prospek masuk',
   'timing.tableCaption': 'Prospek masuk per hari dan jam',
@@ -734,8 +698,6 @@ const id = {
   'timing.part.night': 'Malam',
   'timing.fullestPart': 'Paling banyak masuk',
   'timing.partShare': '{hours}, {share} dari semua prospek',
-  'timing.partNote':
-    'Bagian harinya tidak sama panjang, jadi yang angkanya paling besar belum tentu paling ramai per jam. Angka per jam ada di tabel.',
   'timing.key': 'Prospek per kotak',
   'timing.hour': 'Jam',
   'timing.all': 'Semua',
@@ -751,13 +713,6 @@ const id = {
   'timing.manyHoursNote': '{count} jam sama ramainya, masing-masing {share} dari semua prospek',
   'timing.noFullDay': 'belum cukup hari yang lengkap di periode ini',
   'timing.tooFew': 'perlu minimal {count} prospek',
-  'timing.scroll': 'Geser tabel ke samping untuk melihat hari Minggu dan periode sebelumnya.',
-  'timing.scrollDays': 'Geser ke samping untuk melihat semua hari.',
-  'timing.uneven':
-    'Tidak semua hari muncul sama banyak di periode ini, jadi bandingkan hari dari rata-ratanya.',
-  'timing.today':
-    'Hari ini belum selesai, jadi rata-ratanya memakai jam yang sudah lewat. Jam yang belum pernah lewat ditandai –.',
-  'timing.note': 'Baris 19.00 berisi prospek yang masuk dari 19.00 sampai sebelum 20.00.',
   'cohorts.title': 'Menang per minggu masuk',
   'cohorts.back': 'Kembali ke Ringkasan',
   'cohorts.caption': 'Berapa yang menang, per minggu masuk',
@@ -768,14 +723,17 @@ const id = {
   'cohorts.wonWithin': 'Menang dalam {days} hari',
   'cohorts.ready': 'mulai {day}',
   'cohorts.won': '{count} menang',
+  'cohorts.young': 'Yang masih kosong, minggunya belum cukup lama.',
+  'cohorts.figures': 'Menang dalam 7, 14, dan 30 hari',
+  'cohorts.figuresAbout': 'Dihitung sejak tiap prospek masuk.',
   'cohorts.basis':
-    'Persentasenya dihitung dari {leads} prospek yang sama, dari {weeks} minggu masuk yang sudah lewat {days} hari.',
-  'cohorts.noneOld': 'belum ada prospek dari minggu yang sudah lewat {days} hari',
-  'cohorts.note':
-    'Harinya dihitung sejak tiap prospek masuk. Minggu yang belum cukup umur dibiarkan kosong sampai tanggal yang tertulis, karena prospeknya masih punya waktu untuk menang. Minggu pertama dan terakhir bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
+    'Ketiganya dari {leads} prospek yang sama, dari minggu yang sudah lewat {days} hari ({weeks} minggu).',
+  'cohorts.empty': 'Minggu yang masih kosong',
+  'cohorts.emptyAbout':
+    'Terisi mulai tanggal yang tertulis, karena prospeknya masih punya waktu untuk menang. Tanda – berarti tidak ada prospek yang masuk.',
+  'cohorts.ends': 'Minggu pertama dan terakhir',
+  'cohorts.endsAbout': 'Bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
   'comparison.title': 'Asal prospek',
-  'comparison.intro':
-    'Klik satu baris untuk memfilter semua laporan dengan sumber atau mitra itu. Klik lagi untuk melepasnya.',
   'comparison.caption': 'Hasil per {what}, dengan perubahan dari periode sebelumnya',
   'comparison.source': 'sumber',
   'comparison.partner': 'mitra',
@@ -789,10 +747,6 @@ const id = {
   'comparison.fromZ': '{column}, dari Z',
   'comparison.highest': '{column}, tertinggi dulu',
   'comparison.lowest': '{column}, terendah dulu',
-  'comparison.openRow':
-    'Kalau lebih dari separuh prospek di satu baris masih jalan, persentase dan nilai menang di baris itu belum bisa dibandingkan dengan periode sebelumnya.',
-  'comparison.note':
-    'Nilai menang dihitung dari prospek yang masuk di periode ini. Yang tidak punya prospek di periode ini tidak muncul. Tabel sumber tetap menampilkan semua sumber walaupun satu sudah dipilih, begitu juga tabel mitra.',
   'role.owner': 'Pemilik',
   'role.admin': 'Admin',
   'role.viewer': 'Hanya lihat',

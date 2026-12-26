@@ -9,6 +9,7 @@ import {
   useLocation,
   useNavigation,
   useNavigationType,
+  useOutletContext,
 } from 'react-router'
 
 import { Button } from '../components/Button'
@@ -41,7 +42,7 @@ interface Destination {
 const leadsPath = '/prospek'
 
 const destinations: Destination[] = [
-  { path: '/', label: 'overview.title', also: ['/corong', '/kohort'], shares: true },
+  { path: '/', label: 'overview.title', also: ['/kohort'], shares: true },
   { path: leadsPath, label: 'leads.title', shares: true },
   { path: '/asal-prospek', label: 'comparison.title', shares: true },
   { path: '/respons', label: 'response.title', shares: true },
@@ -133,12 +134,13 @@ function Shell({
   const menuId = useId()
   const menuButton = useRef<HTMLButtonElement>(null)
 
-  const { pathname } = useLocation()
+  const { key, pathname } = useLocation()
   const coming = useNavigation().location?.pathname
   const lastSeen = useLastSeen()
   // On the first page of a visit the focus stays at the top. After that a new shell means
   // that a link led here from outside of it, such as from an address that does not exist.
-  const arrived = useNavigationType() !== NavigationType.Pop
+  const first = useOutletContext<string>()
+  const arrived = useNavigationType() !== NavigationType.Pop && key !== first
   const shownPath = useRef(arrived ? undefined : pathname)
   useEffect(() => {
     if (shownPath.current === pathname) return

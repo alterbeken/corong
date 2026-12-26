@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
+import { replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 
 import { withPeriod } from '../features/reports/filters'
 import type { Api } from '../lib/api/client'
@@ -14,6 +14,7 @@ import { page } from './page'
 import { meQuery } from './queries'
 import { redirects } from './redirects'
 import { returnPath, signInPath } from './returnPath'
+import { Visit } from './Visit'
 
 export interface Services {
   api: Api
@@ -92,7 +93,7 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
 
   return [
     {
-      element: <Outlet />,
+      element: <Visit />,
       HydrateFallback: Loading,
       ErrorBoundary: LoadFailed,
       children: [
@@ -106,13 +107,6 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
               lazy: page(async () => {
                 const { Overview } = await import('../features/overview/Overview')
                 return <Overview api={api} />
-              }),
-            },
-            {
-              path: '/corong',
-              lazy: page(async () => {
-                const { FunnelPage } = await import('../features/funnel/FunnelPage')
-                return <FunnelPage api={api} />
               }),
             },
             {

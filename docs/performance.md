@@ -268,7 +268,7 @@ To repeat it, with the API and the demo data running on port 8081:
 docker build --target runtime -t corong-web-lighthouse web
 docker run --rm -d --name corong-lighthouse -p 127.0.0.1:5180:8080 \
   -e API_UPSTREAM=host.docker.internal:8081 corong-web-lighthouse
-make lighthouse                    # or PAGES='Overview Funnel'
+make lighthouse                    # or PAGES='Overview Response'
 docker stop corong-lighthouse
 ```
 

@@ -2,6 +2,7 @@ import { replace, type RouteObject } from 'react-router'
 
 // Addresses from before the pages were put together, in links and bookmarks people have kept.
 const moved = {
+  '/corong': '/',
   '/perbandingan': '/asal-prospek',
   '/kecepatan': '/respons',
   '/waktu': '/respons',

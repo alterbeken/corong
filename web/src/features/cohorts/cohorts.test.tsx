@@ -77,30 +77,46 @@ describe('cohort page', () => {
     expect(await figure('Menang dalam 30 hari')).toBe(
       'Menang dalam 30 hari20,0%2 menangsama seperti sebelumnya',
     )
+    fireEvent.click(screen.getByRole('button', { name: t('notes.open') }))
     expect(
-      screen.getAllByText(
-        /dari 10 prospek yang sama, dari 1 minggu masuk yang sudah lewat 30 hari/,
+      screen.getByText(
+        /dari 10 prospek yang sama, dari minggu yang sudah lewat 30 hari \(1 minggu\)/,
       ),
-    ).toHaveLength(1)
+    ).toBeInTheDocument()
+    expect(screen.getByText(/^6 Jul – 30 Sep 2026/)).toBeInTheDocument()
+  })
+
+  it('has three figures and one sentence, and no word about comparing', async () => {
+    renderApp('/kohort')
+    await figure('Menang dalam 7 hari')
+    expect(screen.queryByText(t('metric.leads'), { selector: 'dt' })).not.toBeInTheDocument()
+    expect(screen.getAllByText(t('cohorts.young'))).toHaveLength(1)
+    expect(document.body).not.toHaveTextContent(/belum bisa dibandingkan/i)
+  })
+
+  it('does not speak of empty weeks when there are none', async () => {
+    const old = [cohort('2026-07-01', '2026-07-05', 10, [0, 1, 2])]
+    server.use(answer({ timezone, current: { ...november, cohorts: old } }))
+    renderApp('/kohort?from=2026-07-01&to=2026-09-30')
+    await figure('Menang dalam 7 hari')
+    expect(screen.queryByText(t('cohorts.young'))).not.toBeInTheDocument()
   })
 
   it('does not compare with a previous period without all three figures', async () => {
     const before = [cohort('2026-10-26', '2026-10-31', 50, [10, 10, 10], 2)]
     server.use(answer({ timezone, current, previous: { ...october, cohorts: before } }))
     renderApp('/kohort')
-    expect(await figure('Menang dalam 7 hari')).toBe(
-      'Menang dalam 7 hari0,0%0 menangbelum bisa dibandingkan',
-    )
-    expect(await figure('Menang dalam 30 hari')).toContain('belum bisa dibandingkan')
+    expect(await figure('Menang dalam 7 hari')).toBe('Menang dalam 7 hari0,0%0 menang')
+    expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari20,0%2 menang')
+    fireEvent.click(screen.getByRole('button', { name: t('notes.open') }))
+    expect(screen.queryByText(t('notes.before'))).not.toBeInTheDocument()
   })
 
   it('has no figure while every week is too young for it', async () => {
     const young = [cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 1)]
     server.use(answer({ timezone, current: { ...november, cohorts: young }, previous }))
     renderApp('/kohort?from=2026-11-23&to=2026-12-26')
-    expect(await figure('Menang dalam 30 hari')).toBe(
-      'Menang dalam 30 hari\u2013belum ada prospek dari minggu yang sudah lewat 30 hari',
-    )
+    expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari\u2013')
   })
 
   it('does not call a week young because it had no leads', async () => {
@@ -113,9 +129,8 @@ describe('cohort page', () => {
       answer({ timezone, current: { from: '2026-10-05', to: '2026-11-30', cohorts: weeks } }),
     )
     renderApp('/kohort?from=2026-10-05&to=2026-11-30')
-    const text = await figure('Menang dalam 30 hari')
-    expect(text).toMatch(/^Menang dalam 30 hari\u2013/)
-    expect(text).toContain('belum ada prospek dari minggu yang sudah lewat 30 hari')
+    expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari\u2013')
+    expect(rows()[0]?.slice(1)).toEqual(['\u2013', '\u2013', '\u2013'])
   })
 
   it('leaves young weeks empty in the table too', async () => {
@@ -172,6 +187,6 @@ describe('cohort page', () => {
     renderApp('/kohort')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
-    expect(await figure(t('metric.leads'))).toContain('80')
+    expect(await figure('Menang dalam 7 hari')).toContain('0 menang')
   })
 })

@@ -21,11 +21,8 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await page.getByRole('button', { name: 'Filter lain' }).click()
   await page.getByRole('combobox', { name: 'Sumber', exact: true }).selectOption('WhatsApp')
   await expect(leads).toContainText('7')
-  await page.getByRole('link', { name: 'Buka corong lengkap' }).click()
-  // The overview stays until the code of the next page is there.
-  await expect(page.getByRole('heading', { level: 1, name: 'Corong prospek' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Sumber', exact: true })).toHaveValue(/.+/)
-  await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+  const funnel = page.locator('section', { hasText: 'Prospek tertahan di mana' })
+  await funnel.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
 
   // Reached, from the stage before, from all, lost here, still here.
   const table = {

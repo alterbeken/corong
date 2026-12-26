@@ -113,6 +113,22 @@ describe('app shell', () => {
     })
   })
 
+  it.each(['/', '/sumber', '/corong'])(
+    'leaves the focus at the top on the first page of a visit: %s',
+    async (path) => {
+      fake.signedInBefore()
+      renderApp(path)
+      await screen.findByRole('heading', { level: 1 })
+      expect(document.body).toHaveFocus()
+      // The next one gets it, as always.
+      fireEvent.click(within(nav()).getByRole('link', { name: t('response.title') }))
+      const title = await screen.findByRole('heading', { level: 1, name: t('response.title') })
+      await waitFor(() => {
+        expect(title).toHaveFocus()
+      })
+    },
+  )
+
   it('moves focus to the title of a page opened from an address that does not exist', async () => {
     fake.signedInBefore()
     renderApp('/tidak-ada')
@@ -157,7 +173,6 @@ describe('the menu', () => {
 
   it.each([
     ['/kohort', 'cohorts.title', 'overview.title'],
-    ['/corong', 'funnel.title', 'overview.title'],
     ['/prospek/baru', 'newLead.title', 'leads.title'],
     ['/prospek/impor', 'import.title', 'leads.title'],
     ['/pengaturan/sumber', 'reference.title', 'settings.title'],
@@ -179,8 +194,8 @@ describe('the menu', () => {
 
   it('keeps the period on the way through pages without one', async () => {
     fake.signedInBefore()
-    const { address } = renderApp(`/corong?${period}&metric=win_rate`)
-    await heading(t('funnel.title'))
+    const { address } = renderApp(`/kohort?${period}&metric=win_rate`)
+    await heading(t('cohorts.title'))
     await go(t('settings.title'), t('settings.organizationTitle'))
     expect(address()).toBe('/pengaturan')
     await go(t('comparison.title'))
@@ -230,11 +245,11 @@ describe('the menu', () => {
 
   it('forgets a period that was cleared', async () => {
     fake.signedInBefore()
-    const { address } = renderApp(`/corong?${period}`)
-    await heading(t('funnel.title'))
+    const { address } = renderApp(`/kohort?${period}`)
+    await heading(t('cohorts.title'))
     fireEvent.click(screen.getByRole('button', { name: t('filter.clear') }))
     await waitFor(() => {
-      expect(address()).toBe('/corong')
+      expect(address()).toBe('/kohort')
     })
     await go(t('settings.title'), t('settings.organizationTitle'))
     await go(t('response.title'))

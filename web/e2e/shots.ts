@@ -1,7 +1,7 @@
 // Saves full-page screenshots to web/.shots and fails if a page is wider than
 // the screen, throws, or falls back to a system font. The API is played by this
 // script, so no database is needed. With names after it, only pages whose name
-// starts with one of them: npm run shots -- ringkasan corong
+// starts with one of them: npm run shots -- ringkasan kohort
 import { chromium, type Page } from '@playwright/test'
 import { createServer } from 'vite'
 
@@ -451,9 +451,26 @@ const shots: Shot[] = [
     signedIn: true,
     prepare: async (page) => {
       await chart(page)
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+      await asTables(page)
       await page.getByRole('table', { name: 'Nilai menang per hari' }).waitFor()
     },
+  },
+  {
+    name: 'ringkasan-hitung',
+    path: '/',
+    signedIn: true,
+    prepare: async (page) => {
+      await chart(page)
+      await page.getByRole('button', { name: 'Cara menghitung' }).click()
+      await page.getByText('Arti tiap tahap').waitFor()
+    },
+  },
+  {
+    // Old enough to be compared.
+    name: 'ringkasan-selesai',
+    path: '/?from=2026-07-01&to=2026-09-30',
+    signedIn: true,
+    prepare: chart,
   },
   {
     name: 'ringkasan-periode',
@@ -494,36 +511,7 @@ const shots: Shot[] = [
     path: '/',
     signedIn: true,
     broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').nth(4).waitFor(),
-  },
-  {
-    name: 'corong',
-    path: '/corong',
-    signedIn: true,
-    prepare: (page) => page.getByText('Kebocoran terbesar').waitFor(),
-  },
-  {
-    name: 'corong-tabel',
-    path: '/corong',
-    signedIn: true,
-    prepare: async (page) => {
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await table(page)
-    },
-  },
-  {
-    name: 'corong-kosong',
-    path: '/corong',
-    signedIn: true,
-    answers: nothingYet,
-    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
-  },
-  {
-    name: 'corong-gagal',
-    path: '/corong',
-    signedIn: true,
-    broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').waitFor(),
+    prepare: (page) => page.getByRole('alert').nth(3).waitFor(),
   },
   {
     name: 'respons',
@@ -1031,7 +1019,6 @@ const shots: Shot[] = [
     prepare: failed,
   },
   { name: 'panjang-ringkasan', path: '/', signedIn: true, stretched: true, prepare: chart },
-  { name: 'panjang-corong', path: '/corong', signedIn: true, stretched: true },
   { name: 'panjang-respons', path: '/respons', signedIn: true, stretched: true },
   { name: 'panjang-asal', path: '/asal-prospek', signedIn: true, stretched: true },
   { name: 'panjang-kohort', path: '/kohort', signedIn: true, stretched: true },

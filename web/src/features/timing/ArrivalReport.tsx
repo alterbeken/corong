@@ -75,12 +75,6 @@ export function ArrivalReport({ api }: { api: Api }) {
   const { filters, today } = useReportFilters()
   const query = useQuery({ ...heatmapQuery(api, filters), select: read })
   const { data } = query
-  const note = (about: 'timing.partNote' | 'timing.note') => (
-    <p className="max-w-prose text-label text-redup">
-      {data?.now.unfinished === true && `${t('timing.today')} `}
-      {t(about)}
-    </p>
-  )
 
   return (
     <>
@@ -101,34 +95,25 @@ export function ArrivalReport({ api }: { api: Api }) {
         query={query}
         loading={t('timing.loading')}
         empty={({ now }) => (now.total === 0 ? <NoLeads /> : undefined)}
-        chart={({ now }) => (
-          <>
-            <ArrivalGrid arrivals={now} />
-            {note('timing.partNote')}
-          </>
-        )}
+        chart={({ now }) => <ArrivalGrid arrivals={now} />}
         table={({ now, before }) => (
-          <>
-            <p className="text-label text-redup sm:hidden">{t('timing.scroll')}</p>
+          <div
+            role="region"
+            aria-label={t('timing.tableCaption')}
+            // Otherwise only a finger or a mouse can scroll it.
+            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+            tabIndex={0}
+            className="overflow-x-auto"
+          >
             {/* As cards, 24 hours would be ten screens long. */}
-            <div
-              role="region"
-              aria-label={t('timing.tableCaption')}
-              // Otherwise only a finger or a mouse can scroll it.
-              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-              tabIndex={0}
-              className="overflow-x-auto"
-            >
-              <Table
-                caption={t('timing.tableCaption')}
-                columns={columns}
-                {...tableRows(now, before)}
-                rowKey={({ label }) => label}
-                narrow="table"
-              />
-            </div>
-            {note('timing.note')}
-          </>
+            <Table
+              caption={t('timing.tableCaption')}
+              columns={columns}
+              {...tableRows(now, before)}
+              rowKey={({ label }) => label}
+              narrow="table"
+            />
+          </div>
         )}
       />
     </>

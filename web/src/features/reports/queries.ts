@@ -6,6 +6,7 @@ import type { components } from '../../lib/api/schema.gen'
 import { granularityOf, type ReportFilters } from './filters'
 import type { Metric } from './metrics'
 
+export type Breakdown = components['schemas']['Breakdown']
 export type BreakdownItem = components['schemas']['BreakdownItem']
 export type BreakdownReport = components['schemas']['BreakdownReport']
 export type Heatmap = components['schemas']['Heatmap']

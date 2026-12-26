@@ -19,7 +19,6 @@ const port = 9333
 
 const pages = {
   Overview: '/',
-  Funnel: '/corong',
   Comparison: '/asal-prospek',
   Response: '/respons',
   Cohorts: '/kohort',

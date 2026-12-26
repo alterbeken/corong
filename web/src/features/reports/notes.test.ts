@@ -1,43 +1,67 @@
 import { describe, expect, it } from 'vitest'
 
-import { comparisonNote, youngFunnelNote, youngNote } from './notes'
+import { t } from '../../lib/i18n'
+import { comparisonNotes, isTooEarly } from './notes'
 
-const today = '2026-11-30'
-const upTo = (to: string) => ({ from: '2025-12-01', to })
-const open = 'Prospek yang masih jalan dihitung belum menang.'
-const not = 'persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya.'
+const today = '2026-12-26'
+const running = { from: '2026-10-01', to: today }
+const settled = { from: '2026-07-01', to: '2026-09-30' }
+// 162 of 300 are open, or just half of them.
+const mostlyOpen = { leads: 300, won: 20, lost: 118 }
+const halfOpen = { leads: 300, won: 20, lost: 130 }
+const none = { leads: 0, won: 0, lost: 0 }
+const before = { leads: 280 }
 
-describe('the note about figures that cannot be compared yet', () => {
-  it('says when the period ends, and how many leads are open', () => {
-    expect(youngNote(upTo('2026-11-30'), today, 1200)).toBe(
-      `${open} Periode ini berakhir hari ini, jadi ${not} 1.200 prospek masih jalan dan masih bisa menang.`,
+describe('whether it is too early to compare', () => {
+  it.each([
+    ['a running quarter', running, halfOpen, before, true],
+    ['a settled one', settled, halfOpen, before, false],
+    ['a settled one with mostly open leads', settled, mostlyOpen, before, true],
+    ['no leads now', running, none, before, false],
+    ['no leads before', running, halfOpen, none, false],
+    ['nothing known yet', running, undefined, undefined, false],
+  ])('%s', (_, period, now, then, expected) => {
+    expect(isTooEarly(period, today, { now, before: then })).toBe(expected)
+  })
+
+  it.each([
+    // The table of docs/analytics.md: 31 January for the quarter that ends on 31 December.
+    ['2027-01-30', true],
+    ['2027-01-31', false],
+  ])('ends 31 days after the last day: %s', (day, expected) => {
+    const quarter = { from: '2026-10-01', to: '2026-12-31' }
+    expect(isTooEarly(quarter, day, { now: halfOpen, before })).toBe(expected)
+  })
+})
+
+describe('the notes about the comparison', () => {
+  const about = (period: typeof running, day = today, now = halfOpen) =>
+    comparisonNotes(period, day, { now, before }).map(({ about: text }) =>
+      // Dates are written with thin spaces.
+      text.replaceAll('\u2009', ' '),
     )
-    expect(youngNote(upTo('2026-11-29'), today, 3)).toBe(
-      `${open} Periode ini berakhir kurang dari 30 hari lalu, jadi ${not} 3 prospek masih jalan dan masih bisa menang.`,
+
+  it('give the days right before, as many as the period has', () => {
+    expect(about(settled)).toEqual([
+      '31 Mar – 30 Jun 2026, yaitu 92 hari tepat sebelum periode ini.',
+    ])
+    expect(about({ from: '2027-01-01', to: '2027-01-15' }, '2027-01-15')[0]).toMatch(
+      /^17–31 Des 2026, yaitu 15 hari/,
     )
   })
 
-  it('does not say that leads can still be won when none is open or that is not known', () => {
-    const alone = `${open} Periode ini berakhir hari ini, jadi ${not}`
-    expect(youngNote(upTo('2026-11-30'), today, 0)).toBe(alone)
-    expect(youngNote(upTo('2026-11-30'), today)).toBe(alone)
-    expect(comparisonNote(upTo('2026-11-30'), today, { leads: 9, won: 4, lost: 5 })).toBe(alone)
+  it.each([
+    [running, today, '31 Jan 2027'],
+    [{ from: '2026-10-01', to: '2026-12-31' }, '2027-01-14', '31 Jan 2027'],
+    [{ from: '2027-01-01', to: '2027-02-10' }, '2027-02-10', '1 Mei 2027'],
+    // Narrowed, and across quarters: from the day that was picked.
+    [{ from: '2026-12-01', to: '2026-12-10' }, today, '10 Jan 2027'],
+    [{ from: '2026-09-01', to: '2026-12-10' }, today, '10 Jan 2027'],
+  ])('give the first day of the comparison: %o', (period, day, first) => {
+    expect(about(period, day)[1]).toContain(`mulai ${first},`)
   })
 
-  it('gives the open leads as the reason once the period is old', () => {
-    const old = upTo('2026-10-01')
-    expect(comparisonNote(old, today, { leads: 300, won: 20, lost: 118 })).toBe(
-      `${open} Lebih dari separuh prospeknya masih jalan (162 dari 300), jadi ${not}`,
-    )
-    expect(comparisonNote(old, today, { leads: 300, won: 20, lost: 130 })).toBe(open)
-  })
-
-  it('is about getting further next to the funnel', () => {
-    const start =
-      'Angka periode sebelumnya tidak ditampilkan, karena belum bisa dibandingkan. Periode ini berakhir hari ini.'
-    expect(youngFunnelNote(upTo('2026-11-30'), today, 158)).toBe(
-      `${start} 158 prospek masih jalan dan masih bisa maju.`,
-    )
-    expect(youngFunnelNote(upTo('2026-11-30'), today, 0)).toBe(start)
+  it('have no such day when only the open leads are in the way', () => {
+    expect(about(settled, today, mostlyOpen)[1]).toBe(t('notes.waitOpen'))
   })
 })

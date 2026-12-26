@@ -56,7 +56,6 @@ export function SpeedFigures({ report, comparable }: SpeedFiguresProps) {
             share: formatPercent(current.not_contacted / current.leads),
           })}
         </p>
-        <p className="text-redup">{t('speed.withLost')}</p>
         {previous !== undefined && (
           <p className="text-redup">
             {t('kpi.before', { value: notContactedBefore(previous, comparable.young) })}

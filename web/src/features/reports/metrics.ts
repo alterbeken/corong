@@ -1,8 +1,6 @@
 import type { Axis } from '../../components/LineChart'
-import type { operations } from '../../lib/api/schema.gen'
 import {
   formatCompactRupiah,
-  formatAxisDecimal,
   formatNumber,
   formatPercent,
   formatPoints,
@@ -13,16 +11,10 @@ import {
   percentShown,
 } from '../../lib/format'
 
-export type Metric = operations['getTimeseries']['parameters']['query']['metric']
+// What the chart over time can show. The API has more.
+export const metrics = ['leads', 'win_rate', 'revenue_idr'] as const
 
-export const metrics = [
-  'leads',
-  'contacted_rate',
-  'qualified_rate',
-  'win_rate',
-  'revenue_idr',
-  'median_seconds_to_contact',
-] as const satisfies readonly Metric[]
+export type Metric = (typeof metrics)[number]
 
 export const readMetric = (params: URLSearchParams): Metric =>
   metrics.find((metric) => metric === params.get('metric')) ?? 'leads'
@@ -31,11 +23,8 @@ export type Kind = 'count' | 'rate' | 'rupiah' | 'wait'
 
 export const kinds: Record<Metric, Kind> = {
   leads: 'count',
-  contacted_rate: 'rate',
-  qualified_rate: 'rate',
   win_rate: 'rate',
   revenue_idr: 'rupiah',
-  median_seconds_to_contact: 'wait',
 }
 
 export const formats: Record<Kind, (value: number) => string> = {
@@ -135,24 +124,7 @@ export function compare(
   return alike ? 'alike' : change
 }
 
-const waitUnits = [
-  { below: 2 * 60 * 60, seconds: 60, name: 'menit' },
-  { below: 48 * 60 * 60, seconds: 60 * 60, name: 'jam' },
-  { below: Infinity, seconds: 24 * 60 * 60, name: 'hari' },
-]
-
-// Waits get one unit for the whole axis, and round numbers of it.
-export function axisOf(kind: Kind, highest: number): Axis {
-  if (kind === 'wait') {
-    const unit = waitUnits.find(({ below }) => highest < below)
-    if (unit !== undefined) {
-      return {
-        unit: unit.seconds,
-        name: unit.name,
-        format: (value) => `${formatAxisDecimal(value)} ${unit.name}`,
-      }
-    }
-  }
-  if (kind === 'rate') return { unit: 1, format: formatShortPercent }
-  return { unit: 1, whole: true, format: kind === 'rupiah' ? formatCompactRupiah : formatNumber }
-}
+export const axisOf = (kind: Kind): Axis =>
+  kind === 'rate'
+    ? { format: formatShortPercent }
+    : { whole: true, format: kind === 'rupiah' ? formatCompactRupiah : formatNumber }

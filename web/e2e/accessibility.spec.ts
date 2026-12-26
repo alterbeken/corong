@@ -70,13 +70,16 @@ for (const width of [1280, 375]) {
       await check(page, '/', 'Ringkasan')
       await expect(page.locator('.recharts-line-curve').first()).toBeVisible()
       await showTables(page)
+      await page.getByRole('button', { name: 'Cara menghitung' }).click()
       if (width < 768) await page.getByRole('button', { name: /^Periode/ }).click()
       await page.getByRole('button', { name: 'Persempit tanggal' }).click()
       await page.getByRole('button', { name: 'Filter lain' }).click()
-      await expectNoViolations(page, 'overview as a table with the period and the filters open')
+      await expectNoViolations(
+        page,
+        'overview as a table with the period, the filters and the notes open',
+      )
 
       for (const [path, name] of [
-        ['/corong', 'Corong prospek'],
         ['/respons', 'Respons'],
         ['/kohort', 'Menang per minggu masuk'],
       ] as const) {

@@ -199,34 +199,16 @@ describe('difference with the previous period', () => {
 })
 
 describe('axes', () => {
-  it('give waits one unit', () => {
-    const hours = axisOf('wait', 7_800)
-    expect(hours.format(9_000 / hours.unit)).toBe('2,5 jam')
-    const minutes = axisOf('wait', 5_700)
-    expect(minutes.format(5_700 / minutes.unit)).toBe('95 menit')
-  })
-
-  it('change to hours at two hours and to days at two days', () => {
-    expect(axisOf('wait', 2 * 3600 - 1).unit).toBe(60)
-    expect(axisOf('wait', 2 * 3600).unit).toBe(3600)
-    expect(axisOf('wait', 48 * 3600 - 1).unit).toBe(3600)
-    expect(axisOf('wait', 48 * 3600).unit).toBe(86_400)
-  })
-
   // A label that is rounded stands next to a line that is somewhere else.
   it.each([
     ['rate', 1],
     ['rate', 0.09],
     ['rate', 0.01],
-    ['wait', 60],
-    ['wait', 9 * 60],
-    ['wait', 2 * 3600],
-    ['wait', 9 * 86_400],
     ['rupiah', 9_000_000],
   ] as const)('write the exact value at every line: %s up to %d', (kind, highest) => {
-    const axis = axisOf(kind, highest)
-    const scale = kind === 'rate' ? 100 : kind === 'rupiah' ? 1e-6 : 1
-    const ticks = axisTicks(highest / axis.unit, axis.whole)
+    const axis = axisOf(kind)
+    const scale = kind === 'rate' ? 100 : 1e-6
+    const ticks = axisTicks(highest, axis.whole)
     const written = ticks.map((tick) =>
       Number(
         axis
@@ -245,6 +227,7 @@ describe('the metric in the address', () => {
     ['metric=', 'leads'],
     ['metric=WIN_RATE', 'leads'],
     ['metric=constructor', 'leads'],
+    ['metric=median_seconds_to_contact', 'leads'],
     ['metric=revenue_idr', 'revenue_idr'],
     ['metric=win_rate&metric=leads', 'win_rate'],
   ])('"%s" is %s', (address, metric) => {

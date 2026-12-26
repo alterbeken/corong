@@ -89,8 +89,8 @@ describe('comparison page', () => {
       '7,6%\u22123,4 poin memburukDari yang selesai: 12,9%',
       '11.475.000\u221235,7% memburuk',
     ])
-    expect(screen.getByText(/separuh prospek di satu baris/)).toBeInTheDocument()
-    expect(screen.queryByText(/Periode ini berakhir/)).not.toBeInTheDocument()
+    // Most leads of all of them together have an outcome.
+    expect(document.body).not.toHaveTextContent(/belum bisa dibandingkan/i)
     const fresh = within(await section('source')).getByRole('row', { name: /Formulir situs/ })
     expect([...fresh.children].map((cell) => cell.textContent)).toEqual([
       'Formulir situs',
@@ -111,29 +111,19 @@ describe('comparison page', () => {
       '39.525.000',
       '47 menit113 dari 141 dihubungisama seperti sebelumnya',
     ])
-    // Why is said once, not in every cell: 72, 48 and 6 of the sources are open.
-    expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent(
-      'Periode ini berakhir hari ini, jadi persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya. 126 prospek masih jalan dan masih bisa menang.',
-    )
+    // Why is said once for the page, not in every cell.
+    expect(document.body.textContent.match(/belum bisa dibandingkan/gi)).toHaveLength(1)
+    expect(screen.getByText(t('report.early'))).toBeInTheDocument()
   })
 
-  it('counts the open leads of the picked source', async () => {
-    renderApp(`/asal-prospek?source_id=${instagram.id}`)
+  it.each([
+    // 72 of the 141 of WhatsApp are open, and 48 of the 118 of Instagram.
+    [whatsapp, 1],
+    [instagram, 0],
+  ])('goes by the leads of the picked source: %o', async ({ id }, times) => {
+    renderApp(`/asal-prospek?from=2024-06-03&to=2024-06-30&source_id=${id}`)
     await section('source')
-    expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent('48 prospek masih jalan')
-  })
-
-  it('does not explain what is not left out', async () => {
-    const { source, partner } = current
-    current.source = [breakdownItem(whatsapp, 141, 31, 110)]
-    current.partner = [breakdownItem(darma, 141, 31, 110)]
-    try {
-      renderApp('/asal-prospek?from=2024-06-03&to=2024-06-30')
-      await section('partner')
-      expect(screen.queryByText(/separuh prospek di satu baris/)).not.toBeInTheDocument()
-    } finally {
-      Object.assign(current, { source, partner })
-    }
+    expect(screen.queryAllByText(t('report.early'))).toHaveLength(times)
   })
 
   it('shows who was not contacted next to a short wait, and does not praise it', async () => {

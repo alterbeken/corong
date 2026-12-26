@@ -52,7 +52,7 @@ export function isMeaningful({ group, rest }: Pick<Insight, 'group' | 'rest'>): 
   )
 }
 
-const add = (groups: Group[]): Group =>
+export const add = (groups: Group[]): Group =>
   groups.reduce(
     (sum, { leads, won, lost }) => ({
       leads: sum.leads + leads,
