@@ -12,6 +12,7 @@ import { t } from '../../lib/i18n'
 import { ReferenceFilters } from '../reference/ReferenceFilters'
 import { ActiveFilters } from './ActiveFilters'
 import {
+  countFilters,
   filterNames,
   maxSearch,
   minSearch,
@@ -50,7 +51,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
   const set = (name: keyof LeadFilters, value: string) => {
     change([name], value)
   }
-  const active = Object.keys(filters).length
+  const active = countFilters(filters)
   const backwards = filters.from !== undefined && (params.get('to') ?? filters.from) < filters.from
 
   // What is wrong with one of them has to be seen.

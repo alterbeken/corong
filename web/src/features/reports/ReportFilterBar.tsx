@@ -7,9 +7,9 @@ import { segmentClass, segmentsClass } from '../../components/segmentClass'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
-import { isDay } from '../../lib/calendar'
+import { daysFromTo, isDay } from '../../lib/calendar'
 import { formatDays } from '../../lib/format'
-import { t } from '../../lib/i18n'
+import { t, type MessageKey } from '../../lib/i18n'
 import { withFilter } from '../leads/filters'
 import { ReferenceFilters } from '../reference/ReferenceFilters'
 import {
@@ -20,9 +20,11 @@ import {
   presets,
   previousPeriod,
   reportSearch,
+  unusableDates,
   withoutFilters,
   withPeriod,
   type Period,
+  type Unusable,
 } from './filters'
 import { useReportFilters } from './useReportFilters'
 
@@ -127,6 +129,12 @@ function LoadedNote() {
 const presetLabel = (days: number) =>
   days === 365 ? t('period.year') : t('period.days', { count: days })
 
+const unusableText: Record<Unusable, MessageKey> = {
+  noStart: 'report.unusableNoStart',
+  tooLong: 'report.unusableTooLong',
+  other: 'report.unusable',
+}
+
 // Scopes everything below it. All of it lives in the address.
 export function ReportFilterBar({ api }: { api: Api }) {
   const { filters, params, changeParams, today } = useReportFilters()
@@ -137,6 +145,7 @@ export function ReportFilterBar({ api }: { api: Api }) {
   const formId = useId()
   const periods = useRef<HTMLFieldSetElement>(null)
   const previous = previousPeriod(filters)
+  const unusable = unusableDates(params, today)
 
   const showPeriod = (period: Period) => {
     changeParams((current) => withPeriod(current, period))
@@ -222,6 +231,11 @@ export function ReportFilterBar({ api }: { api: Api }) {
         <LoadedNote />
         <TextLink to={leadsPath(filters)}>{t('report.openLeads')}</TextLink>
       </div>
+      {unusable !== undefined && (
+        <p className="w-fit max-w-prose rounded-unsur bg-catatan px-4 py-2.5">
+          {t(unusableText[unusable], { days: daysFromTo(from, to) })}
+        </p>
+      )}
     </div>
   )
 }

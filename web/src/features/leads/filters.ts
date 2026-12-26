@@ -44,8 +44,22 @@ export function readFilters(params: URLSearchParams): LeadFilters {
   return filters
 }
 
-// Whether a lead is in the list with these filters. The search also finds phone numbers,
-// which a page may not know, so it is not looked at.
+// A period counts once, as on the reports.
+export const countFilters = ({ from, to, ...others }: LeadFilters): number =>
+  Object.keys(others).length + (from === undefined && to === undefined ? 0 : 1)
+
+// Six digits and more can be a phone number, see NormalizePhone in the API.
+const maybePhone = (text: string) =>
+  /^\+?[\d .()-]+$/.test(text) && text.replace(/\D/g, '').length >= 6
+
+// Whether the search finds a lead. The page may not know the phone number of the lead, so
+// a search for one is taken to match.
+function isFound(search: string, { contact_name: name, external_id: code }: Lead): boolean {
+  const text = search.trim().toLowerCase()
+  return maybePhone(text) || [name, code ?? ''].some((one) => one.toLowerCase().includes(text))
+}
+
+// Whether a lead is in the list with these filters.
 export function matches(filters: LeadFilters, lead: Lead, timeZone: string): boolean {
   const day = todayIn(timeZone, new Date(lead.created_at))
   return (
@@ -53,7 +67,8 @@ export function matches(filters: LeadFilters, lead: Lead, timeZone: string): boo
     (filters.source_id ?? lead.source.id) === lead.source.id &&
     (filters.partner_id ?? lead.partner?.id) === lead.partner?.id &&
     (filters.from ?? day) <= day &&
-    (filters.to ?? day) >= day
+    (filters.to ?? day) >= day &&
+    (filters.q === undefined || isFound(filters.q, lead))
   )
 }
 

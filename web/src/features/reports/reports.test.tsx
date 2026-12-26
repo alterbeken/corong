@@ -107,7 +107,9 @@ describe('overview', () => {
     expect(await figure(t('metric.median_seconds_to_contact'))).toBe(
       'Median kontak pertama47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
     )
-    expect(await figure(t('metric.revenue_idr'))).toContain('3 yang menang belum diisi nilainya')
+    const revenue = await figure(t('metric.revenue_idr'))
+    expect(revenue).toContain('dari prospek yang masuk di periode ini')
+    expect(revenue).toContain('3 yang menang belum diisi nilainya')
   })
 
   it('judges the rates of a period that ended over a month ago', async () => {
@@ -252,6 +254,29 @@ describe('overview', () => {
     expect(screen.queryAllByText(t('trend.early'))).toHaveLength(columns === 2 ? 1 : 0)
     fireEvent.click(button)
     expect(screen.getAllByRole('columnheader')).toHaveLength(columns)
+  })
+
+  it.each([
+    ['revenue_idr', t('trend.revenueBasis')],
+    [
+      'median_seconds_to_contact',
+      'Dihitung dari 268 prospek yang sudah dihubungi. 79 lainnya belum dihubungi, jadi tidak ikut dihitung.',
+    ],
+  ])('says what the chart is made of, also as a table: %s', async (metric, basis) => {
+    renderApp(`/?metric=${metric}`)
+    const button = await screen.findByRole('button', { name: t('chart.asTable') })
+    expect(await screen.findByText(basis)).toBeInTheDocument()
+    fireEvent.click(button)
+    expect(await screen.findByRole('table')).toBeInTheDocument()
+    expect(screen.getByText(basis)).toBeInTheDocument()
+  })
+
+  it('says nothing about it for the number of leads', async () => {
+    renderApp('/')
+    await screen.findByRole('button', { name: t('chart.asTable') })
+    await figure(t('metric.leads'))
+    expect(screen.queryByText(t('trend.revenueBasis'))).not.toBeInTheDocument()
+    expect(screen.queryByText(/tidak ikut dihitung/)).not.toBeInTheDocument()
   })
 
   it('names the sources by how many were won, and says which are too young', async () => {
@@ -445,6 +470,20 @@ describe('report filters', () => {
     })
     click(t('filter.clear'))
     await arrivesAt(address, '/corong')
+  })
+
+  it.each([
+    ['/corong?to=2026-01-31', 'report.unusableNoStart', 30],
+    ['/corong?from=2020-01-01', 'report.unusableTooLong', 30],
+    ['/kohort?to=2026-01-31', 'report.unusableNoStart', 90],
+  ] as const)('say that the dates of %s are not the ones shown', async (path, key, days) => {
+    server.use(answer('cohorts', { timezone, current: { ...november, cohorts: [] } }))
+    renderApp(path)
+    expect(await screen.findByText(t(key, { days }))).toBeInTheDocument()
+    click(t('filter.clear'))
+    await waitFor(() => {
+      expect(screen.queryByText(t(key, { days }))).not.toBeInTheDocument()
+    })
   })
 
   it('need both dates', async () => {

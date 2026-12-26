@@ -7,7 +7,7 @@ import { sourcesQuery } from './queries'
 export const sourceColorCount = 10
 
 // IDs sort by when they were made, so a new source comes last and takes no color from
-// another one. Those of the demo data are random and go first for the same reason.
+// another one. Older demo data still has random ones, which go first for the same reason.
 const age = (id: string) => (id.charAt(14) === '7' ? '1' : '0') + id
 
 // By ID and not by name, so a source keeps its color when it gets another name. There

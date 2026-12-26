@@ -80,6 +80,73 @@ describe('all three figures from the same weeks', () => {
     })
   })
 
+  it('are none when the only old weeks had no leads', () => {
+    const [, empty, , , last] = weeks
+    if (empty === undefined || last === undefined) throw new Error('no empty week')
+    expect(figures([empty])).toEqual({
+      longest: undefined,
+      leads: 0,
+      weeks: 0,
+      won: [undefined, undefined, undefined],
+    })
+    // The week without leads is old enough for 30 days, but says nothing.
+    const week = cohort('2026-11-02', '2026-11-08', 20, [2, 3, 3], 2)
+    expect(figures([empty, week, last])).toEqual({
+      longest: 14,
+      leads: 20,
+      weeks: 1,
+      won: [2, 3, undefined],
+    })
+  })
+
+  it('never go down from 7 to 14 to 30 days, whatever the weeks are like', () => {
+    // A fixed sequence of numbers, so the test always sees the same weeks.
+    let state = 20_261_226
+    const below = (limit: number) => {
+      state = (Math.imul(state, 1_664_525) + 1_013_904_223) >>> 0
+      return Math.floor((state / 2 ** 32) * limit)
+    }
+    const seen = new Set<number | undefined>()
+    for (let round = 0; round < 2000; round++) {
+      const some = Array.from({ length: below(8) }, (_, index) => {
+        const start = addDays('2026-01-05', index * 7)
+        const leads = below(4) === 0 ? 0 : 1 + below(60)
+        // Whoever was won within 7 days was won within 14 and 30 too.
+        const in7 = below(leads + 1)
+        const in14 = in7 + below(leads - in7 + 1)
+        const in30 = in14 + below(leads - in14 + 1)
+        return { leads, in30, old: below(4), start, won: [in7, in14, in30] as const }
+      })
+      const { within, longest, leads } = sameWeeks(
+        some.map(({ leads, old, start, won }) =>
+          cohort(start, addDays(start, 6), leads, [...won], old),
+        ),
+      )
+      seen.add(longest)
+      // How many of the spans the oldest week with leads has had.
+      const most = Math.max(0, ...some.map(({ leads, old }) => (leads === 0 ? 0 : old)))
+      expect(longest).toBe([undefined, 7, 14, 30][most])
+
+      const shares = spans.map((span) => within(span)?.share)
+      const given = shares.filter((share) => share !== undefined)
+      expect(shares.slice(most)).toEqual(Array(3 - most).fill(undefined))
+      expect(given).toHaveLength(most)
+      expect(given).toEqual([...given].sort((a, b) => a - b))
+      for (const share of given) {
+        expect(share).toBeGreaterThanOrEqual(0)
+        expect(share).toBeLessThanOrEqual(1)
+      }
+
+      const same = most === 0 ? [] : some.filter((week) => week.leads > 0 && week.old === most)
+      expect(leads).toBe(same.reduce((sum, week) => sum + week.leads, 0))
+      if (most === 3) {
+        expect(within(30)?.won).toBe(same.reduce((sum, { in30 }) => sum + in30, 0))
+      }
+    }
+    // Otherwise some case was never tried.
+    expect(seen).toEqual(new Set([undefined, 7, 14, 30]))
+  })
+
   // One lead a day, 8 to 85 days ago. Of those of the last 28 days every second one was
   // won after two days, and of the older ones nobody. From weeks of their own that was 11%
   // within 7 days, 8% within 14 and 0% within 30.

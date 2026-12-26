@@ -573,6 +573,11 @@ const id = {
     'Prospek yang masih jalan dihitung belum menang. Periode ini belum lewat 30 hari, jadi masih banyak yang bisa menang. Karena itu persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya.',
   'report.filter': 'Filter laporan',
   'report.period': '{current}, dibandingkan dengan {previous}.',
+  'report.unusableNoStart':
+    'Tanggal dari daftar prospek tidak punya tanggal mulai, jadi ini {days} hari terakhir.',
+  'report.unusableTooLong':
+    'Rentang tanggal dari daftar prospek lebih dari 2 tahun, jadi ini {days} hari terakhir.',
+  'report.unusable': 'Tanggalnya tidak bisa dipakai di laporan, jadi ini {days} hari terakhir.',
   'report.loaded': 'Laporan selesai dimuat.',
   'report.openLeads': 'Lihat daftar prospeknya',
   'report.empty': 'Tidak ada prospek yang masuk pada periode ini.',
@@ -616,6 +621,10 @@ const id = {
   'trend.partMonths':
     'Bulan pertama dan terakhir bisa lebih rendah, karena hanya hari di dalam periode yang dihitung.',
   'trend.early': 'Periode sebelumnya tidak ditampilkan, karena angka ini belum bisa dibandingkan.',
+  'trend.revenueBasis':
+    'Nilainya dicatat di tanggal prospek masuk, bukan tanggal menang, dan hanya dari prospek yang masuk di periode ini.',
+  'trend.medianBasis':
+    'Dihitung dari {contacted} prospek yang sudah dihubungi. {missing} lainnya belum dihubungi, jadi tidak ikut dihitung.',
   'trend.empty': 'Belum ada angka untuk grafik ini.',
   'trend.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau pilih angka yang lain.',
   'funnel.title': 'Corong prospek',
@@ -720,6 +729,7 @@ const id = {
   'timing.busiestHour': 'Jam paling ramai',
   'timing.average': 'rata-rata {count} prospek sehari',
   'timing.shareOfLeads': '{share} dari semua prospek',
+  'timing.noFullDay': 'belum cukup hari yang lengkap di periode ini',
   'timing.tooFew': 'perlu minimal {count} prospek',
   'timing.scroll': 'Geser tabel ke samping untuk melihat hari Minggu dan periode sebelumnya.',
   'timing.scrollDays': 'Geser ke samping untuk melihat semua hari.',

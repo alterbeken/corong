@@ -208,6 +208,16 @@ describe('the menu', () => {
     expect(address()).toBe(`/?${period}`)
   })
 
+  it('keeps dates of the list that a report cannot use', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/prospek?to=2026-01-31')
+    await heading(t('leads.title'))
+    await go(t('funnel.title'))
+    expect(screen.getByText(t('report.unusableNoStart', { days: 30 }))).toBeInTheDocument()
+    await go(t('leads.title'))
+    expect(address()).toBe('/prospek?to=2026-01-31')
+  })
+
   it('writes no period down when nobody picked one', async () => {
     fake.signedInBefore()
     const { address } = renderApp('/corong')

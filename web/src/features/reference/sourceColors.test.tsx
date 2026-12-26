@@ -26,6 +26,14 @@ describe('the color of a source', () => {
     expect(after.get(made(4).id)).toBe('var(--color-sumber-4)')
   })
 
+  it('stays the same when a source gets another name', () => {
+    // The API sorts by name, so the order of the list changes too.
+    const named = (order: number, name: string) => ({ ...made(order), name })
+    const before = sourceColors([named(1, 'Iklan'), named(2, 'Situs'), named(3, 'WhatsApp')])
+    const after = sourceColors([named(2, 'Situs'), named(3, 'WhatsApp'), named(1, 'Zalo')])
+    for (const { id } of first) expect(after.get(id)).toBe(before.get(id))
+  })
+
   it('stays the same next to demo data, whose IDs are random', () => {
     const demo = [
       { id: 'e45a8c34-d87a-4ac7-bcf7-7c28d0fca82e' },
@@ -44,6 +52,19 @@ describe('the color of a source', () => {
       `var(--color-sumber-${String(sourceColorCount)})`,
     )
     expect(colors.get(made(sourceColorCount + 1).id)).toBe('var(--color-sumber-1)')
+  })
+
+  it('is another one for each of the first ten, and stays when there are more', () => {
+    const upTo = (count: number) => Array.from({ length: count }, (_, index) => made(index + 1))
+    const ten = sourceColors(upTo(10))
+    expect(new Set(ten.values()).size).toBe(10)
+    const many = sourceColors(upTo(21).reverse())
+    for (const { id } of upTo(10)) expect(many.get(id)).toBe(ten.get(id))
+    expect([12, 20, 21].map((order) => many.get(made(order).id))).toEqual([
+      'var(--color-sumber-2)',
+      'var(--color-sumber-10)',
+      'var(--color-sumber-1)',
+    ])
   })
 })
 

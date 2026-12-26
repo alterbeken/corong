@@ -137,6 +137,24 @@ describe('page about arrival times', () => {
     }
   })
 
+  it.each([
+    ['only today', '2026-11-04'],
+    ['a quiet day and today', '2026-11-03'],
+  ])('names no busiest day before a full day had leads: %s', async (_, from) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-04T03:30:00Z') })
+    try {
+      const period = { from, to: '2026-11-04' }
+      server.use(answer({ timezone, current: heatmapOf([[3, 9, 40]], period) }))
+      renderApp(`/waktu?from=${from}&to=2026-11-04`)
+      expect(await figure(t('timing.busiestDay'))).toBe(
+        'Hari paling ramai\u2013belum cukup hari yang lengkap di periode ini',
+      )
+      expect(await figure(t('timing.busiestHour'))).toContain('09.00')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('names both days when their averages are equal', async () => {
     // 20 on five Mondays, 16 on four Tuesdays.
     const tie = heatmapOf([

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   activeFilters,
+  comparableOf,
   granularityOf,
   isYoung,
   lastDays,
@@ -9,7 +10,9 @@ import {
   previousPeriod,
   readReportFilters,
   reportSearch,
+  unusableDates,
   usualDays,
+  withoutFilters,
   withPeriod,
 } from './filters'
 
@@ -56,6 +59,22 @@ describe('report filters in the address', () => {
     'source_id=whatsapp',
   ])('fall back to the usual period for %s', (address) => {
     expect(read(address)).toEqual(usual)
+  })
+
+  it.each([
+    ['', undefined],
+    ['from=&to=', undefined],
+    [`source_id=${id}`, undefined],
+    ['from=2026-01-01', undefined],
+    ['from=2026-11-10&to=2026-12-31', undefined],
+    ['to=2026-01-01', 'noStart'],
+    ['from=2020-01-01', 'tooLong'],
+    ['from=2020-01-01&to=2026-12-31', 'tooLong'],
+    ['from=2026-03-31&to=2026-01-01', 'other'],
+    ['from=2026-02-31&to=2026-03-31', 'other'],
+    ['from=2026-12-01', 'other'],
+  ])('say why they cannot be used: %s', (address, reason) => {
+    expect(unusableDates(new URLSearchParams(address), today)).toBe(reason)
   })
 
   it('end today at the latest', () => {
@@ -120,6 +139,25 @@ describe('report filters in the address', () => {
   })
 })
 
+describe('ways to other pages', () => {
+  it('lead to the leads of one stage, with everything the report is about', () => {
+    expect(leadsPath({ ...usual, source_id: id, partner_id: id }, 'qualified')).toBe(
+      `/prospek?from=2026-11-01&to=2026-11-30&stage=qualified&source_id=${id}&partner_id=${id}`,
+    )
+  })
+
+  it('leave behind what only the list of leads or one report has', () => {
+    expect(reportSearch('?to=2026-11-30&stage=won&q=budi&sort_source=-leads&metric=win_rate')).toBe(
+      '?to=2026-11-30',
+    )
+  })
+
+  it('keep the number of the chart when the filters go', () => {
+    const params = new URLSearchParams(`from=2026-01-01&source_id=${id}&metric=win_rate`)
+    expect(withoutFilters(params).toString()).toBe('metric=win_rate')
+  })
+})
+
 describe('periods', () => {
   it('are compared with as many days right before', () => {
     expect(previousPeriod(usual)).toEqual({ from: '2026-10-02', to: '2026-10-31' })
@@ -141,6 +179,17 @@ describe('periods', () => {
   it('are drawn by day up to 92 days', () => {
     expect(granularityOf({ from: '2026-07-01', to: '2026-09-30' })).toBe('day')
     expect(granularityOf({ from: '2026-07-01', to: '2026-10-01' })).toBe('month')
+  })
+})
+
+describe('what can be compared', () => {
+  it.each([
+    ['2026-11-30', { young: true, unfinished: true }],
+    ['2026-11-29', { young: true, unfinished: false }],
+    ['2026-10-31', { young: true, unfinished: false }],
+    ['2026-10-30', { young: false, unfinished: false }],
+  ])('in a period until %s', (to, expected) => {
+    expect(comparableOf({ from: '2026-10-01', to }, today)).toEqual(expected)
   })
 })
 

@@ -16,6 +16,16 @@ describe('what a figure says about the previous period', () => {
     expect(compare('wait', 60, 600, young)).toEqual({ text: '\u22129 menit', direction: 'better' })
   })
 
+  it('is only held back by today for the number of leads', () => {
+    const today = { young: true, unfinished: true }
+    expect(compare('count', 12, 24, today)).toEqual({ text: '\u221250,0%' })
+    expect(compare('wait', 600, 60, today)).toEqual({ text: '+9 menit', direction: 'worse' })
+    expect(compare('rate', 0.1, 0.2, today)).toBe('early')
+    // Nothing to compare with is not the same as too early.
+    expect(compare('rupiah', 12_000_000, null, today)).toBe('nothing')
+    expect(compare('count', 12, 0, today)).toBe('uncountable')
+  })
+
   it('is why there is nothing to compare', () => {
     expect(compare('rate', 0.184, null, young)).toBe('nothing')
     expect(compare('rate', null, 0.228, alwaysComparable)).toBe('uncountable')
@@ -123,6 +133,10 @@ describe('difference with the previous period', () => {
     expect(wait(60, 600, 0.9, 0.8)?.direction).toBe('better')
     // Both are written as 80,0%.
     expect(wait(60, 600, 0.7998, 0.8)?.direction).toBe('better')
+    // 79,9% after 80,0% is fewer, as it is written.
+    expect(wait(60, 600, 0.799, 0.8)).toEqual({ text: '\u22129 menit' })
+    // A small change is not judged anyway: 4 of 118 minutes.
+    expect(wait(114 * 60, 118 * 60, 0.7, 0.8)?.direction).toBe('same')
     // Longer is worse either way.
     expect(wait(600, 60, 0.7, 0.8)?.direction).toBe('worse')
   })

@@ -318,6 +318,25 @@ describe('organization settings', () => {
     expect(screen.queryByText(/ikut bergeser/)).not.toBeInTheDocument()
   })
 
+  it.each([
+    [
+      'Asia/Jakarta',
+      'Pacific/Honolulu',
+      '09.00 WIB menjadi 16.00 Pacific/Honolulu, sehari sebelumnya.',
+    ],
+    [
+      'Pacific/Honolulu',
+      'Asia/Jakarta',
+      '09.00 Pacific/Honolulu menjadi 02.00 WIB, sehari sesudahnya.',
+    ],
+  ])('says when hours shift to another day: %s to %s', async (timezone, value, shift) => {
+    fake.signedInBefore({ ...owner, organization: { ...owner.organization, timezone } })
+    renderApp('/pengaturan')
+    await heading(t('settings.organizationTitle'))
+    fireEvent.change(screen.getByLabelText(t('settings.timezone')), { target: { value } })
+    expect(await screen.findByText(new RegExp(shift.replaceAll('.', '\\.')))).toBeInTheDocument()
+  })
+
   it('sends only what was changed', async () => {
     fake.signedInBefore()
     const bodies: unknown[] = []
@@ -563,5 +582,10 @@ describe('activity', () => {
     )
     renderApp('/pengaturan/aktivitas')
     expect(await screen.findByText(t('activity.empty'))).toBeInTheDocument()
+    // What is not written down is said as well.
+    const intro = screen.getByText(/^Di sini tercatat siapa/)
+    expect(intro).toHaveTextContent(/mengubah, menghapus, atau mengunduh data prospek/)
+    expect(intro).toHaveTextContent(/ditambah, diimpor, atau dipindahkan ada di riwayat/)
+    expect(intro).toHaveTextContent(/Sumber dan mitra tidak dicatat\./)
   })
 })

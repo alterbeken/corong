@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { funnelOf } from '../../test/reports'
-import { largestLeaks, stepsOf } from './funnelSteps'
+import { largestLeaks, lostShare, stepsOf } from './funnelSteps'
 
 describe('where leads are held up', () => {
   it('counts who was lost and who is still there, for all that were not won', () => {
@@ -13,6 +13,24 @@ describe('where leads are held up', () => {
       ['proposal', 38, 19, 19],
     ])
     expect(steps.reduce((sum, { held }) => sum + held, 0)).toBe(347 - 64)
+  })
+
+  it('has a bar without leads where nobody got to', () => {
+    // Four leads: one lost and one open at the start, two still contacted.
+    const steps = stepsOf(funnelOf([4, 2, 0, 0, 0], [1, 0, 0, 0]))
+    expect(steps.map(({ reached, held, lost, open }) => [reached, held, lost, open])).toEqual([
+      [4, 2, 1, 1],
+      [2, 2, 0, 2],
+      [0, 0, 0, 0],
+      [0, 0, 0, 0],
+    ])
+    expect(steps.map(lostShare)).toEqual([0.25, 0, 0, 0])
+  })
+
+  it('holds nobody up when all were won', () => {
+    const steps = stepsOf(funnelOf([5, 5, 5, 5, 5], [0, 0, 0, 0]))
+    expect(steps.map(({ held }) => held)).toEqual([0, 0, 0, 0])
+    expect(largestLeaks(steps)).toBeUndefined()
   })
 })
 
@@ -51,6 +69,17 @@ describe('the largest leak', () => {
   it('names the first of those that lose as many', () => {
     // 20 of 100, 20 of 80, and 15 of 30.
     expect(leaks([100, 80, 30, 10, 5], [20, 20, 15, 0])).toEqual(['qualified', 'new'])
+  })
+
+  it('is found when nobody got any further', () => {
+    // A single lead, lost at the start or at the end.
+    expect(leaks([1, 0, 0, 0, 0], [1, 0, 0, 0])).toEqual(['new', undefined])
+    expect(leaks([1, 1, 1, 1, 0], [0, 0, 0, 1])).toEqual(['proposal', undefined])
+  })
+
+  it('is the first of those with the largest share, next to the one that loses the most', () => {
+    // 30 of 100, then 10 of 20 and 5 of 10.
+    expect(leaks([100, 20, 10, 5, 5], [30, 10, 5, 0])).toEqual(['contacted', 'new'])
   })
 
   it('is nowhere when nobody was lost or nobody came', () => {
