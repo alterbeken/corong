@@ -89,6 +89,11 @@ for (const width of [1280, 375]) {
     test('no page about leads has a serious accessibility problem', async ({ page, request }) => {
       await signIn(page, await addOrganization(request))
       await check(page, '/prospek', 'Prospek')
+      if (width < 768) {
+        await page.getByRole('button', { name: 'Filter', exact: true }).click()
+        await expect(page.getByLabel('Tahap')).toBeVisible()
+        await expectNoViolations(page, 'the filters of the list')
+      }
       await page.getByRole('link', { name: 'Pelanggan WhatsApp 1', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Riwayat' })).toBeVisible()
       await expectNoViolations(page, 'a lead')
