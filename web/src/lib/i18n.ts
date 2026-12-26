@@ -431,6 +431,7 @@ const id = {
   'members.role': 'Peran',
   'members.joined': 'Bergabung',
   'members.loading': 'Memuat daftar anggota…',
+  'demo.note': 'Akun demo, datanya rekaan',
   'nav.label': 'Navigasi utama',
   'nav.skip': 'Langsung ke isi',
   'nav.open': 'Buka menu',

@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../lib/i18n'
 import { biliar, FakeApi, owner, problem } from '../test/fakeApi'
@@ -13,6 +13,10 @@ beforeEach(() => {
   localStorage.clear()
   fake = new FakeApi()
   server.use(...fake.handlers)
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
@@ -47,6 +51,21 @@ describe('app shell', () => {
     expect(within(nav()).getByRole('link', { current: 'page' })).toHaveTextContent(
       t('overview.title'),
     )
+  })
+
+  it.each([
+    ['the demo account', owner.user.email, 1],
+    ['everyone else', 'akuntan@renovasi.example', 0],
+    ['anyone where there is no demo', '', 0],
+  ])('says that the data is made up to %s', async (_, demoEmail, times) => {
+    vi.stubEnv('VITE_DEMO_EMAIL', demoEmail)
+    vi.stubEnv('VITE_DEMO_PASSWORD', 'lihat lihat saja dulu')
+    fake.signedInBefore()
+    renderApp('/')
+    await heading(t('overview.title'))
+    const header = within(screen.getByRole('banner'))
+    expect(header.getByText(owner.organization.name)).toBeInTheDocument()
+    expect(header.queryAllByText(t('demo.note'))).toHaveLength(times)
   })
 
   it('does not offer viewers what the API would refuse', async () => {
