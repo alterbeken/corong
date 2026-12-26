@@ -1,8 +1,11 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { Outlet, replace, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 
+import { lastDays, withPeriod } from '../features/reports/filters'
 import type { Api } from '../lib/api/client'
 import type { Session } from '../lib/api/session'
+import { todayIn } from '../lib/calendar'
+import { isDemoAccount } from '../lib/deployment'
 import { noticeAfterMs } from '../lib/patience'
 import { AppShell, ShellIfSignedIn } from './AppShell'
 import { Loading, LoadFailed, NotFound } from './StatusPages'
@@ -16,7 +19,27 @@ export interface Services {
   queryClient: QueryClient
 }
 
+// In the usual 30 days of the demo data often nothing stands out, because most of those
+// leads are still open.
+const demoDays = 90
+
 export function createRoutes({ api, session, queryClient }: Services): RouteObject[] {
+  const loadMe = () => queryClient.query({ ...meQuery(api), staleTime: 'static' })
+
+  // Where a sign-in leads if nobody asked for a page.
+  async function firstPage(): Promise<string> {
+    try {
+      const { user, organization } = await loadMe()
+      if (!isDemoAccount(user.email)) return '/'
+      const today = todayIn(organization.timezone)
+      const search = withPeriod(new URLSearchParams(), lastDays(demoDays, today), today)
+      return `/?${search.toString()}`
+    } catch {
+      // The overview asks again, and says what is wrong if that fails too.
+      return '/'
+    }
+  }
+
   // Waits for the session, but not for a server that takes long to wake up. Only the
   // first page takes that time.
   let patience: Promise<void> | undefined
@@ -34,7 +57,7 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
     try {
       if (session.current().status === 'signedIn') {
         const sessionId = session.id()
-        const me = await queryClient.query({ ...meQuery(api), staleTime: 'static' })
+        const me = await loadMe()
         return { me, sessionId }
       }
     } catch (error) {
@@ -61,7 +84,8 @@ export function createRoutes({ api, session, queryClient }: Services): RouteObje
   async function requireNoSession({ request }: LoaderFunctionArgs) {
     await startSoon()
     if (session.current().status === 'signedIn') {
-      return replace(returnPath(new URL(request.url).searchParams))
+      const path = returnPath(new URL(request.url).searchParams)
+      return replace(path === '/' ? await firstPage() : path)
     }
     return null
   }

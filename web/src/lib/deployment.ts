@@ -19,3 +19,6 @@ export function demoAccount(): { email: string; password: string } | undefined {
   const password = import.meta.env.VITE_DEMO_PASSWORD ?? ''
   return email === '' || password === '' ? undefined : { email, password }
 }
+
+export const isDemoAccount = (email: string) =>
+  demoAccount()?.email.toLowerCase() === email.toLowerCase()

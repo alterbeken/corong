@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { addDays, todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
 import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { renderApp } from '../../test/renderApp'
@@ -75,6 +76,35 @@ describe('the demo', () => {
 
     await screen.findByText(owner.organization.name)
     expect(address()).toBe('/corong')
+  })
+
+  it('opens the overview of the last 90 days', async () => {
+    offer(owner.user.email, password)
+    const { address } = renderApp('/masuk')
+    await heading(t('signIn.title'))
+    fireEvent.click(screen.getByRole('button', { name: t('signIn.demo') }))
+
+    await heading(t('overview.title'))
+    const today = todayIn(owner.organization.timezone)
+    expect(address()).toBe(`/?from=${addDays(today, -89)}&to=${today}`)
+    expect(screen.getByRole('button', { name: t('period.days', { count: 90 }) })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  })
+
+  it('leaves the usual period to everyone else', async () => {
+    offer('akuntan@renovasi.example', password)
+    const { address } = renderApp('/masuk')
+    await heading(t('signIn.title'))
+    fireEvent.change(screen.getByLabelText(t('field.email')), {
+      target: { value: owner.user.email },
+    })
+    fireEvent.change(screen.getByLabelText(t('field.password')), { target: { value: password } })
+    fireEvent.click(screen.getByRole('button', { name: t('signIn.submit') }))
+
+    await heading(t('overview.title'))
+    expect(address()).toBe('/')
   })
 
   it('is the main button, and signing in the second one', async () => {
