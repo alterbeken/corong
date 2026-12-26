@@ -18,8 +18,8 @@ contractors, billiard halls, clinics and workshops. The web app is in Indonesian
   down in [docs/analytics.md](docs/analytics.md).
 - **Three ways in for leads:** a form, a CSV import with a preview and an error for each row,
   and a signed HTTP endpoint that can be called twice without adding a lead twice.
-- **A list of leads** with filters, search and an export as CSV. Each lead has a timeline of
-  its stages.
+- **A list of leads** with filters, search and an export as CSV that can be imported again.
+  Each lead has a timeline of its stages. Its data can be corrected, and its last move undone.
 - **Several people, three roles.** Owners and admins invite by email, manage API keys and see
   in a log who changed what. Someone in several organizations can switch between them.
 
@@ -190,7 +190,9 @@ docs/               reports, performance, roles, threats, deploy, decisions
 - **Not ready for strangers to register.** Nobody has to confirm their email address, a
   forgotten password cannot be reset, and invites have no limit per day. Registration can be
   closed, and in the demo it is.
-- A lead cannot go back to an earlier stage, so a wrong click stays.
+- Moves are undone from the last one back. The time of an earlier step cannot be corrected on
+  its own.
+- An import cannot be undone as a whole, and importing a file again does not update leads.
 - Organizations are kept apart by the queries, by foreign keys and by tests. Row level security
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.

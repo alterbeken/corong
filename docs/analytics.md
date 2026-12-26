@@ -27,6 +27,13 @@ more time.
 - A rate is a fraction of 1. It is `null` when there is nothing to divide by,
   because 0 would say that nothing succeeded.
 
+- Every time is the one that was given for it: in the form, in the CSV file or by the
+  system that sent the lead. Without one it is the moment of typing. Someone who
+  writes down yesterday's calls in the evening and gives no times therefore gets
+  short waits and leads on the wrong day.
+- Correcting a lead or undoing its last move changes the reports as if it had been
+  right from the start, also those of periods that are over.
+
 ## The numbers
 
 | Number | What is counted | What is not |
@@ -37,7 +44,7 @@ more time.
 | Won, lost | Leads that are in that stage now | |
 | Win rate | Won / all leads | |
 | Closed win rate | Won / (won + lost) | Leads that are still open |
-| Revenue | The value of won leads | Won leads without a known value. `won_without_value` says how many there are |
+| Revenue | The value of won leads. The form suggests the estimate, and whoever wins the lead confirms or changes it | Won leads without a known value. `won_without_value` says how many there are |
 | Median time to contact | Contacted leads | Leads nobody has contacted |
 
 ### Why there are two win rates
@@ -59,7 +66,17 @@ still open.
 This is the time from when the lead came in to the first stage after new, other
 than lost. It is the same as "Kontak pertama" on the lead pages. Skipping to a
 later stage counts as contact, because nobody qualifies or wins a lead without
-talking to them. Losing one does not.
+talking to them. Losing one does not, so whoever loses a new lead is asked whether
+someone talked to it. If so, it is contacted and lost at the same moment, and counts as
+contacted in every report. When the first contact was earlier than that, moving the
+lead to contacted first gives a better time.
+
+In a CSV file a lead with `lost_at` and no `contacted_at` counts as not contacted. A date
+without a time of day is read as midnight, which makes waits and busy hours wrong. The
+preview says how many rows have one.
+
+Leads that were won before the value had to be confirmed may still carry an estimate as
+their value.
 
 A lead nobody contacted has no time to contact. It is left out of the median and
 the p90 instead of counting as zero or as a very long wait. A partner who answers

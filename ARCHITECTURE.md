@@ -78,8 +78,9 @@ flowchart LR
   tx --> events[(lead_events)]
 ```
 
-`lead_events` has one row for each step and is never updated. `leads` repeats the current stage and
-the times that lists and reports need. Both are written in one transaction by the same code. A batch
+`lead_events` has one row for each step. `leads` repeats the current stage and the times that lists
+and reports need. Both are written in one transaction by the same code, also when the last step is
+undone or the time of arrival is corrected. A batch
 or a file is saved completely or not at all. More in
 [ADR 003](docs/adr/003-leads-and-ingestion.md).
 

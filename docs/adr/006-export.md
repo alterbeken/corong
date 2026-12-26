@@ -35,14 +35,18 @@ in the text if the file is imported again. I prefer that to a formula.
 **An import can read the file.** Columns that both know have the same name, and times
 are written the way an import reads them, in the timezone of the organization. Phone
 numbers from other countries start with 00, or an import would take a Japanese one for
-an Indonesian one. The stage does not come along: an import wants to know when each one
-was reached, and the file only has the last one. The file starts with a byte order mark,
+an Indonesian one. Each stage has a column with the time it was reached, so a lead comes
+back with the same stages at the same second. At first the file only had the last stage,
+and an import made new leads of them without a word. The stage is still there for people
+who read the file. An import works it out from the times, and its preview names every
+column it does not read. A number that is not stored is not in the file either, so such
+leads are no longer recognized as the same contact. The file starts with a byte order mark,
 or Excel shows names with accents wrong.
 
 ## Limits
 
-- The whole file is in memory until the client has read it. One of 20,000 leads is about
-  2.6 MB, with the longest names possible it can be more than ten times that. So a user
+- The whole file is in memory until the client has read it. One of 20,000 leads is a few
+  MB, with the longest names possible it can be more than ten times that. So a user
   can make 5 a minute (`RATE_LIMIT_EXPORT`), and only 4 files are there at the same time,
   at most 2 of one organization. One more gets a 503.
 - The columns are separated by commas. Excel with Indonesian settings expects
