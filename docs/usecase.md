@@ -1,0 +1,202 @@
+# What the app is used for
+
+Every page and every block has to help answer one of the questions below, or it is removed. This is
+the basis for phase 7a, which rearranges the web app without a database migration. How numbers are
+counted is in [analytics.md](analytics.md), who may do what in [authz.md](authz.md).
+
+## 1. Who uses it
+
+- **The owner** of a small business whose leads come from WhatsApp, forms, ads and referrals.
+- **The admin**, who answers leads and keeps the list up to date. Often the owner too.
+- **Someone who only looks** (role "Hanya lihat"), such as a bookkeeper. The demo account is one.
+
+They are busy, open the app on a phone as often as on a laptop, and are not analysts. **All of this
+is an assumption.** Nobody outside uses the app yet, the demo data is made up, and I have not asked
+any business. The first real users should correct this page.
+
+## 2. The questions
+
+| # | Question | How often (a guess) | What they do with the answer | Page |
+| --- | --- | --- | --- | --- |
+| 1 | Siapa yang belum dibalas? | Several times a day | Open the chat, then move the stage | Prospek, stage Baru |
+| 2 | Orang ini sudah sampai mana? | When a customer calls or writes | Search the name, read the history, reply | Prospek, detail |
+| 3 | Yang baru masuk dicatat di mana? | Daily, or in batches | Add one, or import a file | Prospek |
+| 4 | Berapa yang masuk, berapa yang jadi, nilainya berapa? | Weekly | Know whether it goes well | Ringkasan |
+| 5 | Prospek tertahan di mana? | Weekly | Open the held-up leads and follow them up | Ringkasan |
+| 6 | Sumber dan mitra mana yang menghasilkan? | Monthly, or before paying for ads | Spend more or less, give leads to another partner | Asal prospek |
+| 7 | Kami cukup cepat membalas? Kapan harus ada yang jaga? | Monthly | Plan who is on duty and when | Respons |
+| 8 | Prospek yang baru lebih cepat jadi daripada yang dulu? | Once a quarter | See whether a change helped | Menang per minggu masuk |
+| 9 | Siapa yang boleh masuk, dari mana prospek dikirim? | Rarely | Invite, connect a form, add a source | Pengaturan |
+
+## 3. What happens to what is there today
+
+"Cara menghitung" is one button at the end of each report. It opens the notes that leave the page.
+
+| Today | Block | Decision | Where and why |
+| --- | --- | --- | --- |
+| Menu | Headings Laporan, Prospek, Atur | Remove | Five items need no groups |
+| | Impor; Sumber dan mitra | Move | A button on Prospek; a section of Pengaturan. Neither answers a question of its own |
+| | Business name, Ganti usaha, name and role, Keluar | Keep | |
+| All reports | Line under the title | Remove | The title and the headings say it |
+| | 7, 30, 90 hari, 12 bulan, Pilih tanggal | Replace | Quarter and year, see section 4 |
+| | "…, dibandingkan dengan …" | Trim | The dates of the period stay. The dates before go to Cara menghitung |
+| | "Lihat daftar prospeknya" | Remove | Prospek in the menu opens the same list with the same filters |
+| | Selects for source and partner | Keep | Behind "Filter lain". Not on Asal prospek, where the rows do this |
+| | Notice about unusable dates | Keep | Only when true. It names the quarter that is shown instead |
+| | Notes about counting, hints to scroll | Remove | Notes to Cara menghitung. A page keeps one sentence, see section 4 |
+| Ringkasan | Nilai menang, with how many have no value yet | Keep | Lives here. "dari prospek yang masuk di periode ini" goes to Cara menghitung |
+| | Menang dari semua prospek | Keep | Lives here as "Menang": "8,0%", "41 dari 512", "Dari yang sudah selesai: 42,3%" |
+| | Prospek masuk | Keep | Lives here. Removed from the speed, arrival and weeks pages |
+| | Median kontak pertama | Move | Respons, question 7 |
+| | Sumber mana yang jadi penjualan | Merge | Into the table of Asal prospek. The same question twice |
+| | Selisih yang menonjol: headlines | Keep | Here as "Yang menonjol", without percentages, each a link |
+| | Same: sentences with percentages | Move | Asal prospek (source, partner) and Respons (waiting time). Counts, empty state and "Buka …" links go |
+| | Trend, chart and table | Trim | Only Prospek masuk, Menang, Nilai menang. Bars and Respons answer the other three. No notes |
+| Corong | Four bars with shares, table | Merge | Ringkasan replaces its smaller copy, so "Buka corong lengkap" goes |
+| | "Dari … yang masuk, … Sisanya …" | Merge | Its totals go into the key: "Masih jalan 213", "Tidak jadi 96" |
+| | What each stage means, under each bar | Move | Cara menghitung. The form that moves a lead keeps it |
+| | Kebocoran terbesar | Trim | One sentence `funnel.leak.*`, or `funnel.most.*` if no step has 50 leads |
+| | Period before, in the bars | Remove | Only in the table, if it can be compared |
+| Kecepatan respons | Belum dihubungi, figure and last bar | Remove | It is the first bar on Ringkasan |
+| | Median kontak pertama | Keep | Respons, as "Biasanya dihubungi dalam". Nobody has to know what a median is |
+| | 90% kontak pertama dalam | Remove | For analysts. The bars show how many waited long |
+| | Bars per waiting time, table | Move | Respons, without the period before and the share of all leads |
+| Waktu masuk | Hari and Jam paling ramai | Move | Respons, without "sebelumnya …" |
+| | Paling banyak masuk (part of the day) | Remove | The grid shows it, and the parts are not equally long |
+| | Grid per part of the day, table per hour | Move | Respons, without the key of the shades and "Periode sebelumnya" |
+| Perbandingan | Tables of sources and partners | Move | Asal prospek. Only partners keep the median: people answer, not a source |
+| | "Dari yang selesai" per row | Remove | Two win rates per row is one too many |
+| | "sebagian besar masih jalan" per row | Keep | Says why a rate is low |
+| | "Klik satu baris …" and the click | Replace | A button in every row |
+| Menang per minggu masuk | Menang dalam 7, 14, 30 hari; grid, table | Keep | Not in the menu, linked from Ringkasan. "Pilih 90 hari" goes with that choice |
+| Prospek | Tambah prospek | Keep | Impor beside it |
+| | Seven columns | Replace | Nama, Tahap, Menunggu, Sumber, Mitra, Nilai, WhatsApp. Exact times are in the detail |
+| | Cards on phones | Replace | Name, stage, waiting, WhatsApp button. Nothing else |
+| | Six filters | Trim | Period, Tahap and Cari in sight, Sumber and Mitra behind "Filter lain" |
+| | Chips, "Hapus semua filter" | Keep | No chip for the period, the control shows it |
+| | Unduh CSV | Move | Below the list, without its two sentences. A file that is too large still says so |
+| Detail, Tambah, Impor | All blocks | Keep | WhatsApp button at the name in the detail. Impor gets a new address and a link back |
+| Pengaturan | Usaha, Anggota, API key, Aktivitas | Keep | Sumber dan mitra joins them. The curl example is folded |
+
+Sign-in, registration, invites and unknown addresses stay as they are.
+
+- **The same number on two pages** is allowed once: "dari 412 yang sudah dihubungi, 38 belum" stays
+  below the typical time on Respons. Without it a fast time can hide leads nobody answered.
+- **One word for lost leads:** "Tidak jadi", as the stage is called. "Gugur" goes.
+
+## 4. The new pages
+
+The menu is **Ringkasan, Prospek, Asal prospek, Respons, Pengaturan**, on phones behind "Buka menu".
+Ringkasan is marked as current on the page of weeks too, Prospek on add, import and detail.
+
+**The sentence.** A page has room for one, below the period. If win rate and revenue cannot be
+compared yet, Ringkasan and Asal prospek have "Persentase dan nilai menang belum bisa dibandingkan,
+masih terlalu dini.", and the single figures do not repeat it. Otherwise it is the one listed below,
+if any. Hints of fields, questions before a change, errors and empty states do not count.
+
+**The period**, on all reports and the list:
+
+- A year and buttons Q1 to Q4, on phones behind one button such as "Q4 2026". Quarters that have not
+  begun are not there. Years start with the oldest lead (`GET /leads?sort=created_at&limit=1`).
+- "Persempit tanggal" opens two dates within the quarter. A click on the quarter brings it all back.
+- The address keeps `from` and `to`. For the current quarter `to` is its last day, and reports stop at
+  today, so tomorrow the same address has a day more.
+- Without dates: the current quarter, or on its days 1 to 14 the one before, in the timezone of the
+  business. On those days the list links to the new one, "Lihat yang masuk di Q1 2027", or the newest
+  leads would be missing without a word.
+- Older addresses with dates across quarters still work: the dates are shown, no quarter is pressed.
+- A comparison is still with as many days right before, not with the quarter before by name.
+- Only the list also has "Semua waktu" (`period=all`), for question 2 and old open leads. It stays
+  behind when somebody goes to a report. A search without a result offers it.
+- The usual period always ends today or less than 30 days ago, so it never compares win rates or
+  revenue. An older quarter does.
+- Coba demo opens the newest quarter that ended more than 30 days ago. Most of its leads should have
+  an outcome by then, so a difference can stand out. A test has to check that one does.
+
+**Ringkasan**
+
+1. Period, "Filter lain", sentence.
+2. Prospek masuk, Menang, Nilai menang. Desktop: one row. Phone: two side by side, the value below.
+3. Prospek tertahan di mana: key with totals, four bars whose open leads link to the list, the largest
+   loss, "Lihat sebagai tabel".
+4. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the page with
+   the numbers. Not there if nothing stands out. Desktop: right of 3. Phone: below it.
+5. Trend, link "Menang per minggu masuk".
+
+**Menang per minggu masuk:** link back, period, "Filter lain", three figures, grid or table.
+Sentence: "Yang masih kosong, minggunya belum cukup lama."
+
+**Prospek**
+
+1. Tambah prospek and Impor, on phones below the title.
+2. Period, Tahap, Cari, "Filter lain", chips.
+3. The list, newest first. Desktop: table. Phone: short cards.
+4. How many are shown, "Tampilkan berikutnya", Unduh CSV.
+
+- "Menunggu" is "menunggu 3 jam" for a new lead. Other open stages have "masuk 12 hari lalu", because
+  the list does not know when a lead reached its stage. Won and lost ones have "selesai 3 Nov".
+- The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
+  a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
+  lead in the list has one, there is no column. The demo stores none, so it never shows the button.
+- Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
+  that setting has to say that the button needs it.
+
+**Asal prospek**
+
+1. Period, sentence, a chip for the picked source or partner.
+2. Sumber: what stands out, then the table with Nama, Prospek, Menang, Nilai menang and the button
+   "Filter ini", which becomes "Lepas filter".
+3. Mitra: the same, with "Biasanya dihubungi dalam". "Tanpa mitra" has no button.
+
+Menang is "12,5%" with a bar and "12 dari 96". Below 50 leads it is only "2 dari 7", and last when
+sorted, as on the card it replaces. Phone: cards with "Urutkan" above and the button at the bottom.
+
+**Respons**
+
+1. Period, "Filter lain". Sentence, if 2 names a difference: "Bedanya belum tentu karena cepatnya."
+2. Biasanya dihubungi dalam, then the difference by waiting time, if it stands out.
+3. Berapa lama prospek menunggu dihubungi, bars or table.
+4. Kapan prospek masuk: Hari and Jam paling ramai, then the grid or the table per hour.
+
+**Pengaturan** has an address per section: Usaha, Anggota, Sumber dan mitra, API key, Aktivitas. On
+phones the names wrap and are never cut off. Sentences, also for Impor:
+
+- Sumber dan mitra: "Sumber itu asal prospek, mitra itu yang menanganinya."
+- API key: "Dipakai formulir situs atau aplikasi lain untuk mengirim prospek ke sini."
+- Aktivitas: "Tambah, impor, dan pindah tahap ada di riwayat tiap prospek."
+- Impor: "Satu prospek per baris, simpan sebagai CSV UTF-8."
+
+## 5. What each role sees
+
+| | Owner | Admin | Viewer |
+| --- | --- | --- | --- |
+| Ringkasan, Asal prospek, Respons, page of weeks | all | all | all |
+| Prospek: list, detail, Unduh CSV | all | all | yes, search by name or code only |
+| Prospek: Tambah, Impor, WhatsApp, move, undo, edit, delete | yes | yes | not there |
+| Pengaturan: Usaha, Sumber dan mitra, API key, Aktivitas | yes | yes | not in the menu |
+| Pengaturan: Anggota | yes | yes, no buttons on owners and their invites | not in the menu |
+
+A viewer has four menu items. All they may read in Pengaturan is the sources and partners, and Asal
+prospek has those with their results. `/pengaturan/sumber` still opens for them, read-only and
+without the other sections, so old links work. The rest says who may open it, as today.
+
+## 6. Old addresses
+
+Everything after the `?` comes along unchanged, and the back button skips the old address.
+
+| Old | New |
+| --- | --- |
+| `/corong` | `/` |
+| `/perbandingan` | `/asal-prospek` |
+| `/kecepatan`, `/waktu` | `/respons` |
+| `/sumber` | `/pengaturan/sumber` |
+| `/impor`, `/impor/:importId` | `/prospek/impor`, `/prospek/impor/:importId` |
+
+All others stay, also `/kohort`. Links in the app use the new ones. A `metric` or sort column that is
+gone gives the usual one. `/prospek` without dates now shows a quarter instead of everything.
+
+## 7. Left for phase 7b
+
+- Notes on a lead, a date for the next follow-up, the reason for losing one, a list "Perlu dihubungi"
+  and a quick button that moves a lead to its next stage.
+- How long a lead has been in its stage, in the list. The API has to give it.
