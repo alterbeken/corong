@@ -6,6 +6,7 @@ import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { DateTimeField } from '../../components/DateTimeField'
 import { Notice } from '../../components/Notice'
 import { QueryFallback } from '../../components/QueryFallback'
@@ -220,8 +221,8 @@ export function EditLead({ api, lead, children }: EditLeadProps) {
   const open = editing && sources.data !== undefined && partners.data !== undefined
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-title font-semibold">{t(open ? 'lead.editTitle' : 'lead.facts')}</h2>
+    <Card>
+      <h2 className="text-title">{t(open ? 'lead.editTitle' : 'lead.facts')}</h2>
       {open ? (
         <EditLeadForm
           api={api}
@@ -262,6 +263,6 @@ export function EditLead({ api, lead, children }: EditLeadProps) {
           )}
         </>
       )}
-    </section>
+    </Card>
   )
 }

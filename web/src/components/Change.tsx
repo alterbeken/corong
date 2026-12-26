@@ -8,15 +8,13 @@ interface ChangeProps {
   direction?: 'better' | 'worse' | 'same'
 }
 
-const colors = { better: 'text-lunas', worse: 'text-stempel', same: '' }
+const colors = { better: 'font-semibold text-baik', worse: 'font-semibold text-buruk', same: '' }
 
 export function Change({ value, direction }: ChangeProps) {
   return (
     <span className={direction && colors[direction]}>
       {value}
-      {direction !== undefined && direction !== 'same' && (
-        <span className="sr-only"> {t(`change.${direction}`)}</span>
-      )}
+      {direction !== undefined && direction !== 'same' && ` ${t(`change.${direction}`)}`}
     </span>
   )
 }

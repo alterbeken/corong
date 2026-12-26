@@ -1,14 +1,28 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/plus-jakarta-sans/wght.css';
 @import './tokens.css';
 
 @layer base {
   body {
-    @apply bg-kertas text-body text-tinta;
+    @apply bg-latar text-body text-tinta;
   }
 
   :focus-visible {
     outline: 2px solid var(--color-tinta);
     outline-offset: 2px;
+  }
+
+  /* On the dark card the usual outline would be lost. */
+  .bg-hutan :focus-visible {
+    outline-color: var(--color-hutan-teks);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition: none !important;
+      animation: none !important;
+    }
   }
 }

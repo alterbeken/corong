@@ -5,6 +5,7 @@ import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { CheckboxField } from '../../components/CheckboxField'
 import { Notice } from '../../components/Notice'
 import { SelectField } from '../../components/SelectField'
@@ -149,7 +150,9 @@ function OrganizationForm({ api }: { api: Api }) {
 export function OrganizationSettings({ api }: { api: Api }) {
   return (
     <SettingsPage title={t('settings.organizationTitle')}>
-      <OrganizationForm api={api} />
+      <Card as="div">
+        <OrganizationForm api={api} />
+      </Card>
     </SettingsPage>
   )
 }

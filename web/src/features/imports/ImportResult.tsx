@@ -1,4 +1,5 @@
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { Table, type Column } from '../../components/Table'
 import { saveAs } from '../../lib/download'
@@ -52,17 +53,17 @@ export function ImportResult({ job }: { job: ImportJob }) {
         <KpiTile label={t('import.failed')} value={formatNumber(job.error_rows)} />
       </KpiStrip>
       {remarks.length > 0 && (
-        <section className="flex max-w-prose flex-col gap-2">
-          <h3 className="font-semibold">{t('import.notices')}</h3>
+        <Card tone="info">
+          <h3 className="text-title">{t('import.notices')}</h3>
           <ul className="flex list-disc flex-col gap-1 pl-5 wrap-anywhere">
             {remarks.map((remark) => (
               <li key={remark}>{remark}</li>
             ))}
           </ul>
-        </section>
+        </Card>
       )}
       {rows.length > 0 && (
-        <section className="flex max-w-3xl flex-col items-start gap-4">
+        <Card as="div">
           <Table
             caption={t('import.errors')}
             columns={columns}
@@ -79,16 +80,18 @@ export function ImportResult({ job }: { job: ImportJob }) {
             </p>
           )}
           {job.errors_truncated && <p>{t('import.errorsTruncated')}</p>}
-          <Button
-            variant="secondary"
-            onClick={() => {
-              const report = new Blob([reportCsv(job.errors)], { type: 'text/csv;charset=utf-8' })
-              saveAs(report, `masalah-${job.filename.replace(/\.csv$/i, '')}.csv`)
-            }}
-          >
-            {t('import.report')}
-          </Button>
-        </section>
+          <div>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                const report = new Blob([reportCsv(job.errors)], { type: 'text/csv;charset=utf-8' })
+                saveAs(report, `masalah-${job.filename.replace(/\.csv$/i, '')}.csv`)
+              }}
+            >
+              {t('import.report')}
+            </Button>
+          </div>
+        </Card>
       )}
     </>
   )

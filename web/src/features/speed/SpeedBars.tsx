@@ -26,7 +26,7 @@ export function SpeedBars({
     <div className="flex flex-col gap-3">
       <PeriodKey current={current} previous={previous} />
       <div>
-        <div aria-hidden="true" className={`${columns} pb-1 text-label text-karbon max-sm:hidden`}>
+        <div aria-hidden="true" className={`${columns} pb-1 text-label text-redup max-sm:hidden`}>
           <span>{t('speed.wait')}</span>
           <span className="col-span-2">{t('speed.leadsAndShare')}</span>
           <span className="col-span-2">{t('speed.winRate')}</span>
@@ -37,7 +37,7 @@ export function SpeedBars({
             return (
               <li
                 key={group.key}
-                className={`${columns} py-2 ${group.contacted ? '' : 'mt-2 border-t border-karbon pt-4'}`}
+                className={`${columns} py-2 ${group.contacted ? '' : 'mt-2 border-t border-garis pt-4'}`}
               >
                 <span className="max-sm:col-span-2 max-sm:font-semibold">{group.label}</span>
                 <PeriodBars

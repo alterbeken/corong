@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 
 import { ChartPanel } from '../../components/ChartPanel'
+import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { formatNumber, formatPercent } from '../../lib/format'
@@ -47,7 +48,7 @@ export function FunnelPage({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('funnel.title')}</h1>
+      <PageHeader title={t('funnel.title')} about={t('funnel.about')} />
       <ReportFilterBar api={api} />
       <ChartPanel
         title={t('funnel.caption')}

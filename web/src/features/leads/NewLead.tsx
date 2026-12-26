@@ -3,11 +3,13 @@ import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import * as z from 'zod'
 
-import { useCanEdit, useChangeHeaders, useMe } from '../../app/useMe'
+import { useCanEdit, useChangeHeaders, useLeadsPath, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { DateTimeField } from '../../components/DateTimeField'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
+import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
@@ -168,6 +170,7 @@ export function NewLead({ api }: { api: Api }) {
   const canEdit = useCanEdit()
   const sources = useQuery(sourcesQuery(api))
   const partners = useQuery(partnersQuery(api))
+  const leadsPath = useLeadsPath()
 
   let content
   if (!canEdit) {
@@ -192,11 +195,10 @@ export function NewLead({ api }: { api: Api }) {
 
   return (
     <>
-      <div className="flex flex-col gap-2">
-        <h1 className="text-total font-bold">{t('newLead.title')}</h1>
-        <TextLink to="/prospek">{t('lead.back')}</TextLink>
-      </div>
-      {content}
+      <PageHeader title={t('newLead.title')}>
+        <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
+      </PageHeader>
+      {canEdit ? <Card as="div">{content}</Card> : content}
     </>
   )
 }

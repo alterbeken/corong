@@ -3,7 +3,7 @@
 const id = {
   'app.name': 'Corong',
   'app.purpose':
-    'Lihat di tahap mana prospek Anda berhenti dan sumber mana yang paling banyak menghasilkan penjualan.',
+    'Corong mencatat prospek usaha Anda, dari pertama masuk sampai jadi penjualan. Anda bisa melihat di tahap mana prospek berhenti dan sumber mana yang paling banyak menghasilkan penjualan. Cocok untuk usaha kecil yang prospeknya datang dari WhatsApp, iklan, atau rekomendasi pelanggan.',
   'action.retry': 'Coba lagi',
   'loading.page': 'Memuat…',
   'loadFailed.title': 'Halaman ini gagal dimuat',
@@ -502,10 +502,15 @@ const id = {
   'members.loading': 'Memuat daftar anggota…',
   'demo.note': 'Akun demo, datanya rekaan',
   'nav.label': 'Navigasi utama',
+  'nav.reports': 'Laporan',
+  'nav.leads': 'Prospek',
+  'nav.import': 'Impor',
+  'nav.manage': 'Atur',
   'nav.skip': 'Langsung ke isi',
   'nav.open': 'Buka menu',
   'nav.close': 'Tutup menu',
   'overview.title': 'Ringkasan',
+  'overview.about': 'Berapa prospek yang masuk, sampai tahap mana, dan berapa yang jadi penjualan.',
   'overview.figures': 'Angka utama',
   'overview.loading': 'Memuat angka utama…',
   'insights.title': 'Selisih yang menonjol',
@@ -571,6 +576,7 @@ const id = {
   'trend.empty': 'Belum ada angka untuk grafik ini.',
   'trend.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau pilih angka yang lain.',
   'funnel.title': 'Corong prospek',
+  'funnel.about': 'Di tahap mana prospek paling banyak berhenti.',
   'funnel.caption': 'Prospek berhenti di mana',
   'funnel.tableCaption': 'Prospek per tahap',
   'funnel.loading': 'Memuat corong…',
@@ -595,6 +601,7 @@ const id = {
   'funnel.barsNote':
     'Persen di sebelah jumlah dihitung dari semua prospek masuk. Persen di antara tahap dihitung dari tahap di atasnya.',
   'speed.title': 'Kecepatan respons',
+  'speed.about': 'Berapa lama prospek menunggu sampai dihubungi, dan berapa yang menang.',
   'speed.caption': 'Berapa lama prospek menunggu dihubungi',
   'speed.tableCaption': 'Prospek per lama menunggu',
   'speed.loading': 'Memuat waktu respons…',
@@ -616,6 +623,7 @@ const id = {
   'speed.note':
     'Persentase menang dihitung dari prospek di kelompok yang sama, dan yang masih berjalan dihitung belum menang. Kalau yang cepat dihubungi lebih sering menang, belum tentu karena cepatnya. Yang belum dihubungi termasuk yang tidak jadi tanpa pernah dihubungi.',
   'timing.title': 'Waktu masuk',
+  'timing.about': 'Kapan prospek biasanya masuk, per hari dan jam.',
   'timing.caption': 'Hari dan jam prospek masuk',
   'timing.tableCaption': 'Prospek masuk per hari dan jam',
   'timing.loading': 'Memuat hari dan jam…',
@@ -635,10 +643,12 @@ const id = {
   'timing.today':
     'Hari ini belum selesai, jadi rata-ratanya memakai jam yang sudah lewat. Jam yang belum pernah lewat ditandai –.',
   'timing.note': 'Baris 19.00 berisi prospek yang masuk dari 19.00 sampai sebelum 20.00.',
-  'cohorts.title': 'Kohort mingguan',
+  'cohorts.title': 'Menang per minggu masuk',
+  'cohorts.about':
+    'Dari prospek yang masuk di minggu yang sama, berapa yang menang dalam 7, 14, dan 30 hari.',
   'cohorts.caption': 'Berapa yang menang, per minggu masuk',
   'cohorts.tableCaption': 'Prospek yang menang per minggu masuk',
-  'cohorts.loading': 'Memuat kohort…',
+  'cohorts.loading': 'Memuat hasil per minggu…',
   'cohorts.week': 'Minggu masuk',
   'cohorts.leads': '{count} prospek',
   'cohorts.wonWithin': 'Menang dalam {days} hari',
@@ -649,6 +659,7 @@ const id = {
     'Harinya dihitung sejak tiap prospek masuk. Minggu yang belum cukup umur dibiarkan kosong sampai tanggal yang tertulis, karena prospeknya masih punya waktu untuk menang. Minggu pertama dan terakhir bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
   'cohorts.longer': 'Pilih 90 hari supaya kolom 30 hari ikut terisi.',
   'comparison.title': 'Perbandingan',
+  'comparison.about': 'Sumber dan mitra mana yang menghasilkan penjualan.',
   'comparison.intro':
     'Klik satu baris untuk memfilter semua laporan dengan sumber atau mitra itu. Klik lagi untuk melepasnya.',
   'comparison.caption': 'Hasil per {what}, dengan perubahan dari periode sebelumnya',

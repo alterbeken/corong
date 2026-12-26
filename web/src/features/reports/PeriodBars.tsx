@@ -6,12 +6,18 @@ export function PeriodKey({ current, previous }: { current: Period; previous?: P
   return (
     <ul className="flex flex-wrap gap-x-5 text-label">
       <li>
-        <span aria-hidden="true" className="mr-1.5 inline-block h-3 w-6 bg-tinta align-middle" />
+        <span
+          aria-hidden="true"
+          className="mr-1.5 inline-block h-3 w-6 rounded-titik bg-aksen align-middle"
+        />
         {formatDays(current.from, current.to)}
       </li>
       {previous !== undefined && (
-        <li className="text-karbon">
-          <span aria-hidden="true" className="mr-1.5 inline-block h-1 w-6 bg-karbon align-middle" />
+        <li className="text-redup">
+          <span
+            aria-hidden="true"
+            className="mr-1.5 inline-block h-1 w-6 rounded-titik bg-tepi align-middle"
+          />
           {formatDays(previous.from, previous.to)}
         </li>
       )}
@@ -37,11 +43,11 @@ export function PeriodBars({ value, previous, widest, hollow = false }: PeriodBa
   return (
     <span aria-hidden="true" className="block">
       <span
-        className={`block h-4 ${hollow && value > 0 ? 'border-2 border-tinta' : 'bg-tinta'}`}
+        className={`block h-4 rounded-titik ${hollow && value > 0 ? 'border-2 border-aksen' : 'bg-aksen'}`}
         style={width(value)}
       />
       {previous !== undefined && (
-        <span className="mt-0.5 block h-1 bg-karbon" style={width(previous)} />
+        <span className="mt-0.5 block h-1 rounded-titik bg-tepi" style={width(previous)} />
       )}
     </span>
   )

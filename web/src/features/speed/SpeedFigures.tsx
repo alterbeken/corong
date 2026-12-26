@@ -29,7 +29,7 @@ export function SpeedFigures({ report, young }: { report: ResponseTimeReport; yo
           })}
         </p>
         {previous !== undefined && (
-          <p className="text-karbon">
+          <p className="text-redup">
             {t('kpi.before', { value: formatNumber(previous.not_contacted) + share(previous) })}
           </p>
         )}

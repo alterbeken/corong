@@ -11,11 +11,11 @@ interface ComparisonProps {
 
 // The line below a figure: how far it is from the previous period.
 export function Comparison({ kind, value, before, young }: ComparisonProps) {
-  if (before === null) return <p className="text-karbon">{t('kpi.nothingBefore')}</p>
+  if (before === null) return <p className="text-redup">{t('kpi.nothingBefore')}</p>
   const change = difference(kind, value, before, young)
   const from = formats[kind](before)
   if (change === undefined) {
-    return <p className="text-karbon">{t('kpi.before', { value: from })}</p>
+    return <p className="text-redup">{t('kpi.before', { value: from })}</p>
   }
   return (
     <p>

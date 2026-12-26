@@ -4,8 +4,10 @@ import { useNavigate } from 'react-router'
 
 import { useCanEdit, useChangeHeaders } from '../../app/useMe'
 import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
 import { FileField } from '../../components/FileField'
 import { Notice } from '../../components/Notice'
+import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
@@ -129,63 +131,66 @@ function ImportForm({ api }: { api: Api }) {
 
   return (
     <>
-      <form
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (file === undefined || file.size > maxFileBytes) {
-            setFileError(t(file === undefined ? 'file.required' : 'file.too_large'))
-            input.current?.focus()
-          } else {
-            run.reset()
-            check.mutate(file)
-          }
-        }}
-        className="flex flex-col gap-4"
-      >
-        {check.error !== null && problem === undefined && (
-          <Notice tone="error">{importFailure(check.error)}</Notice>
-        )}
-        <FileField
-          ref={input}
-          label={t('import.file')}
-          hint={t('import.fileHint')}
-          error={fileError ?? problem}
-          accept=".csv,text/csv"
-          disabled={run.isPending}
-          onChange={(event) => {
-            // What was checked is no longer what would be sent.
-            check.reset()
-            run.reset()
-            setFileError(undefined)
-            setFile(event.target.files?.[0])
+      <Card as="div">
+        <TemplateButton api={api} />
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (file === undefined || file.size > maxFileBytes) {
+              setFileError(t(file === undefined ? 'file.required' : 'file.too_large'))
+              input.current?.focus()
+            } else {
+              run.reset()
+              check.mutate(file)
+            }
           }}
-        />
-        <div>
-          <Button
-            type="submit"
-            variant={preview === undefined ? 'primary' : 'secondary'}
-            busy={check.isPending}
+          className="flex flex-col gap-4"
+        >
+          {check.error !== null && problem === undefined && (
+            <Notice tone="error">{importFailure(check.error)}</Notice>
+          )}
+          <FileField
+            ref={input}
+            label={t('import.file')}
+            hint={t('import.fileHint')}
+            error={fileError ?? problem}
+            accept=".csv,text/csv"
             disabled={run.isPending}
-          >
-            {t(check.isPending ? 'import.checking' : 'import.check')}
-          </Button>
-        </div>
-      </form>
+            onChange={(event) => {
+              // What was checked is no longer what would be sent.
+              check.reset()
+              run.reset()
+              setFileError(undefined)
+              setFile(event.target.files?.[0])
+            }}
+          />
+          <div>
+            <Button
+              type="submit"
+              variant={preview === undefined ? 'primary' : 'secondary'}
+              busy={check.isPending}
+              disabled={run.isPending}
+            >
+              {t(check.isPending ? 'import.checking' : 'import.check')}
+            </Button>
+          </div>
+        </form>
+      </Card>
       {preview === undefined && (
-        <div className="max-w-4xl">
+        <Card as="div">
           <Table
             caption={t('import.columns')}
             columns={guide}
             rows={fileColumns}
             rowKey={({ name }) => name}
           />
-        </div>
+        </Card>
       )}
       {preview !== undefined && file !== undefined && (
-        <section className="flex flex-col gap-5">
+        <section className="flex flex-col gap-4.5">
           <div role="status">
-            <h2 className="text-title font-semibold">{t('import.preview')}</h2>
+            <h2 className="text-title">{t('import.preview')}</h2>
             <p>{t('import.previewNote')}</p>
           </div>
           <ImportResult job={preview} />
@@ -220,11 +225,9 @@ export function NewImport({ api }: { api: Api }) {
 
   return (
     <>
-      <h1 className="text-total font-bold">{t('import.title')}</h1>
+      <PageHeader title={t('import.title')} about={canEdit ? t('import.intro') : undefined} />
       {canEdit ? (
         <>
-          <p className="max-w-prose">{t('import.intro')}</p>
-          <TemplateButton api={api} />
           <ImportForm api={api} />
         </>
       ) : (

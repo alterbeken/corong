@@ -2,6 +2,8 @@ import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { useId, useRef, useState } from 'react'
 
 import { Button } from '../../components/Button'
+import { FilterPanel } from '../../components/FilterPanel'
+import { segmentClass, segmentsClass } from '../../components/segmentClass'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
@@ -11,6 +13,7 @@ import { t } from '../../lib/i18n'
 import { withFilter } from '../leads/filters'
 import { ReferenceFilters } from '../reference/ReferenceFilters'
 import {
+  activeFilters,
   lastDays,
   leadsPath,
   periodProblem,
@@ -129,78 +132,85 @@ export function ReportFilterBar({ api }: { api: Api }) {
   const { filters, params, changeParams, today } = useReportFilters()
   const { from, to } = filters
   const chosen = presets.find((days) => to === today && lastDays(days, today).from === from)
-  const [open, setOpen] = useState(chosen === undefined)
+  const [picking, setPicking] = useState(chosen === undefined)
+  const [open, setOpen] = useState(false)
   const formId = useId()
   const periods = useRef<HTMLFieldSetElement>(null)
   const previous = previousPeriod(filters)
 
   const showPeriod = (period: Period) => {
-    changeParams((current) => withPeriod(current, period, today))
+    changeParams((current) => withPeriod(current, period))
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        role="search"
-        aria-label={t('report.filter')}
-        className="flex flex-col gap-4 border-y border-karbon py-4"
-      >
-        <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
-          <fieldset ref={periods} className="min-w-0">
-            <legend className="pb-1 font-semibold">{t('period.label')}</legend>
-            <div className="flex flex-wrap gap-2">
-              {presets.map((days) => (
-                <Button
-                  key={days}
-                  variant={days === chosen ? 'primary' : 'secondary'}
-                  aria-pressed={days === chosen}
+      <div role="search" aria-label={t('report.filter')}>
+        <FilterPanel
+          active={activeFilters(params, today)}
+          open={open}
+          onToggle={() => {
+            setOpen(!open)
+          }}
+        >
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+            <fieldset ref={periods} className="min-w-0">
+              <legend className="pb-1 font-semibold">{t('period.label')}</legend>
+              <div className={`${segmentsClass} bg-latar`}>
+                {presets.map((days) => (
+                  <button
+                    key={days}
+                    type="button"
+                    className={segmentClass(days === chosen)}
+                    aria-pressed={days === chosen}
+                    onClick={() => {
+                      setPicking(false)
+                      showPeriod(lastDays(days, today))
+                    }}
+                  >
+                    {presetLabel(days)}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={segmentClass(chosen === undefined)}
+                  aria-expanded={picking}
+                  aria-controls={formId}
                   onClick={() => {
-                    setOpen(false)
-                    showPeriod(lastDays(days, today))
+                    setPicking(!picking)
                   }}
                 >
-                  {presetLabel(days)}
-                </Button>
-              ))}
+                  {t('period.custom')}
+                </button>
+              </div>
+            </fieldset>
+            <div className="grid grow grid-cols-2 items-start gap-x-4 sm:max-w-sm">
+              <ReferenceFilters
+                api={api}
+                sourceId={filters.source_id}
+                partnerId={filters.partner_id}
+                onChange={(name, id) => {
+                  changeParams((current) => withFilter(current, name, id))
+                }}
+              />
+            </div>
+            {reportSearch(params.toString()) !== '' && (
               <Button
-                variant={chosen === undefined ? 'primary' : 'secondary'}
-                aria-expanded={open}
-                aria-controls={formId}
+                variant="secondary"
                 onClick={() => {
-                  setOpen(!open)
+                  setPicking(false)
+                  changeParams(withoutFilters)
+                  // This button is about to disappear.
+                  periods.current?.querySelector('button')?.focus()
                 }}
               >
-                {t('period.custom')}
+                {t('filter.clear')}
               </Button>
-            </div>
-          </fieldset>
-          <div className="grid grow grid-cols-2 items-start gap-x-4 sm:max-w-md">
-            <ReferenceFilters
-              api={api}
-              sourceId={filters.source_id}
-              partnerId={filters.partner_id}
-              onChange={(name, id) => {
-                changeParams((current) => withFilter(current, name, id))
-              }}
-            />
+            )}
           </div>
-          {reportSearch(params.toString()) !== '' && (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setOpen(false)
-                changeParams(withoutFilters)
-                // This button is about to disappear.
-                periods.current?.querySelector('button')?.focus()
-              }}
-            >
-              {t('filter.clear')}
-            </Button>
+          {picking && (
+            <PeriodForm id={formId} period={{ from, to }} today={today} onApply={showPeriod} />
           )}
-        </div>
-        {open && (
-          <PeriodForm id={formId} period={{ from, to }} today={today} onApply={showPeriod} />
-        )}
+        </FilterPanel>
       </div>
       <div className="flex flex-wrap items-center gap-x-6">
         <p role="status">

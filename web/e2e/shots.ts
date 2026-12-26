@@ -444,6 +444,7 @@ const shots: Shot[] = [
     signedIn: true,
     prepare: async (page) => {
       await chart(page)
+      await openFilters(page)
       await page.getByLabel('Sampai tanggal').fill('2026-09-01')
       await page.getByRole('button', { name: 'Terapkan' }).click()
       await page.getByText('Lebih awal dari tanggal mulai.').waitFor()
@@ -951,7 +952,12 @@ const shots: Shot[] = [
     broken: '/api/v1/auth/refresh',
   },
 ]
-const widths = [375, 768, 1440]
+const allWidths = [375, 768, 1440]
+// npm run shots -- prospek 375 only takes the pages that start with that, that wide.
+const asked = process.argv.slice(2)
+const names = asked.filter((one) => !allWidths.includes(Number(one)))
+const widths =
+  asked.length === names.length ? allWidths : allWidths.filter((one) => asked.includes(String(one)))
 
 const answers: Record<string, unknown> = {
   '/api/v1/analytics/overview': {
@@ -1048,7 +1054,7 @@ const answers: Record<string, unknown> = {
         ...lead,
         id: '2',
         contact_name: 'Ayu Anggraini Kusumawardhani',
-        source: { id: 'a1', name: 'Rekomendasi pelanggan' },
+        source: { id: 'a3', name: 'Rekomendasi pelanggan' },
         partner: undefined,
         value_idr: null,
         stage: 'new',
@@ -1059,7 +1065,7 @@ const answers: Record<string, unknown> = {
         ...lead,
         id: '3',
         contact_name: 'Nyoman Wijaya',
-        source: { id: 'a1', name: 'WhatsApp' },
+        source: { id: 'a4', name: 'WhatsApp' },
         partner: { id: 'b2', name: 'Bangun Selaras' },
         value_idr: 186_400_000,
         stage: 'won',
@@ -1254,7 +1260,11 @@ const problems: string[] = []
 
 async function take(shot: Shot, width: number, origin: string) {
   const name = `${shot.name}-${String(width)}`
-  const page = await browser.newPage({ viewport: { width, height: 900 } })
+  const page = await browser.newPage({
+    viewport: { width, height: 900 },
+    // Otherwise a color may still be on its way.
+    reducedMotion: 'reduce',
+  })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
   await page.clock.setFixedTime(now)
   await playApi(page, shot)
@@ -1267,10 +1277,10 @@ async function take(shot: Shot, width: number, origin: string) {
     fontLoaded: boolean
   }>(`document.fonts.ready.then((fonts) => ({
     contentWidth: document.documentElement.scrollWidth,
-    fontLoaded: [...fonts].some((font) => font.family.includes('Archivo') && font.status === 'loaded'),
+    fontLoaded: [...fonts].some((font) => font.family.includes('Plus Jakarta Sans') && font.status === 'loaded'),
   }))`)
   if (contentWidth > width) problems.push(`${name}: content is ${String(contentWidth)}px wide`)
-  if (!fontLoaded) problems.push(`${name}: Archivo did not load`)
+  if (!fontLoaded) problems.push(`${name}: the font did not load`)
 
   await page.screenshot({ path: `.shots/${name}.png`, fullPage: true })
   console.log(`.shots/${name}.png`)
@@ -1294,7 +1304,6 @@ async function takeAll(queue: Shot[]) {
 }
 
 try {
-  const names = process.argv.slice(2)
   const wanted = shots.filter(
     ({ name }) => names.length === 0 || names.some((start) => name.startsWith(start)),
   )

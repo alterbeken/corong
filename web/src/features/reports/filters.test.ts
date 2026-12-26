@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  activeFilters,
   granularityOf,
   isYoung,
   lastDays,
@@ -8,6 +9,7 @@ import {
   previousPeriod,
   readReportFilters,
   reportSearch,
+  usualDays,
   withPeriod,
 } from './filters'
 
@@ -30,8 +32,22 @@ describe('report filters in the address', () => {
     })
   })
 
+  it('are 90 days on the page about weeks, unless there is a period', () => {
+    const days = usualDays('/kohort')
+    const readThere = (address: string) =>
+      readReportFilters(new URLSearchParams(address), today, days)
+    expect(readThere('')).toEqual({ from: '2026-09-02', to: today })
+    expect(readThere('from=2026-11-01&to=2026-11-30')).toEqual(usual)
+    expect(['/', '/corong', '/kecepatan', '/perbandingan', '/waktu'].map(usualDays)).toEqual([
+      30, 30, 30, 30, 30,
+    ])
+  })
+
+  it('go on until today when only the first day is given, as in the list of leads', () => {
+    expect(read('from=2026-01-01')).toEqual({ from: '2026-01-01', to: today })
+  })
+
   it.each([
-    'from=2026-01-01',
     'to=2026-01-01',
     'from=2026-03-31&to=2026-01-01',
     'from=2026-02-31&to=2026-03-31',
@@ -67,25 +83,32 @@ describe('report filters in the address', () => {
     expect(read(reportSearch(`?${address}`))).toEqual(first)
     // Changing it leaves no second one behind.
     const params = new URLSearchParams(address)
-    expect(withPeriod(params, lastDays(7, today), today).toString()).toBe(
-      'from=2026-11-24&to=2026-11-30',
-    )
-    expect(withPeriod(params, usual, today).toString()).toBe('')
+    expect(withPeriod(params, lastDays(7, today)).toString()).toBe('from=2026-11-24&to=2026-11-30')
   })
 
   it('write down 30 days that do not end today', () => {
     const period = { from: '2026-10-31', to: '2026-11-29' }
-    const written = withPeriod(new URLSearchParams(), period, today)
+    const written = withPeriod(new URLSearchParams(), period)
     expect(written.toString()).toBe('from=2026-10-31&to=2026-11-29')
     expect(readReportFilters(written, today)).toEqual(period)
   })
 
-  it('leave the usual period out and keep the rest', () => {
+  it('write a picked period down, also the usual one, and keep the rest', () => {
     const params = new URLSearchParams(`from=2026-01-01&to=2026-01-31&metric=win_rate`)
-    expect(withPeriod(params, lastDays(30, today), today).toString()).toBe('metric=win_rate')
-    expect(withPeriod(params, lastDays(7, today), today).toString()).toBe(
+    expect(withPeriod(params, lastDays(30, today)).toString()).toBe(
+      'from=2026-11-01&to=2026-11-30&metric=win_rate',
+    )
+    expect(withPeriod(params, lastDays(7, today)).toString()).toBe(
       'from=2026-11-24&to=2026-11-30&metric=win_rate',
     )
+  })
+
+  it('are counted, with a period as one', () => {
+    const count = (address: string) => activeFilters(new URLSearchParams(address), today)
+    expect(count('metric=win_rate')).toBe(0)
+    expect(count('from=2026-11-01&to=2026-11-30')).toBe(1)
+    expect(count(`from=2026-01-01&to=2026-03-31&source_id=${id}&partner_id=${id}`)).toBe(3)
+    expect(count('from=2026-02-31&to=2026-03-31&source_id=whatsapp')).toBe(0)
   })
 
   it('go along to another report, and with dates to the list of leads', () => {

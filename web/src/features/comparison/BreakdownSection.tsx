@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useId, useLayoutEffect, useRef } from 'react'
 
+import { Card } from '../../components/Card'
 import { Change } from '../../components/Change'
 import { QueryFallback } from '../../components/QueryFallback'
 import { SelectField } from '../../components/SelectField'
@@ -8,6 +9,7 @@ import { Table, type Column } from '../../components/Table'
 import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { withFilter } from '../leads/filters'
+import { SourceName } from '../reference/SourceName'
 import { isYoung } from '../reports/filters'
 import { difference, formats, type Kind } from '../reports/metrics'
 import { NoLeads } from '../reports/NoLeads'
@@ -84,9 +86,9 @@ function FigureCell({ figure: { id, kind, bar }, item, before, highest, young }:
     <div>
       <div className="flex items-center justify-end gap-3">
         {bar === true && (
-          <span aria-hidden="true" className="block h-2 w-14 xl:w-28">
+          <span aria-hidden="true" className="block h-2.5 w-14 rounded-titik bg-latar xl:w-28">
             <span
-              className="block h-full bg-tinta"
+              className="block h-full rounded-titik bg-aksen"
               style={{ width: `${String(highest === 0 ? 0 : ((value ?? 0) / highest) * 100)}%` }}
             />
           </span>
@@ -115,6 +117,8 @@ interface BreakdownSectionProps {
   sortName: string
   // The name of the row without an ID.
   nameless: string
+  // Only sources have colors.
+  colorOf?: (id: string) => string | undefined
 }
 
 export function BreakdownSection({
@@ -125,6 +129,7 @@ export function BreakdownSection({
   filter,
   sortName,
   nameless,
+  colorOf,
 }: BreakdownSectionProps) {
   const { filters, changeParams, today } = useReportFilters()
   const { data } = query
@@ -152,7 +157,12 @@ export function BreakdownSection({
     {
       header: t('reference.name'),
       sort: sortOf('name'),
-      cell: ({ name }) => name ?? nameless,
+      cell: ({ id, name }) =>
+        colorOf === undefined || id === null || name === null ? (
+          (name ?? nameless)
+        ) : (
+          <SourceName name={name} color={colorOf(id)} />
+        ),
     },
     ...figures.map((figure) => {
       const highest = Math.max(0, ...items.map((item) => item[figure.id] ?? 0))
@@ -174,8 +184,8 @@ export function BreakdownSection({
   ]
 
   return (
-    <section aria-labelledby={titleId} className="flex min-w-0 flex-col gap-4">
-      <h2 id={titleId} className="text-title font-semibold">
+    <Card aria-labelledby={titleId}>
+      <h2 id={titleId} className="text-title">
         {title}
       </h2>
       <div
@@ -218,6 +228,6 @@ export function BreakdownSection({
           </>
         )}
       </div>
-    </section>
+    </Card>
   )
 }

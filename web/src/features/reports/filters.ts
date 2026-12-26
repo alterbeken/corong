@@ -16,6 +16,8 @@ const names = ['from', 'to', 'source_id', 'partner_id'] as const
 
 export const presets = [7, 30, 90, 365] as const
 export const defaultDays = 30
+// The page about who was won within 30 days only knows that of leads that are older.
+export const usualDays = (path: string): number => (path === '/kohort' ? 90 : defaultDays)
 // The API refuses more.
 export const maxDays = 731
 
@@ -38,14 +40,23 @@ export function periodProblem({ from, to }: Period, today: string): PeriodProble
   return daysFromTo(from, to) > maxDays ? 'tooLong' : undefined
 }
 
-// What the API would refuse is left out. Half a period says nothing about how
-// long it should be, so then it is the usual one. Days to come are cut off:
-// compared with days that are over, they would look like a drop.
-export function readReportFilters(params: URLSearchParams, today: string): ReportFilters {
-  const end = params.get('to') ?? ''
+// The period somebody asked for. The list of leads can also start on a day and have no
+// end, which is today. Days to come are cut off: compared with days that are over, they
+// would look like a drop.
+function writtenPeriod(params: URLSearchParams, today: string): Period | undefined {
+  const end = params.get('to') ?? today
   const asked = { from: params.get('from') ?? '', to: isDay(end) && end > today ? today : end }
-  const filters: ReportFilters =
-    periodProblem(asked, today) === undefined ? asked : lastDays(defaultDays, today)
+  return periodProblem(asked, today) === undefined ? asked : undefined
+}
+
+// What the API would refuse is left out. Without a period in the address it is the
+// usual one of the page.
+export function readReportFilters(
+  params: URLSearchParams,
+  today: string,
+  days = defaultDays,
+): ReportFilters {
+  const filters: ReportFilters = writtenPeriod(params, today) ?? lastDays(days, today)
   for (const name of ['source_id', 'partner_id'] as const) {
     const id = params.get(name)
     if (id !== null && isId(id)) filters[name] = id
@@ -53,17 +64,19 @@ export function readReportFilters(params: URLSearchParams, today: string): Repor
   return filters
 }
 
-// The usual period is not written down, so its address stays true tomorrow.
-export function withPeriod(params: URLSearchParams, period: Period, today: string) {
+// How many filters somebody set. A period counts once.
+export function activeFilters(params: URLSearchParams, today: string): number {
+  const { source_id, partner_id } = readReportFilters(params, today)
+  return [writtenPeriod(params, today), source_id, partner_id].filter((one) => one !== undefined)
+    .length
+}
+
+// Always written down, also when it is the usual one: the next page may have another
+// usual period, and what somebody picked has to come along.
+export function withPeriod(params: URLSearchParams, { from, to }: Period) {
   const next = new URLSearchParams(params)
-  const usual = lastDays(defaultDays, today)
-  if (period.from === usual.from && period.to === usual.to) {
-    next.delete('from')
-    next.delete('to')
-  } else {
-    next.set('from', period.from)
-    next.set('to', period.to)
-  }
+  next.set('from', from)
+  next.set('to', to)
   return next
 }
 
@@ -73,7 +86,8 @@ export function withoutFilters(params: URLSearchParams): URLSearchParams {
   return next
 }
 
-// From one report to the next the filters come along, other parameters do not.
+// From one report to the next, and to the list of leads, the filters come along. Other
+// parameters do not.
 export function reportSearch(search: string): string {
   const current = new URLSearchParams(search)
   const kept = new URLSearchParams()

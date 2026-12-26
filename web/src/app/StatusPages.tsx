@@ -1,6 +1,7 @@
 import { useRevalidator, useRouteError } from 'react-router'
 
 import { Button } from '../components/Button'
+import { Card } from '../components/Card'
 import { TextLink } from '../components/TextLink'
 import { ApiError } from '../lib/api/errors'
 import { failureMessage } from '../lib/api/failureMessage'
@@ -14,9 +15,9 @@ export function Loading() {
   const overdue = useOverdue(true)
   return (
     <main className={pageLayout}>
-      <p role="status" className="max-w-prose">
-        {t(overdue ? 'waking' : 'loading.page')}
-      </p>
+      <Card as="div">
+        <p role="status">{t(overdue ? 'waking' : 'loading.page')}</p>
+      </Card>
     </main>
   )
 }
@@ -30,19 +31,23 @@ export function LoadFailed() {
 
   return (
     <main className={pageLayout}>
-      <h1 className="text-total font-bold">{t('loadFailed.title')}</h1>
-      <p className="max-w-prose">{advice}</p>
-      <Button
-        busy={state === 'loading'}
-        onClick={() => {
-          // After a deploy the old files are gone. Only a new index.html knows
-          // the names of the new ones.
-          if (error instanceof PageCodeError) window.location.reload()
-          else void revalidate()
-        }}
-      >
-        {t('action.retry')}
-      </Button>
+      <Card as="div">
+        <h1 className="text-judul">{t('loadFailed.title')}</h1>
+        <p className="max-w-prose">{advice}</p>
+        <div>
+          <Button
+            busy={state === 'loading'}
+            onClick={() => {
+              // After a deploy the old files are gone. Only a new index.html knows
+              // the names of the new ones.
+              if (error instanceof PageCodeError) window.location.reload()
+              else void revalidate()
+            }}
+          >
+            {t('action.retry')}
+          </Button>
+        </div>
+      </Card>
     </main>
   )
 }
@@ -52,12 +57,12 @@ export function NotFound() {
   usePageTitle(t('notFound.title'))
 
   return (
-    <>
-      <h1 className="text-total font-bold">{t('notFound.title')}</h1>
+    <Card as="div">
+      <h1 className="text-judul">{t('notFound.title')}</h1>
       <p className="max-w-prose">{t('notFound.advice')}</p>
       <div>
         <TextLink to="/">{t('notFound.home')}</TextLink>
       </div>
-    </>
+    </Card>
   )
 }

@@ -38,7 +38,7 @@ test('someone who registers can import their leads and see them in the overview'
     await expect(page.getByRole('rowheader', { name, exact: true })).toBeVisible()
   }
 
-  await open('Impor prospek')
+  await open('Impor')
   await title('Impor prospek')
   await page
     .getByLabel('Berkas CSV')

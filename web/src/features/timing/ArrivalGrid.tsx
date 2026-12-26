@@ -13,7 +13,7 @@ function Key({ highest }: { highest: number }) {
           if (range === undefined) return null
           const [from, to] = range.map(formatNumber)
           return (
-            <li key={level} className={`px-2 py-0.5 ${shades[level]}`}>
+            <li key={level} className={`rounded-titik px-2 py-0.5 ${shades[level]}`}>
               {from === to ? from : `${from ?? ''}\u2013${to ?? ''}`}
             </li>
           )
@@ -23,7 +23,7 @@ function Key({ highest }: { highest: number }) {
   )
 }
 
-const cell = 'h-6 px-0.5 text-center font-stretch-semi-condensed'
+const cell = 'h-6 rounded-titik px-0.5 text-center'
 
 // A week as in a calendar, days across and hours down, so it fits on a phone. Every
 // cell has its number, the shade only makes the busy ones easy to find.
@@ -32,14 +32,14 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
   return (
     <div className="flex max-w-4xl flex-col gap-3">
       <Key highest={highest} />
-      {uneven && <p className="max-w-prose text-label text-karbon">{t('timing.uneven')}</p>}
+      {uneven && <p className="max-w-prose text-label text-redup">{t('timing.uneven')}</p>}
       <table className="w-full table-fixed border-separate border-spacing-0.5 text-label tabular-nums">
         <caption className="sr-only">{t('timing.tableCaption')}</caption>
         <colgroup>
           <col className="w-15 sm:w-24" />
         </colgroup>
         <thead>
-          <tr className="text-karbon">
+          <tr className="text-redup">
             <th scope="col" className="text-left font-normal">
               {t('timing.hour')}
             </th>
@@ -73,13 +73,13 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
           ))}
         </tbody>
         <tfoot>
-          <tr className="font-semibold *:bg-rangkap">
-            <th scope="row" className="h-7 text-left">
+          <tr className="font-semibold *:bg-lembut">
+            <th scope="row" className="h-7 rounded-titik px-1 text-left">
               {t('timing.all')}
             </th>
             {weekdays.map((weekday) => (
               // Totals of a year have four digits, and a phone little space for them.
-              <td key={weekday} className={`${cell} max-sm:font-stretch-condensed`}>
+              <td key={weekday} className={cell}>
                 {times(weekday) === 0 ? '\u2013' : formatNumber(onDay(weekday))}
               </td>
             ))}

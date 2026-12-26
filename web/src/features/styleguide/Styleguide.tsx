@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 
 import { Button } from '../../components/Button'
 import { ButtonLink } from '../../components/ButtonLink'
+import { Card } from '../../components/Card'
 import { Change } from '../../components/Change'
 import { ChartPanel } from '../../components/ChartPanel'
 import { CheckboxField } from '../../components/CheckboxField'
@@ -12,10 +13,12 @@ import { DateTimeField } from '../../components/DateTimeField'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList } from '../../components/FactList'
 import { FileField } from '../../components/FileField'
+import { FilterPanel } from '../../components/FilterPanel'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { LineChart, type Point } from '../../components/LineChart'
 import { Notice } from '../../components/Notice'
 import { PasswordField } from '../../components/PasswordField'
+import { segmentClass, segmentsClass } from '../../components/segmentClass'
 import { SelectField } from '../../components/SelectField'
 import { Table, type Column } from '../../components/Table'
 import { TextField } from '../../components/TextField'
@@ -30,6 +33,8 @@ import {
   formatSignedPercent,
 } from '../../lib/format'
 import { CohortGrid } from '../cohorts/CohortGrid'
+import { sourceColors } from '../reference/sourceColors'
+import { SourceName } from '../reference/SourceName'
 import { FunnelBars } from '../reports/FunnelBars'
 import type { Cohort, Funnel, ResponseTime } from '../reports/queries'
 import { SpeedBars } from '../speed/SpeedBars'
@@ -39,35 +44,61 @@ import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../..
 
 // This page never ships, so its text stays out of the i18n catalog.
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-title font-semibold">{title}</h2>
+interface SectionProps {
+  title: string
+  // For what brings cards of its own.
+  bare?: boolean
+  children: ReactNode
+}
+
+function Section({ title, bare = false, children }: SectionProps) {
+  const content = (
+    <>
+      <h2 className="text-title">{title}</h2>
       {children}
-    </section>
+    </>
+  )
+  return bare ? (
+    <section className="flex flex-col gap-4">{content}</section>
+  ) : (
+    <Card>{content}</Card>
   )
 }
 
 const colorUses: Record<string, string> = {
-  kertas: 'Latar halaman',
-  tinta: 'Teks, tombol, periode ini',
-  karbon: 'Periode lalu, teks sekunder, garis tabel',
-  rangkap: 'Baris hasil dan baris terpilih',
-  stempel: 'Memburuk, galat',
-  lunas: 'Membaik',
+  latar: 'Halaman, kotak di dalam kartu',
+  kartu: 'Kartu, input, teks tombol',
+  tinta: 'Teks',
+  sekunder: 'Teks pendamping',
+  redup: 'Keterangan, judul kolom',
+  tepi: 'Tepi input, periode sebelumnya',
+  garis: 'Garis antar baris',
+  lembut: 'Tombol kedua, baris hasil dan terpilih',
+  aksen: 'Yang bisa diklik, periode ini',
+  hutan: 'Kartu gelap, satu per halaman',
+  'hutan-teks': 'Angka di kartu gelap',
+  'hutan-redup': 'Keterangan di kartu gelap',
+  'corong-1': 'Batang utama',
+  'corong-2': 'Batang kedua',
+  'corong-3': 'Batang ketiga',
+  catatan: 'Catatan soal angka',
+  info: 'Pemberitahuan',
+  buruk: 'Memburuk, galat',
+  galat: 'Latar galat',
+  baik: 'Membaik',
 }
 
 function Swatches() {
   return (
-    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+    <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
       {[...colors.light].map(([name, hex]) => (
         <li key={name}>
           <div
-            className="rounded-nota h-14 border border-karbon"
+            className="h-14 rounded-unsur border border-garis"
             style={{ backgroundColor: `var(--color-${name})` }}
           />
-          <p className="pt-1 font-semibold">{colorUses[name]}</p>
-          <p className="text-label text-karbon">
+          <p className="pt-1 font-semibold">{colorUses[name] ?? 'Sumber'}</p>
+          <p className="text-label text-redup">
             {name}, {hex}
           </p>
         </li>
@@ -82,7 +113,7 @@ function Ratio({ theme, pair }: { theme: Theme; pair: ColorPair }) {
   // Rounded down, so 4.49 never reads as a passing 4.5.
   const shown = formatNumber(Math.floor(ratio * 10) / 10)
   return (
-    <span className={passes ? '' : 'text-stempel'}>
+    <span className={passes ? '' : 'text-buruk'}>
       {shown} {passes ? 'lulus' : 'gagal'}
     </span>
   )
@@ -161,11 +192,7 @@ const metricColumns: Column<Metric>[] = [
     header: 'Okt',
     numeric: true,
     cell: (metric) =>
-      metric === wonValue ? (
-        metric.previous
-      ) : (
-        <span className="text-karbon">{metric.previous}</span>
-      ),
+      metric === wonValue ? metric.previous : <span className="text-redup">{metric.previous}</span>,
   },
   {
     header: 'Selisih',
@@ -382,7 +409,7 @@ function StyleguideCharts() {
     ),
   }
   return (
-    <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-2">
+    <div className="grid items-start gap-4.5 lg:grid-cols-2">
       <ChartPanel {...panel} title="Prospek masuk per hari" query={{ ...settled, data: trend }} />
       <ChartPanel {...panel} title="Keadaan kosong" query={{ ...settled, data: [] }} />
       <ChartPanel
@@ -432,6 +459,40 @@ function StyleguidePickTable() {
   )
 }
 
+const sourceNames = ['Iklan Instagram', 'WhatsApp', 'Formulir situs', 'Rekomendasi pelanggan']
+
+function StyleguideFilter() {
+  const [open, setOpen] = useState(false)
+  const [days, setDays] = useState(30)
+  return (
+    <div className="rounded-kartu bg-latar p-3">
+      <FilterPanel
+        active={1}
+        open={open}
+        onToggle={() => {
+          setOpen(!open)
+        }}
+      >
+        <div className={`${segmentsClass} bg-latar`}>
+          {[7, 30, 90].map((count) => (
+            <button
+              key={count}
+              type="button"
+              aria-pressed={count === days}
+              className={segmentClass(count === days)}
+              onClick={() => {
+                setDays(count)
+              }}
+            >
+              {count} hari
+            </button>
+          ))}
+        </div>
+      </FilterPanel>
+    </div>
+  )
+}
+
 // Behind a button, because it would take the focus when the page opens.
 function StyleguideConfirm() {
   const [open, setOpen] = useState(false)
@@ -468,8 +529,8 @@ function StyleguideConfirm() {
 
 export default function Styleguide() {
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-12 px-4 py-6 sm:px-6">
-      <h1 className="text-total font-bold">Panduan gaya Corong</h1>
+    <main className="mx-auto flex max-w-6xl flex-col gap-4.5 px-4 py-6 sm:px-6">
+      <h1 className="text-judul">Panduan gaya Corong</h1>
 
       <Section title="Warna">
         <Swatches />
@@ -483,17 +544,13 @@ export default function Styleguide() {
 
       <Section title="Huruf dan angka">
         <div className="flex flex-col gap-3">
-          <p className="text-total font-bold font-stretch-semi-expanded tabular-nums">
-            {formatCompactRupiah(186_412_500)}
-          </p>
-          <p className="text-title font-semibold">Prospek dari Iklan lebih jarang menang</p>
+          <p className="text-utama tabular-nums">{formatCompactRupiah(186_412_500)}</p>
+          <p className="text-title">Prospek dari Iklan lebih jarang menang</p>
           <p className="max-w-prose">
             Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak berhenti setelah
             memenuhi syarat, jadi mulai dari penawaran yang belum dibalas.
           </p>
-          <p className="text-label text-karbon font-stretch-semi-condensed">
-            Median kontak pertama (menit)
-          </p>
+          <p className="text-label text-redup">Median kontak pertama (menit)</p>
         </div>
         <ul className="w-fit text-right tabular-nums">
           {[111_111_111, 186_412_500, 74_909_000, 8_888_888].map((amount) => (
@@ -505,7 +562,7 @@ export default function Styleguide() {
       <Section title="Tombol">
         <p className="max-w-prose">
           Garis putus-putus berarti tombol nonaktif, atau pekerjaannya sedang berjalan. Tinggi
-          tombol dan input 36 px, di bawah 768 px menjadi 44 px supaya mudah disentuh.
+          tombol dan input 40 px, di bawah 768 px menjadi 44 px supaya mudah disentuh.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button>Simpan perubahan</Button>
@@ -532,14 +589,14 @@ export default function Styleguide() {
         <StyleguideConfirm />
       </Section>
 
-      <Section title="Angka utama">
+      <Section title="Angka utama" bare>
         <p className="max-w-prose">
-          Dipisahkan garis, bukan kotak. Perubahan selalu memakai tanda, dan kalimat di bawah angka
-          menjelaskan pembandingnya.
+          Satu kartu per angka. Yang gelap hanya satu per halaman, untuk angka yang harus dilihat
+          duluan. Perubahan selalu memakai tanda, dan kalimat di bawahnya menyebut pembandingnya.
         </p>
         <KpiStrip>
-          <KpiTile label="Prospek masuk" value={formatNumber(347)}>
-            <Change value={formatSignedPercent(35 / 312)} direction="better" /> dari Oktober
+          <KpiTile main label="Prospek masuk" value={formatNumber(347)}>
+            <Change value={formatSignedPercent(35 / 312)} /> dari Oktober
           </KpiTile>
           <KpiTile label="Menang" value={formatPercent(64 / 347)}>
             <Change value={formatSignedPercent(-7 / 71)} direction="worse" /> dari Oktober
@@ -549,45 +606,47 @@ export default function Styleguide() {
           </KpiTile>
           <KpiTile label="Median kontak pertama" value="47 menit" />
           <KpiTile label="Menang dari yang selesai" value="–">
-            <p className="text-karbon">sebelumnya tidak ada</p>
+            <p className="text-redup">sebelumnya tidak ada</p>
           </KpiTile>
         </KpiStrip>
       </Section>
 
-      <Section title="Grafik">
+      <Section title="Grafik" bare>
         <p className="max-w-prose">
-          Periode ini garis biru penuh, periode sebelumnya abu-abu putus-putus. Hanya puncaknya yang
-          diberi angka. Setiap grafik bisa dibaca sebagai tabel dan punya keadaan memuat, kosong,
-          dan gagal. Dengan keyboard, tanda panah kiri dan kanan berpindah titik.
+          Periode ini garis hijau penuh, periode sebelumnya abu-abu putus-putus. Hanya puncaknya
+          yang diberi angka. Setiap grafik bisa dibaca sebagai tabel dan punya keadaan memuat,
+          kosong, dan gagal. Dengan keyboard, tanda panah kiri dan kanan berpindah titik.
         </p>
         <StyleguideCharts />
-        <p className="max-w-prose">
-          Corong ditulis sebagai pengurangan: di antara dua tahap ada yang berhenti, dan merah muda
-          hanya untuk hasilnya.
-        </p>
-        <FunnelBars current={november} previous={october} />
-        <p className="max-w-prose">
-          Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
-          terjadi.
-        </p>
-        <SpeedBars
-          current={waited(november, 79, waitedNow)}
-          previous={waited(october, 61, waitedBefore)}
-        />
-        <p className="max-w-prose">
-          Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
-        </p>
-        <ArrivalGrid arrivals={arrived} />
-        <p className="max-w-prose">
-          Yang belum bisa diukur memakai garis putus-putus dan tanggal terisinya, bukan 0%.
-        </p>
-        <CohortGrid
-          weeks={[
-            week('2026-11-02', '2026-11-08', 91, 6, true),
-            week('2026-11-09', '2026-11-15', 87, 4, false),
-          ]}
-          weekLabel={({ start }) => (start === '2026-11-02' ? '2–8 Nov' : '9–15 Nov')}
-        />
+        <Card as="div">
+          <p className="max-w-prose">
+            Corong ditulis sebagai pengurangan: di antara dua tahap ada yang berhenti, dan baris
+            hasilnya diberi latar.
+          </p>
+          <FunnelBars current={november} previous={october} />
+          <p className="max-w-prose">
+            Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
+            terjadi.
+          </p>
+          <SpeedBars
+            current={waited(november, 79, waitedNow)}
+            previous={waited(october, 61, waitedBefore)}
+          />
+          <p className="max-w-prose">
+            Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
+          </p>
+          <ArrivalGrid arrivals={arrived} />
+          <p className="max-w-prose">
+            Yang belum bisa diukur memakai garis putus-putus dan tanggal terisinya, bukan 0%.
+          </p>
+          <CohortGrid
+            weeks={[
+              week('2026-11-02', '2026-11-08', 91, 6, true),
+              week('2026-11-09', '2026-11-15', 87, 4, false),
+            ]}
+            weekLabel={({ start }) => (start === '2026-11-02' ? '2–8 Nov' : '9–15 Nov')}
+          />
+        </Card>
       </Section>
 
       <Section title="Fakta dan riwayat">
@@ -610,6 +669,42 @@ export default function Styleguide() {
         </div>
       </Section>
 
+      <Section title="Sumber">
+        <p className="max-w-prose">
+          Warna sumber sama di semua halaman, menurut urutan sumbernya dibuat. Mengganti nama tidak
+          mengganti warnanya. Kotaknya hanya pendamping, jadi namanya selalu ikut.
+        </p>
+        <ul className="flex flex-wrap gap-x-6 gap-y-2">
+          {[...sourceColors(sourceNames.map((id) => ({ id })))].map(([name, color]) => (
+            <li key={name}>
+              <SourceName name={name} color={color} />
+            </li>
+          ))}
+          <li>
+            <SourceName name="Belum diketahui warnanya" color={undefined} />
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Kartu catatan" bare>
+        <div className="grid items-start gap-4.5 lg:grid-cols-2">
+          <Card as="div" tone="note">
+            <p>79 prospek belum dihubungi. Paling lama sudah menunggu 4 hari.</p>
+          </Card>
+          <Card as="div" tone="info">
+            <p>12 baris tidak punya jam, jadi masuk di jam 00.00.</p>
+          </Card>
+        </div>
+      </Section>
+
+      <Section title="Penyaring">
+        <p className="max-w-prose">
+          Di bawah 768 px penyaring dilipat di balik satu tombol yang menyebut berapa yang aktif.
+          Pilihan pendek berdampingan dalam satu kotak, dan yang dipilih berwarna penuh.
+        </p>
+        <StyleguideFilter />
+      </Section>
+
       <Section title="Pemberitahuan">
         <Notice>Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.</Notice>
         <Notice tone="error">Email atau kata sandi salah.</Notice>
@@ -624,7 +719,7 @@ export default function Styleguide() {
       <Section title="Input">
         <p className="max-w-prose">
           Garis putus-putus berarti isinya tidak bisa diubah. Teks abu-abu: nonaktif (disabled),
-          tidak bisa dipilih dan tidak ikut terkirim. Teks biru: hanya-baca (readonly), masih bisa
+          tidak bisa dipilih dan tidak ikut terkirim. Teks gelap: hanya-baca (readonly), masih bisa
           disalin dan tetap terkirim.
         </p>
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -692,8 +787,8 @@ export default function Styleguide() {
 
       <Section title="Tabel dan baris hasil">
         <p className="max-w-prose">
-          Garis tipis memisahkan baris. Di bawah 640 px baris bisa menjadi kartu dengan label
-          abu-abu, kecuali di baris hasil: abu-abu di atas merah muda kurang kontras.
+          Garis tipis memisahkan baris. Di bawah 640 px baris ditumpuk, dengan nama kolom di depan
+          setiap isinya.
         </p>
         <div className="grid items-start gap-x-12 gap-y-8 pb-4 lg:grid-cols-2">
           <Table
@@ -702,7 +797,6 @@ export default function Styleguide() {
             rows={metrics}
             rowKey={(metric) => metric.name}
             result={wonValue}
-            narrow="table"
           />
           <Table
             caption="Prospek berhenti di mana"
