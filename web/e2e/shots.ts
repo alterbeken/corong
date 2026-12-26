@@ -22,6 +22,12 @@ interface Shot {
 
 const table = (page: Page) => page.getByRole('table').first().waitFor()
 
+// Folded away on phones only.
+const openFilters = async (page: Page) => {
+  const open = page.getByRole('button', { name: /^Filter/ })
+  if (await open.isVisible()) await open.click()
+}
+
 // The code of the chart only loads once it is almost on the screen.
 const chart = async (page: Page) => {
   await page.locator('section', { hasText: 'Lihat sebagai tabel' }).last().scrollIntoViewIfNeeded()
@@ -745,11 +751,27 @@ const shots: Shot[] = [
   },
   { name: 'prospek', path: '/prospek', signedIn: true, prepare: table },
   {
+    name: 'prospek-difilter',
+    path: '/prospek?stage=won&from=2026-10-01',
+    signedIn: true,
+    prepare: table,
+  },
+  {
+    name: 'prospek-filter-terbuka',
+    path: '/prospek?stage=won&from=2026-10-01',
+    signedIn: true,
+    prepare: async (page) => {
+      await table(page)
+      await openFilters(page)
+    },
+  },
+  {
     name: 'prospek-cari-terlalu-panjang',
     path: '/prospek',
     signedIn: true,
     prepare: async (page) => {
       await table(page)
+      await openFilters(page)
       await page.getByRole('searchbox').fill('renovasi '.repeat(20))
       await page.getByRole('button', { name: 'Cari' }).click()
       await page.getByText('Paling banyak 120 karakter.').waitFor()
