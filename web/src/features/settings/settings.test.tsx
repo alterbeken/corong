@@ -469,7 +469,7 @@ describe('activity', () => {
     ).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Mengubah pengaturan: zona waktu jadi Asia/Makassar dan nomor telepon tidak disimpan',
+        'Mengubah pengaturan: zona waktu jadi WITA (Makassar) dan nomor telepon tidak disimpan',
       ),
     ).toBeInTheDocument()
 

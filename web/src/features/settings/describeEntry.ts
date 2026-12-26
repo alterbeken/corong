@@ -1,6 +1,7 @@
 import { formatList, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { roles, type AuditEntry } from './queries'
+import { timezoneName } from './timezones'
 
 // What meta says depends on the action, and entries of an older version stay in
 // the log. So nothing here relies on a value being there.
@@ -13,7 +14,7 @@ function changes(meta: AuditEntry['meta']): string {
   const list: string[] = []
   if (typeof meta.name === 'string') list.push(t('activity.change.name', { value: meta.name }))
   if (typeof meta.timezone === 'string') {
-    list.push(t('activity.change.timezone', { value: meta.timezone }))
+    list.push(t('activity.change.timezone', { value: timezoneName(meta.timezone) }))
   }
   if (typeof meta.store_contact_phones === 'boolean') {
     list.push(
