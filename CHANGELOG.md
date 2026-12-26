@@ -7,7 +7,12 @@ first.
 
 - Registration can be closed with `REGISTRATION=closed`. The API then starts without a mail
   server, and inviting someone says that there is none.
-- "Coba demo" on the sign-in page, if a demo account is set when the pages are built.
+- "Coba demo" on the sign-in page, if a demo account is set when the pages are built. It is
+  the main button there and opens the overview of the last 90 days. Every page then says that
+  the data is made up.
+- On phones the filters of the lead list are behind one button that counts them.
+- The limit of a CSV download is named before the click, with `VITE_EXPORT_MAX_ROWS`.
+- Changes below 5% are no longer green or red.
 - The pages can be served by Cloudflare, with a Worker for `/api`. With `PROXY_SECRET` the API
   only answers to that Worker.
 - The sign-in page shows up while the API is still starting, and goes on by itself.

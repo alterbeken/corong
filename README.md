@@ -5,7 +5,7 @@ off, which source and which partner convert, and how fast the team responds. It 
 service businesses in Indonesia that live on leads and bookings, such as renovation
 contractors, billiard halls, clinics and workshops. The web app is in Indonesian.
 
-![The overview: main figures of 30 days next to the 30 before, and the difference that stands out](docs/images/overview.png)
+![The overview: main figures of 90 days next to the 90 before, and three differences that stand out](docs/images/overview.png)
 
 ## What it does
 
@@ -123,26 +123,27 @@ The tests I would look at first:
 
 **The demo data is made up, and I put these patterns in on purpose.** They show what the
 reports can find, not how real businesses behave. What is planted, and how strongly, is in
-[docs/seed-design.md](docs/seed-design.md). The pictures show the renovation business from 26
-December 2025 to 25 December 2026.
+[docs/seed-design.md](docs/seed-design.md). The pictures show the renovation business from 30
+May to 25 November 2026, next to the 180 days before. The data goes on for another month, so
+most of these leads have an outcome.
 
 **The channel with the most leads brings the fewest customers for them.** Instagram ads
-brought 4,599 leads, more than any other source, and 5.2% of them were won. Referrals brought
-less than half as many leads and almost twice as many customers: 457 of 2,024, or 22.6%.
+brought 2,783 leads, more than any other source, and 164 of them were won, or 5.9%. Referrals
+brought less than half as many leads and half as many customers again: 247 of 1,013, or 24.4%.
 
 ![Sources: leads, win rate, revenue and median time to first contact](docs/images/sources.png)
 
-**One partner loses leads, and answers late.** Bangun Selaras wins 8.8% of its leads, the
-other three 12.4 to 13.4%. Half of its leads wait 8.7 hours or longer for the first contact,
-those of the others 75 to 93 minutes. The report shows both side by side. It cannot say that
+**One partner loses leads, and answers late.** Bangun Selaras wins 9.4% of its leads, the
+other three 12.9 to 13.7%. Half of its leads wait 8.5 hours or longer for the first contact,
+those of the others 76 to 97 minutes. The report shows both side by side. It cannot say that
 one is the reason for the other. Here I know, because I made it so.
 
 ![Partners: Bangun Selaras has the longest waiting time and the lowest win rate](docs/images/partners.png)
 
 **Speed pays.** Of the leads contacted after 5 minutes to an hour, 17% were won. Between four
-hours and a day it is 9.1%, and after that 5.5%. The first row looks like an exception, with 10.2% for
-less than 5 minutes. It is 49 leads, too few to say anything, which is why the number of leads
-is next to every rate.
+hours and a day it is 9.6%, and after that 6.3%. The first row looks like an exception, with
+7.7% for less than 5 minutes. It is 26 leads, too few to say anything, which is why the number
+of leads is next to every rate.
 
 ![Win rate by waiting time](docs/images/speed.png)
 
