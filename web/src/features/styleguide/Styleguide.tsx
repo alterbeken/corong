@@ -5,8 +5,10 @@ import { ButtonLink } from '../../components/ButtonLink'
 import { Change } from '../../components/Change'
 import { ChartPanel } from '../../components/ChartPanel'
 import { CheckboxField } from '../../components/CheckboxField'
+import { ChoiceField } from '../../components/ChoiceField'
 import { Confirm } from '../../components/Confirm'
 import { CopyBlock } from '../../components/CopyBlock'
+import { DateTimeField } from '../../components/DateTimeField'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList } from '../../components/FactList'
 import { FileField } from '../../components/FileField'
@@ -665,6 +667,20 @@ export default function Styleguide() {
             label="Simpan nomor telepon prospek"
             hint="Berlaku untuk prospek yang masuk setelah ini."
             defaultChecked
+          />
+          <DateTimeField
+            label="Masuk kapan (opsional)"
+            hint="Kosongkan kalau masuknya sekarang. Pakai jam WITA (Makassar)."
+            timeZone="Asia/Makassar"
+          />
+          <ChoiceField
+            label="Sudah sempat dihubungi?"
+            name="dihubungi"
+            options={[
+              { value: 'yes', label: 'Ya' },
+              { value: 'no', label: 'Belum' },
+            ]}
+            error="Pilih salah satu."
           />
         </div>
       </Section>

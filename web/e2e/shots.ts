@@ -253,7 +253,7 @@ const lead = {
   external_id: 'WEB-1047',
   contact_name: 'Rizal Hutagalung',
   contact_phone: '+6281234567890',
-  source: { id: 'a2', name: 'Iklan Instagram' },
+  source: { id: adsId, name: 'Iklan Instagram' },
   partner: { id: 'b1', name: 'Tukang Pak Darma' },
   value_idr: 11_830_000,
   stage: 'contacted',
@@ -261,6 +261,17 @@ const lead = {
   first_contacted_at: '2026-11-03T13:29:00Z',
   closed_at: null,
 }
+
+const arrival = [
+  {
+    id: 1,
+    stage_to: 'new',
+    occurred_at: '2026-11-03T12:42:00Z',
+    actor_kind: 'import',
+    actor_name: 'november.csv',
+    value_idr: null,
+  },
+]
 
 const importJob = {
   id: '1',
@@ -272,9 +283,14 @@ const importJob = {
   error_rows: 2,
   errors: [
     { row: 17, field: 'source', code: 'unknown_source', message: '' },
-    { row: 88, field: 'won_at', code: 'out_of_order', message: '' },
+    { row: 88, field: 'won_at', code: 'out_of_order_midnight', message: '' },
   ],
   errors_truncated: false,
+  notices: {
+    rows_without_external_id: 41,
+    rows_without_clock_time: 37,
+    ignored_columns: ['Catatan', 'Alamat proyek'],
+  },
   created_at: '2026-12-01T03:20:00Z',
 }
 
@@ -851,6 +867,54 @@ const shots: Shot[] = [
       await page.getByRole('group', { name: 'Pindahkan dari' }).waitFor()
     },
   },
+  {
+    name: 'prospek-tidak-jadi',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    answers: {
+      [`/api/v1/leads/${lead.id}`]: {
+        lead: { ...lead, stage: 'new', first_contacted_at: null },
+        events: arrival,
+        same_phone_leads: 0,
+      },
+    },
+    prepare: async (page) => {
+      await page.getByLabel('Tahap berikutnya').selectOption('lost')
+      await page.getByRole('button', { name: 'Pindahkan' }).click()
+      await page.getByText('Pilih salah satu.').waitFor()
+    },
+  },
+  {
+    // The browser gives half a time the same value as an empty field.
+    name: 'prospek-waktu-setengah',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByLabel('Tahap berikutnya').selectOption('won')
+      await page.getByLabel('Kapan terjadi').focus()
+      await page.keyboard.type('1111')
+      await page.keyboard.press('Enter')
+      await page.getByText('Tanggal dan jamnya belum lengkap.').waitFor()
+    },
+  },
+  {
+    name: 'prospek-ubah',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Ubah data' }).click()
+      await page.getByLabel('Masuk kapan').waitFor()
+    },
+  },
+  {
+    name: 'prospek-batalkan',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Batalkan perpindahan terakhir' }).click()
+      await page.getByRole('group', { name: 'Batalkan perpindahan dari' }).waitFor()
+    },
+  },
   { name: 'sumber', path: '/sumber', signedIn: true, prepare: table },
   {
     name: 'impor',
@@ -1015,14 +1079,7 @@ const answers: Record<string, unknown> = {
   [`/api/v1/leads/${lead.id}`]: {
     lead,
     events: [
-      {
-        id: 1,
-        stage_to: 'new',
-        occurred_at: '2026-11-03T12:42:00Z',
-        actor_kind: 'import',
-        actor_name: 'november.csv',
-        value_idr: null,
-      },
+      ...arrival,
       {
         id: 2,
         stage_from: 'new',
@@ -1050,7 +1107,7 @@ const answers: Record<string, unknown> = {
     ],
   },
   '/api/v1/imports': importJob,
-  '/api/v1/imports/1': { ...importJob, status: 'completed' },
+  '/api/v1/imports/1': { ...importJob, status: 'completed', notices: undefined },
   '/api/v1/auth/refresh': refreshed(me),
   '/api/v1/me': me,
   '/api/v1/me/organizations': { items: [{ id: '1', name: 'Renovasi Rapi', role: 'owner' }] },
@@ -1095,6 +1152,18 @@ const answers: Record<string, unknown> = {
         'invite.created',
         'putu.wirawan@renovasirapi.id',
         { role: 'viewer' },
+      ),
+      activity('8', '2026-11-29T03:47:00Z', 'Bagus Hidayat', 'lead.updated', 'Nyoman Wijaya', {
+        fields: ['contact_name', 'value_idr'],
+        value_idr: { from: 210_000_000, to: 186_400_000 },
+      }),
+      activity(
+        '9',
+        '2026-11-29T03:41:00Z',
+        'Bagus Hidayat',
+        'lead.move_undone',
+        'Rizal Hutagalung',
+        { from: 'won', to: 'contacted', occurred_at: '2026-11-28T02:10:00Z' },
       ),
       activity('2', '2026-11-28T08:14:00Z', 'Bagus Hidayat', 'lead.deleted', null, {}),
       activity('7', '2026-11-27T09:02:00Z', 'Maria Simbolon', 'leads.exported', 'Renovasi Rapi', {

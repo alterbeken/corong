@@ -85,6 +85,60 @@ describe('import', () => {
     expect(sent[1]).toEqual({ dryRun: 'false', page })
   })
 
+  it('points out what may not be what was meant, before it is imported', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(
+        importsUrl,
+        () =>
+          HttpResponse.json({
+            ...preview,
+            errors: [{ row: 88, field: 'won_at', code: 'out_of_order_midnight', message: '' }],
+            notices: {
+              rows_without_external_id: 1204,
+              rows_without_clock_time: 40,
+              ignored_columns: ['Catatan, lama', 'Kota'],
+            },
+          } satisfies ImportJob),
+        { once: true },
+      ),
+    )
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+
+    await screen.findByRole('heading', { name: t('import.notices') })
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+      expect.arrayContaining([
+        t('import.withoutCode', { count: '1.204' }),
+        t('import.withoutClock', { count: 40 }),
+        t('import.ignoredColumns', { columns: '“Catatan, lama” dan “Kota”' }),
+      ]),
+    )
+    expect(screen.getByText(t('problem.out_of_order_midnight'))).toBeInTheDocument()
+
+    click('Impor 203 prospek')
+    await screen.findByRole('heading', { level: 1, name: t('import.done') })
+    expect(screen.queryByText(t('import.notices'))).not.toBeInTheDocument()
+  })
+
+  it('has no remarks on a file without anything odd', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(importsUrl, () =>
+        HttpResponse.json({
+          ...preview,
+          notices: { rows_without_external_id: 0, rows_without_clock_time: 0, ignored_columns: [] },
+        } satisfies ImportJob),
+      ),
+    )
+    renderApp('/impor')
+    await choose()
+    click(t('import.check'))
+    await screen.findByText(t('import.previewNote'))
+    expect(screen.queryByText(t('import.notices'))).not.toBeInTheDocument()
+  })
+
   it('forgets the preview when another file is chosen', async () => {
     fake.signedInBefore()
     renderApp('/impor')

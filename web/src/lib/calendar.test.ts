@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { addDays, daysFromTo, isDay, todayIn } from './calendar'
+import { addDays, daysFromTo, isDay, todayIn, wallTimeIn } from './calendar'
 
 describe('calendar days', () => {
   it('go over the end of a month, a year and a leap day', () => {
@@ -28,6 +28,15 @@ describe('calendar days', () => {
     expect(todayIn('Pacific/Kiritimati', new Date('2027-12-31T09:59:59Z'))).toBe('2027-12-31')
     expect(todayIn('Pacific/Honolulu', new Date('2028-03-01T09:59:59Z'))).toBe('2028-02-29')
     expect(todayIn('Pacific/Honolulu', new Date('2028-03-01T10:00:00Z'))).toBe('2028-03-01')
+  })
+
+  // Whatever the timezone of this computer is, it cannot agree with all of these.
+  it('reads the clock on the wall in another timezone', () => {
+    const now = new Date('2026-12-31T15:07:41Z')
+    expect(wallTimeIn('Asia/Jayapura', now)).toBe('2027-01-01T00:07')
+    expect(wallTimeIn('Asia/Makassar', now)).toBe('2026-12-31T23:07')
+    expect(wallTimeIn('Asia/Kathmandu', now)).toBe('2026-12-31T20:52')
+    expect(wallTimeIn('Pacific/Honolulu', now)).toBe('2026-12-31T05:07')
   })
 
   it.each(['2000-01-01', '2028-02-29', '2026-12-31'])('takes %s', (text) => {

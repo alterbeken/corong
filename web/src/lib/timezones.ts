@@ -1,4 +1,4 @@
-import { t } from '../../lib/i18n'
+import { t } from './i18n'
 
 // What people in Indonesia call their timezones.
 export const indonesianZones = () => [

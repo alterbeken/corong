@@ -481,6 +481,58 @@ describe('activity', () => {
     })
   })
 
+  it('says what changed about a lead', async () => {
+    fake.signedInBefore()
+    const updated = (id: string, meta: object, name: string | null = 'Rizal Hutagalung') =>
+      entry(id, 'lead.updated', name, meta)
+    const items = [
+      updated('1', {
+        fields: ['contact_name', 'contact_phone', 'value_idr'],
+        value_idr: { from: 10_000_000, to: 7_500_000 },
+      }),
+      updated('2', { fields: ['value_idr'], value_idr: { from: null, to: 0 } }),
+      updated('3', { fields: ['source_id', 'partner_id', 'created_at'] }, null),
+      updated('4', { fields: ['value_idr'], value_idr: 'x' }, 'Ayu Lubis'),
+      updated('5', {}, 'Wahyu Prasetyo'),
+      updated('6', { fields: ['notes', 3] }, 'Nyoman Wijaya'),
+      entry('7', 'lead.move_undone', 'Rizal Hutagalung', { from: 'won', to: 'contacted' }),
+      entry('8', 'lead.move_undone', null, {}),
+      entry('9', 'lead.move_undone', 'Ayu Lubis', {
+        from: 'won',
+        to: 'new',
+        occurred_at: '2026-11-28T02:10:00Z',
+      }),
+      updated(
+        '10',
+        {
+          fields: ['created_at'],
+          created_at: { from: '2026-11-28T02:10:00Z', to: '2026-11-27T02:00:00Z' },
+        },
+        'Ayu Lubis',
+      ),
+    ]
+    server.use(
+      http.get(apiUrl('/api/v1/org/audit-log'), () =>
+        HttpResponse.json({ items, next_cursor: null }),
+      ),
+    )
+    renderApp('/pengaturan/aktivitas')
+    for (const sentence of [
+      'Mengubah data prospek Rizal Hutagalung: nama kontak, nomor telepon, dan nilai dari Rp 10.000.000 jadi Rp 7.500.000',
+      'Mengubah data prospek Rizal Hutagalung: nilai dari kosong jadi Rp 0',
+      'Mengubah data prospek yang sudah tidak ada: sumber, mitra, dan waktu masuk',
+      'Mengubah data prospek Ayu Lubis: nilai',
+      'Mengubah data prospek Wahyu Prasetyo',
+      'Mengubah data prospek Nyoman Wijaya: notes',
+      'Membatalkan perpindahan terakhir prospek Rizal Hutagalung, dari Menang kembali ke Dihubungi',
+      'Membatalkan perpindahan terakhir prospek yang sudah tidak ada, dari ? kembali ke ?',
+      'Membatalkan perpindahan terakhir prospek Ayu Lubis, dari Menang (terjadi 28 Nov 2026, 09.10) kembali ke Baru',
+      'Mengubah data prospek Ayu Lubis: waktu masuk dari 28 Nov 2026, 09.10 jadi 27 Nov 2026, 09.00',
+    ]) {
+      expect(await screen.findByText(sentence)).toBeInTheDocument()
+    }
+  })
+
   it('says so when there is nothing yet', async () => {
     fake.signedInBefore()
     server.use(
