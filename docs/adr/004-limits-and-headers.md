@@ -44,10 +44,12 @@ used up the sign-ins of the visitor's address. Now they get a 403, by
 neither and are not affected.
 
 **The buckets are in the memory of the process.** That needs no other service,
-and I run one instance. The price:
+and one instance is enough for the load. The price:
 
 - With several instances each one counts by itself, so the limits multiply by
-  their number. Then the counts have to move to something they share.
+  their number. The demo at Vercel accepts that, because the host starts more of them only when
+  many requests come at once. Where a limit has to hold exactly, the counts have to move to
+  something the instances share.
 - A restart fills every bucket.
 - At most 100,000 addresses, users or keys are remembered per limit. Beyond that a
   random one is forgotten and starts again. The other choice was to refuse new
