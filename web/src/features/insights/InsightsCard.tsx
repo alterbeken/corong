@@ -11,7 +11,7 @@ import { t } from '../../lib/i18n'
 import { reportSearch } from '../reports/filters'
 import { breakdownQuery, responseTimeQuery } from '../reports/queries'
 import { useReportFilters } from '../reports/useReportFilters'
-import { fewestLeads, insightsFrom, winRate, type Group, type Insight } from './rules'
+import { fewestLeads, insightsFrom, openOf, winRate, type Group, type Insight } from './rules'
 
 const texts = {
   source: { sentence: 'insights.source', path: '/perbandingan', link: 'insights.openComparison' },
@@ -19,8 +19,11 @@ const texts = {
   wait: { sentence: 'insights.wait', path: '/kecepatan', link: 'insights.openSpeed' },
 } as const
 
-const counts = ({ won, leads }: Group) =>
-  t('kpi.of', { part: formatNumber(won), whole: formatNumber(leads) })
+const counts = (group: Group) => {
+  const open = openOf(group)
+  const won = t('kpi.of', { part: formatNumber(group.won), whole: formatNumber(group.leads) })
+  return open === 0 ? won : `${won} (${t('funnel.openCount', { count: formatNumber(open) })})`
+}
 
 const tones = { source: 'note', partner: 'note', wait: 'info' } as const
 

@@ -168,6 +168,34 @@ describe('page about arrival times', () => {
     )
   })
 
+  it('counts the hours and days instead of naming more than three', async () => {
+    // Two leads in each of 20 hours, five hours on each of four days that are there four times.
+    const even = Array.from({ length: 20 }, (_, hour): [number, number, number] => [
+      2 + (hour % 4),
+      hour,
+      2,
+    ])
+    server.use(answer({ timezone, current: heatmapOf(even), previous: heatmapOf(even, october) }))
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestHour'))).toBe(
+      'Jam paling ramaiBeberapa jam20 jam sama ramainya, masing-masing 5,0% dari semua prospeksebelumnya beberapa jam',
+    )
+    expect(await figure(t('timing.busiestDay'))).toContain(
+      'Beberapa hari4 hari sama ramainya, rata-rata 2,5 prospek sehari',
+    )
+  })
+
+  it('still names three hours', async () => {
+    const three = heatmapOf([
+      [1, 9, 20],
+      [2, 10, 20],
+      [3, 11, 20],
+    ])
+    server.use(answer({ timezone, current: three, previous }))
+    renderApp('/waktu')
+    expect(await figure(t('timing.busiestHour'))).toContain('09.00, 10.00, dan 11.00')
+  })
+
   it('has a key without empty steps for a single lead', async () => {
     server.use(
       answer({ timezone, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),

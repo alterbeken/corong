@@ -76,10 +76,19 @@ describe('comparison page', () => {
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5% membaik',
-      '22,0%\u22124,9 poin memburukDari yang selesai: 44,9%sebagian besar masih jalan',
-      '39.525.000\u22123,1%',
-      '47 menit113 dari 141 dihubungi0 menit',
+      // 72 of the 141 are open, so nothing is said about these two.
+      '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
+      '39.525.000',
+      '47 menit113 dari 141 dihubungisama seperti sebelumnya',
     ])
+    // 48 of 118 are, so this one is judged.
+    const ads = within(await section('source')).getByRole('row', { name: /Iklan Instagram/ })
+    expect([...ads.children].map((cell) => cell.textContent).slice(2, 4)).toEqual([
+      '7,6%\u22123,4 poin memburukDari yang selesai: 12,9%',
+      '11.475.000\u221235,7% memburuk',
+    ])
+    expect(screen.getByText(/separuh prospek di satu baris/)).toBeInTheDocument()
+    expect(screen.queryByText(/Periode ini berakhir/)).not.toBeInTheDocument()
     const fresh = within(await section('source')).getByRole('row', { name: /Formulir situs/ })
     expect([...fresh.children].map((cell) => cell.textContent)).toEqual([
       'Formulir situs',
@@ -98,10 +107,31 @@ describe('comparison page', () => {
       '141+18,5%',
       '22,0%Dari yang selesai: 44,9%sebagian besar masih jalan',
       '39.525.000',
-      '47 menit113 dari 141 dihubungi0 menit',
+      '47 menit113 dari 141 dihubungisama seperti sebelumnya',
     ])
-    // Why is said once, not in every cell.
-    expect(screen.getByText(/belum bisa dibandingkan/)).toBeInTheDocument()
+    // Why is said once, not in every cell: 72, 48 and 6 of the sources are open.
+    expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent(
+      'Periode ini berakhir hari ini, jadi persentase dan nilai menangnya belum bisa dibandingkan dengan periode sebelumnya. 126 prospek masih jalan dan masih bisa menang.',
+    )
+  })
+
+  it('counts the open leads of the picked source', async () => {
+    renderApp(`/perbandingan?source_id=${instagram.id}`)
+    await section('source')
+    expect(screen.getByText(/belum bisa dibandingkan/)).toHaveTextContent('48 prospek masih jalan')
+  })
+
+  it('does not explain what is not left out', async () => {
+    const { source, partner } = current
+    current.source = [breakdownItem(whatsapp, 141, 31, 110)]
+    current.partner = [breakdownItem(darma, 141, 31, 110)]
+    try {
+      renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
+      await section('partner')
+      expect(screen.queryByText(/separuh prospek di satu baris/)).not.toBeInTheDocument()
+    } finally {
+      Object.assign(current, { source, partner })
+    }
   })
 
   it('shows who was not contacted next to a short wait, and does not praise it', async () => {
@@ -224,6 +254,12 @@ describe('comparison page', () => {
 
   it('says what was there before when there is no change to give', async () => {
     const { source, partner } = previous
+    const { source: usual } = current
+    // Not mostly open, so all of it can be compared.
+    current.source = [
+      breakdownItem(whatsapp, 141, 31, 60),
+      breakdownItem(website, 6, 0, 3, { median_seconds_to_contact: null }),
+    ]
     previous.source = [
       breakdownItem(whatsapp, 119, 32, 35, { revenue_idr: 0, median_seconds_to_contact: null }),
       breakdownItem(website, 4, 0, 0, { median_seconds_to_contact: 40 * 60 }),
@@ -242,6 +278,7 @@ describe('comparison page', () => {
       '\u20135 dari 6 dihubungisebelumnya 40 menit',
     ])
     Object.assign(previous, { source, partner })
+    current.source = usual
   })
 
   it('cannot filter by the leads without a partner', async () => {

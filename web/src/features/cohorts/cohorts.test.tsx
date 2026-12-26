@@ -75,7 +75,7 @@ describe('cohort page', () => {
     )
     expect(await figure('Menang dalam 14 hari')).toContain('14 hari10,0%1 menang')
     expect(await figure('Menang dalam 30 hari')).toBe(
-      'Menang dalam 30 hari20,0%2 menang0,0 poin dari 20,0%',
+      'Menang dalam 30 hari20,0%2 menangsama seperti sebelumnya',
     )
     expect(
       screen.getAllByText(

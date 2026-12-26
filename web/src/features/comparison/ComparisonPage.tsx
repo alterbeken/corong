@@ -5,9 +5,11 @@ import { PageHeader } from '../../components/PageHeader'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { mostlyOpen, openOf } from '../insights/rules'
 import { useSourceColor } from '../reference/sourceColors'
 import { isYoung } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
+import { youngNote } from '../reports/notes'
 import { breakdownQuery } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
@@ -27,6 +29,11 @@ export function ComparisonPage({ api }: { api: Api }) {
     ({ data, errorUpdateCount }) => data === undefined && errorUpdateCount > 0,
   )
   const nothing = [sources, partners].every(({ data }) => data?.current.items.length === 0)
+  // Of the leads the period above is about, so of the picked source if there is one.
+  const open = sources.data?.current.items
+    .filter(({ id }) => source_id === undefined || id === source_id)
+    .reduce((sum, item) => sum + openOf(item), 0)
+  const openRow = [sources, partners].some(({ data }) => data?.current.items.some(mostlyOpen))
 
   return (
     <>
@@ -60,7 +67,8 @@ export function ComparisonPage({ api }: { api: Api }) {
           />
           {!failed && (
             <p className="max-w-prose text-label text-redup">
-              {t(isYoung(filters, today) ? 'report.youngNote' : 'report.openNote')}{' '}
+              {isYoung(filters, today) ? youngNote(filters, today, open) : t('report.openNote')}{' '}
+              {!isYoung(filters, today) && openRow && `${t('comparison.openRow')} `}
               {t('comparison.note')}
             </p>
           )}

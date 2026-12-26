@@ -31,7 +31,7 @@ const columns: Column<Row>[] = [
   { header: t('funnel.fromAll'), numeric: true, cell: ({ now }) => ratio(now.share) },
   { header: t('stage.won'), numeric: true, cell: ({ now }) => formatNumber(now.won) },
   {
-    header: t('metric.win_rate'),
+    header: t('speed.winRate'),
     numeric: true,
     cell: ({ now }) => (
       <div>

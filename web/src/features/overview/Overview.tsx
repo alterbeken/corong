@@ -10,9 +10,11 @@ import { formatDays } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { InsightsCard } from '../insights/InsightsCard'
-import { comparableOf, isYoung, reportSearch } from '../reports/filters'
+import { comparableOf, reportSearch } from '../reports/filters'
+import { lostUncontacted } from '../reports/funnelSteps'
 import { HeldUp } from '../reports/HeldUp'
 import { NoLeads } from '../reports/NoLeads'
+import { comparisonNote } from '../reports/notes'
 import { funnelQuery, overviewQuery } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
@@ -68,9 +70,13 @@ export function Overview({ api }: { api: Api }) {
             </Card>
           ) : (
             <>
-              <Kpis report={overview.data} comparable={comparableOf(filters, today)} />
+              <Kpis
+                report={overview.data}
+                comparable={comparableOf(filters, today, overview.data.current)}
+                lostUncontacted={lostUncontacted(funnel.data?.current)}
+              />
               <p className="max-w-prose text-label text-redup">
-                {t(isYoung(filters, today) ? 'report.youngNote' : 'report.openNote')}
+                {comparisonNote(filters, today, overview.data.current)}
               </p>
             </>
           )}

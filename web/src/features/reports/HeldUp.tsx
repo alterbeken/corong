@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 
 import { formatDays, formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { fewestLeads } from '../insights/rules'
 import { leadsPath, type ReportFilters } from './filters'
 import {
   largestLeaks,
@@ -50,14 +51,12 @@ function Lead({ funnel, steps }: { funnel: Funnel; steps: Step[] }) {
   const open = steps.reduce((sum, step) => sum + step.open, 0)
   return (
     <p className="max-w-prose text-sekunder">
-      {t(won === 0 ? 'funnel.leadNoneWon' : 'funnel.lead', {
-        leads: formatNumber(leads),
-        won: formatNumber(won),
-      })}
+      {won === 0
+        ? t('funnel.leadNoneWon', { leads: formatNumber(leads) })
+        : t('funnel.lead', { leads: formatNumber(leads), won: formatNumber(won) })}
       {rest > 0 && (
         <>
-          {' '}
-          {t('funnel.rest', { rest: formatNumber(rest) })}{' '}
+          {won > 0 && ` ${t('funnel.rest', { rest: formatNumber(rest) })}`}{' '}
           <strong>{t('funnel.lostCount', { count: formatNumber(funnel.lost) })}</strong>,{' '}
           <strong>{t('funnel.openCount', { count: formatNumber(open) })}</strong>.
         </>
@@ -66,25 +65,27 @@ function Lead({ funnel, steps }: { funnel: Funnel; steps: Step[] }) {
   )
 }
 
-function LeakNote({ share, most }: Leaks) {
-  const numbers = {
+function LeakNote({ share, most, passedOver }: Leaks) {
+  const numbers = share && {
     reached: formatNumber(share.reached),
     lost: formatNumber(share.lost),
     share: formatPercent(lostShare(share)),
   }
   return (
     <p className="rounded-unsur bg-catatan px-4 py-3">
-      {most === undefined ? (
+      {most !== undefined && (
+        <>
+          <strong>{t(`funnel.most.${most.stage}`)}</strong>{' '}
+          {t('funnel.mostLost', { lost: formatNumber(most.lost) })}
+          {share && ` ${t(`funnel.share.${share.stage}`, numbers)}`}
+        </>
+      )}
+      {most === undefined && share && (
         <>
           <strong>{t('funnel.leak')}</strong> {t(`funnel.leak.${share.stage}`, numbers)}
         </>
-      ) : (
-        <>
-          <strong>{t(`funnel.most.${most.stage}`)}</strong>{' '}
-          {t('funnel.mostLost', { lost: formatNumber(most.lost) })}{' '}
-          {t(`funnel.share.${share.stage}`, numbers)}
-        </>
       )}
+      {passedOver && ` ${t('funnel.passedOver', { count: fewestLeads })}`}
     </p>
   )
 }
@@ -164,7 +165,7 @@ export function HeldUp({ funnel, filters, previous }: HeldUpProps) {
                 </span>
                 {then !== undefined && (
                   <span className="text-label text-redup">
-                    {t('kpi.before', { value: formatNumber(then.held) })}
+                    {t('funnel.heldBefore', { count: formatNumber(then.held) })}
                   </span>
                 )}
               </p>
