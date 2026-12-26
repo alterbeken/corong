@@ -27,8 +27,8 @@ flowchart TD
 
 The linter fails if a layer imports one it must not know, see `api/.golangci.yml`.
 
-In the web app every page has a folder in `web/src/features`. The filters are in the address, so a
-report can be sent as a link. `web/src/lib/api/session.ts` is the only part that touches tokens.
+In the web app every page has a folder in `web/src/features`, and so has every report that is a part
+of one. The filters are in the address, so a report can be sent as a link. `web/src/lib/api/session.ts` is the only part that touches tokens.
 
 ## Organizations
 
