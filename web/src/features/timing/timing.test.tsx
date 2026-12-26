@@ -56,7 +56,7 @@ describe('page about arrival times', () => {
     expect(await figure(t('timing.busiestHour'))).toBe(
       'Jam paling ramai09.0073,7% dari semua prospeksebelumnya 21.00',
     )
-    expect(await figure(t('metric.leads'))).toBe('Prospek masuk38\u22125,0% memburuk dari 40')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk38\u22125,0% dari 40')
     expect(asked).toEqual([{ ...lastDays(30, todayIn(timezone)), compare: 'previous' }])
   })
 

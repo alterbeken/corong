@@ -2,10 +2,16 @@ import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
+import { alwaysComparable, type Comparable } from '../reports/metrics'
 import type { CohortsReport } from '../reports/queries'
 import { leadsIn, matured, spans } from './weeks'
 
-export function CohortFigures({ report: { current, previous } }: { report: CohortsReport }) {
+interface CohortFiguresProps {
+  report: CohortsReport
+  comparable: Comparable
+}
+
+export function CohortFigures({ report: { current, previous }, comparable }: CohortFiguresProps) {
   return (
     <KpiStrip>
       <KpiTile label={t('metric.leads')} value={formatNumber(leadsIn(current.cohorts))}>
@@ -14,7 +20,7 @@ export function CohortFigures({ report: { current, previous } }: { report: Cohor
             kind="count"
             value={leadsIn(current.cohorts)}
             before={leadsIn(previous.cohorts)}
-            young={false}
+            comparable={comparable}
           />
         )}
       </KpiTile>
@@ -32,7 +38,7 @@ export function CohortFigures({ report: { current, previous } }: { report: Cohor
                 value={share}
                 before={matured(previous.cohorts, days).share}
                 // Only weeks that had all their days are in it, also now.
-                young={false}
+                comparable={alwaysComparable}
               />
             )}
             <p className="text-redup">

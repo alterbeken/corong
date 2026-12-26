@@ -57,16 +57,16 @@ describe('insights on the overview', () => {
     renderApp('/')
     await screen.findByRole('region', { name: t('insights.title') })
     expect(await lines()).toEqual([
-      'Dari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300, dibandingkan dengan 10 dari 200Buka kecepatan respons',
-      'Dari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141, dibandingkan dengan 9 dari 118Buka perbandingan',
+      'Yang dihubungi dalam 1 jam lebih sering menangDari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300, dibandingkan dengan 10 dari 200Buka kecepatan respons',
+      'WhatsApp lebih sering menangDari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141, dibandingkan dengan 9 dari 118Buka perbandingan',
     ])
     expect(card().getByText(t('insights.note'))).toBeInTheDocument()
   })
 
   it('do not name a cause', () => {
-    const texts = (['source', 'partner', 'wait', 'note'] as const).map((key) =>
-      t(`insights.${key}`),
-    )
+    const texts = (
+      ['source', 'partner', 'wait', 'source.more', 'partner.less', 'wait.more', 'note'] as const
+    ).map((key) => t(`insights.${key}`))
     for (const text of texts) {
       expect(text).not.toMatch(/karena|sebab|akibat|membuat|berkat|gara-gara|sehingga|menyebabkan/i)
     }

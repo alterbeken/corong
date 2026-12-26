@@ -48,10 +48,17 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   // Every lead of the funnel is in one stage of the list: still there, won, or lost.
   const inStage = { Baru: 1, Dihubungi: 1, Penawaran: 1, Menang: 2, 'Tidak jadi': 2 }
   for (const [stage, number] of Object.entries(inStage)) {
-    await page.getByLabel('Tahap').selectOption(stage)
+    await page.getByLabel('Tahap sekarang').selectOption(stage)
     await expect(count).toHaveText(`${String(number)} prospek, semuanya ditampilkan.`)
     await expect(page.getByRole('rowheader')).toHaveCount(number)
   }
-  await page.getByLabel('Tahap').selectOption('Memenuhi syarat')
+  await page.getByLabel('Tahap sekarang').selectOption('Memenuhi syarat')
   await expect(count).toHaveText('Tidak ada prospek yang cocok.')
+
+  // A number in the funnel opens the list with exactly those leads.
+  await page.getByRole('link', { name: 'Corong prospek', exact: true }).click()
+  await page.getByRole('link', { name: /^1 masih jalan.+ sekarang Penawaran$/ }).click()
+  await expect(page.getByLabel('Tahap sekarang').locator('option:checked')).toHaveText('Penawaran')
+  await expect(page.getByLabel('Sumber').locator('option:checked')).toHaveText('WhatsApp')
+  await expect(count).toHaveText('1 prospek, semuanya ditampilkan.')
 })

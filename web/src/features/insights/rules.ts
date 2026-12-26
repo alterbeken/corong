@@ -13,6 +13,7 @@ const atLeast = (value: number, threshold: number) => value >= threshold - 1e-9
 export interface Group {
   leads: number
   won: number
+  lost: number
 }
 
 export interface Insight {
@@ -24,13 +25,18 @@ export interface Insight {
   rest: Group
 }
 
-export const winRate = ({ won, leads }: Group) => won / leads
+// Open leads count as not won. With more of them than of the others, a win rate says how
+// young the leads are and not how good.
+export const mostlyOpen = ({ leads, won, lost }: Group) => (leads - won - lost) * 2 > leads
+
+export const winRate = ({ won, leads }: Pick<Group, 'won' | 'leads'>) => won / leads
 
 const gap = ({ group, rest }: Insight) => Math.abs(winRate(group) - winRate(rest))
 
 export function isMeaningful({ group, rest }: Pick<Insight, 'group' | 'rest'>): boolean {
   const both = [group, rest]
   if (both.some(({ leads }) => leads < fewestLeads)) return false
+  if (both.some(mostlyOpen)) return false
   // If the two were alike, this is how often a lead of either would be won.
   const alike = (group.won + rest.won) / (group.leads + rest.leads)
   // With less, the standard error says little.
@@ -45,21 +51,25 @@ export function isMeaningful({ group, rest }: Pick<Insight, 'group' | 'rest'>): 
 }
 
 const add = (groups: Group[]): Group =>
-  groups.reduce((sum, { leads, won }) => ({ leads: sum.leads + leads, won: sum.won + won }), {
-    leads: 0,
-    won: 0,
-  })
+  groups.reduce(
+    (sum, { leads, won, lost }) => ({
+      leads: sum.leads + leads,
+      won: sum.won + won,
+      lost: sum.lost + lost,
+    }),
+    { leads: 0, won: 0, lost: 0 },
+  )
 
 // The one that is furthest from the others. Only one, because a source that is far
 // below pushes the rest above the average, which would say the same thing twice.
 function furthest(about: 'source' | 'partner', items: BreakdownItem[]): Insight[] {
   const all = add(items)
   let best: Insight | undefined
-  for (const { name, leads, won } of items) {
+  for (const { name, leads, won, lost } of items) {
     // Leads without a partner count for the rest but are nobody's result.
     if (name === null) continue
-    const rest = { leads: all.leads - leads, won: all.won - won }
-    const insight = { about, name, group: { leads, won }, rest }
+    const rest = { leads: all.leads - leads, won: all.won - won, lost: all.lost - lost }
+    const insight = { about, name, group: { leads, won, lost }, rest }
     if (isMeaningful(insight) && (best === undefined || gap(insight) > gap(best))) best = insight
   }
   return best === undefined ? [] : [best]

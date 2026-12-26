@@ -71,13 +71,13 @@ const askedLast = (by: string) => asked.filter((query) => query.by === by).at(-1
 
 describe('comparison page', () => {
   it('shows every source next to its previous period, matched by ID', async () => {
-    renderApp('/perbandingan')
+    renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
     const row = within(await section('source')).getByRole('row', { name: /WhatsApp/ })
     expect([...row.children].map((cell) => cell.textContent)).toEqual([
       'WhatsApp',
       '141+18,5% membaik',
-      '22,0%\u22124,9 poin',
-      '44,9%\u22122,9 poin',
+      '22,0%\u22124,9 poin memburuk',
+      '44,9%\u22122,9 poin memburuk',
       '39.525.000\u22123,1%',
       '47 menit0 menit',
     ])
@@ -90,6 +90,21 @@ describe('comparison page', () => {
       '0',
       '\u2013',
     ])
+  })
+
+  it('only compares what a young period can be compared by', async () => {
+    renderApp('/perbandingan')
+    const row = within(await section('source')).getByRole('row', { name: /WhatsApp/ })
+    expect([...row.children].map((cell) => cell.textContent)).toEqual([
+      'WhatsApp',
+      '141+18,5%',
+      '22,0%',
+      '44,9%',
+      '39.525.000',
+      '47 menit0 menit',
+    ])
+    // Why is said once, not in every cell.
+    expect(screen.getByText(/belum bisa dibandingkan/)).toBeInTheDocument()
   })
 
   it('sorts by any column, remembers it in the address, and puts nothing last', async () => {
@@ -191,7 +206,7 @@ describe('comparison page', () => {
       breakdownItem(whatsapp, 119, 32, 35, { revenue_idr: 0, median_seconds_to_contact: null }),
       breakdownItem(website, 4, 0, 0, { median_seconds_to_contact: 40 * 60 }),
     ]
-    renderApp('/perbandingan')
+    renderApp('/perbandingan?from=2024-06-03&to=2024-06-30')
     const cells = async (name: RegExp) =>
       [...within(await section('source')).getByRole('row', { name }).children].map(
         (cell) => cell.textContent,

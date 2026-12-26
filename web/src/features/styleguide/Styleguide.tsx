@@ -35,7 +35,7 @@ import {
 import { CohortGrid } from '../cohorts/CohortGrid'
 import { sourceColors } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
-import { FunnelBars } from '../reports/FunnelBars'
+import { HeldUp } from '../reports/HeldUp'
 import type { Cohort, Funnel, ResponseTime } from '../reports/queries'
 import { SpeedBars } from '../speed/SpeedBars'
 import { ArrivalGrid } from '../timing/ArrivalGrid'
@@ -208,28 +208,16 @@ interface FunnelLine {
 }
 
 const funnelLines: FunnelLine[] = [
-  { name: 'Prospek masuk', count: formatNumber(347), share: '' },
-  {
-    name: 'Belum dihubungi',
-    count: formatSignedNumber(-79),
-    share: formatPercent(79 / 347),
-  },
-  {
-    name: 'Belum memenuhi syarat',
-    count: formatSignedNumber(-117),
-    share: formatPercent(117 / 268),
-  },
-  {
-    name: 'Belum menang, persentase terbesar',
-    count: formatSignedNumber(-87),
-    share: formatPercent(87 / 151),
-  },
+  { name: 'Prospek masuk', count: formatNumber(347), share: formatPercent(1) },
+  { name: 'Dihubungi', count: formatNumber(268), share: formatPercent(268 / 347) },
+  { name: 'Memenuhi syarat', count: formatNumber(151), share: formatPercent(151 / 347) },
+  { name: 'Penawaran', count: formatNumber(102), share: formatPercent(102 / 347) },
 ]
 
 const funnelColumns: Column<FunnelLine>[] = [
   { header: 'Tahap', cell: (line) => line.name },
-  { header: 'Jumlah', numeric: true, cell: (line) => line.count },
-  { header: 'Berhenti dari tahap sebelumnya', numeric: true, cell: (line) => line.share },
+  { header: 'Sampai tahap ini', numeric: true, cell: (line) => line.count },
+  { header: 'Dari semua prospek', numeric: true, cell: (line) => line.share },
 ]
 
 interface Lead {
@@ -595,18 +583,17 @@ export default function Styleguide() {
           duluan. Perubahan selalu memakai tanda, dan kalimat di bawahnya menyebut pembandingnya.
         </p>
         <KpiStrip>
-          <KpiTile main label="Prospek masuk" value={formatNumber(347)}>
-            <Change value={formatSignedPercent(35 / 312)} /> dari Oktober
+          <KpiTile main label="Nilai menang" value={formatCompactRupiah(186_412_500)}>
+            dari prospek yang masuk di periode ini
           </KpiTile>
-          <KpiTile label="Menang" value={formatPercent(64 / 347)}>
+          <KpiTile label="Menang dari semua prospek" value={formatPercent(64 / 347)}>
             <Change value={formatSignedPercent(-7 / 71)} direction="worse" /> dari Oktober
           </KpiTile>
-          <KpiTile label="Nilai menang" value={formatCompactRupiah(186_412_500)}>
-            <Change value={formatSignedPercent(0)} direction="same" /> dari Oktober
+          <KpiTile label="Prospek masuk" value={formatNumber(347)}>
+            <Change value={formatSignedPercent(35 / 312)} /> dari Oktober
           </KpiTile>
-          <KpiTile label="Median kontak pertama" value="47 menit" />
-          <KpiTile label="Menang dari yang selesai" value="–">
-            <p className="text-redup">sebelumnya tidak ada</p>
+          <KpiTile label="Dihubungi" value={formatPercent(268 / 347)}>
+            <p className="text-redup">belum bisa dibandingkan</p>
           </KpiTile>
         </KpiStrip>
       </Section>
@@ -620,10 +607,15 @@ export default function Styleguide() {
         <StyleguideCharts />
         <Card as="div">
           <p className="max-w-prose">
-            Corong ditulis sebagai pengurangan: di antara dua tahap ada yang berhenti, dan baris
-            hasilnya diberi latar.
+            Corong menunjukkan yang tertahan, bukan yang lolos. Warna kuat untuk yang masih jalan,
+            warna pucat untuk yang gugur, dan kedua angkanya selalu tertulis. Angka yang masih jalan
+            membuka daftar prospeknya.
           </p>
-          <FunnelBars current={november} previous={october} />
+          <HeldUp
+            funnel={november}
+            filters={{ from: november.from, to: november.to }}
+            previous={october}
+          />
           <p className="max-w-prose">
             Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
             terjadi.
@@ -799,14 +791,14 @@ export default function Styleguide() {
             result={wonValue}
           />
           <Table
-            caption="Prospek berhenti di mana"
+            caption="Prospek per tahap"
             columns={funnelColumns}
             rows={funnelLines}
             rowKey={(line) => line.name}
             result={{
               name: 'Menang',
               count: formatNumber(64),
-              share: '',
+              share: formatPercent(64 / 347),
             }}
             narrow="table"
           />

@@ -12,7 +12,7 @@ import { formatDays, formatDecimal, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { useNearScreen } from '../../lib/useNearScreen'
 import { withFilter } from '../leads/filters'
-import { granularityOf } from '../reports/filters'
+import { granularityOf, isYoung } from '../reports/filters'
 import { axisOf, formats, kinds, metrics, readMetric, type Metric } from '../reports/metrics'
 import { timeseriesQuery, type TimeseriesReport } from '../reports/queries'
 import { pointsOf } from '../reports/series'
@@ -22,6 +22,7 @@ function tableColumns(
   metric: Metric,
   granularity: 'day' | 'month',
   highest: number,
+  compared: boolean,
 ): Column<Point>[] {
   // The year of a day is in the period above. A month that is cut short needs
   // its dates.
@@ -40,9 +41,13 @@ function tableColumns(
   }
   const unitName = kind === 'rupiah' ? 'Rp' : axis.name
   const unit = unitName === undefined ? '' : ` (${unitName})`
-  return [
+  const columns: Column<Point>[] = [
     { header: t('trend.day'), cell: ({ label, title }) => when(label, title) },
     { header: t('trend.current') + unit, numeric: true, cell: ({ value }) => write(value) },
+  ]
+  if (!compared) return columns
+  return [
+    ...columns,
     {
       header: t('trend.previousDay'),
       cell: ({ previousLabel, previousTitle }) => when(previousLabel, previousTitle),
@@ -66,7 +71,12 @@ export function TrendPanel({ api }: { api: Api }) {
   const { filters, params, changeParams, today } = useReportFilters()
   const metric = readMetric(params)
   const granularity = granularityOf(filters)
-  const query = useQuery(timeseriesQuery(api, filters, metric))
+  // A line of the previous period would invite a comparison that cannot be made yet.
+  const early = isYoung(filters, today) && ['rate', 'rupiah'].includes(kinds[metric])
+  const query = useQuery({
+    ...timeseriesQuery(api, filters, metric),
+    select: (report) => (early ? { ...report, previous: undefined } : report),
+  })
   // On a phone the chart is far below the figures, and its code blocks the browser
   // for longer than the rest of the page together.
   const { near, ref } = useNearScreen()
@@ -80,7 +90,7 @@ export function TrendPanel({ api }: { api: Api }) {
     if (!near) return null
     if (code.data === undefined) return <QueryFallback query={code} loading={t('chart.loading')} />
     const { LineChart } = code.data
-    const { current, previous = current } = report
+    const { current, previous } = report
     const points = pointsOf(report, granularity)
     return (
       <>
@@ -88,10 +98,11 @@ export function TrendPanel({ api }: { api: Api }) {
           title={title}
           points={points}
           current={formatDays(current.from, current.to)}
-          previous={formatDays(previous.from, previous.to)}
+          previous={previous && formatDays(previous.from, previous.to)}
           axis={axisOf(kinds[metric], highestOf(points))}
           format={formats[kinds[metric]]}
         />
+        {early && <p className="text-label text-redup">{t('trend.early')}</p>}
         {granularity === 'month' ? (
           <p className="text-label text-redup">{t('trend.partMonths')}</p>
         ) : (
@@ -133,7 +144,7 @@ export function TrendPanel({ api }: { api: Api }) {
           return (
             <Table
               caption={title}
-              columns={tableColumns(metric, granularity, highestOf(points))}
+              columns={tableColumns(metric, granularity, highestOf(points), !early)}
               rows={points}
               rowKey={({ title: day, previousTitle }) => day + previousTitle}
               narrow="table"

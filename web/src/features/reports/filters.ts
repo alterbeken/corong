@@ -1,5 +1,7 @@
 import { addDays, daysFromTo, isDay } from '../../lib/calendar'
 import { isId } from '../leads/filters'
+import type { Stage } from '../leads/stages'
+import type { Comparable } from './metrics'
 
 export interface Period {
   from: string
@@ -98,10 +100,14 @@ export function reportSearch(search: string): string {
   return kept.size === 0 ? '' : `?${kept.toString()}`
 }
 
-// The leads a report is about. Always with its dates, because the list has no
-// usual period.
-export const leadsPath = ({ from, to, source_id, partner_id }: ReportFilters): string => {
+// The leads a report is about, or those that are in one stage now. Always with its dates,
+// because the list has no usual period.
+export const leadsPath = (
+  { from, to, source_id, partner_id }: ReportFilters,
+  stage?: Stage,
+): string => {
   const params = new URLSearchParams({ from, to })
+  if (stage !== undefined) params.set('stage', stage)
   if (source_id !== undefined) params.set('source_id', source_id)
   if (partner_id !== undefined) params.set('partner_id', partner_id)
   return `/prospek?${params.toString()}`
@@ -110,6 +116,12 @@ export const leadsPath = ({ from, to, source_id, partner_id }: ReportFilters): s
 // Most leads have an outcome after a month. The day the period ends does not
 // count, because leads came in until midnight.
 export const isYoung = ({ to }: Period, today: string) => addDays(to, 30) >= today
+
+// What to keep in mind when its figures are compared with the previous period.
+export const comparableOf = (period: Period, today: string): Comparable => ({
+  young: isYoung(period, today),
+  unfinished: period.to >= today,
+})
 
 // Months from about a quarter on, because hundreds of days are only noise.
 export const granularityOf = ({ from, to }: Period): 'day' | 'month' =>

@@ -26,15 +26,17 @@ interface KpiTileProps {
   value: string
   // The one figure of the page to see first.
   main?: boolean
+  // A row of its own on phones.
+  wide?: boolean
   // For example a Change against the previous period, or a word about the value.
   children?: ReactNode
 }
 
-export function KpiTile({ label, value, main = false, children }: KpiTileProps) {
+export function KpiTile({ label, value, main = false, wide = false, children }: KpiTileProps) {
   const quiet = main ? 'text-hutan-redup' : 'text-redup'
   return (
     <div
-      className={`min-w-0 rounded-kartu p-4 sm:px-6 sm:py-4.5 ${main ? 'bg-hutan text-hutan-teks' : 'bg-kartu'}`}
+      className={`min-w-0 rounded-kartu p-4 sm:px-6 sm:py-4.5 ${wide ? 'max-md:col-span-2' : ''} ${main ? 'bg-hutan text-hutan-teks' : 'bg-kartu'}`}
     >
       <dt className={`text-label ${quiet}`}>{label}</dt>
       <dd className={`tabular-nums ${main ? 'text-utama' : 'text-angka'}`}>{value}</dd>

@@ -69,7 +69,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
       >
         <div className="grid grid-cols-2 items-start gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-5">
           <SelectField
-            label={t('leads.stage')}
+            label={t('filter.stage')}
             placeholder={t('filter.allStages')}
             options={stages.map((stage) => ({ value: stage, label: t(`stage.${stage}`) }))}
             value={filters.stage ?? ''}

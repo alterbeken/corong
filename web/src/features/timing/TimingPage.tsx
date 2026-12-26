@@ -9,6 +9,7 @@ import { hourIn, todayIn } from '../../lib/calendar'
 import { formatAverage, formatHour, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { comparableOf } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { heatmapQuery, type HeatmapReport } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
@@ -75,7 +76,7 @@ const read = ({ timezone, current, previous }: HeatmapReport) => ({
 
 export function TimingPage({ api }: { api: Api }) {
   usePageTitle(t('timing.title'))
-  const { filters } = useReportFilters()
+  const { filters, today } = useReportFilters()
   const query = useQuery({ ...heatmapQuery(api, filters), select: read })
   const { data } = query
   const note = (
@@ -94,7 +95,11 @@ export function TimingPage({ api }: { api: Api }) {
           query.errorUpdateCount === 0 && <KpiLoading />
         : data.now.total > 0 && (
             <section aria-label={t('overview.figures')}>
-              <TimingFigures now={data.now} before={data.before} />
+              <TimingFigures
+                now={data.now}
+                before={data.before}
+                comparable={comparableOf(filters, today)}
+              />
             </section>
           )}
       <ChartPanel

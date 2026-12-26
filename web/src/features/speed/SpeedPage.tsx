@@ -8,7 +8,7 @@ import type { Api } from '../../lib/api/client'
 import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { isYoung } from '../reports/filters'
+import { comparableOf } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { responseTimeQuery } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
@@ -57,7 +57,7 @@ export function SpeedPage({ api }: { api: Api }) {
           query.errorUpdateCount === 0 && <KpiLoading />
         : data.current.leads > 0 && (
             <section aria-label={t('overview.figures')}>
-              <SpeedFigures report={data} young={isYoung(filters, today)} />
+              <SpeedFigures report={data} comparable={comparableOf(filters, today)} />
             </section>
           )}
       <ChartPanel

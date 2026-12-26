@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { breakdownItem, responseTimeOf } from '../../test/reports'
 import { insightsFrom, isMeaningful } from './rules'
 
-const group = (won: number, leads: number) => ({ won, leads })
-const item = (name: string | null, leads: number, won: number) =>
-  breakdownItem({ id: name, name }, leads, won, 0)
+// Nobody is still open, unless a test says so.
+const group = (won: number, leads: number, lost = leads - won) => ({ won, leads, lost })
+const item = (name: string | null, leads: number, won: number, lost = leads - won) =>
+  breakdownItem({ id: name, name }, leads, won, lost)
 const noWaits = responseTimeOf([], [], 0)
 
 describe('a meaningful difference', () => {
@@ -75,6 +76,13 @@ describe('a meaningful difference', () => {
     expect(isMeaningful({ group: group(100, 100), rest: group(50, 100) })).toBe(true)
   })
 
+  it('has an outcome for at least half of the leads on both sides', () => {
+    // 10% and 30% of 100. With 40 lost, exactly half of the first are still open.
+    expect(isMeaningful({ group: group(10, 100, 40), rest: group(30, 100) })).toBe(true)
+    expect(isMeaningful({ group: group(10, 100, 39), rest: group(30, 100) })).toBe(false)
+    expect(isMeaningful({ group: group(30, 100), rest: group(10, 100, 39) })).toBe(false)
+  })
+
   it('is not there without leads or without wins', () => {
     expect(isMeaningful({ group: group(0, 0), rest: group(0, 0) })).toBe(false)
     expect(isMeaningful({ group: group(0, 500), rest: group(0, 500) })).toBe(false)
@@ -108,8 +116,23 @@ describe('insights from the reports', () => {
     // 90 of 300 within an hour, 10 of 200 later. The 80 nobody contacted are in neither.
     const responseTime = responseTimeOf([100, 100, 100, 100, 60, 40], [40, 30, 20, 8, 2, 0], 80)
     expect(insightsFrom({ responseTime })).toEqual([
-      { about: 'wait', group: group(90, 300), rest: group(10, 200) },
+      { about: 'wait', group: group(90, 300, 105), rest: group(10, 200, 95) },
     ])
+  })
+
+  it('pass over a source that is mostly still open for the next one', () => {
+    // A new campaign: 2% won, but 80% can still be.
+    const sources = [item('Baru', 100, 2, 18), item('WhatsApp', 400, 160), item('Iklan', 400, 60)]
+    expect(insightsFrom({ sources, responseTime: noWaits }).map(({ name }) => name)).toEqual([
+      'WhatsApp',
+    ])
+  })
+
+  it('do not compare waits when most of those leads are still open', () => {
+    const waits = responseTimeOf([100, 100, 100, 100, 60, 40], [40, 30, 20, 8, 2, 0], 80)
+    const buckets = waits.buckets.map((bucket) => ({ ...bucket, lost: 0 }))
+    expect(insightsFrom({ responseTime: waits })).toHaveLength(1)
+    expect(insightsFrom({ responseTime: { ...waits, buckets } })).toEqual([])
   })
 
   it('put the widest gap first', () => {

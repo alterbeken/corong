@@ -115,7 +115,7 @@ describe('list of leads', () => {
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(toggle).toHaveTextContent(t('filter.close'))
-    change(t('leads.stage'), 'won')
+    change(t('filter.stage'), 'won')
     await waitFor(() => {
       expect(asked.at(-1)?.toString()).toBe('stage=won')
     })
@@ -198,7 +198,7 @@ describe('list of leads', () => {
     await screen.findByText(t('leads.emptyAdvice'))
     expect(screen.getByRole('status')).toHaveTextContent(t('leads.empty'))
 
-    change(t('leads.stage'), 'won')
+    change(t('filter.stage'), 'won')
     await screen.findByText(t('leads.noMatchAdvice'))
     expect(screen.getByRole('status')).toHaveTextContent(t('leads.noMatch'))
   })

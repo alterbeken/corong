@@ -14,7 +14,7 @@ import {
 } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { lastDays, type Period } from '../reports/filters'
+import { comparableOf, lastDays, type Period } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
 import { cohortsQuery, type Cohort } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
@@ -69,7 +69,7 @@ export function CohortsPage({ api }: { api: Api }) {
           query.errorUpdateCount === 0 && <KpiLoading />
         : leadsIn(data.current.cohorts) > 0 && (
             <section aria-label={t('overview.figures')}>
-              <CohortFigures report={data} />
+              <CohortFigures report={data} comparable={comparableOf(filters, today)} />
             </section>
           )}
       <ChartPanel

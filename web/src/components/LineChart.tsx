@@ -35,7 +35,8 @@ export interface LineChartProps {
   title: string
   points: Point[]
   current: string
-  previous: string
+  // Left out when there is only one period to draw.
+  previous?: string
   axis: Axis
   format: (value: number) => string
 }
@@ -81,7 +82,7 @@ function Reading({ point, format }: { point: Point; format: LineChartProps['form
   )
 }
 
-// This period against the previous one. Loaded on demand, see lineChartCode.
+// This period, usually against the previous one. Loaded on demand, see lineChartCode.
 export function LineChart({ title, points, current, previous, axis, format }: LineChartProps) {
   const values = points.map(({ value }) => value)
   const highest = Math.max(0, ...values.map((value) => value ?? 0))
@@ -130,9 +131,11 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
         <li>
           <LineKey /> {current}
         </li>
-        <li className="text-redup">
-          <LineKey dashed /> {previous}
-        </li>
+        {previous !== undefined && (
+          <li className="text-redup">
+            <LineKey dashed /> {previous}
+          </li>
+        )}
       </ul>
       <Chart
         responsive
@@ -168,15 +171,17 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
             return active && point !== undefined ? <Reading point={point} format={format} /> : null
           }}
         />
-        <Line
-          {...line}
-          dataKey={(point: Point) => inUnits(point.previous)}
-          name={previous}
-          stroke="var(--color-tepi)"
-          strokeDasharray={previousDash}
-          dot={dot(previousValues, 'var(--color-tepi)', -1)}
-          activeDot={{ r: 4, fill: 'var(--color-tepi)' }}
-        />
+        {previous !== undefined && (
+          <Line
+            {...line}
+            dataKey={(point: Point) => inUnits(point.previous)}
+            name={previous}
+            stroke="var(--color-tepi)"
+            strokeDasharray={previousDash}
+            dot={dot(previousValues, 'var(--color-tepi)', -1)}
+            activeDot={{ r: 4, fill: 'var(--color-tepi)' }}
+          />
+        )}
         <Line
           {...line}
           dataKey={(point: Point) => inUnits(point.value)}
