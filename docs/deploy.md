@@ -179,12 +179,13 @@ curl -sI $WEB/masuk | grep -i content-security-policy
 
 Then in a private browser window:
 
-- **Coba demo** opens the overview of Renovasi Rapi for the last 90 days. The figures are
-  not empty, and there is at least one sentence below **Selisih yang menonjol**.
-- Below **Prospek**, the text next to **Unduh CSV** names 5.000 rows. Without a filter the
-  download is refused, with the dates of one month it works.
+- **Coba demo** opens the overview of Renovasi Rapi for the newest quarter that ended more than
+  30 days ago. The figures are not empty, and there is at least one link below
+  **Yang menonjol**.
+- Below **Prospek**, **Unduh CSV** is refused with **Semua waktu**, because the file would have
+  more than 5,000 rows. With the dates of one month it works.
 - There is no link to register, and `/daftar` says that registration is closed.
-- Below **Sumber dan mitra** there is no button to add anything.
+- `/pengaturan/sumber` has no button to add anything.
 - Signing in as `pemilik@renovasi.example` works with `SEED_PASSWORD` and fails with
   `SEED_VIEWER_PASSWORD`.
 - After some minutes without visitors the first answer takes longer. If it takes more than four
@@ -235,8 +236,8 @@ case, so expect the demo to be down. Run the migration then, or roll back.
 
 ### Fresh demo data
 
-The history ends on the day it was made. After a month the last 30 days are empty, so run
-this every few weeks:
+The history ends on the day it was made. Demo data older than 30 days can miss a part of the
+quarter the demo opens, so run this every few weeks:
 
 ```sh
 make deployed-seed SEEDFLAGS=-replace
