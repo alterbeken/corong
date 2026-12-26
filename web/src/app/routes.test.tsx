@@ -64,6 +64,7 @@ describe('routes', () => {
     ['/perbandingan?sort_source=-win_rate', '/asal-prospek?sort_source=-win_rate'],
     ['/kecepatan?from=2026-07-01&to=2026-09-30', '/respons?from=2026-07-01&to=2026-09-30'],
     ['/waktu', '/respons'],
+    ['/corong?from=2026-07-01&to=2026-09-30', '/?from=2026-07-01&to=2026-09-30'],
     ['/sumber', '/pengaturan/sumber'],
     ['/impor', '/prospek/impor'],
     [

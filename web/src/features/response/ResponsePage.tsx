@@ -5,12 +5,14 @@ import { PageHeader } from '../../components/PageHeader'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { CountingNotes } from '../reports/CountingNotes'
 import { NoLeads } from '../reports/NoLeads'
 import { responseTimeQuery } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { SpeedReport } from '../speed/SpeedReport'
 import { ArrivalReport } from '../timing/ArrivalReport'
+import { countingNotes } from './countingNotes'
 
 export function ResponsePage({ api }: { api: Api }) {
   usePageTitle(t('response.title'))
@@ -30,6 +32,7 @@ export function ResponsePage({ api }: { api: Api }) {
         <>
           <SpeedReport api={api} />
           <ArrivalReport api={api} />
+          <CountingNotes notes={countingNotes(filters)} />
         </>
       )}
     </>

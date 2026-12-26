@@ -93,7 +93,7 @@ function FigureCell({
   if (result === 'uncountable') note = t('kpi.before', { value: write(before?.[id] ?? 0) })
   if (result === 'nothing' && value !== null) note = t('kpi.nothingBefore')
   if (result === 'alike') note = t('kpi.alike')
-  // Too early to compare is said once, below the tables.
+  // Too early to compare is said once, below the period.
   // Below 1280px the lines under a number wrap, or five columns would not fit.
   return (
     <div>

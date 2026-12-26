@@ -30,7 +30,7 @@ const cell = 'h-6 rounded-titik px-0.5 text-center'
 // cell has its number, the shade only makes the full ones easy to find. The hours are in
 // the table.
 export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
-  const { inPart, onDay, perDay, times, total, uneven } = arrivals
+  const { inPart, onDay, perDay, times, total } = arrivals
   const highest = Math.max(
     ...parts.flatMap((part) => weekdays.map((weekday) => inPart(part, weekday))),
   )
@@ -117,21 +117,17 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
   return (
     <div className="flex max-w-4xl flex-col gap-3">
       <Key highest={highest} />
-      {uneven && <p className="max-w-prose text-label text-redup">{t('timing.uneven')}</p>}
       {wide ? (
-        <>
-          <p className="text-label text-redup sm:hidden">{t('timing.scrollDays')}</p>
-          <div
-            role="region"
-            aria-label={t('timing.partCaption')}
-            // Otherwise only a finger or a mouse can scroll it.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-            tabIndex={0}
-            className="relative overflow-x-auto"
-          >
-            {table}
-          </div>
-        </>
+        <div
+          role="region"
+          aria-label={t('timing.partCaption')}
+          // Otherwise only a finger or a mouse can scroll it.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          tabIndex={0}
+          className="relative overflow-x-auto"
+        >
+          {table}
+        </div>
       ) : (
         table
       )}

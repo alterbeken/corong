@@ -87,7 +87,6 @@ describe('when leads come in', () => {
       ...['4,0', '4,5', '0,0', '0,0', '0,0', '0,0', '0,0', ''],
     ])
     expect(screen.getByRole('columnheader', { name: 'Senin' })).toBeInTheDocument()
-    expect(screen.getByText(/Tidak semua hari muncul sama banyak/)).toBeInTheDocument()
   })
 
   it('has the same numbers as a table, next to the previous period', async () => {
@@ -134,7 +133,6 @@ describe('when leads come in', () => {
     expect(cells(row('Pagi')).slice(3, 5)).toEqual(['5', '30'])
     expect(cells(row('Siang')).slice(3, 5)).toEqual(['\u2013', '0'])
     expect(cells(row(t('timing.perDay'))).slice(3, 5)).toEqual(['\u2013', '30,0'])
-    expect(screen.getByText(/Hari ini belum selesai/)).toBeInTheDocument()
     fireEvent.click((await chart()).getByRole('button', { name: t('chart.asTable') }))
     expect(cells(row('10.00')).slice(4, 6)).toEqual(['0', '0'])
     expect(cells(row('11.00')).slice(4, 6)).toEqual(['\u2013', '0'])

@@ -1,5 +1,5 @@
 import { addDays } from '../../lib/calendar'
-import type { Cohort } from '../reports/queries'
+import type { Cohort, CohortsReport } from '../reports/queries'
 
 // Days a lead had to be won in.
 export const spans = [7, 14, 30] as const
@@ -53,3 +53,8 @@ export function sameWeeks(weeks: Cohort[]): SameWeeks {
     },
   }
 }
+
+// Only weeks that had all their days are compared, so their age is no reason to wait. The
+// previous ones need all three figures too.
+export const isCompared = ({ previous }: CohortsReport) =>
+  previous !== undefined && sameWeeks(previous.cohorts).longest === 30

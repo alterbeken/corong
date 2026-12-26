@@ -16,6 +16,7 @@ configure({ asyncUtilTimeout: 5_000 })
 // jsdom has no Web Locks and does not scroll.
 Object.defineProperty(navigator, 'locks', { value: new LockQueue() })
 window.scrollTo = () => undefined
+Element.prototype.scrollIntoView = () => undefined
 
 afterEach(() => {
   cleanup()

@@ -60,12 +60,6 @@ export function SpeedReport({ api }: { api: Api }) {
   const { data } = query
   const comparable = comparableOf(filters, today)
   const { young } = comparable
-  // Below the chart and the table: both show the win rates it is about.
-  const note = (
-    <p className="max-w-prose text-label text-redup">
-      {t('speed.note')} {young && t('speed.early')}
-    </p>
-  )
 
   return (
     <>
@@ -83,23 +77,17 @@ export function SpeedReport({ api }: { api: Api }) {
         loading={t('speed.loading')}
         empty={({ current }) => (current.leads === 0 ? <NoLeads /> : undefined)}
         chart={({ current, previous }) => (
-          <>
-            <SpeedBars current={current} previous={previous} young={young} />
-            {note}
-          </>
+          <SpeedBars current={current} previous={previous} young={young} />
         )}
         table={({ current, previous }) => {
           const before = previous === undefined ? [] : waitGroups(previous)
           return (
-            <>
-              <Table
-                caption={t('speed.tableCaption')}
-                columns={young ? columns : [...columns, winRateBefore]}
-                rows={waitGroups(current).map((now, index) => ({ now, before: before[index] }))}
-                rowKey={({ now }) => now.key}
-              />
-              {note}
-            </>
+            <Table
+              caption={t('speed.tableCaption')}
+              columns={young ? columns : [...columns, winRateBefore]}
+              rows={waitGroups(current).map((now, index) => ({ now, before: before[index] }))}
+              rowKey={({ now }) => now.key}
+            />
           )
         }}
       />

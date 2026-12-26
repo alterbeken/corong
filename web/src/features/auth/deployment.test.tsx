@@ -35,13 +35,13 @@ describe('while registration is closed', () => {
   })
 
   it('its page says so and leads to the sign-in', async () => {
-    const { address } = renderApp('/daftar?ke=%2Fcorong')
+    const { address } = renderApp('/daftar?ke=%2Fkohort')
     await heading(t('register.closed'))
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: t('register.signIn') }))
     await heading(t('signIn.title'))
-    expect(address()).toBe('/masuk?ke=%2Fcorong')
+    expect(address()).toBe('/masuk?ke=%2Fkohort')
   })
 })
 
@@ -70,12 +70,12 @@ describe('the demo', () => {
 
   it('is one click away', async () => {
     offer(owner.user.email, password)
-    const { address } = renderApp('/corong')
+    const { address } = renderApp('/kohort')
     await heading(t('signIn.title'))
     fireEvent.click(screen.getByRole('button', { name: t('signIn.demo') }))
 
     await screen.findByText(owner.organization.name)
-    expect(address()).toBe('/corong')
+    expect(address()).toBe('/kohort')
   })
 
   it('opens the newest quarter whose win rate can be compared', async () => {

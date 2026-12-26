@@ -5,21 +5,25 @@ import { PageHeader } from '../../components/PageHeader'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { mostlyOpen, openOf } from '../insights/rules'
+import { add } from '../insights/rules'
 import { useSourceColor } from '../reference/sourceColors'
-import { isYoung } from '../reports/filters'
+import { CountingNotes } from '../reports/CountingNotes'
 import { NoLeads } from '../reports/NoLeads'
-import { youngNote } from '../reports/notes'
-import { breakdownQuery } from '../reports/queries'
+import { EarlySentence } from '../reports/PageSentence'
+import { breakdownQuery, type Breakdown } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { BreakdownSection } from './BreakdownSection'
+import { countingNotes } from './countingNotes'
 
 export function ComparisonPage({ api }: { api: Api }) {
   usePageTitle(t('comparison.title'))
   const { filters, today } = useReportFilters()
   const colorOf = useSourceColor(api)
   const { source_id, partner_id, ...period } = filters
+  const sumOf = (breakdown: Breakdown | undefined) =>
+    breakdown &&
+    add(breakdown.items.filter(({ id }) => source_id === undefined || id === source_id))
   // Each table leaves out its own filter. With it only the chosen row would be
   // left, and nothing to compare it with.
   const sources = useQuery(breakdownQuery(api, { ...period, partner_id }, 'source'))
@@ -29,23 +33,25 @@ export function ComparisonPage({ api }: { api: Api }) {
     ({ data, errorUpdateCount }) => data === undefined && errorUpdateCount > 0,
   )
   const nothing = [sources, partners].every(({ data }) => data?.current.items.length === 0)
-  // Of the leads the period above is about, so of the picked source if there is one.
-  const open = sources.data?.current.items
-    .filter(({ id }) => source_id === undefined || id === source_id)
-    .reduce((sum, item) => sum + openOf(item), 0)
-  const openRow = [sources, partners].some(({ data }) => data?.current.items.some(mostlyOpen))
+  // The leads the period above is about, so those of the picked source if there is one.
+  const compared = { now: sumOf(sources.data?.current), before: sumOf(sources.data?.previous) }
 
   return (
     <>
       <PageHeader title={t('comparison.title')} />
       <ReportFilterBar api={api} />
+      <EarlySentence
+        period={filters}
+        today={today}
+        compared={compared}
+        waiting={sources.data === undefined && sources.errorUpdateCount === 0}
+      />
       {nothing ? (
         <Card as="div">
           <NoLeads />
         </Card>
       ) : (
         <>
-          {!failed && <p className="max-w-prose">{t('comparison.intro')}</p>}
           <BreakdownSection
             title={t('sources.title')}
             caption={t('comparison.caption', { what: t('comparison.source') })}
@@ -65,13 +71,7 @@ export function ComparisonPage({ api }: { api: Api }) {
             sortName="sort_partner"
             nameless={t('newLead.noPartner')}
           />
-          {!failed && (
-            <p className="max-w-prose text-label text-redup">
-              {isYoung(filters, today) ? youngNote(filters, today, open) : t('report.openNote')}{' '}
-              {!isYoung(filters, today) && openRow && `${t('comparison.openRow')} `}
-              {t('comparison.note')}
-            </p>
-          )}
+          {!failed && <CountingNotes notes={countingNotes(filters, today, compared)} />}
         </>
       )}
     </>

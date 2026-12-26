@@ -373,7 +373,7 @@ function StyleguideCharts() {
       points={points}
       current="2 – 8 Nov 2026"
       previous="26 Okt – 1 Nov 2026"
-      axis={{ unit: 1, whole: true, format: formatNumber }}
+      axis={{ whole: true, format: formatNumber }}
       format={formatNumber}
     />
   )
@@ -541,7 +541,7 @@ export default function Styleguide() {
           <p className="text-utama tabular-nums">{formatCompactRupiah(186_412_500)}</p>
           <p className="text-title">Prospek dari Iklan lebih jarang menang</p>
           <p className="max-w-prose">
-            Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak gugur setelah
+            Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak tidak jadi setelah
             memenuhi syarat, jadi mulai dari penawaran yang belum dibalas.
           </p>
           <p className="text-label text-redup">Median kontak pertama (menit)</p>
@@ -590,16 +590,13 @@ export default function Styleguide() {
         </p>
         <KpiStrip>
           <KpiTile main label="Nilai menang" value={formatCompactRupiah(186_412_500)}>
-            dari prospek yang masuk di periode ini
+            3 yang menang belum diisi nilainya
           </KpiTile>
-          <KpiTile label="Menang dari semua prospek" value={formatPercent(64 / 347)}>
+          <KpiTile label="Menang" value={formatPercent(64 / 347)}>
             <Change value={formatSignedPercent(-7 / 71)} direction="worse" /> dari Oktober
           </KpiTile>
           <KpiTile label="Prospek masuk" value={formatNumber(347)}>
             <Change value={formatSignedPercent(35 / 312)} /> dari Oktober
-          </KpiTile>
-          <KpiTile label="Dihubungi" value={formatPercent(268 / 347)}>
-            <p className="text-redup">belum bisa dibandingkan</p>
           </KpiTile>
         </KpiStrip>
       </Section>
@@ -614,14 +611,10 @@ export default function Styleguide() {
         <Card as="div">
           <p className="max-w-prose">
             Corong menunjukkan yang tertahan, bukan yang lolos. Warna kuat untuk yang masih jalan,
-            warna pucat untuk yang gugur, dan kedua angkanya selalu tertulis. Angka yang masih jalan
-            membuka daftar prospeknya.
+            warna pucat untuk yang tidak jadi, dan kedua angkanya selalu tertulis. Angka yang masih
+            jalan membuka daftar prospeknya.
           </p>
-          <HeldUp
-            funnel={november}
-            filters={{ from: november.from, to: november.to }}
-            previous={october}
-          />
+          <HeldUp funnel={november} filters={{ from: november.from, to: november.to }} />
           <p className="max-w-prose">
             Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
             terjadi.

@@ -44,7 +44,6 @@ describe('busiest days and hours', () => {
       ]),
     )
     expect(arrivals.total).toBe(38)
-    expect(arrivals.uneven).toBe(true)
     expect(busiestDays(arrivals)).toEqual({ items: [2], leads: 4.5 })
     expect(busiestHours(arrivals)).toEqual({ items: [9], leads: 28 })
   })
@@ -113,11 +112,9 @@ describe('busiest days and hours', () => {
     expect(during.times(4, 11)).toBe(3)
     expect(during.perDay(4)).toBe(3)
     expect(during.perDay(5)).toBe(3)
-    expect(during.unfinished).toBe(true)
     // The day after it is an evening without leads.
     const later = arrivalsOf(cells, { day: '2026-11-27', hour: 0 })
     expect(later.perDay(4)).toBe(2.5)
-    expect(later.unfinished).toBe(false)
   })
 
   it('have no average for a day that was never over', () => {

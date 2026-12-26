@@ -9,6 +9,8 @@ interface ChartPanelProps<Report> {
   title: string
   // What the chart shows can be chosen here. Stays while a report is loading.
   controls?: ReactNode
+  // Needs more room than a line chart.
+  tall?: boolean
   query: QueryState & { data: Report | undefined }
   loading: string
   // What to say instead of the chart, or undefined if there is something to draw.
@@ -23,6 +25,7 @@ interface ChartPanelProps<Report> {
 export function ChartPanel<Report>({
   title,
   controls,
+  tall = false,
   query,
   loading,
   empty,
@@ -32,6 +35,8 @@ export function ChartPanel<Report>({
   const titleId = useId()
   const [asTable, setAsTable] = useState(false)
   const { data } = query
+
+  const isComing = data === undefined && query.errorUpdateCount === 0
 
   let content
   let drawn = false
@@ -64,7 +69,7 @@ export function ChartPanel<Report>({
       {controls}
       {/* As high as a chart while one is coming, so the page does not jump. */}
       <div
-        className={`flex flex-col items-start gap-3 *:w-full ${drawn || (data === undefined && query.errorUpdateCount === 0) ? 'min-h-72' : ''}`}
+        className={`flex flex-col items-start gap-3 *:w-full ${drawn || isComing ? (tall && isComing ? 'min-h-120' : 'min-h-72') : ''}`}
       >
         {content}
       </div>

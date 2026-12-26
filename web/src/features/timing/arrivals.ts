@@ -39,10 +39,6 @@ export interface Arrivals {
   times: (weekday: Weekday, hour?: number) => number
   // Of a whole day. Null while there are hours of it that have not been in the period.
   perDay: (weekday: Weekday) => number | null
-  // Some weekdays had more chances than others.
-  uneven: boolean
-  // The period ends today.
-  unfinished: boolean
 }
 
 const sum = (values: number[]) => values.reduce((total, one) => total + one, 0)
@@ -87,8 +83,6 @@ export function arrivalsOf({ cells, ...period }: Heatmap, now?: Moment): Arrival
         ? onDay(weekday) / often
         : sum(hours.map((hour) => at(weekday, hour) / times(weekday, hour)))
     },
-    uneven: new Set(days.values()).size > 1,
-    unfinished,
   }
 }
 

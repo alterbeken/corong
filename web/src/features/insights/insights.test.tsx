@@ -53,32 +53,23 @@ const card = () => within(screen.getByRole('region', { name: t('insights.title')
 const lines = async () => (await card().findAllByRole('listitem')).map((line) => line.textContent)
 
 describe('insights on the overview', () => {
-  it('are sentences with both numbers, the widest gap first', async () => {
-    renderApp('/')
+  it('are links to the pages with the numbers, the widest gap first', async () => {
+    renderApp('/?from=2026-07-01&to=2026-09-30')
     await screen.findByRole('region', { name: t('insights.title') })
-    expect(await lines()).toEqual([
-      'Yang dihubungi dalam 1 jam lebih sering menangDari prospek yang dihubungi dalam 1 jam, 30,0% menang. Dari yang dihubungi setelahnya, 5,0%.90 dari 300 (105 masih jalan), dibandingkan dengan 10 dari 200 (95 masih jalan)Buka Respons',
-      'WhatsApp lebih sering menangDari prospek WhatsApp, 31,9% menang. Dari sumber lainnya, 7,6%.45 dari 141 (66 masih jalan), dibandingkan dengan 9 dari 118 (48 masih jalan)Buka Asal prospek',
+    const links = card().getAllByRole('link')
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Yang dihubungi dalam 1 jam lebih sering menang', '/respons?from=2026-07-01&to=2026-09-30'],
+      ['WhatsApp lebih sering menang', '/asal-prospek?from=2026-07-01&to=2026-09-30'],
     ])
-    expect(card().getByText(t('insights.note'))).toBeInTheDocument()
-  })
-
-  it('say nothing about open leads when all have an outcome', async () => {
-    items = {
-      source: [breakdownItem(whatsapp, 141, 45, 96), breakdownItem(instagram, 118, 9, 109)],
-      partner: [],
-    }
-    renderApp('/')
-    await screen.findByRole('region', { name: t('insights.title') })
-    expect((await lines()).join()).toContain('45 dari 141, dibandingkan dengan 9 dari 118Buka')
+    expect(await lines()).toHaveLength(2)
+    expect(card().queryByText(/%/)).not.toBeInTheDocument()
   })
 
   it('do not name a cause', () => {
-    const texts = (
-      ['source', 'partner', 'wait', 'source.more', 'partner.less', 'wait.more', 'note'] as const
-    ).map((key) => t(`insights.${key}`))
-    for (const text of texts) {
-      expect(text).not.toMatch(/karena|sebab|akibat|membuat|berkat|gara-gara|sehingga|menyebabkan/i)
+    for (const key of ['source.more', 'partner.less', 'wait.more', 'wait.less'] as const) {
+      expect(t(`insights.${key}`)).not.toMatch(
+        /karena|sebab|akibat|membuat|berkat|gara-gara|sehingga|menyebabkan/i,
+      )
     }
   })
 
@@ -87,10 +78,7 @@ describe('insights on the overview', () => {
     await screen.findByRole('region', { name: t('insights.title') })
     expect(await lines()).toEqual([expect.stringContaining('dalam 1 jam')])
     expect(asked).toEqual(['partner'])
-    expect(card().getByRole('link', { name: t('insights.openSpeed') })).toHaveAttribute(
-      'href',
-      `/respons?source_id=${whatsapp.id}`,
-    )
+    expect(card().getByRole('link')).toHaveAttribute('href', `/respons?source_id=${whatsapp.id}`)
   })
 
   it('only compare waits when the page is about one source and one partner', async () => {
@@ -107,27 +95,25 @@ describe('insights on the overview', () => {
     expect(asked).toEqual(['source'])
   })
 
-  it('do not explain their rules when no leads came in', async () => {
-    items = { source: [], partner: [] }
+  it.each([
+    ['no leads came in', [], responseTimeOf([], [], 0)],
+    ['nothing stands out', [breakdownItem(whatsapp, 20, 9, 3)], responseTimeOf([9, 9], [5, 1], 2)],
+  ])('are not there when %s', async (_, source, current) => {
+    items = { source, partner: [] }
+    let answered = false
     server.use(
-      http.get(apiUrl('/api/v1/analytics/response-time'), () =>
-        HttpResponse.json({ timezone, current: responseTimeOf([], [], 0) }),
-      ),
+      http.get(apiUrl('/api/v1/analytics/response-time'), () => {
+        answered = true
+        return HttpResponse.json({ timezone, current })
+      }),
     )
     renderApp('/')
-    expect(await screen.findByText(t('insights.none'))).toBeInTheDocument()
-    expect(screen.queryByText(t('insights.empty'))).not.toBeInTheDocument()
-  })
-
-  it('say so when nothing stands out', async () => {
-    items = { source: [breakdownItem(whatsapp, 20, 9, 3)], partner: [] }
-    server.use(
-      http.get(apiUrl('/api/v1/analytics/response-time'), () =>
-        HttpResponse.json({ timezone, current: responseTimeOf([9, 9], [5, 1], 2) }),
-      ),
-    )
-    renderApp('/')
-    expect(await screen.findByText(t('insights.empty'))).toBeInTheDocument()
+    await waitFor(() => {
+      expect(answered && asked.length === 2).toBe(true)
+    })
+    // The other reports fail, which is said after their second answer.
+    await screen.findAllByRole('alert')
+    expect(screen.queryByRole('region', { name: t('insights.title') })).not.toBeInTheDocument()
   })
 
   it('fail together and ask again only for what is missing', async () => {
