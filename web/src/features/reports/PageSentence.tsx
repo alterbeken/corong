@@ -26,7 +26,7 @@ export function EarlySentence({ period, today, compared, waiting }: EarlySentenc
   if (isTooEarly(period, today, compared)) return <PageSentence>{t('report.early')}</PageSentence>
   // Nearly always it is about to come, so the figures do not have to move for it.
   if (waiting && isYoung(period, today)) {
-    return <div className="min-h-6 max-sm:min-h-12" />
+    return <div className="min-h-12 max-sm:min-h-18" />
   }
   return null
 }
