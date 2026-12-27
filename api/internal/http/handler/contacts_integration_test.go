@@ -149,8 +149,7 @@ func TestPostgresLeadsToContact(t *testing.T) {
 	assert.NotContains(t, a.toContact(s.access, "", 50), "due baru janji besok")
 
 	for _, cursor := range []string{"abc", a.must(http.StatusOK, a.get(leadsPath+"?limit=1&sort=waiting", s.access))["next_cursor"].(string)} {
-		rec := a.get(contactPath+"?cursor="+cursor, s.access)
-		assert.Less(t, rec.Code, 500)
+		assert.Equal(t, []string{"cursor invalid"}, a.fieldCodes(a.get(contactPath+"?cursor="+cursor, s.access)))
 	}
 	next := a.must(http.StatusOK, a.get(contactPath+"?limit=1", s.access))["next_cursor"].(string)
 	assert.Equal(t, []string{"cursor invalid"}, a.fieldCodes(a.get(leadsPath+"?cursor="+next, s.access)), "a place in another list")

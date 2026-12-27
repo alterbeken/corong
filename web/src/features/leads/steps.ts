@@ -7,7 +7,7 @@ import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { formatClock, formatShortDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { leadChanged, type Lead, type LeadDetail } from './queries'
+import { leadChanged, othersChanged, type Lead, type LeadDetail } from './queries'
 import type { Stage } from './stages'
 
 const following = {
@@ -45,9 +45,12 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
     return leadChanged(queryClient, api, detail)
   }
   const onError = async (error: Error) => {
-    if (isOutdated(error)) await queryClient.invalidateQueries({ queryKey: ['leads'] })
+    // Whom to contact stays as it is, with the way back in its other rows.
+    if (isOutdated(error)) await othersChanged(queryClient)
   }
   const move = useMutation({
+    // An answer that is on its way would take the row that moves out of the list.
+    onMutate: () => queryClient.cancelQueries({ queryKey: ['leads', 'contact'] }),
     onError,
     mutationFn: async (stage: Stage) =>
       unwrap(

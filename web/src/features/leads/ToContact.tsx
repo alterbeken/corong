@@ -167,9 +167,8 @@ export function ToContact({ api, params, change }: ToContactProps) {
   const isFiltered = Object.keys(filters).length > 0
   // Somebody writes to a lead in another tab and comes back. Once a row was moved the list stays as
   // it is, or the next button would be that of somebody else. A new day has another list anyway.
-  const [touched, setTouched] = useState(false)
-  const onReturn = ({ state }: { state: { dataUpdatedAt: number } }) =>
-    !touched || todayIn(zone, new Date(state.dataUpdatedAt)) !== todayIn(zone)
+  const [movedOn, setMovedOn] = useState<string>()
+  const onReturn = () => movedOn !== todayIn(zone)
   const reloads = { refetchOnWindowFocus: onReturn, refetchOnReconnect: onReturn }
   const query = useInfiniteQuery({ ...toContactQuery(api, filters), ...reloads })
   const counts = useQuery({ ...contactCountsQuery(api, filters), ...reloads })
@@ -198,7 +197,7 @@ export function ToContact({ api, params, change }: ToContactProps) {
     zone,
     canEdit || isDemoAccount(user.email)
       ? () => {
-          setTouched(true)
+          setMovedOn(todayIn(zone))
         }
       : undefined,
   )

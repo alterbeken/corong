@@ -11,9 +11,16 @@ export type LeadDetail = components['schemas']['LeadDetail']
 export type ContactItem = components['schemas']['ContactItem']
 export type ContactFilters = Pick<LeadFilters, 'source_id' | 'partner_id'>
 
-// For a moment after an update the API can still be the one from before there were notes.
-type EarlierDetail = Omit<LeadDetail, 'notes'> & Partial<Pick<LeadDetail, 'notes'>>
-const complete = (detail: EarlierDetail): LeadDetail => ({ ...detail, notes: detail.notes ?? [] })
+// For a moment after an update the API can still be the one from before there were notes and
+// follow-up days.
+type EarlierLead = Omit<Lead, 'follow_up_on'> & Partial<Pick<Lead, 'follow_up_on'>>
+type EarlierDetail = Omit<LeadDetail, 'notes' | 'lead'> &
+  Partial<Pick<LeadDetail, 'notes'>> & { lead: EarlierLead }
+const complete = (detail: EarlierDetail): LeadDetail => ({
+  ...detail,
+  lead: { ...detail.lead, follow_up_on: detail.lead.follow_up_on ?? null },
+  notes: detail.notes ?? [],
+})
 
 // Every key starts with leads, so a change can refresh all of them at once.
 export const leadsQuery = (api: Api, filters: LeadFilters, sort: LeadOrder) =>
@@ -79,15 +86,19 @@ export const contactCountsQuery = (api: Api, filters: ContactFilters) =>
       ),
   })
 
+// Asks for everything about leads again. Whom to contact only the next time it is opened: there
+// a row that was just moved stays where it is, with the way back.
+export async function othersChanged(queryClient: QueryClient, except?: 'detail') {
+  await queryClient.invalidateQueries({ queryKey: ['leads', 'contact'], refetchType: 'none' })
+  await queryClient.invalidateQueries({
+    queryKey: ['leads'],
+    predicate: ({ queryKey }) => queryKey[1] !== except && queryKey[1] !== 'contact',
+  })
+}
+
 // After a change to one lead. The answer already is its new detail, so only the lists
 // and the reports are asked for again.
 export async function leadChanged(queryClient: QueryClient, api: Api, detail: LeadDetail) {
   queryClient.setQueryData(leadQuery(api, detail.lead.id).queryKey, complete(detail))
-  // Whom to contact is only asked for again the next time it is opened. There the row that
-  // was just moved stays where it is, with the way back.
-  await queryClient.invalidateQueries({ queryKey: ['leads', 'contact'], refetchType: 'none' })
-  await queryClient.invalidateQueries({
-    queryKey: ['leads'],
-    predicate: ({ queryKey }) => queryKey[1] !== 'detail' && queryKey[1] !== 'contact',
-  })
+  await othersChanged(queryClient, 'detail')
 }

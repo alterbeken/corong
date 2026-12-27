@@ -65,7 +65,7 @@ func (s *Leads) ToContact(ctx context.Context, actor domain.Actor, f ContactFilt
 	if f.Limit == 0 {
 		f.Limit = defaultPageSize
 	}
-	after, err := readCursor(f.Cursor, partOpen, listPart(ContactDue), listPart(ContactNew), listPart(ContactQuiet))
+	after, err := readCursor(f.Cursor, listPart(ContactDue), listPart(ContactNew), listPart(ContactQuiet))
 	if err != nil {
 		return ContactPage{}, err
 	}
