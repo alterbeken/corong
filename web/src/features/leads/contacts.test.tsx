@@ -208,6 +208,56 @@ describe('whom to contact', () => {
     expect(sent).toEqual([])
   })
 
+  it('counts the days on the clock of the organization', async () => {
+    fake.signedInBefore({
+      ...owner,
+      organization: { ...owner.organization, timezone: 'America/New_York' },
+    })
+    // There it is still 25 December, 22:00.
+    const quiet = { ...page.items[2], last_activity_at: '2026-12-13T04:59:00Z' }
+    const today = { ...late, id: rizal.id, contact_name: 'Hari Ini', follow_up_on: '2026-12-25' }
+    server.use(
+      ...answerContacts(
+        {
+          items: [
+            { group: 'due', last_activity_at: null, lead: late },
+            { group: 'due', last_activity_at: null, lead: today },
+            { ...quiet, group: 'quiet', lead: offered },
+          ],
+          next_cursor: null,
+        },
+        some,
+      ),
+    )
+    await open()
+    expect(row('Dewi Lubis').getByText('terlambat 3 hari')).toBeInTheDocument()
+    expect(row('Hari Ini').getByText('hari ini')).toBeInTheDocument()
+    expect(row('Maya Siregar').getByText('didiamkan 13 hari')).toBeInTheDocument()
+  })
+
+  it('takes back the second move of a row, not the first', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    const answers = [
+      detailOf(moved, eventTo(9, 'contacted')),
+      detailOf(fresh),
+      detailOf(moved, eventTo(10, 'contacted')),
+      detailOf(fresh),
+    ]
+    server.use(answerChanges(fresh, ...answers))
+    await open()
+    for (const round of [1, 2]) {
+      fireEvent.click(await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ }))
+      fireEvent.click(await row('Agus Halim').findByRole('button', { name: /^Batalkan/ }))
+      await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ })
+      expect(sent).toHaveLength(2 * round)
+    }
+    expect(sent.filter(({ method }) => method === 'DELETE').map(({ path }) => path)).toEqual([
+      `${fresh.id}/events/9`,
+      `${fresh.id}/events/10`,
+    ])
+  })
+
   it('has nothing to press for viewers', async () => {
     fake.signedInBefore(viewer)
     await open()
@@ -307,6 +357,28 @@ describe('one lead, afterwards', () => {
     fireEvent.click(button(t('action.save')))
     await screen.findByText(t('lead.edited'))
     expect(patched).toEqual([{ lost_reason: 'price' }])
+  })
+
+  it('does not mind a text that is too long once another reason is picked', async () => {
+    const lost = { ...rizal, stage: 'lost' as const, closed_at: '2026-12-25T05:00:00Z' }
+    server.use(
+      http.patch(`${leadsUrl}/${rizal.id}`, () =>
+        HttpResponse.json(detailOf(lost, { ...eventTo(3, 'lost'), lost_reason: 'price' })),
+      ),
+    )
+    await show(detailOf(lost, eventTo(3, 'lost')))
+    fireEvent.click(button(t('lead.edit')))
+    const reason = await screen.findByLabelText(t('lead.editLostReason'))
+    fireEvent.change(reason, { target: { value: 'other' } })
+    const text = screen.getByLabelText(t('lead.lostReasonText'))
+    fireEvent.change(text, { target: { value: 'a'.repeat(101) } })
+    fireEvent.click(button(t('action.save')))
+    await waitFor(() => {
+      expect(text).toHaveAccessibleDescription(t('lead.lostReasonTooLong'))
+    })
+    fireEvent.change(reason, { target: { value: 'price' } })
+    fireEvent.click(button(t('action.save')))
+    expect(await screen.findByText(t('lead.edited'))).toBeInTheDocument()
   })
 
   it('takes a move back without a question', async () => {
@@ -435,6 +507,34 @@ describe('one lead, afterwards', () => {
     expect(screen.getByLabelText(t('note.label'))).toBeDisabled()
     expect(screen.queryByRole('button', { name: t('note.delete') })).not.toBeInTheDocument()
     expect(screen.getAllByText(t('demo.buttonsOff'))).toHaveLength(1)
+  })
+
+  it('counts from the day it is now, also on a page that is open since yesterday', async () => {
+    stopClock('2026-12-26T16:59:59Z')
+    const planned = { ...rizal, follow_up_on: '2026-12-26' }
+    server.use(answerChanges(rizal, detailOf({ ...rizal, follow_up_on: '2026-12-28' })))
+    await show(detailOf(planned))
+    expect(screen.getByText('Sab, 26 Des 2026, hari ini')).toBeInTheDocument()
+    vi.setSystemTime('2026-12-26T17:00:00Z')
+    fireEvent.click(button(t('followUp.tomorrow')))
+    expect(await screen.findByText('Sen, 28 Des 2026')).toBeInTheDocument()
+    expect(sent.map(({ body }) => body)).toEqual([{ follow_up_on: '2026-12-28' }])
+  })
+
+  it('takes a note of 1000 characters, however they are written', async () => {
+    server.use(answerChanges(rizal, noted))
+    await show()
+    const field = screen.getByLabelText(t('note.label'))
+    // An emoji is two units of JavaScript and one character.
+    const longest = '🙂\n'.repeat(499) + '🙂🙂'
+    fireEvent.change(field, { target: { value: `${longest}🙂` } })
+    fireEvent.click(button(t('note.save')))
+    expect(field).toHaveAccessibleDescription(t('note.tooLong'))
+    fireEvent.change(field, { target: { value: `\n${longest} ` } })
+    fireEvent.click(button(t('note.save')))
+    await waitFor(() => {
+      expect(sent.map(({ body }) => body)).toEqual([{ text: longest }])
+    })
   })
 
   // Right after an update the server can still be the one from before there were notes.

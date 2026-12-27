@@ -80,6 +80,13 @@ FROM lead_events i
 JOIN leads l ON l.org_id = i.org_id AND l.id = i.lead_id
 WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id;
 
+-- name: LockImportedLeads :exec
+SELECT l.id FROM leads l
+JOIN lead_events i ON i.org_id = l.org_id AND i.lead_id = l.id
+WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id
+ORDER BY l.id
+FOR UPDATE OF l;
+
 -- name: DeleteImportedLeads :execrows
 -- Their events and notes go with them.
 DELETE FROM leads l

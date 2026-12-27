@@ -28,7 +28,7 @@ import { amountField, parseAmount } from './amount'
 import { isLostReason, maxReasonText, reasonOptions, type LostReason } from './lostReasons'
 import { leadChanged, type Lead, type LeadDetail } from './queries'
 
-const schema = z.object({
+const fieldsSchema = z.object({
   contact_name: z
     .string()
     .trim()
@@ -41,13 +41,14 @@ const schema = z.object({
   created_at: z.string().min(1, { error: () => t('field.required') }),
   // Of a lost lead. Empty if nobody gave one.
   lost_reason: z.string(),
-  lost_reason_text: z
-    .string()
-    .trim()
-    .refine((text) => countCharacters(text) <= maxReasonText, {
-      error: () => t('lead.lostReasonTooLong'),
-    }),
+  lost_reason_text: z.string().trim(),
 })
+// Only while its field is there, or an error in it would stop the form without a word.
+const schema = fieldsSchema.refine(
+  (values) =>
+    values.lost_reason !== 'other' || countCharacters(values.lost_reason_text) <= maxReasonText,
+  { path: ['lost_reason_text'], error: () => t('lead.lostReasonTooLong') },
+)
 
 type Values = z.infer<typeof schema>
 

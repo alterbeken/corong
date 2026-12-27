@@ -237,8 +237,8 @@ open lead is in at most one group, the first that fits:
 - What is older than 30 days is not hidden. The view says how many there are in each of the last two
   groups and links to the list with them (`over_30`).
 - A follow-up day ahead means that somebody has a plan, so the lead waits in no group until then.
-- Moving a lead clears a day that is today or past, because the promise was kept, and any day when
-  the lead is won or lost. Undoing the move brings it back.
+- Moving a lead clears a day that is not after the day of the move, because the promise was kept, and
+  any day when the lead is won or lost. Undoing the move brings it back.
 - The line on Ringkasan is the sum of the three groups, without the filters of that page.
 
 ## On the pages
