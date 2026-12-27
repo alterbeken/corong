@@ -63,6 +63,7 @@ const id = {
   'leads.closedOn': 'selesai {day}',
   'leads.whatsapp': 'WhatsApp',
   'leads.whatsappAbout': '{name}, buka di tab baru',
+  'leads.whatsappDemo': 'Tombol WhatsApp dimatikan di akun demo, karena prospeknya rekaan.',
   'leads.source': 'Sumber',
   'leads.partner': 'Mitra',
   'leads.stage': 'Tahap',
@@ -149,6 +150,16 @@ const id = {
   'lead.facts': 'Keterangan',
   'lead.phone': 'Telepon',
   'lead.phoneNotStored': 'tidak disimpan',
+  'lead.phoneMissing': 'belum diisi',
+  'lead.noChatNotStored':
+    'Tidak ada tombol WhatsApp, karena penyimpanan nomor telepon tidak dinyalakan.',
+  'lead.noChatStoresNone':
+    'Tidak ada tombol WhatsApp. Selain nomornya belum diisi, penyimpanan nomor telepon tidak dinyalakan.',
+  'lead.noChatOlder':
+    'Tidak ada tombol WhatsApp, karena waktu nomornya diisi penyimpanan nomor belum dinyalakan. Isi lagi nomornya lewat Ubah data.',
+  'lead.noChatNoPhone': 'Tombol WhatsApp muncul setelah nomornya diisi lewat Ubah data.',
+  'lead.noChatViewer': 'Tombol WhatsApp hanya untuk pemilik dan admin.',
+  'lead.openPhoneSetting': 'Buka pengaturannya',
   'lead.samePhone': '{count} prospek lain memakai nomor yang sama',
   'lead.code': 'Kode',
   'lead.history': 'Riwayat',

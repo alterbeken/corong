@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sessionHeader } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
@@ -150,6 +150,91 @@ describe('list of leads', () => {
       expect(screen.queryByRole('columnheader', { name: 'WhatsApp' })).not.toBeInTheDocument()
       await openDetail()
       expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+    })
+
+    describe('or says why there is none', () => {
+      const storing = {
+        ...owner,
+        organization: { ...owner.organization, store_contact_phones: true },
+      }
+      const why = async (me: typeof owner, contact_phone: string | null, has_phone: boolean) => {
+        fake.signedInBefore(me)
+        const lead = { ...rizal, contact_phone }
+        const detail = { ...rizalDetail, lead, has_phone, same_phone_leads: 0 }
+        server.use(http.get(leadUrl, () => HttpResponse.json(detail)))
+        renderApp(`/prospek/${rizal.id}`)
+        await heading(rizal.contact_name)
+        return screen.getByText(t('lead.phone')).nextElementSibling?.textContent
+      }
+      const setting = () => screen.queryByRole('link', { name: t('lead.openPhoneSetting') })
+
+      it.each([
+        ['an owner', owner],
+        ['an admin', admin],
+      ])('to %s, with a way to the setting', async (_, me) => {
+        expect(await why(me, null, true)).toContain(t('lead.noChatNotStored'))
+        expect(setting()).toHaveAttribute('href', '/pengaturan')
+      })
+
+      it('when there is no number, and none would be kept', async () => {
+        const text = await why(owner, null, false)
+        expect(text).toContain(t('lead.phoneMissing'))
+        expect(text).toContain(t('lead.noChatStoresNone'))
+        expect(setting()).toBeInTheDocument()
+      })
+
+      it('when the number came in before numbers were kept', async () => {
+        expect(await why(storing, null, true)).toContain(t('lead.noChatOlder'))
+        expect(setting()).not.toBeInTheDocument()
+      })
+
+      it('when nobody has filled in a number', async () => {
+        expect(await why(storing, null, false)).toBe(
+          `${t('lead.phoneMissing')}${t('lead.noChatNoPhone')}`,
+        )
+        expect(setting()).not.toBeInTheDocument()
+      })
+
+      it('to nobody who has the button', async () => {
+        expect(await why(storing, phone, true)).toBe(phone)
+      })
+
+      it.each([
+        ['a masked number', '+62 8•• ••• 7890'],
+        ['a number that was not kept', null],
+      ])('to viewers, who have none, without the setting: %s', async (_, stored) => {
+        expect(await why(viewer, stored, true)).toContain(t('lead.noChatViewer'))
+        expect(setting()).not.toBeInTheDocument()
+      })
+    })
+
+    describe('not in the demo', () => {
+      beforeEach(() => {
+        vi.stubEnv('VITE_DEMO_EMAIL', owner.user.email)
+        vi.stubEnv('VITE_DEMO_PASSWORD', password)
+      })
+      afterEach(() => {
+        vi.unstubAllEnvs()
+      })
+
+      // Also for a role that would have it, and with a whole number.
+      it.each([
+        ['a viewer', viewer, null],
+        ['an owner', owner, phone],
+      ])('where %s sees a button that is off, and why', async (_, me, stored) => {
+        await show(me, stored)
+        const check = () => {
+          const button = screen.getByRole('button', { name: `WhatsApp ${rizal.contact_name}` })
+          expect(button).toBeDisabled()
+          expect(screen.getByText(t('leads.whatsappDemo'))).toBeInTheDocument()
+          expect(document.body.innerHTML).not.toContain('wa.me')
+        }
+        check()
+        expect(screen.getAllByRole('button', { name: /^WhatsApp / })).toHaveLength(2)
+        await openDetail()
+        check()
+        expect(screen.queryByText(t('lead.noChatViewer'))).not.toBeInTheDocument()
+      })
     })
 
     it('not any more once the role has changed, and the number is gone too', async () => {
