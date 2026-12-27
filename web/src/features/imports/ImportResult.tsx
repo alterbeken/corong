@@ -6,6 +6,7 @@ import { saveAs } from '../../lib/download'
 import { formatList, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { problemText, reportCsv } from './problems'
+import { MissingNames } from './MissingNames'
 import type { ImportJob, RowError } from './queries'
 
 const shownErrors = 50
@@ -52,6 +53,7 @@ export function ImportResult({ job }: { job: ImportJob }) {
         <KpiTile label={t('import.duplicate')} value={formatNumber(job.duplicate_rows)} />
         <KpiTile label={t('import.failed')} value={formatNumber(job.error_rows)} />
       </KpiStrip>
+      <MissingNames job={job} />
       {remarks.length > 0 && (
         <Card tone="info">
           <h3 className="text-title">{t('import.notices')}</h3>

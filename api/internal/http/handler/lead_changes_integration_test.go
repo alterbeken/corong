@@ -662,6 +662,8 @@ func TestPostgresImportNotices(t *testing.T) {
 		// Bambang, Citra, and Dewi once although neither of her dates has a time.
 		"rows_without_clock_time": 3.0,
 		"ignored_columns":         []any{"Kota", "Catatan"},
+		"unknown_sources":         fields{"names": []any{}, "total": 0.0},
+		"unknown_partners":        fields{"names": []any{}, "total": 0.0},
 	}, preview["notices"])
 	// The file has no time for Citra's contact. Eko's is an hour too early.
 	wrong := []string{"4 contacted_at out_of_order_midnight", "6 contacted_at out_of_order"}
@@ -675,6 +677,9 @@ func TestPostgresImportNotices(t *testing.T) {
 	assert.Equal(t, job, stored)
 
 	clean := csvFile{"rapi.csv", "external_id,created_at,contact_name,source\nWEB-9,2026-01-05 00:00,Fitri,Website\n"}
-	assert.Equal(t, fields{"rows_without_external_id": 0.0, "rows_without_clock_time": 0.0, "ignored_columns": []any{}},
-		a.must(http.StatusOK, a.post(importsPath+"?dry_run=true", s.access, clean))["notices"], "midnight was written down")
+	none := fields{"names": []any{}, "total": 0.0}
+	assert.Equal(t, fields{
+		"rows_without_external_id": 0.0, "rows_without_clock_time": 0.0, "ignored_columns": []any{},
+		"unknown_sources": none, "unknown_partners": none,
+	}, a.must(http.StatusOK, a.post(importsPath+"?dry_run=true", s.access, clean))["notices"], "midnight was written down")
 }

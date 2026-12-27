@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { expect } from '@playwright/test'
 
-import { csv, lastDays, password } from './organization.ts'
+import { addOrganization, csv, lastDays, password, signIn } from './organization.ts'
 import { test } from './test.ts'
 
 test('someone who registers can import their leads and see them in the overview', async ({
@@ -84,4 +84,83 @@ test('someone who registers can import their leads and see them in the overview'
   await expect(page.getByRole('heading', { name: 'Belum menang' })).toBeVisible()
   await expect(page.getByText(/^Memuat/)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Yang menonjol' })).toHaveCount(0)
+})
+
+// Everything a new business meets on the way to its first leads, and back again.
+test('a file waits for its sources, and can be imported again once its leads are gone', async ({
+  page,
+  request,
+}) => {
+  const email = await addOrganization(request, false)
+  await signIn(page, email)
+  const file = [
+    'external_id,created_at,contact_name,source,partner',
+    'WEB-1,2026-11-02 09:00,Agus Salim,WhatsApp,',
+    'WEB-2,2026-11-03 09:00,Bambang Irawan,Brosur Pasar,Bengkel Pak Darma',
+    ',2026-11-04 09:00,Citra Dewi,Brosur Pasar,',
+  ].join('\n')
+  const check = page.getByRole('button', { name: 'Periksa berkas' })
+  const choose = async () => {
+    await page.goto('/prospek/impor')
+    await page
+      .getByLabel('Berkas CSV')
+      .setInputFiles({ name: 'prospek.csv', mimeType: 'text/csv', buffer: Buffer.from(file) })
+    await check.click()
+  }
+
+  await choose()
+  await expect(page.getByText('Sumber: “Brosur Pasar”.')).toBeVisible()
+  await expect(page.getByText('Mitra: “Bengkel Pak Darma”.')).toBeVisible()
+  await expect(page.getByText(/^Lakukan ini sebelum mengimpor/)).toBeVisible()
+
+  // Added in another tab, while the file stays chosen in this one.
+  const opened = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'Buka Sumber dan mitra (tab baru)' }).click()
+  const settings = await opened
+  const sourceForm = settings.locator('form').filter({ has: settings.getByLabel('Jenis') })
+  await sourceForm.getByLabel('Nama').fill('Brosur Pasar')
+  await sourceForm.getByLabel('Jenis').selectOption('Lainnya')
+  await sourceForm.getByRole('button', { name: 'Tambah sumber' }).click()
+  await expect(settings.getByRole('rowheader', { name: 'Brosur Pasar' })).toBeVisible()
+  const partnerForm = settings.locator('form').filter({ hasNot: settings.getByLabel('Jenis') })
+  await partnerForm.getByLabel('Nama').fill('Bengkel Pak Darma')
+  await partnerForm.getByRole('button', { name: 'Tambah mitra' }).click()
+  await expect(settings.getByRole('rowheader', { name: 'Bengkel Pak Darma' })).toBeVisible()
+  await settings.close()
+
+  const importAll = page.getByRole('button', { name: 'Impor 3 prospek' })
+  await check.click()
+  await importAll.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Impor selesai' })).toBeVisible()
+  const firstImport = page.url()
+
+  for (const left of [3, 2, 1]) {
+    await choose()
+    await expect(page.getByRole('alert')).toContainText(
+      `${String(left)} prospek dari impor itu masih ada`,
+    )
+    await page.getByRole('link', { name: 'Lihat prospek dari impor itu' }).click()
+    await expect(page.getByRole('rowheader')).toHaveCount(left)
+    await page.getByRole('rowheader').first().getByRole('link').click()
+    await page.getByRole('button', { name: 'Hapus prospek' }).click()
+    await page.getByRole('group').getByRole('button', { name: 'Hapus prospek' }).click()
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Prospek', exact: true }),
+    ).toBeVisible()
+  }
+
+  await choose()
+  await importAll.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Impor selesai' })).toBeVisible()
+  expect(page.url()).not.toBe(firstImport)
+  await page.getByRole('link', { name: 'Lihat prospek dari impor ini' }).click()
+  await expect(page.getByRole('rowheader')).toHaveCount(3)
+
+  // The link to the first import still tells what it did.
+  await page.goto(firstImport)
+  await expect(page.getByRole('heading', { level: 1, name: 'Impor selesai' })).toBeVisible()
+  await page.getByRole('link', { name: 'Lihat prospek dari impor ini' }).click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Tidak ada prospek yang cocok.' }),
+  ).toBeAttached()
 })

@@ -15,11 +15,11 @@ import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { saveAs } from '../../lib/download'
 import { formatNumber } from '../../lib/format'
-import { t } from '../../lib/i18n'
+import { t, type MessageKey } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { ImportResult } from './ImportResult'
-import { fileProblem } from './problems'
-import { importQuery, sendFile } from './queries'
+import { fileProblem, missingNames } from './problems'
+import { FileChangedError, importQuery, sendFile } from './queries'
 
 // As in the API, see docs/adr/003-leads-and-ingestion.md.
 const maxFileBytes = 4 * 1024 * 1024
@@ -97,6 +97,7 @@ function TemplateButton({ api }: { api: Api }) {
 
 // What is wrong with the file, or undefined if something else went wrong.
 function refusedFile(error: Error | null): string | undefined {
+  if (error instanceof FileChangedError) return t('file.changed')
   if (!(error instanceof ApiError)) return undefined
   return error.status === 413 ? t('file.too_large') : fileProblem(error.fields)
 }
@@ -146,6 +147,12 @@ function ImportForm({ api }: { api: Api }) {
 
   const problem = refusedFile(check.error)
   const preview = check.data
+  let nothingToImport: MessageKey = 'import.nothing'
+  if (preview !== undefined) {
+    const { sources, partners } = missingNames(preview)
+    if (sources !== undefined || partners !== undefined) nothingToImport = 'import.nothingYet'
+    if (preview.error_rows === 0) nothingToImport = 'import.allKnown'
+  }
 
   return (
     <>
@@ -155,6 +162,9 @@ function ImportForm({ api }: { api: Api }) {
           noValidate
           onSubmit={(event) => {
             event.preventDefault()
+            // Choosing the same file again after it was changed is no change event.
+            const file = input.current?.files?.[0]
+            setFile(file)
             if (file === undefined || file.size > maxFileBytes) {
               setFileError(t(file === undefined ? 'file.required' : 'file.too_large'))
               input.current?.focus()
@@ -217,7 +227,7 @@ function ImportForm({ api }: { api: Api }) {
           </div>
           <ImportResult job={preview} />
           {preview.ok_rows === 0 ? (
-            <p>{t(preview.error_rows === 0 ? 'import.allKnown' : 'import.nothing')}</p>
+            <p>{t(nothingToImport)}</p>
           ) : (
             <div className="flex flex-col items-start gap-3">
               {run.error !== null &&

@@ -1063,6 +1063,9 @@ paths:
         problem then has imported_file. Once all of them are deleted, the file can be
         imported again.
         
+        A source or partner that does not exist is an error of its row and is never
+        created. The notices of a preview name all of them.
+        
         Two imports can run at a time, previews included, and eight files can be on
         their way, for all organizations together. One more gives a 503 with
         Retry-After. An import that takes longer than 50 seconds is stopped and gives
@@ -2458,7 +2461,7 @@ components:
       type: object
       description: |
         What is allowed but may not be what was meant. Only in a preview.
-      required: [rows_without_external_id, rows_without_clock_time, ignored_columns]
+      required: [rows_without_external_id, rows_without_clock_time, ignored_columns, unknown_sources, unknown_partners]
       properties:
         rows_without_external_id:
           type: integer
@@ -2473,6 +2476,25 @@ components:
             stage is only named if it disagrees with the times in the other columns.
           items:
             type: string
+        unknown_sources:
+          $ref: "#/components/schemas/UnknownNames"
+        unknown_partners:
+          $ref: "#/components/schemas/UnknownNames"
+    UnknownNames:
+      type: object
+      description: |
+        Names in a file that the organization does not have yet. Upper and lower case are
+        the same.
+      required: [names, total]
+      properties:
+        names:
+          type: array
+          description: Each once, in the order of the file, 20 at most.
+          items:
+            type: string
+        total:
+          type: integer
+          description: How many there are, also those that are not in names.
     ImportError:
       type: object
       required: [row, field, code, message]

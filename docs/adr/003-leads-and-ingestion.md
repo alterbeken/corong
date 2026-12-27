@@ -42,7 +42,8 @@ a time cannot become an event without making up the time.
 
 **Unknown source and partner names are errors.** Creating them on the fly would
 turn every typo into a new source, and the comparison between sources is the
-point of the product.
+point of the product. The preview names what is missing, and the page links to where
+it is added. Only the preview does: `import_jobs` never keeps what was in a file.
 
 **A file can be imported again once all of its leads are deleted.** Rows without an
 `external_id` can only be recognized by their file, so a file is refused as long as one
