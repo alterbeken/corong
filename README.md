@@ -5,7 +5,7 @@ off, which source and which partner convert, and how fast the team responds. It 
 service businesses in Indonesia that live on leads and bookings, such as renovation
 contractors, billiard halls, clinics and workshops. The web app is in Indonesian.
 
-![The overview of a quarter: the main figures next to the 92 days before, where leads are held up, how many of them are still open or lost, and what stands out](docs/images/overview.png)
+![The overview of a quarter: the main figures next to the 92 days before, where leads are held up, how many of them are still open or lost, why they were lost, and what stands out](docs/images/overview.png)
 
 ## What it does
 
@@ -161,6 +161,10 @@ all of the new leads came from ads, of which 4.7% were won.
 
 The same figures come out of `go run ./cmd/seed -seed=1 -until=2026-12-26`, and
 `npm run docs-images` in `web/` takes the pictures.
+
+**Who has to be called today** is not about a period. It is the other view of the list of leads:
+
+![Whom to contact: overdue follow-ups with the button for the next stage](docs/images/contact.png)
 
 How each number is counted, which leads belong to a period and why there are two win rates is
 in [docs/analytics.md](docs/analytics.md). The queries are in
