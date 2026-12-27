@@ -101,8 +101,23 @@ function refusedFile(error: Error | null): string | undefined {
   return error.status === 413 ? t('file.too_large') : fileProblem(error.fields)
 }
 
-const importFailure = (error: Error) =>
-  error instanceof ApiError && error.status === 409 ? t('import.repeated') : failureMessage(error)
+function ImportFailure({ error }: { error: Error }) {
+  const earlier = error instanceof ApiError ? error.importedFile : undefined
+  return (
+    <Notice tone="error">
+      {earlier === undefined ? (
+        failureMessage(error)
+      ) : (
+        <>
+          {t('import.repeated', { count: formatNumber(earlier.leads_left) })}{' '}
+          <TextLink inline to={`/prospek?import_id=${earlier.import_id}`}>
+            {t('import.repeatedLeads')}
+          </TextLink>
+        </>
+      )}
+    </Notice>
+  )
+}
 
 function ImportForm({ api }: { api: Api }) {
   const headers = useChangeHeaders()
@@ -150,9 +165,7 @@ function ImportForm({ api }: { api: Api }) {
           }}
           className="flex flex-col gap-4"
         >
-          {check.error !== null && problem === undefined && (
-            <Notice tone="error">{importFailure(check.error)}</Notice>
-          )}
+          {check.error !== null && problem === undefined && <ImportFailure error={check.error} />}
           <FileField
             ref={input}
             label={t('import.file')}
@@ -207,9 +220,12 @@ function ImportForm({ api }: { api: Api }) {
             <p>{t(preview.error_rows === 0 ? 'import.allKnown' : 'import.nothing')}</p>
           ) : (
             <div className="flex flex-col items-start gap-3">
-              {run.error !== null && (
-                <Notice tone="error">{refusedFile(run.error) ?? importFailure(run.error)}</Notice>
-              )}
+              {run.error !== null &&
+                (refusedFile(run.error) === undefined ? (
+                  <ImportFailure error={run.error} />
+                ) : (
+                  <Notice tone="error">{refusedFile(run.error)}</Notice>
+                ))}
               <Button
                 busy={run.isPending}
                 onClick={() => {

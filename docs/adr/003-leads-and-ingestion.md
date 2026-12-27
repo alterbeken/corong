@@ -44,6 +44,15 @@ a time cannot become an event without making up the time.
 turn every typo into a new source, and the comparison between sources is the
 point of the product.
 
+**A file can be imported again once all of its leads are deleted.** Rows without an
+`external_id` can only be recognized by their file, so a file is refused as long as one
+of its leads is left. The unique index on the hash decides between two uploads at once.
+When none is left, the import before gets another hash, made of its own and its id, in
+the same transaction as the new leads. The rest of it stays, so its page and its links
+still work. What is lost: the old row alone no longer says which file it was. Whoever has
+the file and the id can still work the hash out. The other ways were to delete the old
+import, which breaks its links, or a column for it, which needs a migration.
+
 **An import runs inside the request.** Up to 20,000 rows and 4 MB, in one
 transaction, with a dry run for the preview. `IMPORT_MAX_ROWS` changes the number of
 rows. It was 50,000 at first, but on a busy laptop that came too close to the 50

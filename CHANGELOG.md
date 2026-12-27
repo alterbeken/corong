@@ -20,6 +20,8 @@ first.
 - What stands out on the overview links to the sentence with the numbers.
 - The page of an import links to the leads it added. Before an import the page says if phone numbers
   will not be kept.
+- Fixed: a file can be imported again once every lead it added was deleted. Until then the message
+  says how many are left and links to them.
 - Tables turn into cards below 768px, not 640px, so nothing has to be scrolled sideways there. What
   stands out on the overview is a row of its own, and the page of a lead fills both columns.
 - A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It

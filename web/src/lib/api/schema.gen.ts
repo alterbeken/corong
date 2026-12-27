@@ -683,7 +683,9 @@ export interface paths {
          *     or semicolons, up to 4 MB and 20,000 rows. A server can be set to another
          *     number of rows. Times without an offset are in the organization's timezone.
          *
-         *     A file that added leads before gives a 409.
+         *     A file that added leads before gives a 409 as long as one of them is left. The
+         *     problem then has imported_file. Once all of them are deleted, the file can be
+         *     imported again.
          *
          *     Two imports can run at a time, previews included, and eight files can be on
          *     their way, for all organizations together. One more gives a 503 with
@@ -1860,6 +1862,17 @@ export interface components {
             request_id?: string;
             /** @description One entry per rejected field, on a 422. */
             errors?: components["schemas"]["FieldError"][];
+            imported_file?: components["schemas"]["ImportedFile"];
+        };
+        /**
+         * @description Only on the 409 of a file that was imported before, and only for those who may
+         *     import.
+         */
+        ImportedFile: {
+            /** Format: uuid */
+            import_id: string;
+            /** @description How many leads of that import are still there. */
+            leads_left: number;
         };
         FieldError: {
             /** @example password */

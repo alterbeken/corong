@@ -113,12 +113,8 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 
 	var report ImportReport
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
-		repeated, err := q.FileWasImported(ctx, queries.FileWasImportedParams{OrgID: actor.OrgID, FileHash: hash[:]})
-		if err != nil {
-			return fmt.Errorf("look for an earlier import: %w", err)
-		}
-		if repeated {
-			return domain.ErrFileImported
+		if err := claimFile(ctx, q, actor.OrgID, hash[:], dryRun); err != nil {
+			return err
 		}
 		loc, err := locationOf(ctx, q, actor.OrgID)
 		if err != nil {
@@ -157,13 +153,55 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	})
 	// Two uploads of one file at the same moment both pass the first check.
 	if repo.Violates(err, "import_jobs_file_once_idx") {
-		err = domain.ErrFileImported
+		if earlier, lookupErr := importOfFile(ctx, s.Store.Queries, actor.OrgID, hash[:]); lookupErr != nil {
+			err = lookupErr
+		} else if earlier != nil {
+			err = earlier
+		}
 	}
 	// Sending the same file again would most likely take as long.
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = domain.Invalid("file", "took_too_long", "took too long to import, split it into smaller files")
 	}
 	return report, err
+}
+
+// importOfFile finds the import that keeps this file from being imported again, or nil.
+func importOfFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash []byte) (*domain.FileImportedError, error) {
+	earlier, err := q.GetImportOfFile(ctx, queries.GetImportOfFileParams{OrgID: org, FileHash: hash})
+	if repo.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look for an earlier import: %w", err)
+	}
+	return &domain.FileImportedError{ImportID: earlier.ID, LeadsLeft: int(earlier.LeadsLeft)}, nil
+}
+
+// claimFile refuses a file while a lead from an earlier import of it is left. Once they
+// are all deleted, that import gives the file up. Two uploads that both want it take
+// turns there, and the second one looks again at what the first one left. A preview
+// changes nothing.
+func claimFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash []byte, dryRun bool) error {
+	for {
+		earlier, err := importOfFile(ctx, q, org, hash)
+		if err != nil || earlier == nil {
+			return err
+		}
+		if earlier.LeadsLeft > 0 {
+			return earlier
+		}
+		if dryRun {
+			return nil
+		}
+		released, err := q.ReleaseImportedFile(ctx, queries.ReleaseImportedFileParams{OrgID: org, ID: earlier.ImportID, FileHash: hash})
+		if err != nil {
+			return fmt.Errorf("release the file: %w", err)
+		}
+		if released > 0 {
+			return nil
+		}
+	}
 }
 
 func notices(file ingest.File) *ImportNotices {

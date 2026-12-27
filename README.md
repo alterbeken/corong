@@ -193,7 +193,8 @@ docs/               reports, performance, roles, threats, deploy, decisions
   closed, and in the demo it is.
 - Moves are undone from the last one back. The time of an earlier step cannot be corrected on
   its own.
-- An import cannot be undone as a whole, and importing a file again does not update leads.
+- An import cannot be undone as a whole. Its file can only be imported again once each of its
+  leads was deleted, and that does not update leads.
 - Organizations are kept apart by the queries, by foreign keys and by tests. Row level security
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.

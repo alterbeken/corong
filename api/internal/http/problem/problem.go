@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/alterbeken/corong/api/internal/domain"
 )
 
@@ -20,6 +22,8 @@ type Problem struct {
 	Instance  string       `json:"instance,omitempty"`
 	RequestID string       `json:"request_id,omitempty"`
 	Errors    []FieldError `json:"errors,omitempty"`
+	// ImportedFile is only there if a file was refused because of an earlier import.
+	ImportedFile *ImportedFile `json:"imported_file,omitempty"`
 	// RetryAfter is sent as a header, in seconds.
 	RetryAfter int `json:"-"`
 }
@@ -28,6 +32,11 @@ type FieldError struct {
 	Field   string `json:"field"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+}
+
+type ImportedFile struct {
+	ImportID  uuid.UUID `json:"import_id"`
+	LeadsLeft int       `json:"leads_left"`
 }
 
 // New returns a problem with the standard title for status. Type stays
@@ -55,6 +64,7 @@ func FromError(err error) (p Problem, ok bool) {
 
 	var tooLarge *http.MaxBytesError
 	var limited *domain.RateLimitError
+	var imported *domain.FileImportedError
 	switch {
 	case errors.As(err, &limited):
 		p = New(http.StatusTooManyRequests, "Too many requests. Wait as long as Retry-After says.")
@@ -97,8 +107,10 @@ func FromError(err error) (p Problem, ok bool) {
 		return New(http.StatusServiceUnavailable, "The invite could not be sent by email, so there is none."), true
 	case errors.Is(err, domain.ErrNoMail):
 		return New(http.StatusConflict, "This server is not set up to send email, so it cannot invite anyone."), true
-	case errors.Is(err, domain.ErrFileImported):
-		return New(http.StatusConflict, "This file was imported before."), true
+	case errors.As(err, &imported):
+		p = New(http.StatusConflict, "This file was imported before, and leads from that import are still there. Delete them to import it again.")
+		p.ImportedFile = &ImportedFile{ImportID: uuid.UUID(imported.ImportID), LeadsLeft: imported.LeadsLeft}
+		return p, true
 	case errors.Is(err, domain.ErrTooManyImports):
 		p = New(http.StatusServiceUnavailable, "Too many imports are running. Try again in a moment.")
 		p.RetryAfter = 10
