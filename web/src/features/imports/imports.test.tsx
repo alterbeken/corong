@@ -243,6 +243,12 @@ describe('import', () => {
         'href',
         `/prospek?import_id=${id}`,
       )
+      expect(within(alert).getByRole('link', { name: t('import.repeatedResult') })).toHaveAttribute(
+        'href',
+        `/prospek/impor/${id}`,
+      )
+      // The numbers of the check before are not true any more.
+      expect(screen.queryByText(t('import.previewNote'))).not.toBeInTheDocument()
     }
   })
 
@@ -310,6 +316,46 @@ describe('import', () => {
     it('says nothing about them when there are none', async () => {
       await check({ notices: noNotices })
       expect(link()).not.toBeInTheDocument()
+    })
+
+    it('checks the file again when somebody comes back, and moves on from the link', async () => {
+      await check({
+        ok_rows: 1,
+        notices: { ...noNotices, unknown_sources: { names: ['WhatsApp'], total: 1 } },
+      })
+      link()?.focus()
+      let answers = 0
+      server.use(
+        http.post(importsUrl, () => {
+          answers += 1
+          return HttpResponse.json({ ...preview, ok_rows: 3, notices: noNotices })
+        }),
+      )
+      fireEvent(document, new Event('visibilitychange'))
+      expect(screen.getByText(t('import.previewNote'))).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Impor 3 prospek' })).toBeEnabled()
+      expect(screen.getByRole('heading', { name: t('import.preview') })).toHaveFocus()
+
+      fireEvent(document, new Event('visibilitychange'))
+      expect(answers).toBe(1)
+    })
+
+    it('still names them right after an import without them', async () => {
+      await check({
+        notices: { ...noNotices, unknown_sources: { names: ['WhatsApp'], total: 1 } },
+      })
+      server.use(http.post(importsUrl, () => HttpResponse.json(done, { status: 201 })))
+      click('Impor 203 prospek')
+      await screen.findByRole('heading', { level: 1, name: t('import.done') })
+      expect(screen.getByText('Sumber: “WhatsApp”.')).toBeInTheDocument()
+      expect(screen.getByText(t('problem.unknown_source_then'))).toBeInTheDocument()
+      expect(screen.queryByText(t('import.missingAdvice'))).not.toBeInTheDocument()
+    })
+
+    it('says that a name can be too long to add', async () => {
+      const names = [`${'x'.repeat(80)}…`]
+      await check({ notices: { ...noNotices, unknown_partners: { names, total: 1 } } })
+      expect(screen.getByText(t('import.missingTooLong'))).toBeInTheDocument()
     })
 
     it.each([
@@ -512,11 +558,15 @@ describe('import', () => {
 
 describe('messages', () => {
   it('writes a report a spreadsheet can open', () => {
-    expect(reportCsv(preview.errors)).toBe(
+    expect(reportCsv(preview)).toBe(
       '\ufeff"Baris ke-";"Kolom";"Masalah"\r\n' +
         '17;"source";"Sumber dengan nama ini belum ada."\r\n' +
         '88;"won_at";"Lebih awal dari tahap sebelumnya."\r\n',
     )
+  })
+
+  it('says in the report of an import that a name was missing then', () => {
+    expect(reportCsv(done)).toContain(t('problem.unknown_source_then'))
   })
 
   it('knows nothing about other objections', () => {

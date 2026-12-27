@@ -136,9 +136,7 @@ test('a file waits for its sources, and can be imported again once its leads are
 
   for (const left of [3, 2, 1]) {
     await choose()
-    await expect(page.getByRole('alert')).toContainText(
-      `${String(left)} prospek dari impor itu masih ada`,
-    )
+    await expect(page.getByRole('alert')).toContainText(`${String(left)} prospeknya masih ada`)
     await page.getByRole('link', { name: 'Lihat prospek dari impor itu' }).click()
     await expect(page.getByRole('rowheader')).toHaveCount(left)
     await page.getByRole('rowheader').first().getByRole('link').click()
@@ -161,6 +159,8 @@ test('a file waits for its sources, and can be imported again once its leads are
   await expect(page.getByRole('heading', { level: 1, name: 'Impor selesai' })).toBeVisible()
   await page.getByRole('link', { name: 'Lihat prospek dari impor ini' }).click()
   await expect(
-    page.getByRole('status').filter({ hasText: 'Tidak ada prospek yang cocok.' }),
+    page
+      .getByRole('status')
+      .filter({ hasText: 'Tidak ada lagi prospek dari impor ini yang tersimpan.' }),
   ).toBeAttached()
 })

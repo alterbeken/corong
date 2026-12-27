@@ -79,6 +79,10 @@ export function withAllTime(params: URLSearchParams): URLSearchParams {
   return next
 }
 
+// The list of everything one import added, and nothing else.
+export const isOnlyImport = ({ import_id: importId, ...others }: LeadFilters) =>
+  importId !== undefined && Object.keys(others).length === 0
+
 // Six digits and more can be a phone number, see NormalizePhone in the API.
 const maybePhone = (text: string) =>
   /^\+?[\d .()-]+$/.test(text) && text.replace(/\D/g, '').length >= 6

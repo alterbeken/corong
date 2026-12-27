@@ -3,9 +3,9 @@ import { TextLink } from '../../components/TextLink'
 import { formatList, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { missingNames } from './problems'
-import type { ImportJob } from './queries'
+import type { ImportJob, Notices } from './queries'
 
-type Names = NonNullable<ImportJob['notices']>['unknown_sources']
+type Names = Notices['unknown_sources']
 
 // In quotes, because a name can have commas of its own.
 function listed({ names, total }: Names): string {
@@ -16,14 +16,30 @@ function listed({ names, total }: Names): string {
   ])
 }
 
+function NameLists({ notices }: { notices: Notices | undefined }) {
+  const { sources, partners } = missingNames({ notices })
+  if (sources === undefined && partners === undefined) return null
+  return (
+    <div className="flex max-w-prose flex-col gap-1 wrap-anywhere">
+      {sources !== undefined && (
+        <p>{t('import.missingNames', { kind: t('sources.title'), names: listed(sources) })}</p>
+      )}
+      {partners !== undefined && (
+        <p>{t('import.missingNames', { kind: t('partners.title'), names: listed(partners) })}</p>
+      )}
+    </div>
+  )
+}
+
 // Sources and partners the file names and the business does not have. An import never adds
-// them. The link opens a tab of its own, so the chosen file is still here afterwards. Once
-// the import is done the names are gone, and only the rows are known.
-export function MissingNames({ job }: { job: ImportJob }) {
+// them. The link opens a tab of its own, so the chosen file is still here afterwards.
+export function MissingNames({ job, names }: { job: ImportJob; names?: Notices | undefined }) {
   const link = (
-    <TextLink to="/pengaturan/sumber" target="_blank" rel="noopener">
-      {t('import.openReference')} {t('import.newTab')}
-    </TextLink>
+    <div>
+      <TextLink to="/pengaturan/sumber" target="_blank" rel="noopener">
+        {t('import.openReference')} {t('import.newTab')}
+      </TextLink>
+    </div>
   )
   if (job.status === 'completed') {
     const some = job.errors.some(
@@ -32,7 +48,8 @@ export function MissingNames({ job }: { job: ImportJob }) {
     return some ? (
       <Card as="div" tone="info">
         <p className="max-w-prose">{t('import.missingAfter')}</p>
-        <div>{link}</div>
+        <NameLists notices={names} />
+        {link}
       </Card>
     ) : null
   }
@@ -41,20 +58,18 @@ export function MissingNames({ job }: { job: ImportJob }) {
   if (sources === undefined && partners === undefined) return null
   const both = sources !== undefined && partners !== undefined
   const one = sources === undefined ? 'import.missingPartners' : 'import.missingSources'
+  // The API cuts a name after 80 characters, which is as long as one can be.
+  const tooLong = [...(sources?.names ?? []), ...(partners?.names ?? [])].some(
+    (name) => name.endsWith('…') && name.length > 80,
+  )
   return (
     <Card tone="info">
       <h3 className="text-title">{t(both ? 'import.missingBoth' : one)}</h3>
-      <div className="flex max-w-prose flex-col gap-1 wrap-anywhere">
-        {sources !== undefined && (
-          <p>{t('import.missingNames', { kind: t('sources.title'), names: listed(sources) })}</p>
-        )}
-        {partners !== undefined && (
-          <p>{t('import.missingNames', { kind: t('partners.title'), names: listed(partners) })}</p>
-        )}
-      </div>
+      <NameLists notices={job.notices} />
       <p className="max-w-prose">{t('import.missingAdvice')}</p>
+      {tooLong && <p className="max-w-prose">{t('import.missingTooLong')}</p>}
       {job.ok_rows > 0 && <p className="max-w-prose">{t('import.missingFirst')}</p>}
-      <div>{link}</div>
+      {link}
     </Card>
   )
 }

@@ -18,8 +18,17 @@ const messages: Partial<Record<string, MessageKey>> = {
   unknown_partner: 'problem.unknown_partner',
 }
 
-export const problemText = ({ code }: Pick<RowError, 'code'>) =>
-  t(messages[code] ?? 'problem.other')
+// An import that is done tells what was true at its time.
+const earlierMessages: Partial<Record<string, MessageKey>> = {
+  ...messages,
+  unknown_source: 'problem.unknown_source_then',
+  unknown_partner: 'problem.unknown_partner_then',
+}
+
+export const problemText = (
+  { code }: Pick<RowError, 'code'>,
+  status: ImportJob['status'] = 'preview',
+) => t((status === 'completed' ? earlierMessages : messages)[code] ?? 'problem.other')
 
 // Which names of a preview do not exist yet, each kind only if there are any.
 export function missingNames({ notices }: Pick<ImportJob, 'notices'>) {
@@ -30,12 +39,12 @@ export function missingNames({ notices }: Pick<ImportJob, 'notices'>) {
 
 // Semicolons and a byte order mark, which is what a spreadsheet set to
 // Indonesian opens without asking. The texts are our own, never the file's.
-export function reportCsv(errors: RowError[]): string {
+export function reportCsv({ errors, status }: Pick<ImportJob, 'errors' | 'status'>): string {
   const quote = (text: string) => `"${text.replaceAll('"', '""')}"`
   const lines = [
     [t('import.row'), t('import.column'), t('import.problem')].map(quote).join(';'),
     ...errors.map((error) =>
-      [String(error.row), quote(error.field), quote(problemText(error))].join(';'),
+      [String(error.row), quote(error.field), quote(problemText(error, status))].join(';'),
     ),
   ]
   return `\ufeff${lines.join('\r\n')}\r\n`
