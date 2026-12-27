@@ -42,6 +42,7 @@ const done: ImportJob = { ...preview, id, status: 'completed', created_at: '2026
 // here. What the file turns into is up to the browser.
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
 beforeEach(() => {
@@ -81,35 +82,36 @@ function hold() {
 }
 
 describe('import', () => {
-  it('ignores what a check says about a file that is no longer chosen', async () => {
+  it.each([
+    ['a result', () => HttpResponse.json(preview)],
+    ['a failure', () => problem(500)],
+  ])('ignores %s about a file that is no longer chosen', async (_, late) => {
     fake.signedInBefore()
     const { held, release } = hold()
     let asked = 0
-    let answered = 0
     server.use(
       http.post(importsUrl, async () => {
         asked += 1
+        if (asked > 1) return HttpResponse.json({ ...preview, ok_rows: 7 })
         await held
-        answered += 1
-        return HttpResponse.json(preview)
+        return late()
       }),
     )
-    renderApp('/prospek/impor')
+    const { queryClient } = renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
     await waitFor(() => {
       expect(asked).toBe(1)
     })
     await choose()
+    click(t('import.check'))
+    await screen.findByRole('button', { name: 'Impor 7 prospek' })
+
     release()
     await waitFor(() => {
-      expect(answered).toBe(1)
+      expect(queryClient.isMutating()).toBe(0)
     })
-
-    // The answer about the second file comes after the one that must not show.
-    server.use(http.post(importsUrl, () => HttpResponse.json({ ...preview, ok_rows: 7 })))
-    click(t('import.check'))
-    expect(await screen.findByRole('button', { name: 'Impor 7 prospek' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Impor 7 prospek' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Impor 203 prospek' })).not.toBeInTheDocument()
   })
 
@@ -345,10 +347,11 @@ describe('import', () => {
     const check = async (answer: Partial<ImportJob>) => {
       fake.signedInBefore()
       server.use(http.post(importsUrl, () => HttpResponse.json({ ...preview, ...answer })))
-      renderApp('/prospek/impor')
+      const app = renderApp('/prospek/impor')
       await choose()
       click(t('import.check'))
       await screen.findByText(t('import.previewNote'))
+      return app
     }
     const link = () => screen.queryByRole('link', { name: /^Buka Sumber dan mitra/ })
     // As a browser tells it: both the window and the document say so.
@@ -440,6 +443,54 @@ describe('import', () => {
       expect(answers).toBe(1)
     })
 
+    const missing = { ...noNotices, unknown_sources: { names: ['WhatsApp'], total: 1 } }
+    const show = (state: DocumentVisibilityState) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+      fireEvent(document, new Event('visibilitychange'))
+    }
+
+    it.each([
+      [
+        'another tab',
+        () => {
+          show('hidden')
+          show('visible')
+        },
+      ],
+      [
+        'another window',
+        () => {
+          fireEvent.blur(window)
+          fireEvent.focus(window)
+        },
+      ],
+    ])('checks the file again after %s', async (_, visit) => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true)
+      await check({ notices: missing })
+      server.use(http.post(importsUrl, () => HttpResponse.json({ ...preview, ok_rows: 7 })))
+      visit()
+      expect(await screen.findByRole('button', { name: 'Impor 7 prospek' })).toBeInTheDocument()
+    })
+
+    it('notices that somebody left before the first answer', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+      await check({ notices: missing })
+      server.use(http.post(importsUrl, () => HttpResponse.json({ ...preview, ok_rows: 7 })))
+      fireEvent.focus(window)
+      expect(await screen.findByRole('button', { name: 'Impor 7 prospek' })).toBeInTheDocument()
+    })
+
+    it('keeps saying why an import failed when somebody comes back', async () => {
+      const { queryClient } = await check({ notices: missing })
+      server.use(http.post(importsUrl, () => problem(500)))
+      click('Impor 203 prospek')
+      await screen.findByRole('alert')
+      const started = queryClient.getMutationCache().getAll().length
+      leaveAndComeBack()
+      expect(queryClient.getMutationCache().getAll()).toHaveLength(started)
+      expect(screen.getByRole('alert')).toHaveTextContent(t('failure.server'))
+    })
+
     it('checks once more for somebody who comes back during a check', async () => {
       const notices = { ...noNotices, unknown_sources: { names: ['WhatsApp', 'Brosur'], total: 2 } }
       await check({ notices })
@@ -496,6 +547,19 @@ describe('import', () => {
       const names = [`${'x'.repeat(80)}…`]
       await check({ notices: { ...noNotices, unknown_partners: { names, total: 1 } } })
       expect(screen.getByText(t('import.missingTooLong'))).toBeInTheDocument()
+    })
+
+    it('names them after an import whose reported rows do not go that far', async () => {
+      await check({ notices: missing })
+      const errors = [{ row: 2, field: 'won_at', code: 'out_of_order', message: '' }]
+      server.use(
+        http.post(importsUrl, () =>
+          HttpResponse.json({ ...done, errors, errors_truncated: true }, { status: 201 }),
+        ),
+      )
+      click('Impor 203 prospek')
+      expect(await screen.findByText(t('import.missingAfter'))).toBeInTheDocument()
+      expect(screen.getByText('Sumber: “WhatsApp”.')).toBeInTheDocument()
     })
 
     it.each([
