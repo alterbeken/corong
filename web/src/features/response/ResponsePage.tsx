@@ -12,6 +12,7 @@ import { CountingNotes } from '../reports/CountingNotes'
 import { NoLeads } from '../reports/NoLeads'
 import { PageSentence } from '../reports/PageSentence'
 import { responseTimeQuery } from '../reports/queries'
+import { recordedSince } from '../reports/recorded'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { SpeedPanel } from '../speed/SpeedPanel'
@@ -49,7 +50,7 @@ export function ResponsePage({ api }: { api: Api }) {
           )}
           <SpeedPanel api={api} />
           <ArrivalPanel api={api} />
-          <CountingNotes notes={countingNotes(filters, today)} />
+          <CountingNotes notes={countingNotes(filters, today, data && recordedSince(data))} />
         </>
       )}
     </>

@@ -3,8 +3,12 @@ import type { CountingNote } from '../reports/CountingNotes'
 import type { Period } from '../reports/filters'
 import { comparedWith } from '../reports/notes'
 
-export const countingNotes = (period: Period, today: string): CountingNote[] => [
-  comparedWith(period),
+export const countingNotes = (
+  period: Period,
+  today: string,
+  since: string | undefined,
+): CountingNote[] => [
+  comparedWith(period, since),
   { term: t('metric.median_seconds_to_contact'), about: t('notes.median') },
   { term: t('speed.winRate'), about: t('notes.waitGroups') },
   {

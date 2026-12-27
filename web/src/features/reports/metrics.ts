@@ -73,6 +73,12 @@ export const alwaysComparable: Comparable = { young: false, unfinished: false }
 const fewerContacted = ({ contacted }: Comparable) =>
   contacted !== undefined && percentShown(contacted.now ?? 0) < percentShown(contacted.before ?? 0)
 
+// From more than ten times as much on, a percentage says less than the number before: +2.360%
+// is 5 and then 123. It happens after a few early leads, or to a source that is new.
+const mostTimes = 10
+const isBeyondPercent = (kind: Kind, value: number, before: number) =>
+  (kind === 'count' || kind === 'rupiah') && value > mostTimes * before
+
 // Undefined when the previous value gives nothing to compare with.
 export function difference(
   kind: Kind,
@@ -118,6 +124,7 @@ export function compare(
   if (comparable.young && (kind === 'rate' || kind === 'rupiah')) return 'early'
   const change = difference(kind, value, before, comparable)
   if (change === undefined || value === null) return 'uncountable'
+  if (isBeyondPercent(kind, value, before)) return 'uncountable'
   // Amounts are written shorter in some places than in others, so those have to be equal.
   const rounded = kind === 'rate' || kind === 'wait'
   const alike = rounded ? formats[kind](value) === formats[kind](before) : value === before

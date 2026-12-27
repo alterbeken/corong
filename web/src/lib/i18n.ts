@@ -563,9 +563,13 @@ const id = {
   'report.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau impor berkas CSV.',
   'report.emptyViewer': 'Pilih periode lain, atau kurangi filternya.',
   'report.early': 'Persentase dan nilai menang belum bisa dibandingkan, masih terlalu dini.',
+  'report.begun':
+    'Belum dibandingkan dengan periode sebelumnya, karena prospek pertama baru masuk {day}.',
   'notes.open': 'Cara menghitung',
   'notes.before': 'Dibandingkan dengan',
   'notes.beforeAbout': '{dates}, yaitu {days} hari tepat sebelum periode ini.',
+  'notes.beforeBegun':
+    'Belum ada. Periode sebelumnya {dates}, padahal prospek pertama baru masuk {day}. Kalau dibandingkan, semuanya kelihatan naik.',
   'notes.wait': 'Perubahan persentase dan nilai menang',
   'notes.waitUntil':
     'Baru ditulis mulai {day}, kalau minimal separuh prospeknya sudah selesai. Sebelum itu masih banyak yang bisa menang.',
@@ -749,6 +753,7 @@ const id = {
   'cohorts.endsAbout': 'Bisa lebih pendek, karena hanya hari di dalam periode yang dihitung.',
   'comparison.title': 'Asal prospek',
   'comparison.caption': 'Hasil per {what}, dengan perubahan dari periode sebelumnya',
+  'comparison.captionAlone': 'Hasil per {what}',
   'comparison.source': 'sumber',
   'comparison.partner': 'mitra',
   'comparison.loadingSources': 'Memuat perbandingan sumber…',
