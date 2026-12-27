@@ -165,10 +165,15 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	})
 	// Two uploads of one file at the same moment both pass the first check.
 	if repo.Violates(err, "import_jobs_file_once_idx") {
-		if earlier, lookupErr := importOfFile(ctx, s.Store.Queries, actor.OrgID, hash[:]); lookupErr != nil {
+		earlier, lookupErr := importOfFile(ctx, s.Store.Queries, actor.OrgID, hash[:])
+		switch {
+		case lookupErr != nil:
 			err = lookupErr
-		} else if earlier != nil {
+		case earlier != nil && earlier.LeadsLeft > 0:
 			err = earlier
+		default:
+			// The leads of the other one were deleted already, so the next try gets in.
+			err = domain.ErrTooManyImports
 		}
 	}
 	// Sending the same file again would most likely take as long.
@@ -235,18 +240,19 @@ func notices(file ingest.File, in *intake) *ImportNotices {
 }
 
 // unknownNames lists the names that are not known, each once and in the order of the file.
-func unknownNames[ID any](known map[string]ID, names []string) UnknownNames {
+func unknownNames[ID any](known directory[ID], names []string) UnknownNames {
 	unknown := UnknownNames{Names: []string{}}
 	seen := map[string]bool{"": true}
 	for _, name := range names {
-		key := strings.ToLower(name)
-		if _, ok := known[key]; ok || seen[key] {
+		plain := ingest.PlainName(name)
+		key := strings.ToLower(plain)
+		if _, ok := known.find(name); ok || seen[key] {
 			continue
 		}
 		seen[key] = true
 		unknown.Total++
 		if len(unknown.Names) < namedUnknown {
-			unknown.Names = append(unknown.Names, ingest.Shown(name, maxUnknownName))
+			unknown.Names = append(unknown.Names, ingest.Shown(plain, maxUnknownName))
 		}
 	}
 	return unknown
