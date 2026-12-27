@@ -154,6 +154,28 @@ describe('list of leads', () => {
       await openDetail()
       expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
     })
+
+    it('not any more once the role has changed, and the number is gone too', async () => {
+      const masked = '+62 8•• ••• 7890'
+      await show(owner, phone)
+      await openDetail()
+      expect(await screen.findByText(phone, { exact: false })).toBeInTheDocument()
+
+      fake.changeRole('viewer')
+      const lead = { ...rizal, contact_phone: masked }
+      server.use(
+        answerLeads({ items: [lead], next_cursor: null }),
+        http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead })),
+      )
+      // Back to a tab that was left open. What it has loaded is not old enough to be asked for again.
+      fireEvent(window, new Event('visibilitychange'))
+      expect(await screen.findByText(masked, { exact: false })).toBeInTheDocument()
+      expect(screen.queryByText(phone, { exact: false })).not.toBeInTheDocument()
+
+      fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Prospek' }))
+      await screen.findByRole('table')
+      expect(document.body.innerHTML).not.toContain(phone)
+    })
   })
 
   it('asks for what the address says and keeps the address up to date', async () => {
