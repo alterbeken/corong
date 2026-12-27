@@ -68,7 +68,8 @@ for (const width of [1280, 375]) {
     test('no report has a serious accessibility problem', async ({ page, request }) => {
       await signIn(page, await addOrganization(request))
       await check(page, '/', 'Ringkasan')
-      await expect(page.locator('.recharts-line-curve').first()).toBeVisible()
+      // The last one is this period. The one before may have no leads, and a flat line has no height.
+      await expect(page.locator('.recharts-line-curve').last()).toBeVisible()
       await showTables(page)
       await page.getByRole('button', { name: 'Cara menghitung' }).click()
       if (width < 768) await page.getByRole('button', { name: /^Periode/ }).click()
