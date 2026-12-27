@@ -107,7 +107,7 @@ function FigureCell(props: CellProps) {
   return (
     <div>
       {value === null ? '\u2013' : writeShort(figure.kind, value)}
-      <div className="text-label sm:max-xl:whitespace-normal">
+      <div className="text-label md:max-xl:whitespace-normal">
         {/* Who was never contacted has no time, so a short one can hide them. */}
         {figure.id === 'median_seconds_to_contact' && (
           <p className="text-redup">
@@ -120,7 +120,7 @@ function FigureCell(props: CellProps) {
         <ChangeLine {...props} />
         {/* Otherwise a source looks as if it brought in less than it did. */}
         {figure.id === 'revenue_idr' && item.won_without_value > 0 && (
-          <p className="ml-auto max-w-40 whitespace-normal text-redup max-sm:max-w-none">
+          <p className="ml-auto max-w-40 whitespace-normal text-redup max-md:max-w-none">
             {t('comparison.withoutValue', { count: formatNumber(item.won_without_value) })}
           </p>
         )}
@@ -145,10 +145,7 @@ function WinRateCell({ highest, color, ...props }: WinRateCellProps) {
     <div>
       <div className="flex items-center justify-end gap-3">
         {/* The button of the row has to fit too, and the number says the same. */}
-        <span
-          aria-hidden="true"
-          className="block h-2.5 w-20 sm:max-xl:w-14 sm:max-md:hidden xl:w-28"
-        >
+        <span aria-hidden="true" className="block h-2.5 w-20 md:max-xl:w-14 xl:w-28">
           <span
             className="block h-full rounded-titik bg-aksen"
             style={{
@@ -159,7 +156,7 @@ function WinRateCell({ highest, color, ...props }: WinRateCellProps) {
         </span>
         <span className="min-w-13">{formatPercent(rate)}</span>
       </div>
-      <div className="text-label sm:max-xl:whitespace-normal">
+      <div className="text-label md:max-xl:whitespace-normal">
         <p className="text-redup">{counts}</p>
         <ChangeLine {...props} />
         {mostlyOpen(item) && <p className="text-redup">{t('sources.mostlyOpen')}</p>}
@@ -229,7 +226,7 @@ export function BreakdownSection({
         colorOf === undefined || id === null || name === null ? (
           (name ?? nameless)
         ) : (
-          <span className="sm:block sm:min-w-32">
+          <span className="md:block md:min-w-32">
             <SourceName name={name} color={colorOf(id)} />
           </span>
         ),
@@ -265,7 +262,7 @@ export function BreakdownSection({
               changeParams((current) => withFilter(current, filter, next))
             }}
           >
-            <span className="inline-block whitespace-nowrap max-sm:min-w-22 xl:min-w-22">
+            <span className="inline-block whitespace-nowrap max-md:min-w-22 xl:min-w-22">
               {t(isPicked(item) ? 'comparison.unpick' : 'comparison.pick')}
             </span>{' '}
             <span className="sr-only">{item.name ?? nameless}</span>
@@ -282,7 +279,7 @@ export function BreakdownSection({
       <div
         ref={content}
         // The first time about as high as four rows, which are cards on phones.
-        className={`flex flex-col items-start gap-4 *:w-full ${data === undefined && query.errorUpdateCount === 0 ? 'min-h-96 max-sm:min-h-250' : ''}`}
+        className={`flex flex-col items-start gap-4 *:w-full ${data === undefined && query.errorUpdateCount === 0 ? 'min-h-96 max-md:min-h-250' : ''}`}
       >
         {data === undefined ? (
           <QueryFallback query={query} loading={loading} />
@@ -294,7 +291,7 @@ export function BreakdownSection({
               <StandsOut key={insight.about} insight={insight} />
             ))}
             {/* On phones the rows are cards, without headers to click. */}
-            <div className="sm:hidden">
+            <div className="md:hidden">
               <SelectField
                 label={t('comparison.sort')}
                 options={sortOptionsFor(sorts)}

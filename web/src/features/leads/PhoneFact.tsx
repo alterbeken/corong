@@ -32,10 +32,9 @@ export function PhoneFact({ detail }: { detail: LeadDetail }) {
         <span className="block text-label text-redup">
           {t(reason)}
           {canEdit && !storesPhones && (
-            <>
-              {' '}
+            <span className="block">
               <TextLink to="/pengaturan">{t('lead.openPhoneSetting')}</TextLink>
-            </>
+            </span>
           )}
         </span>
       )}

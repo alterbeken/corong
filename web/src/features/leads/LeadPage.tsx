@@ -120,8 +120,10 @@ export function LeadPage({ api }: { api: Api }) {
         </Card>
       )}
       {detail !== undefined && (
-        <div className="grid items-start gap-4.5 xl:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-4.5">
+        // Beside the facts is what changes most: the stage, and what happened so far. The delete
+        // button is below the facts there, and last on a narrow screen.
+        <div className="grid items-start gap-4.5 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
+          <div className="min-w-0">
             {canEdit ? (
               <EditLead api={api} lead={detail.lead}>
                 {known}
@@ -132,28 +134,30 @@ export function LeadPage({ api }: { api: Api }) {
                 {known}
               </Card>
             )}
-            {canEdit && <MoveLead api={api} detail={detail} />}
           </div>
-          <Card>
-            <h2 ref={history} tabIndex={-1} className="text-title">
-              {t('lead.history')}
-            </h2>
-            <Timeline
-              label={t('lead.history')}
-              entries={detail.events.map((event) => ({
-                id: event.id,
-                time: formatDateTime(event.occurred_at, organization.timezone),
-                title:
-                  event.stage_to === 'new'
-                    ? t('lead.created')
-                    : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
-                note: eventNote(event),
-              }))}
-            />
-            {canEdit && (
-              <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
-            )}
-          </Card>
+          <div className="flex min-w-0 flex-col gap-4.5 xl:row-span-2">
+            {canEdit && <MoveLead api={api} detail={detail} />}
+            <Card>
+              <h2 ref={history} tabIndex={-1} className="text-title">
+                {t('lead.history')}
+              </h2>
+              <Timeline
+                label={t('lead.history')}
+                entries={detail.events.map((event) => ({
+                  id: event.id,
+                  time: formatDateTime(event.occurred_at, organization.timezone),
+                  title:
+                    event.stage_to === 'new'
+                      ? t('lead.created')
+                      : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
+                  note: eventNote(event),
+                }))}
+              />
+              {canEdit && (
+                <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
+              )}
+            </Card>
+          </div>
           {canEdit && (
             <Card as="div">
               <DeleteLead api={api} lead={detail.lead} />

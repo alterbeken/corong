@@ -52,9 +52,9 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
       <Link
         to={`/prospek/${lead.id}`}
         // The limit lets a very long word break without breaking normal names.
-        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11 sm:max-w-40 lg:max-w-60"
+        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11 md:max-w-40 lg:max-w-60"
       >
-        <span className="min-w-0 max-sm:wrap-anywhere sm:wrap-break-word">{lead.contact_name}</span>
+        <span className="min-w-0 max-md:wrap-anywhere md:wrap-break-word">{lead.contact_name}</span>
       </Link>
     ),
   },
@@ -66,7 +66,7 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
       <div className="text-sekunder xl:whitespace-nowrap">
         {waiting(lead, now, timeZone)}
         {/* A short card has no room for it, and the detail has it too. */}
-        <span className="block text-label text-redup empty:hidden max-sm:hidden">
+        <span className="block text-label text-redup empty:hidden max-md:hidden">
           {cameIn(lead, now, timeZone)}
         </span>
       </div>
@@ -75,7 +75,7 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
   {
     header: t('leads.source'),
     cell: ({ source }) => (
-      <span className="sm:block sm:min-w-28">
+      <span className="md:block md:min-w-28">
         <SourceName name={source.name} color={colorOf(source.id)} />
       </span>
     ),

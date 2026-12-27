@@ -61,7 +61,7 @@ export function InsightsCard({ api }: { api: Api }) {
     })
     if (insights.length === 0) return null
     content = (
-      <ul className="flex flex-col gap-2">
+      <ul className="flex flex-col gap-x-8 gap-y-2 md:flex-row md:flex-wrap">
         {insights.map((insight) => (
           <li key={insight.about}>
             <TextLink
