@@ -413,6 +413,7 @@ func TestPostgresDeleteTheLeadsOfAnImport(t *testing.T) {
 	assert.Equal(t, []any{5.0, 0.0, 5.0}, left(), "a stage from the file is not work of anybody")
 	moved := a.move(owner, lead("Bambang"), fields{"stage": "contacted"})
 	a.note(owner, lead("Citra"), "Teman Bu Ratna")
+	a.move(owner, lead("Citra"), fields{"stage": "won", "value_idr": nil})
 	a.note(owner, lead("Bambang"), "Dua kali terhitung satu")
 	a.followUp(owner, lead("Dewi"), "2026-03-09")
 	assert.Equal(t, []any{5.0, 3.0, 5.0}, left())
@@ -431,7 +432,7 @@ func TestPostgresDeleteTheLeadsOfAnImport(t *testing.T) {
 
 	entries := a.must(http.StatusOK, a.get("/api/v1/org/audit-log", owner))["items"].([]any)
 	entry := entries[0].(fields)
-	assert.Equal(t, []any{"import.leads_deleted", "prospek.csv", fields{"leads": 4.0, "worked_on": 3.0}}, []any{entry["action"], entry["entity_name"], entry["meta"]})
+	assert.Equal(t, []any{"import.leads_deleted", "prospek.csv", fields{"leads": 4.0, "worked_on": 3.0, "won": 1.0}}, []any{entry["action"], entry["entity_name"], entry["meta"]})
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM audit_log WHERE action = 'import.leads_deleted'"))
 	again := a.must(http.StatusCreated, a.post(importsPath, owner, file))
 	assert.Equal(t, 5.0, again["ok_rows"], "the file can be imported again")
@@ -657,6 +658,55 @@ func TestPostgresNotesOfExactlyTheLimit(t *testing.T) {
 	assert.Equal(t, 1000, a.count("SELECT char_length(body) FROM lead_notes"))
 	rec := a.post(leadsPath+"/"+lead+"/notes", s.access, fields{"text": stored + "🙂"})
 	assert.Equal(t, []string{"text too_long"}, a.fieldCodes(rec))
+}
+
+func TestPostgresALeadHasAtMost200Notes(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	website := a.newSource(s.access, "Website")
+	lead, other := a.newLead(s.access, website, nil), a.newLead(s.access, website, nil)
+	a.note(s.access, lead, "pertama")
+	_, err := a.pool.Exec(t.Context(), `INSERT INTO lead_notes (org_id, id, lead_id, body, created_by, created_at)
+		SELECT org_id, gen_random_uuid(), lead_id, body, created_by, created_at FROM lead_notes, generate_series(1, 198)`)
+	require.NoError(t, err)
+	answers := make(chan int, 2)
+	for range 2 {
+		go func() { answers <- a.post(leadsPath+"/"+lead+"/notes", s.access, fields{"text": "x"}).Code }()
+	}
+	assert.ElementsMatch(t, []int{http.StatusCreated, http.StatusUnprocessableEntity}, []int{<-answers, <-answers})
+	rec := a.post(leadsPath+"/"+lead+"/notes", s.access, fields{"text": "x"})
+	assert.Equal(t, []string{"text too_many_notes"}, a.fieldCodes(rec))
+	a.note(s.access, other, "yang lain boleh")
+}
+
+// Each one that waits holds a database connection, and other organizations need those too.
+func TestPostgresDeletingImportsTakesPlacesOfImports(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t, func(s *testSettings) { s.imports.MaxRunning, s.imports.Timeout = 1, 2*time.Second })
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	file := csvFile{"prospek.csv", "created_at,contact_name,source\n2026-02-01 09:00,Agus,Website\n"}
+	id := a.must(http.StatusCreated, a.post(importsPath, s.access, file))["id"].(string)
+	remove := func() *httptest.ResponseRecorder {
+		return a.do(http.MethodDelete, importsPath+"/"+id+"/leads", nil, withAccess(s.access))
+	}
+	tx, err := a.pool.Begin(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) })
+	_, err = tx.Exec(t.Context(), "SELECT 1 FROM import_jobs FOR UPDATE")
+	require.NoError(t, err)
+
+	first := make(chan *httptest.ResponseRecorder, 1)
+	go func() { first <- remove() }()
+	a.untilWaiting(1)
+	second := remove()
+	assert.Equal(t, http.StatusServiceUnavailable, second.Code)
+	assert.Equal(t, "10", second.Header().Get("Retry-After"))
+	assert.Equal(t, http.StatusServiceUnavailable, (<-first).Code, "it does not wait forever")
+	assert.Equal(t, 1, a.count("SELECT count(*) FROM leads"))
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.Equal(t, fields{"deleted": 1.0}, a.must(http.StatusOK, remove()))
 }
 
 func TestPostgresDeleteAnImportWhileItsLeadsAreWorkedOn(t *testing.T) {

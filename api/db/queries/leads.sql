@@ -325,6 +325,9 @@ UPDATE leads SET follow_up_on = @follow_up_on WHERE org_id = @org_id AND id = @i
 UPDATE lead_events SET lost_reason = @lost_reason, lost_reason_text = @lost_reason_text
 WHERE org_id = @org_id AND lead_id = @lead_id AND stage_to = 'lost';
 
+-- name: CountLeadNotes :one
+SELECT count(*) FROM lead_notes WHERE org_id = @org_id AND lead_id = @lead_id;
+
 -- name: ListLeadNotes :many
 -- Oldest first, like the events.
 SELECT n.id, n.body, n.created_at, u.display_name AS author_name

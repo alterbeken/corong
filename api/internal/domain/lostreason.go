@@ -50,7 +50,7 @@ type Lost struct {
 
 // Clean trims the text and reports what is wrong.
 func (l *Lost) Clean() []FieldError {
-	l.Text = strings.TrimSpace(l.Text)
+	l.Text = cleanText(l.Text)
 	reject := func(field, code, message string) []FieldError {
 		return []FieldError{{Field: field, Code: code, Message: message}}
 	}

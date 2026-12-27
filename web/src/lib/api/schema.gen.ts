@@ -717,7 +717,8 @@ export interface paths {
         put?: never;
         /**
          * Write a note about a lead
-         * @description Needs the admin or owner role. Plain text. It is deleted together with the lead.
+         * @description Needs the admin or owner role. Plain text. It is deleted together with the lead. A
+         *     lead has at most 200 notes, then the answer is a 422 with too_many_notes for text.
          */
         post: operations["addLeadNote"];
         delete?: never;
@@ -872,7 +873,9 @@ export interface paths {
          * Delete all leads of an import
          * @description Needs the admin or owner role. Their events and notes go with them. Cannot be
          *     undone. Leads that were deleted before are not counted. The audit log keeps how many
-         *     there were, and the file can be imported again.
+         *     there were, and the file can be imported again. Takes a place of the imports that can
+         *     run at the same time. Without a free one, or if it takes longer than an import may,
+         *     the answer is a 503 and nothing was deleted.
          */
         delete: operations["deleteImportedLeads"];
         options?: never;
@@ -3626,6 +3629,7 @@ export interface operations {
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Busy"];
         };
     };
     getLostReasons: {

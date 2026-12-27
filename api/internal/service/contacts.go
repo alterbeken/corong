@@ -12,6 +12,9 @@ import (
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
 
+// Every page of a lead has all of its notes.
+const maxNotes = 200
+
 // ContactFilter leaves out whatever is nil.
 type ContactFilter struct {
 	SourceID  *domain.SourceID
@@ -177,12 +180,22 @@ func (s *Leads) AddNote(ctx context.Context, actor domain.Actor, id domain.LeadI
 	}
 	var detail LeadDetail
 	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
-		err := q.InsertLeadNote(ctx, queries.InsertLeadNoteParams{
+		// Two notes at the same time take turns, or they could both be the last one.
+		if _, err := q.LockLead(ctx, queries.LockLeadParams{OrgID: actor.OrgID, ID: id}); repo.IsNotFound(err) {
+			return domain.ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("lock lead: %w", err)
+		}
+		notes, err := q.CountLeadNotes(ctx, queries.CountLeadNotesParams{OrgID: actor.OrgID, LeadID: id})
+		if err != nil {
+			return fmt.Errorf("count lead notes: %w", err)
+		}
+		if notes >= maxNotes {
+			return domain.Invalid("text", "too_many_notes", "cannot be added, a lead has at most 200 notes")
+		}
+		err = q.InsertLeadNote(ctx, queries.InsertLeadNoteParams{
 			OrgID: actor.OrgID, ID: domain.NoteID(s.NewID()), LeadID: id, Body: text, CreatedBy: actor.UserID, CreatedAt: s.Now(),
 		})
-		if repo.Violates(err, "lead_notes_lead_fkey") {
-			return domain.ErrNotFound
-		}
 		if err != nil {
 			return fmt.Errorf("insert lead note: %w", err)
 		}

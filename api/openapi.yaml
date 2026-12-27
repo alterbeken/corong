@@ -1097,7 +1097,8 @@ paths:
       operationId: addLeadNote
       summary: Write a note about a lead
       description: |
-        Needs the admin or owner role. Plain text. It is deleted together with the lead.
+        Needs the admin or owner role. Plain text. It is deleted together with the lead. A
+        lead has at most 200 notes, then the answer is a 422 with too_many_notes for text.
       tags: [leads]
       parameters:
         - $ref: "#/components/parameters/LeadId"
@@ -1325,7 +1326,9 @@ paths:
       description: |
         Needs the admin or owner role. Their events and notes go with them. Cannot be
         undone. Leads that were deleted before are not counted. The audit log keeps how many
-        there were, and the file can be imported again.
+        there were, and the file can be imported again. Takes a place of the imports that can
+        run at the same time. Without a free one, or if it takes longer than an import may,
+        the answer is a 503 and nothing was deleted.
       tags: [imports]
       parameters:
         - $ref: "#/components/parameters/ImportId"
@@ -1348,6 +1351,8 @@ paths:
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Busy"
   /api/v1/analytics/lost-reasons:
     get:
       operationId: getLostReasons

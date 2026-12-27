@@ -13,6 +13,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const countLeadNotes = `-- name: CountLeadNotes :one
+SELECT count(*) FROM lead_notes WHERE org_id = $1 AND lead_id = $2
+`
+
+type CountLeadNotesParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+}
+
+func (q *Queries) CountLeadNotes(ctx context.Context, arg CountLeadNotesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLeadNotes, arg.OrgID, arg.LeadID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countLeadsToContact = `-- name: CountLeadsToContact :one
 WITH picked AS (
 SELECT l.id, l.org_id, l.current_stage, l.created_at, l.follow_up_on

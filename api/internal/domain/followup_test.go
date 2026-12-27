@@ -44,6 +44,14 @@ func TestCleanNote(t *testing.T) {
 	text, err := CleanNote("  Minta contoh\r\nwarna\rdulu \n")
 	require.NoError(t, err)
 	assert.Equal(t, "Minta contoh\nwarna\ndulu", text)
+	text, err = CleanNote("\u202a+62 812\u202c dan \u202emundur 👨\u200d👩\u200d👧")
+	require.NoError(t, err)
+	assert.Equal(t, "+62 812 dan mundur 👨\u200d👩\u200d👧", text, "nothing turns the text around")
+	for _, nothing := range []string{"\u200b", "\u3164", "\ufeff \n", "\u202e\u2066", "\ufe0f"} {
+		_, err := CleanNote(nothing)
+		assert.ErrorContains(t, err, "text: required", "%q", nothing)
+	}
+
 	_, err = CleanNote(strings.Repeat("é", 1000))
 	require.NoError(t, err)
 	for text, code := range map[string]string{" \n ": "required", strings.Repeat("a", 1001): "too_long", "a\x00b": "invalid", "a\x1b[31mb": "invalid"} {
