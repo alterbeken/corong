@@ -21,6 +21,9 @@ contractors, billiard halls, clinics and workshops. The web app is in Indonesian
 - **A list of leads** with filters, search and an export as CSV that can be imported again. It says
   how long a new lead has been waiting, and opens a WhatsApp chat if the number was stored.
   Each lead has a timeline of its stages. Its data can be corrected, and its last move undone.
+- **Whom to contact today:** promised follow-ups first, then new leads that wait, then those nobody
+  wrote to for a week. A lead moves on with one button, has notes and one follow-up date, and a lost
+  one says why.
 - **Several people, three roles.** Owners and admins invite by email, manage API keys and see
   in a log who changed what. Someone in several organizations can switch between them.
 
@@ -193,8 +196,9 @@ docs/               reports, performance, roles, threats, deploy, decisions
   closed, and in the demo it is.
 - Moves are undone from the last one back. The time of an earlier step cannot be corrected on
   its own.
-- An import cannot be undone as a whole. Its file can only be imported again once each of its
-  leads was deleted, and that does not update leads.
+- An import does not update leads. Its file can only be imported again once all of its leads were
+  deleted, which the page of the import does at once.
+- Nothing reminds anybody. Whom to contact is there for those who open the page.
 - Organizations are kept apart by the queries, by foreign keys and by tests. Row level security
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.

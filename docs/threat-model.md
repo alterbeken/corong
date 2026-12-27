@@ -105,6 +105,9 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
 - In an exported file anything a spreadsheet would run gets an apostrophe in front:
   `TestHarmless`, `TestExportFile`, `TestPostgresExportRunsNoFormulas`. I tested the
   content of the file, not every spreadsheet program.
+- A note is free text and shown as text, line breaks included, without making links of addresses:
+  `web/src/features/leads/contacts.test.tsx`, `web/e2e/followUp.spec.ts`. The text of a lost reason goes
+  through the same check as every other cell of an export.
 - In an email a name cannot become a link: `TestNameInMailIsNoLink`.
 - In the database every query has parameters. sqlc writes the code for them from
   `api/db/queries`.
@@ -129,6 +132,8 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
 - Logs have the route and not the address, and no names, numbers or tokens:
   `TestLoggingNeverWritesTheAddress`, `TestPostgresPhoneNumbers`,
   `TestPostgresInviteTokensStayOutOfTheLogs`, `TestPostgresExportsAreLogged`.
+- What is in a note is in no log, and the audit log only says that one was deleted. Someone can
+  still write a phone number into a note, and viewers would see it.
 - An export has a limit of rows, a limit per minute and an entry in the audit log:
   `TestPostgresExportLimits`. It does not stop someone who may see the leads from
   taking them along in several files.
