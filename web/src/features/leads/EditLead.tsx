@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
-import { useForm } from 'react-hook-form'
+import { useForm, useWatch } from 'react-hook-form'
 import * as z from 'zod'
 
 import { useChangeHeaders, useMe } from '../../app/useMe'
@@ -21,10 +21,12 @@ import { wallTimeIn } from '../../lib/calendar'
 import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { timezoneName } from '../../lib/timezones'
+import { countCharacters } from '../../lib/countCharacters'
 import { zodResolver } from '../../lib/zodResolver'
 import { partnersQuery, sourcesQuery, type Partner, type Source } from '../reference/queries'
 import { amountField, parseAmount } from './amount'
-import { leadChanged, type Lead } from './queries'
+import { isLostReason, maxReasonText, reasonOptions, type LostReason } from './lostReasons'
+import { leadChanged, type Lead, type LeadDetail } from './queries'
 
 const schema = z.object({
   contact_name: z
@@ -37,6 +39,14 @@ const schema = z.object({
   partner_id: z.string(),
   value_idr: amountField,
   created_at: z.string().min(1, { error: () => t('field.required') }),
+  // Of a lost lead. Empty if nobody gave one.
+  lost_reason: z.string(),
+  lost_reason_text: z
+    .string()
+    .trim()
+    .refine((text) => countCharacters(text) <= maxReasonText, {
+      error: () => t('lead.lostReasonTooLong'),
+    }),
 })
 
 type Values = z.infer<typeof schema>
@@ -48,15 +58,30 @@ const fields = [
   'partner_id',
   'value_idr',
   'created_at',
+  'lost_reason',
+  'lost_reason_text',
 ] as const
 
-const valuesOf = (lead: Lead, timeZone: string): Values => ({
+interface Reason {
+  reason: LostReason | undefined
+  text: string
+}
+
+// What the last move of a lost lead says about why.
+const reasonOf = ({ lead, events }: LeadDetail): Reason => {
+  const last = lead.stage === 'lost' ? events.at(-1) : undefined
+  return { reason: last?.lost_reason, text: last?.lost_reason_text ?? '' }
+}
+
+const valuesOf = (lead: Lead, { reason, text }: Reason, timeZone: string): Values => ({
   contact_name: lead.contact_name,
   contact_phone: lead.contact_phone ?? '',
   source_id: lead.source.id,
   partner_id: lead.partner?.id ?? '',
   value_idr: lead.value_idr === null ? '' : formatNumber(lead.value_idr),
   created_at: wallTimeIn(timeZone, new Date(lead.created_at)),
+  lost_reason: reason ?? '',
+  lost_reason_text: text,
 })
 
 // Only what differs from what the form started with. The rest may have changed
@@ -72,29 +97,37 @@ function changesOf(before: Values, after: Values): components['schemas']['LeadUp
   const value = parseAmount(after.value_idr)
   if (value !== parseAmount(before.value_idr)) changes.value_idr = value ?? null
   if (after.created_at !== before.created_at) changes.created_at = after.created_at
+  // Only one of them has a text, and the field is not there for the others.
+  const textOf = (one: Values) => (one.lost_reason === 'other' ? one.lost_reason_text : '')
+  if (after.lost_reason !== before.lost_reason || textOf(after) !== textOf(before)) {
+    changes.lost_reason = isLostReason(after.lost_reason) ? after.lost_reason : null
+    if (textOf(after) !== '') changes.lost_reason_text = textOf(after)
+  }
   return changes
 }
 
 interface FormProps {
   api: Api
-  lead: Lead
+  detail: LeadDetail
   sources: Source[]
   partners: Partner[]
   onDone: (outcome?: 'lead.edited' | 'lead.notEdited') => void
 }
 
-function EditLeadForm({ api, lead, sources, partners, onDone }: FormProps) {
+function EditLeadForm({ api, detail: shown, sources, partners, onDone }: FormProps) {
+  const { lead } = shown
   const headers = useChangeHeaders()
   const { organization } = useMe()
   const queryClient = useQueryClient()
   // From when the form opened, also if the lead is loaded again meanwhile.
-  const [before] = useState(() => valuesOf(lead, organization.timezone))
+  const [before] = useState(() => valuesOf(lead, reasonOf(shown), organization.timezone))
   const [phoneHidden] = useState(lead.contact_phone === null)
-  const { register, handleSubmit, setError, setFocus, formState } = useForm<Values>({
+  const { register, handleSubmit, setError, setFocus, control, formState } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: before,
   })
   const { errors, isSubmitting } = formState
+  const reason = useWatch({ control, name: 'lost_reason' })
   useEffect(() => {
     setFocus('contact_name')
   }, [setFocus])
@@ -186,6 +219,23 @@ function EditLeadForm({ api, lead, sources, partners, onDone }: FormProps) {
           error={errors.created_at?.message}
           {...register('created_at')}
         />
+        {lead.stage === 'lost' && (
+          <SelectField
+            label={t('lead.editLostReason')}
+            placeholder={t('lost.none')}
+            options={reasonOptions()}
+            error={errors.lost_reason?.message}
+            {...register('lost_reason')}
+          />
+        )}
+        {lead.stage === 'lost' && reason === 'other' && (
+          <TextField
+            label={t('lead.lostReasonText')}
+            autoComplete="off"
+            error={errors.lost_reason_text?.message}
+            {...register('lost_reason_text')}
+          />
+        )}
       </div>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" busy={isSubmitting}>
@@ -207,12 +257,12 @@ function EditLeadForm({ api, lead, sources, partners, onDone }: FormProps) {
 
 interface EditLeadProps {
   api: Api
-  lead: Lead
+  detail: LeadDetail
   // What is known about the lead. The form takes its place.
   children: ReactNode
 }
 
-export function EditLead({ api, lead, children }: EditLeadProps) {
+export function EditLead({ api, detail, children }: EditLeadProps) {
   const [editing, setEditing] = useState(false)
   const [outcome, setOutcome] = useState<'lead.edited' | 'lead.notEdited'>()
   const sources = useQuery({ ...sourcesQuery(api), enabled: editing })
@@ -226,7 +276,7 @@ export function EditLead({ api, lead, children }: EditLeadProps) {
       {open ? (
         <EditLeadForm
           api={api}
-          lead={lead}
+          detail={detail}
           sources={sources.data}
           partners={partners.data}
           onDone={(result) => {

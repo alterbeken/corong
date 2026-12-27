@@ -34,12 +34,13 @@ test('a lead gets the times on the clock of the organization, and mistakes can b
   await expect(history(page).first()).toContainText('09.00')
 
   // Lost without a word about whether anyone called.
-  await page.getByLabel('Tahap berikutnya').selectOption('Tidak jadi')
+  await page.getByRole('button', { name: 'Tidak jadi', exact: true }).click()
   await page.getByRole('button', { name: 'Pindahkan', exact: true }).click()
   const question = page.getByRole('radiogroup', { name: 'Sudah sempat dihubungi?' })
   await expect(question.getByRole('radio', { checked: true })).toHaveCount(0)
   await expect(question).toContainText('Pilih salah satu.')
   await question.getByLabel('Ya').check()
+  await page.getByRole('radio', { name: 'Harga' }).check()
   await page.getByLabel('Kapan terjadi').fill(`${yesterday()}T10:30`)
   await page.getByRole('button', { name: 'Pindahkan', exact: true }).click()
   await page.getByRole('button', { name: 'Pindahkan ke Tidak jadi' }).click()
@@ -59,6 +60,7 @@ test('a lead gets the times on the clock of the organization, and mistakes can b
   await expect(page.getByRole('button', { name: 'Batalkan perpindahan terakhir' })).toHaveCount(0)
 
   // Won without a value: the estimate must not pass for one.
+  await page.getByRole('button', { name: 'Tahap atau waktu lain' }).click()
   await page.getByLabel('Tahap berikutnya').selectOption('Menang')
   const final = page.getByLabel('Nilai akhir')
   await expect(final).toHaveValue('10.000.000')

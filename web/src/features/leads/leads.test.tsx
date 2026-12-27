@@ -73,6 +73,14 @@ const fillHalf = (label: string) => {
   }
 }
 
+// The form for any stage and any time. The usual moves have buttons of their own.
+const openForm = () => {
+  click(t('lead.nextOther'))
+}
+const pickReason = (key: Parameters<typeof t>[0]) => {
+  fireEvent.click(screen.getByRole('radio', { name: t(key) }))
+}
+
 const admin = { ...owner, role: 'admin' as const }
 const viewer = { ...owner, role: 'viewer' as const }
 
@@ -226,7 +234,7 @@ describe('list of leads', () => {
         const check = () => {
           const button = screen.getByRole('button', { name: `WhatsApp ${rizal.contact_name}` })
           expect(button).toBeDisabled()
-          expect(screen.getByText(t('leads.whatsappDemo'))).toBeInTheDocument()
+          expect(screen.getByText(t('demo.buttonsOff'))).toBeInTheDocument()
           expect(document.body.innerHTML).not.toContain('wa.me')
         }
         check()
@@ -858,6 +866,7 @@ describe('one lead', () => {
     )
     const { session } = renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     expect(screen.queryByRole('option', { name: t('stage.new') })).not.toBeInTheDocument()
 
     change(t('lead.moveTo'), 'won')
@@ -905,6 +914,7 @@ describe('one lead', () => {
     server.use(answerMove('won'))
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     expect(screen.getByLabelText(t('lead.moveValue'))).toHaveValue('')
 
     change(t('lead.moveTo'), 'won')
@@ -922,6 +932,7 @@ describe('one lead', () => {
     server.use(answerMove('won'))
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     change(t('lead.moveTo'), 'won')
     change(t('lead.finalValue'), '')
     expect(screen.getByLabelText(t('lead.finalValue'))).toHaveValue('')
@@ -937,6 +948,7 @@ describe('one lead', () => {
     server.use(answerMove('proposal'))
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     change(t('lead.moveTo'), 'won')
     change(t('lead.moveTo'), 'proposal')
     expect(screen.getByLabelText(t('lead.moveValue'))).toHaveValue('')
@@ -970,6 +982,7 @@ describe('one lead', () => {
       )
       renderApp(`/prospek/${rizal.id}`)
       await heading(rizal.contact_name)
+      openForm()
       expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
 
       change(t('lead.moveTo'), 'lost')
@@ -982,6 +995,7 @@ describe('one lead', () => {
       expect(within(group).getAllByRole('radio')[0]).toHaveFocus()
 
       fireEvent.click(within(group).getByRole('radio', { name: t(answer) }))
+      pickReason('lost.elsewhere')
       click(t('lead.moveSubmit'))
       expect(await screen.findByText(t(consequence))).toBeInTheDocument()
       expect(
@@ -989,7 +1003,9 @@ describe('one lead', () => {
       ).toBeInTheDocument()
       click('Pindahkan ke Tidak jadi')
       await screen.findByText('Dipindahkan ke Tidak jadi.')
-      expect(sent.map(({ body }) => body)).toEqual([{ stage: 'lost', was_contacted: contacted }])
+      expect(sent.map(({ body }) => body)).toEqual([
+        { stage: 'lost', was_contacted: contacted, lost_reason: 'elsewhere' },
+      ])
     },
   )
 
@@ -1001,6 +1017,7 @@ describe('one lead', () => {
     )
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     change(t('lead.moveTo'), 'lost')
     fireEvent.click(screen.getByRole('radio', { name: t('lead.wasContactedYes') }))
     change(t('lead.moveTo'), 'contacted')
@@ -1015,8 +1032,9 @@ describe('one lead', () => {
     fake.signedInBefore()
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     change(t('lead.moveTo'), 'lost')
-    expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
+    expect(screen.queryByRole('radiogroup', { name: t('lead.wasContacted') })).toBeNull()
   })
 
   it('sends when a move happened, and shows a refusal at that field', async () => {
@@ -1029,6 +1047,7 @@ describe('one lead', () => {
     )
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     change(t('lead.moveTo'), 'qualified')
     const finish = fillHalf(t('lead.moveTime'))
     click(t('lead.moveSubmit'))
@@ -1058,6 +1077,7 @@ describe('one lead', () => {
     server.use(http.post(eventsUrl, () => problem(409)))
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     server.use(
       http.get(leadUrl, () =>
         HttpResponse.json({ ...rizalDetail, lead: { ...rizal, stage: 'proposal' } }),
@@ -1084,13 +1104,15 @@ describe('one lead', () => {
     )
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     server.use(http.get(leadUrl, () => HttpResponse.json(fresh)))
     change(t('lead.moveTo'), 'lost')
+    pickReason('lost.price')
     click(t('lead.moveSubmit'))
     fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Tidak jadi' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(t('lead.moveConflict'))
-    change(t('lead.moveTo'), 'lost')
+    click(t('stage.lost'))
     expect(await screen.findByText(t('lead.wasContacted'))).toBeInTheDocument()
   })
 
@@ -1197,7 +1219,7 @@ describe('undoing the last move', () => {
 
     expect(await screen.findByText('Dikembalikan ke Baru.')).toBeInTheDocument()
     expect(sent).toEqual([{ page: session.id(), body: undefined }])
-    expect(screen.getByRole('option', { name: t('stage.contacted') })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('lead.next.new') })).toBeInTheDocument()
     // That was the only move, so there is no button to go back to.
     expect(screen.queryByRole('button', { name: t('lead.undo') })).not.toBeInTheDocument()
     await waitFor(() => {
@@ -1225,6 +1247,7 @@ describe('undoing the last move', () => {
     )
     renderApp(`/prospek/${rizal.id}`)
     await heading(rizal.contact_name)
+    openForm()
     change(t('lead.moveTo'), 'won')
     click(t('lead.moveSubmit'))
     fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Menang' }))
@@ -1234,7 +1257,7 @@ describe('undoing the last move', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kembalikan ke Dihubungi' }))
     expect(await screen.findByText('Dikembalikan ke Dihubungi.')).toBeInTheDocument()
     expect(screen.queryByText('Dipindahkan ke Menang.')).not.toBeInTheDocument()
-    expect(screen.getByLabelText(t('lead.moveTo'))).toHaveValue('')
+    expect(screen.getByRole('button', { name: t('lead.next.contacted') })).toBeInTheDocument()
   })
 
   it.each([409, 404])('loads the lead again when it changed meanwhile (%d)', async (status) => {

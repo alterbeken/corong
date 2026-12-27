@@ -11,6 +11,7 @@ import { HeldUp, OpenCount } from '../reports/HeldUp'
 import { NoLeads } from '../reports/NoLeads'
 import { funnelQuery, type FunnelReport } from '../reports/queries'
 import { useReportFilters } from '../reports/useReportFilters'
+import { LostReasons } from './LostReasons'
 
 interface Row {
   now: FunnelStage
@@ -85,6 +86,7 @@ export function HeldUpPanel({ api }: { api: Api }) {
       }
       chart={({ current }) => <HeldUp funnel={current} filters={filters} today={today} />}
       table={table}
+      footer={({ current }) => current.lost > 0 && <LostReasons api={api} />}
     />
   )
 }

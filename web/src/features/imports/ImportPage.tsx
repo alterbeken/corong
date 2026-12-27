@@ -13,6 +13,7 @@ import { ApiError } from '../../lib/api/errors'
 import { formatDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { DeleteImported } from './DeleteImported'
 import { ImportResult } from './ImportResult'
 import { importQuery, type Notices } from './queries'
 
@@ -30,7 +31,7 @@ export function ImportPage({ api }: { api: Api }) {
   const title = t(gone ? 'import.notFound' : done)
   usePageTitle(title)
 
-  const imported = query.data?.ok_rows ?? 0
+  const { ok_rows: added = 0, leads_left: left = added } = query.data ?? {}
 
   let content
   if (!canEdit) {
@@ -62,6 +63,9 @@ export function ImportPage({ api }: { api: Api }) {
               })}
         </p>
         <ImportResult job={query.data} names={state?.names} />
+        {added > 0 && query.data.leads_left !== undefined && (
+          <DeleteImported api={api} job={query.data} refresh={() => query.refetch()} />
+        )}
       </>
     )
   }
@@ -71,7 +75,7 @@ export function ImportPage({ api }: { api: Api }) {
       <PageHeader title={title} />
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
-        {imported > 0 ? (
+        {left > 0 ? (
           <TextLink to={`/prospek?import_id=${importId}`}>{t('import.openImported')}</TextLink>
         ) : (
           <TextLink to="/prospek">{t('import.openLeads')}</TextLink>

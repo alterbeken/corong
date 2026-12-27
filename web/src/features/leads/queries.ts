@@ -8,6 +8,12 @@ import type { LeadOrder } from './order'
 
 export type Lead = components['schemas']['Lead']
 export type LeadDetail = components['schemas']['LeadDetail']
+export type ContactItem = components['schemas']['ContactItem']
+export type ContactFilters = Pick<LeadFilters, 'source_id' | 'partner_id'>
+
+// For a moment after an update the API can still be the one from before there were notes.
+type EarlierDetail = Omit<LeadDetail, 'notes'> & Partial<Pick<LeadDetail, 'notes'>>
+const complete = (detail: EarlierDetail): LeadDetail => ({ ...detail, notes: detail.notes ?? [] })
 
 // Every key starts with leads, so a change can refresh all of them at once.
 export const leadsQuery = (api: Api, filters: LeadFilters, sort: LeadOrder) =>
@@ -43,17 +49,45 @@ export const leadQuery = (api: Api, id: string) =>
   queryOptions({
     queryKey: ['leads', 'detail', id],
     queryFn: async ({ signal }) =>
+      complete(
+        unwrap(
+          await api.GET('/api/v1/leads/{lead_id}', { params: { path: { lead_id: id } }, signal }),
+        ),
+      ),
+  })
+
+export const toContactQuery = (api: Api, filters: ContactFilters) =>
+  infiniteQueryOptions({
+    queryKey: ['leads', 'contact', 'list', filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam, signal }) =>
       unwrap(
-        await api.GET('/api/v1/leads/{lead_id}', { params: { path: { lead_id: id } }, signal }),
+        await api.GET('/api/v1/leads/to-contact', {
+          params: { query: { ...filters, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+  })
+
+export const contactCountsQuery = (api: Api, filters: ContactFilters) =>
+  queryOptions({
+    queryKey: ['leads', 'contact', 'counts', filters],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/leads/to-contact/counts', { params: { query: filters }, signal }),
       ),
   })
 
 // After a change to one lead. The answer already is its new detail, so only the lists
 // and the reports are asked for again.
 export async function leadChanged(queryClient: QueryClient, api: Api, detail: LeadDetail) {
-  queryClient.setQueryData(leadQuery(api, detail.lead.id).queryKey, detail)
+  queryClient.setQueryData(leadQuery(api, detail.lead.id).queryKey, complete(detail))
+  // Whom to contact is only asked for again the next time it is opened. There the row that
+  // was just moved stays where it is, with the way back.
+  await queryClient.invalidateQueries({ queryKey: ['leads', 'contact'], refetchType: 'none' })
   await queryClient.invalidateQueries({
     queryKey: ['leads'],
-    predicate: ({ queryKey }) => queryKey[1] !== 'detail',
+    predicate: ({ queryKey }) => queryKey[1] !== 'detail' && queryKey[1] !== 'contact',
   })
 }

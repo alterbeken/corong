@@ -1,0 +1,276 @@
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { useRef } from 'react'
+import { Link } from 'react-router'
+
+import { useCanEdit, useMe } from '../../app/useMe'
+import { Button } from '../../components/Button'
+import { Card } from '../../components/Card'
+import { EmptyState } from '../../components/EmptyState'
+import { filterBarClass } from '../../components/filterBarClass'
+import { Notice } from '../../components/Notice'
+import { QueryFallback } from '../../components/QueryFallback'
+import { Table, type Column } from '../../components/Table'
+import { TextLink } from '../../components/TextLink'
+import type { Api } from '../../lib/api/client'
+import { failureMessage } from '../../lib/api/failureMessage'
+import type { components } from '../../lib/api/schema.gen'
+import { todayIn } from '../../lib/calendar'
+import { isDemoAccount } from '../../lib/deployment'
+import { formatNumber } from '../../lib/format'
+import { t } from '../../lib/i18n'
+import { MoreFilters } from '../reference/MoreFilters'
+import { ActiveFilters } from './ActiveFilters'
+import { daysSince } from './followUpDays'
+import { olderPath, readFilters, withFilter } from './filters'
+import {
+  contactCountsQuery,
+  toContactQuery,
+  type ContactFilters,
+  type ContactItem,
+} from './queries'
+import { RowActions } from './RowActions'
+import type { ChangeParams } from './useListParams'
+import { waiting } from './waiting'
+import { DemoNote } from './WhatsappLink'
+
+const groups = ['due', 'new', 'quiet'] as const
+
+// Since when somebody should have been called, in the words of the group.
+function whenText({ group, lead, last_activity_at: last }: ContactItem, now: Date, zone: string) {
+  const today = todayIn(zone, now)
+  if (group === 'due') {
+    const days = lead.follow_up_on === null ? 0 : daysSince(lead.follow_up_on, today)
+    return days === 0 ? t('contact.today') : t('contact.late', { days: formatNumber(days) })
+  }
+  if (group === 'new' || last === null) return waiting(lead, now, zone)
+  const days = daysSince(todayIn(zone, new Date(last)), today)
+  return t('contact.quietFor', { days: formatNumber(days) })
+}
+
+const missing = (text: string) => <span className="text-redup">{text}</span>
+
+const columnsFor = (
+  api: Api,
+  now: Date,
+  zone: string,
+  withActions: boolean,
+): Column<ContactItem>[] => [
+  {
+    header: t('leads.name'),
+    cell: ({ lead }) => (
+      <Link
+        to={`/prospek/${lead.id}`}
+        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11"
+      >
+        <span className="min-w-0 max-md:wrap-anywhere md:wrap-break-word">{lead.contact_name}</span>
+      </Link>
+    ),
+  },
+  {
+    header: t('leads.stage'),
+    short: true,
+    width: 'md:w-[14%] xl:w-[13%]',
+    cell: ({ lead }) => t(`stage.${lead.stage}`),
+  },
+  {
+    header: t('contact.when'),
+    short: true,
+    width: 'md:w-[16%] xl:w-[15%]',
+    cell: (item) => <span className="text-sekunder">{whenText(item, now, zone)}</span>,
+  },
+  {
+    header: t('leads.partner'),
+    width: 'md:w-[15%] xl:w-[13%]',
+    cell: ({ lead }) => lead.partner?.name ?? missing(t('leads.noPartner')),
+  },
+  {
+    header: t('leads.value'),
+    numeric: true,
+    width: 'md:w-[12%] xl:w-[10%]',
+    cell: ({ lead }) =>
+      lead.value_idr === null ? missing(t('leads.unknown')) : formatNumber(lead.value_idr),
+  },
+  ...(withActions
+    ? [
+        {
+          header: t('contact.actions'),
+          action: true,
+          width: 'md:w-[27%] xl:w-[34%]',
+          cell: ({ lead }: ContactItem) => <RowActions api={api} lead={lead} />,
+        },
+      ]
+    : []),
+]
+
+interface OlderProps {
+  counts: components['schemas']['ContactCounts'] | undefined
+  filters: ContactFilters
+}
+
+function Older({ counts, filters }: OlderProps) {
+  const parts = [
+    { which: 'new', key: 'contact.olderNew', count: counts?.new_over_30 ?? 0 },
+    { which: 'quiet', key: 'contact.olderQuiet', count: counts?.quiet_over_30 ?? 0 },
+  ] as const
+  const shown = parts.filter(({ count }) => count > 0)
+  if (shown.length === 0) return null
+  return (
+    <p>
+      {t('contact.older')}{' '}
+      {shown.map(({ which, key, count }, index) => (
+        <span key={which}>
+          {index > 0 && ', '}
+          <TextLink inline to={olderPath(filters, which)}>
+            {t(key, { count: formatNumber(count) })}
+          </TextLink>
+        </span>
+      ))}
+      .
+    </p>
+  )
+}
+
+interface ToContactProps {
+  api: Api
+  params: URLSearchParams
+  change: ChangeParams
+}
+
+// The leads that wait for something from the business today, each of them once.
+export function ToContact({ api, params, change }: ToContactProps) {
+  const { organization, user } = useMe()
+  const canEdit = useCanEdit()
+  const zone = organization.timezone
+  const now = new Date()
+  // Stage, period and search are of the other view. Here the groups decide them.
+  const { source_id, partner_id } = readFilters(params, todayIn(zone, now))
+  const filters: ContactFilters = {
+    ...(source_id !== undefined && { source_id }),
+    ...(partner_id !== undefined && { partner_id }),
+  }
+  const isFiltered = Object.keys(filters).length > 0
+  const query = useInfiniteQuery(toContactQuery(api, filters))
+  const counts = useQuery(contactCountsQuery(api, filters))
+  const items = query.data?.pages.flatMap((page) => page.items)
+
+  const bar = useRef<HTMLDivElement>(null)
+  const active = useRef<HTMLDivElement>(null)
+  const end = useRef<HTMLParagraphElement>(null)
+  const set = (name: string, value: string) => change((now) => withFilter(now, name, value))
+  // The chip that was clicked is about to disappear, and with the last one its group.
+  const focusAfter = (next: URLSearchParams) => {
+    if (next.has('source_id') || next.has('partner_id')) active.current?.focus()
+    else bar.current?.querySelector('button')?.focus()
+  }
+  const showMore = async () => {
+    const { hasNextPage, isError } = await query.fetchNextPage()
+    if (!hasNextPage && !isError) end.current?.focus()
+  }
+
+  const columns = columnsFor(api, now, zone, canEdit || isDemoAccount(user.email))
+  let content
+  let summary = ''
+  if (items === undefined || (items.length === 0 && counts.isPending)) {
+    content = (
+      <Card as="div">
+        <QueryFallback query={query} loading={t('contact.loading')} />
+      </Card>
+    )
+  } else if (items.length === 0) {
+    const none = counts.data?.any_leads === false
+    summary = t(none ? 'leads.empty' : isFiltered ? 'contact.nobodyFiltered' : 'contact.nobody')
+    content = (
+      <Card as="div">
+        <EmptyState title={summary}>
+          {none && <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>}
+          {!none && isFiltered && <p>{t('leads.noMatchAll')}</p>}
+        </EmptyState>
+        <Older counts={counts.data} filters={filters} />
+      </Card>
+    )
+  } else {
+    summary = t(query.hasNextPage ? 'leads.shown' : 'leads.shownAll', {
+      count: formatNumber(items.length),
+    })
+    content = (
+      <>
+        <DemoNote />
+        {groups.map((group) => {
+          const rows = items.filter((item) => item.group === group)
+          if (rows.length === 0) return null
+          const count = counts.data?.[group]
+          return (
+            <Card key={group} aria-labelledby={`kelompok-${group}`}>
+              <div>
+                <h2 id={`kelompok-${group}`} className="text-title">
+                  {t(`contact.${group}`)}{' '}
+                  {count !== undefined && (
+                    <span className="tabular-nums">({formatNumber(count)})</span>
+                  )}
+                </h2>
+                <p className="text-label text-redup">{t(`contact.${group}.about`)}</p>
+              </div>
+              <Table
+                caption={t(`contact.${group}`)}
+                hideCaption
+                columns={columns}
+                rows={rows}
+                rowKey={({ lead }) => lead.id}
+                narrow="tall"
+              />
+            </Card>
+          )
+        })}
+        <Card as="div">
+          <p ref={end} tabIndex={-1}>
+            {summary}
+          </p>
+          {query.isFetchNextPageError && (
+            <Notice tone="error">{failureMessage(query.error)}</Notice>
+          )}
+          {query.hasNextPage && (
+            <div>
+              <Button
+                variant="secondary"
+                busy={query.isFetchingNextPage}
+                onClick={() => void showMore()}
+              >
+                {t(query.isFetchingNextPage ? 'leads.loadingMore' : 'leads.more')}
+              </Button>
+            </div>
+          )}
+          <Older counts={counts.data} filters={filters} />
+        </Card>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <div className="flex flex-col gap-3">
+        <div ref={bar} role="search" aria-label={t('filter.label')} className={filterBarClass}>
+          <MoreFilters api={api} sourceId={source_id} partnerId={partner_id} onChange={set} />
+        </div>
+        {isFiltered && (
+          <ActiveFilters
+            ref={active}
+            api={api}
+            filters={filters}
+            onRemove={(name) => {
+              focusAfter(set(name, ''))
+            }}
+            onClear={() => {
+              focusAfter(
+                change((now) => withFilter(withFilter(now, 'source_id', ''), 'partner_id', '')),
+              )
+            }}
+          />
+        )}
+      </div>
+      <p role="status" className="sr-only">
+        {summary}
+      </p>
+      {content}
+    </>
+  )
+}

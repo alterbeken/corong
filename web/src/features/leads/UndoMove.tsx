@@ -7,12 +7,13 @@ import { Button } from '../../components/Button'
 import { Confirm } from '../../components/Confirm'
 import { Notice } from '../../components/Notice'
 import type { Api } from '../../lib/api/client'
-import { ApiError, unwrap } from '../../lib/api/errors'
+import { unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { formatDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadChanged, type LeadDetail } from './queries'
 import type { Stage } from './stages'
+import { isOutdated } from './steps'
 
 interface Step {
   id: number
@@ -33,10 +34,6 @@ function lastMove({ events }: LeadDetail): Step | undefined {
     time: last.occurred_at,
   }
 }
-
-// Someone else moved the lead (409), undid the same move or deleted the lead (404).
-const isOutdated = (error: unknown) =>
-  error instanceof ApiError && (error.status === 409 || error.status === 404)
 
 interface UndoMoveProps {
   api: Api

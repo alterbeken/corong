@@ -14,6 +14,7 @@ export type Heatmap = components['schemas']['Heatmap']
 export type HeatmapReport = components['schemas']['HeatmapReport']
 export type Cohort = components['schemas']['Cohort']
 export type CohortsReport = components['schemas']['CohortsReport']
+export type LostReasonsReport = components['schemas']['LostReasonsReport']
 export type OverviewReport = components['schemas']['OverviewReport']
 export type Overview = components['schemas']['Overview']
 export type Funnel = components['schemas']['Funnel']
@@ -49,6 +50,18 @@ export const funnelQuery = (api: Api, filters: ReportFilters) =>
             signal,
           }),
         ),
+      ),
+  })
+
+export const lostReasonsQuery = (api: Api, filters: ReportFilters) =>
+  queryOptions({
+    queryKey: ['leads', 'lost-reasons', filters],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/analytics/lost-reasons', {
+          params: { query: { ...filters } },
+          signal,
+        }),
       ),
   })
 
