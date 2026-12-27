@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
-import { useCanEdit, useChangeHeaders, useLeadsPath } from '../../app/useMe'
+import { useCanEdit, useChangeHeaders, useLeadsPath, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { FileField } from '../../components/FileField'
@@ -106,6 +106,7 @@ const importFailure = (error: Error) =>
 
 function ImportForm({ api }: { api: Api }) {
   const headers = useChangeHeaders()
+  const storesPhones = useMe().organization.store_contact_phones
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const [file, setFile] = useState<File>()
@@ -167,6 +168,12 @@ function ImportForm({ api }: { api: Api }) {
               setFile(event.target.files?.[0])
             }}
           />
+          {!storesPhones && (
+            <p className="max-w-prose text-sekunder">
+              {t('import.phonesNotStored')}{' '}
+              <TextLink to="/pengaturan">{t('lead.openPhoneSetting')}</TextLink>
+            </p>
+          )}
           <div>
             <Button
               type="submit"

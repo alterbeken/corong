@@ -35,7 +35,7 @@ export function MoreFilters({ besideFields = false, ...filters }: MoreFiltersPro
       </div>
       <div
         id={id}
-        className={`${open ? 'grid' : 'hidden'} w-full grid-cols-2 items-start gap-x-4 md:max-w-md ${openedClass}`}
+        className={`${open ? 'grid' : 'hidden'} w-full items-start gap-x-4 gap-y-3 sm:grid-cols-2 md:max-w-md ${openedClass}`}
       >
         <ReferenceFilters {...filters} />
       </div>

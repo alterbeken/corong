@@ -10,7 +10,7 @@ import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
-import { formatDateTime, formatNumber } from '../../lib/format'
+import { formatDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { ImportResult } from './ImportResult'
@@ -70,9 +70,7 @@ export function ImportPage({ api }: { api: Api }) {
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
         {imported > 0 ? (
-          <TextLink to={`/prospek?import_id=${importId}`}>
-            {t('import.openImported', { count: formatNumber(imported) })}
-          </TextLink>
+          <TextLink to={`/prospek?import_id=${importId}`}>{t('import.openImported')}</TextLink>
         ) : (
           <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
         )}

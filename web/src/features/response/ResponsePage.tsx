@@ -29,13 +29,11 @@ export function ResponsePage({ api }: { api: Api }) {
   return (
     <>
       <PageHeader title={t('response.title')} />
-      <ReportFilterBar api={api}>
-        {difference !== undefined && <PageSentence>{t('response.cause')}</PageSentence>}
-      </ReportFilterBar>
+      <ReportFilterBar api={api} />
       {data?.current.leads === 0 ? (
         // Both parts are about the same leads, so it is said once.
         <Card as="div">
-          <NoLeads />
+          <NoLeads report={data} />
         </Card>
       ) : (
         <>
@@ -45,7 +43,12 @@ export function ResponsePage({ api }: { api: Api }) {
           ) : (
             <section aria-label={t('overview.figures')} className="flex flex-col gap-3 md:gap-3.5">
               <TypicalWait report={data} filters={filters} today={today} />
-              {difference !== undefined && <StandsOut insight={difference} />}
+              {difference !== undefined && (
+                <>
+                  <StandsOut insight={difference} />
+                  <PageSentence>{t('response.cause')}</PageSentence>
+                </>
+              )}
             </section>
           )}
           <SpeedPanel api={api} />

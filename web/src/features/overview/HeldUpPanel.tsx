@@ -80,7 +80,9 @@ export function HeldUpPanel({ api }: { api: Api }) {
       tall
       query={query}
       loading={t('funnel.loading')}
-      empty={({ current }) => (groupOf(current).leads === 0 ? <NoLeads /> : undefined)}
+      empty={(report) =>
+        groupOf(report.current).leads === 0 ? <NoLeads report={report} /> : undefined
+      }
       chart={({ current }) => <HeldUp funnel={current} filters={filters} today={today} />}
       table={table}
     />

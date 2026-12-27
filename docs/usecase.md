@@ -90,10 +90,11 @@ The menu is **Ringkasan, Prospek, Asal prospek, Respons, Pengaturan**, on phones
 Ringkasan is marked as current on the page of weeks too, Prospek on add, import and detail.
 
 **The sentence.** A page has room for one, below the period. If win rate and revenue cannot be
-compared yet, Ringkasan and Asal prospek have "Persentase dan nilai menang belum bisa dibandingkan,
-masih terlalu dini.", and the single figures do not repeat it. A business that has just begun has "Belum dibandingkan
-dengan periode sebelumnya, karena prospek pertama baru masuk 14 Okt 2026." instead. Otherwise it is the one listed below,
-if any. Hints of fields, questions before a change, errors and empty states do not count.
+compared yet, Ringkasan and Asal prospek have "Persentase dan nilai menang belum bisa dibandingkan
+dengan periode sebelumnya, masih terlalu dini.", and the single figures do not repeat it. Without the
+period in it, it read as if what stands out below it did not count either. A business that has just
+begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama baru masuk 14 Okt
+2026." instead. Otherwise it is the one listed below, if any. Hints of fields, questions before a change, errors and empty states do not count.
 
 **The period**, on all reports. The list has the same control:
 
@@ -142,7 +143,7 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   hari lalu" for the other open stages, "selesai 3 Nov" for won and lost ones, with the year if it
   is another one. Below it is when the lead came in, "masuk 28 Okt", except for new leads and on
   phones. The time is written as everywhere, such as "1 jam 54 menit".
-- The page of an import links to the leads it added, "Lihat 203 prospek dari impor ini". The chip then
+- The page of an import links to the leads it added, "Lihat prospek dari impor ini". The chip then
   names the file, for viewers only "Dari satu impor", because they may not open imports.
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
@@ -152,6 +153,8 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   setting. Viewers only read that the button is for owners and admins.
 - The demo account sees the button switched off, with one sentence about why. It never opens a chat:
   the leads are made up, but a made-up number can belong to somebody.
+- Impor says above its button that numbers are not kept while the setting is off, because the same
+  file cannot be imported again later.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
 
@@ -168,8 +171,9 @@ bottom.
 
 **Respons**
 
-1. Period, "Filter lain". Sentence, if 2 names a difference: "Bedanya belum tentu karena cepatnya."
-2. Biasanya dihubungi dalam, then the difference by waiting time, if it stands out.
+1. Period, "Filter lain".
+2. Biasanya dihubungi dalam, then the difference by waiting time, if it stands out, and right below
+   it "Bedanya belum tentu karena cepatnya."
 3. Berapa lama prospek menunggu dihubungi, bars or table.
 4. Kapan prospek masuk: Hari and Jam paling ramai, then the grid or the table per hour.
 
