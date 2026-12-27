@@ -180,15 +180,15 @@ function ImportForm({ api }: { api: Api }) {
   const checkAgain = useEffectEvent(() => {
     if (!returned.current || busy || checked === undefined) return
     returned.current = false
-    run.reset()
-    check.mutate(checked.file)
+    // Why the import failed has to be read first.
+    if (run.error === null) check.mutate(checked.file)
   })
   useEffect(() => {
     if (!waiting) return
     const heading = result.current
     // Two windows next to each other are both visible, and a phone may not say anything
     // about the focus. Coming back can be two events, and is one return.
-    let away = false
+    let away = document.visibilityState !== 'visible' || !document.hasFocus()
     const leave = () => {
       away = true
     }
