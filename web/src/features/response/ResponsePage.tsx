@@ -44,7 +44,7 @@ export function ResponsePage({ api }: { api: Api }) {
             errorUpdateCount === 0 && <KpiLoading />
           ) : (
             <section aria-label={t('overview.figures')} className="flex flex-col gap-3 md:gap-3.5">
-              <TypicalWait report={data} />
+              <TypicalWait report={data} filters={filters} today={today} />
               {difference !== undefined && <StandsOut insight={difference} />}
             </section>
           )}

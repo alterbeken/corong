@@ -272,7 +272,10 @@ menghitung" at the end of each report.
 - Leads are grouped by how long they waited, with the win rate of each group beside it. A group can
   be small: one won lead out of two is 50%, so the number of leads is always there. A group that is
   mostly open says so. The period before is not there.
-- Leads nobody contacted are in no group. How many there are is below the typical time.
+- Leads nobody contacted are in no group. How many there are is below the typical time, in the words
+  of the first bar on Ringkasan and with the same numbers: those still waiting (`not_contacted`
+  minus `lost_without_contact`), which open the list, and those that were lost before anybody
+  talked to them.
 - A day or hour is only called the busiest from 30 leads on, and when more than three share the
   first place they are not listed. The busiest hour goes by the count.
 - The busiest day has the highest average, not the highest count, because Q4 2026 has 14 Thursdays

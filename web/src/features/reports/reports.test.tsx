@@ -754,7 +754,7 @@ describe('how fast leads are contacted', () => {
   it('says how long they usually wait, and how many are missing from that', async () => {
     renderApp('/respons')
     expect(await typical()).toBe(
-      'Biasanya dihubungi dalam47 menitdari 268 yang sudah dihubungi, 79 belum+9 menit memburuk dari 38 menit',
+      'Biasanya dihubungi dalam47 menitdari 268 yang sudah dihubungiBelum dihubungi: 67 masih jalan, 12 tidak jadi+9 menit memburuk dari 38 menit',
     )
     const groups = (await chart()).getAllByRole('listitem').map((item) => item.textContent)
     expect(groups).toHaveLength(6)
@@ -774,6 +774,22 @@ describe('how fast leads are contacted', () => {
       'Yang dihubungi dalam 1 jam lebih sering menang: 31,3%, yang dihubungi lebih lama 15,3%.',
     )
     expect(screen.getByText(t('response.cause'))).toBeInTheDocument()
+  })
+
+  it('links to those still waiting, with the period of the report', async () => {
+    renderApp(`/respons?source_id=${whatsapp.id}`)
+    await typical()
+    expect(screen.getByRole('link', { name: /^67 masih jalan/ })).toHaveAttribute(
+      'href',
+      `/prospek?from=2026-10-01&to=2026-12-31&stage=new&source_id=${whatsapp.id}`,
+    )
+  })
+
+  it('has no line about missing leads when everybody was contacted', async () => {
+    const all = responseTimeOf([31, 42, 71, 63, 44, 17], [12, 14, 19, 12, 6, 1], 0)
+    server.use(answer('response-time', { ...reportOf, current: all }))
+    renderApp('/respons')
+    expect(await typical()).toBe('Biasanya dihubungi dalam47 menitdari 268 yang sudah dihubungi')
   })
 
   it('has no such sentence when the difference is not named', async () => {
@@ -821,7 +837,7 @@ describe('how fast leads are contacted', () => {
     server.use(answer('response-time', { ...reportOf, current: waiting }))
     renderApp('/respons')
     expect(await typical()).toBe(
-      'Biasanya dihubungi dalam\u2013dari 0 yang sudah dihubungi, 6 belum',
+      'Biasanya dihubungi dalam\u2013dari 0 yang sudah dihubungiBelum dihubungi: 6 masih jalan, 0 tidak jadi',
     )
     expect((await chart()).getByText(t('speed.none'))).toBeInTheDocument()
     expect((await chart()).queryByRole('listitem')).not.toBeInTheDocument()
