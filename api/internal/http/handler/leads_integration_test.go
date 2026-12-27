@@ -201,6 +201,12 @@ func TestPostgresPhoneNumbers(t *testing.T) {
 	phone, same := phoneOf(first, s.access)
 	assert.Nil(t, phone, "not kept unless the organization asks for it")
 	assert.EqualValues(t, 0, same)
+	hasPhone := func(lead, access string) any {
+		return a.must(http.StatusOK, a.get(leadsPath+"/"+lead, access))["has_phone"]
+	}
+	assert.Equal(t, true, hasPhone(first, s.access), "there is one, although it was not kept")
+	assert.Equal(t, true, hasPhone(first, viewer.access))
+	assert.Equal(t, false, hasPhone(a.newLead(s.access, source, nil), s.access))
 
 	a.must(http.StatusOK, a.do(http.MethodPatch, orgPath, map[string]any{"store_contact_phones": true}, withAccess(s.access)))
 	second := a.newLead(s.access, source, map[string]any{"contact_phone": "+62 812 3456 7890"})
@@ -320,6 +326,7 @@ func TestPostgresListLeads(t *testing.T) {
 	for query, want := range map[string]string{
 		"stage=menang":                  "stage unknown_stage",
 		"sort=value":                    "sort unknown_sort",
+		"sort=-waiting":                 "sort unknown_sort",
 		"from=2026-02-02&to=2026-02-01": "to before_from",
 		"q=ab":                          "q too_short",
 		"q=%ff%ff%ff":                   "q invalid",
@@ -334,6 +341,138 @@ func TestPostgresListLeads(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusBadRequest, a.get(leadsPath+"?from=kemarin", access).Code)
 	assert.Equal(t, http.StatusBadRequest, a.get(leadsPath+"?source_id=1", access).Code)
+	assert.Equal(t, http.StatusBadRequest, a.get(leadsPath+"?import_id=1", access).Code)
+}
+
+// stage_since comes from the columns of the lead for some stages and from its events for
+// the others, and has to be the time of the event that brought it there.
+func TestPostgresLeadsByTimeInStage(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	a.now = time.Date(2026, 3, 20, 5, 0, 0, 0, time.UTC)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	website := a.newSource(s.access, "Website")
+	a.newSource(s.access, "Iklan")
+	// The number says how many leads have been where they are for longer. Two came to their
+	// stage at the same moment. The last three are over, and nobody waits for them.
+	job := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "" +
+		"created_at,contact_name,source,contacted_at,qualified_at,proposal_at,won_at,lost_at\n" +
+		"2026-03-10T00:00:00Z,6 baru,Website,,,,,\n" +
+		"2026-03-02T00:00:00Z,1 baru,Iklan,,,,,\n" +
+		"2026-03-01T00:00:00Z,3 dihubungi,Website,2026-03-05T00:00:00Z,,,,\n" +
+		"2026-03-04T00:00:00Z,2 memenuhi,Website,2026-03-04T01:00:00Z,2026-03-04T02:00:00Z,,,\n" +
+		"2026-02-01T00:00:00Z,7 penawaran,Website,2026-02-02T00:00:00Z,2026-02-03T00:00:00Z,2026-03-11T00:00:00Z,,\n" +
+		"2026-02-01T00:00:00Z,0 penawaran,Iklan,,,2026-02-02T00:00:00Z,,\n" +
+		"2026-01-01T00:00:00Z,A menang,Website,,,,2026-01-02T00:00:00Z,\n" +
+		"2026-01-01T00:00:00Z,C hilang,Website,,,,,2026-01-04T00:00:00Z\n" +
+		"2026-01-01T00:00:00Z,B hilang,Website,2026-01-02T00:00:00Z,,,,2026-01-03T00:00:00Z\n"}))
+	require.EqualValues(t, 9, job["ok_rows"])
+	at := fields{"created_at": "2026-03-06T00:00:00Z"}
+	a.edit(s.access, a.newLead(s.access, website, at), fields{"contact_name": "4 bersamaan"})
+	a.edit(s.access, a.newLead(s.access, website, at), fields{"contact_name": "5 bersamaan"})
+
+	since := func(names ...string) []string { return names }
+	list := func(query string) (names []string, next any) {
+		body := a.must(http.StatusOK, a.get(leadsPath+"?"+query, s.access))
+		names = []string{}
+		for _, item := range body["items"].([]any) {
+			names = append(names, item.(fields)["contact_name"].(string))
+		}
+		return names, body["next_cursor"]
+	}
+	for query, want := range map[string][]string{
+		"": since("0 penawaran", "1 baru", "2 memenuhi", "3 dihubungi", "4 bersamaan", "5 bersamaan", "6 baru", "7 penawaran",
+			"A menang", "B hilang", "C hilang"),
+		"&stage=new":                        since("1 baru", "4 bersamaan", "5 bersamaan", "6 baru"),
+		"&stage=proposal":                   since("0 penawaran", "7 penawaran"),
+		"&stage=lost":                       since("B hilang", "C hilang"),
+		"&source_id=" + website + "&q=baru": since("6 baru"),
+		"&from=2026-03-04&to=2026-03-06":    since("2 memenuhi", "4 bersamaan", "5 bersamaan"),
+		"&import_id=" + job["id"].(string):  since("0 penawaran", "1 baru", "2 memenuhi", "3 dihubungi", "6 baru", "7 penawaran", "A menang", "B hilang", "C hilang"),
+	} {
+		for limit := 1; limit <= 11; limit++ {
+			var got []string
+			names, next := list(fmt.Sprintf("sort=waiting&limit=%d%s", limit, query))
+			got = append(got, names...)
+			for next != nil {
+				names, next = list(fmt.Sprintf("sort=waiting&limit=%d%s&cursor=%s", limit, query, next))
+				require.NotEmpty(t, names, "a next page is never empty")
+				got = append(got, names...)
+			}
+			assert.Equal(t, want, got, "pages of %d with %q", limit, query)
+		}
+	}
+
+	t.Run("it is the time of the last event", func(t *testing.T) {
+		for _, sort := range []string{"waiting", "created_at", "-created_at"} {
+			items := a.must(http.StatusOK, a.get(leadsPath+"?sort="+sort, s.access))["items"].([]any)
+			require.Len(t, items, 11)
+			for _, item := range items {
+				lead := item.(fields)
+				detail := a.lead(s.access, lead["id"].(string))
+				events := detail["events"].([]any)
+				last := events[len(events)-1].(fields)
+				assert.Equal(t, last["occurred_at"], lead["stage_since"], "%s by %s", lead["contact_name"], sort)
+				assert.Equal(t, last["occurred_at"], detail["lead"].(fields)["stage_since"], "%s in its detail", lead["contact_name"])
+			}
+		}
+	})
+	t.Run("a move between two pages loses nobody else", func(t *testing.T) {
+		names, next := list("sort=waiting&stage=new&limit=2")
+		assert.Equal(t, since("1 baru", "4 bersamaan"), names)
+		for _, item := range a.must(http.StatusOK, a.get(leadsPath+"?q=1+baru", s.access))["items"].([]any) {
+			moved := a.move(s.access, item.(fields)["id"].(string), fields{"stage": "contacted"})
+			assert.Equal(t, "2026-03-20T05:00:00Z", moved["lead"].(fields)["stage_since"])
+			names, _ = list("sort=waiting&stage=new&limit=2&cursor=" + next.(string))
+			assert.Equal(t, since("5 bersamaan", "6 baru"), names)
+			undone := a.undo(s.access, item.(fields)["id"].(string), lastEvent(moved))
+			assert.Equal(t, "2026-03-02T00:00:00Z", undone["lead"].(fields)["stage_since"], "back to when it came in")
+		}
+	})
+}
+
+func TestPostgresLeadsOfAnImport(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	viewer := a.addMember(ownerEmail, "budi@renovasirapi.id", "viewer")
+	source := a.newSource(s.access, "Website")
+	load := func(file string) (string, float64) {
+		job := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "external_id,created_at,contact_name,source\n" + file}))
+		return job["id"].(string), job["ok_rows"].(float64)
+	}
+	names := func(access, query string) []string {
+		names := []string{}
+		for _, item := range a.must(http.StatusOK, a.get(leadsPath+"?"+query, access))["items"].([]any) {
+			names = append(names, item.(fields)["contact_name"].(string))
+		}
+		return names
+	}
+
+	first, _ := load("K-1,2026-01-05,Agus,Website\nK-2,2026-02-05,Bambang,Website\n")
+	// K-2 is there already, so this import did not add it.
+	second, added := load("K-2,2026-02-05,Bambang,Website\nK-3,2025-12-05,Citra,Website\n")
+	assert.EqualValues(t, 1, added)
+	key := a.newKey(s.access, false)
+	a.must(http.StatusOK, a.ingest(key.key, "satu", ingestBody("WEB-1")))
+	byHand := a.newLead(s.access, source, nil)
+
+	assert.Equal(t, []string{"Bambang", "Agus"}, names(s.access, "import_id="+first))
+	assert.Equal(t, []string{"Agus", "Bambang"}, names(s.access, "sort=created_at&import_id="+first))
+	assert.Equal(t, []string{"Citra"}, names(s.access, "import_id="+second))
+	assert.Equal(t, []string{"Agus"}, names(s.access, "to=2026-01-31&import_id="+first))
+	assert.Equal(t, []string{"Bambang", "Agus"}, names(viewer.access, "import_id="+first), "a viewer sees who came in with a file")
+
+	t.Run("a lead that moved on is still from the import", func(t *testing.T) {
+		agus := a.must(http.StatusOK, a.get(leadsPath+"?q=agus", s.access))["items"].([]any)[0].(fields)["id"].(string)
+		a.move(s.access, agus, fields{"stage": "contacted"})
+		assert.Equal(t, []string{"Bambang", "Agus"}, names(s.access, "import_id="+first))
+	})
+	t.Run("other IDs that are no import", func(t *testing.T) {
+		assert.Empty(t, names(s.access, "import_id="+key.id), "an API key brought leads too")
+		assert.Empty(t, names(s.access, "import_id="+a.userID(ownerEmail)), "and so did a person")
+		assert.Empty(t, names(s.access, "import_id="+byHand))
+	})
 }
 
 func TestPostgresDeleteLead(t *testing.T) {

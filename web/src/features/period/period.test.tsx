@@ -7,12 +7,11 @@ import { stopClock } from '../../test/clock'
 import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { rizal } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
-import { heatmapOf, responseTimeNow, responseTimeOf } from '../../test/reports'
+import { heatmapOf, reportOf, responseTimeNow, responseTimeOf } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 
 // The days, quarters and addresses are those of docs/analytics.md, "The period".
 
-const timezone = 'Asia/Jakarta'
 const leadsUrl = apiUrl('/api/v1/leads')
 const responseTimeUrl = apiUrl('/api/v1/analytics/response-time')
 
@@ -43,10 +42,10 @@ beforeEach(() => {
     }),
     http.get(responseTimeUrl, ({ request }) => {
       asked.report.push(Object.fromEntries(new URL(request.url).searchParams))
-      return HttpResponse.json({ timezone, current: responseTimeNow })
+      return HttpResponse.json({ ...reportOf, current: responseTimeNow })
     }),
     http.get(apiUrl('/api/v1/analytics/heatmap'), () =>
-      HttpResponse.json({ timezone, current: heatmapOf([[1, 9, 40]]) }),
+      HttpResponse.json({ ...reportOf, current: heatmapOf([[1, 9, 40]]) }),
     ),
   )
 })
@@ -426,7 +425,9 @@ describe('the first two weeks of a quarter', () => {
   it('link from a report without a lead', async () => {
     stopClock('2027-01-03T03:00:00Z')
     const nothing = { ...responseTimeOf([], [], 0), median_seconds: null, p90_seconds: null }
-    server.use(http.get(responseTimeUrl, () => HttpResponse.json({ timezone, current: nothing })))
+    server.use(
+      http.get(responseTimeUrl, () => HttpResponse.json({ ...reportOf, current: nothing })),
+    )
     renderApp('/respons')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
     expect(screen.getByRole('link', link)).toHaveAttribute(

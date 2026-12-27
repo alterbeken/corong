@@ -115,12 +115,16 @@ func TestPostgresReportPeriods(t *testing.T) {
 		t.Run(strings.TrimRight(path, "?&"), func(t *testing.T) {
 			both := a.must(http.StatusOK, a.get(analyticsPath+path+comparison, a.access))
 			assert.Equal(t, "Asia/Jakarta", both["timezone"])
+			assert.Equal(t, "2026-02-22T16:59:59Z", both["first_lead_at"], "X1, although it is in neither period")
 			current, previous := both["current"].(fields), both["previous"].(fields)
 			assert.Equal(t, []any{"2026-03-09", "2026-03-22"}, []any{current["from"], current["to"]})
 			assert.Equal(t, []any{"2026-02-23", "2026-03-08"}, []any{previous["from"], previous["to"]})
 
 			alone := a.report(path + march)
 			assert.NotContains(t, alone, "previous")
+			assert.Equal(t, both["first_lead_at"], alone["first_lead_at"])
+			assert.Equal(t, both["first_lead_at"], a.report(path + march + "&source_id=" + a.sources["Iklan"])["first_lead_at"],
+				"of the organization, also when the first lead of the source came later")
 			assert.Equal(t, current, alone["current"], "comparing changes nothing about the period itself")
 			assert.Equal(t, previous, a.report(path + "from=2026-02-23&to=2026-03-08")["current"],
 				"the previous period is what it would be on its own")
@@ -136,6 +140,18 @@ func TestPostgresReportPeriods(t *testing.T) {
 			assert.Equal(t, http.StatusOK, a.get(analyticsPath+path+"from=2024-01-01&to=2025-12-31", a.access).Code, "731 days")
 			assert.Equal(t, http.StatusBadRequest, a.get(analyticsPath+path+"from=2026-03-09", a.access).Code)
 		})
+	}
+}
+
+func TestPostgresReportsWithoutALead(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	// Not even the leads of the others count.
+	access := a.register("wati@tokowati.id", "Toko Wati").access
+	for _, path := range reports {
+		report := a.must(http.StatusOK, a.get(analyticsPath+path+comparison, access))
+		assert.Contains(t, report, "first_lead_at", path)
+		assert.Nil(t, report["first_lead_at"], path)
 	}
 }
 
@@ -320,10 +336,12 @@ func TestPostgresTimeseries(t *testing.T) {
 func TestPostgresBreakdown(t *testing.T) {
 	t.Parallel()
 	a := newReportAPI(t)
-	item := func(id, name any, leads, share, contacted, won, lost, revenue float64, winRate, closedWinRate, median any) any {
+	// L6 is the only won lead without a value, from WhatsApp and Dago.
+	item := func(id, name any, leads, share, contacted, won, lost, revenue, withoutValue float64, winRate, closedWinRate, median any) any {
 		return fields{
 			"id": id, "name": name, "leads": leads, "share": share, "contacted": contacted, "won": won, "lost": lost, "revenue_idr": revenue,
-			"win_rate": winRate, "closed_win_rate": closedWinRate, "median_seconds_to_contact": median,
+			"won_without_value": withoutValue,
+			"win_rate":          winRate, "closed_win_rate": closedWinRate, "median_seconds_to_contact": median,
 		}
 	}
 	items := func(section any) any { return section.(fields)["items"] }
@@ -331,24 +349,24 @@ func TestPostgresBreakdown(t *testing.T) {
 	report := a.report("breakdown?by=source&" + comparison)
 	assert.Equal(t, []any{
 		// L1 L2 L5 L6 L8. Won L1 L6, lost L2 L5. Minutes 10, 20, 30, 1800: 25.
-		item(a.sources["WhatsApp"], "WhatsApp", 5, 5.0/8, 4, 2, 2, 1_000_000, 2.0/5, 2.0/4, 1500.0),
+		item(a.sources["WhatsApp"], "WhatsApp", 5, 5.0/8, 4, 2, 2, 1_000_000, 1, 2.0/5, 2.0/4, 1500.0),
 		// L3 L4 L7. Won L3, none lost. Minutes 120 and 240: 180.
-		item(a.sources["Iklan"], "Iklan", 3, 3.0/8, 2, 1, 0, 2_000_000, 1.0/3, 1.0/1, 10800.0),
+		item(a.sources["Iklan"], "Iklan", 3, 3.0/8, 2, 1, 0, 2_000_000, 0, 1.0/3, 1.0/1, 10800.0),
 	}, items(report["current"]))
 	assert.Equal(t, []any{
 		// As many leads each, so by name. P3 P4 are open: nothing to divide by.
-		item(a.sources["Iklan"], "Iklan", 2, 2.0/4, 1, 0, 0, 0, 0.0/2, nil, 10800.0),
+		item(a.sources["Iklan"], "Iklan", 2, 2.0/4, 1, 0, 0, 0, 0, 0.0/2, nil, 10800.0),
 		// P1 won, P2 lost. Minutes 5 and 60: 32.5.
-		item(a.sources["WhatsApp"], "WhatsApp", 2, 2.0/4, 2, 1, 1, 500_000, 1.0/2, 1.0/2, 1950.0),
+		item(a.sources["WhatsApp"], "WhatsApp", 2, 2.0/4, 2, 1, 1, 500_000, 0, 1.0/2, 1.0/2, 1950.0),
 	}, items(report["previous"]))
 
 	assert.Equal(t, []any{
 		// L2 L4 L8, lost L2. Minutes 30, 240, 1800.
-		item(a.partner["Cimahi"], "Cimahi", 3, 3.0/8, 3, 0, 1, 0, 0.0/3, 0.0/1, 14400.0),
+		item(a.partner["Cimahi"], "Cimahi", 3, 3.0/8, 3, 0, 1, 0, 0, 0.0/3, 0.0/1, 14400.0),
 		// L1 L3 L6, all won. Minutes 10, 20, 120.
-		item(a.partner["Dago"], "Dago", 3, 3.0/8, 3, 3, 0, 3_000_000, 3.0/3, 3.0/3, 1200.0),
+		item(a.partner["Dago"], "Dago", 3, 3.0/8, 3, 3, 0, 3_000_000, 1, 3.0/3, 3.0/3, 1200.0),
 		// L5 L7, lost L5. Nobody was contacted.
-		item(nil, nil, 2, 2.0/8, 0, 0, 1, 0, 0.0/2, 0.0/1, nil),
+		item(nil, nil, 2, 2.0/8, 0, 0, 1, 0, 0, 0.0/2, 0.0/1, nil),
 	}, items(a.report("breakdown?by=partner&" + march)["current"]))
 
 	// Shares are of the leads that pass the filter: L3 with Dago, L4 with Cimahi
@@ -370,9 +388,10 @@ func TestPostgresResponseTime(t *testing.T) {
 	report := a.report("response-time?" + comparison)
 	// Minutes 10, 20, 30, 120, 240, 1800. The p90 is at position 0.9 x 5 = 4.5,
 	// halfway between 240 and 1800: 1020 minutes, 61200 seconds. L4 waited exactly
-	// 4 hours, which starts the next bucket. L5 and L7 were never contacted.
+	// 4 hours, which starts the next bucket. L5 and L7 were never contacted, and L5 was
+	// lost.
 	assert.Equal(t, fields{
-		"from": "2026-03-09", "to": "2026-03-22", "leads": 8.0, "not_contacted": 2.0,
+		"from": "2026-03-09", "to": "2026-03-22", "leads": 8.0, "not_contacted": 2.0, "lost_without_contact": 1.0,
 		"median_seconds": 4500.0, "p90_seconds": 61200.0,
 		"buckets": []any{
 			bucket(0, 300.0, 0, 0, 0, nil),
@@ -387,12 +406,14 @@ func TestPostgresResponseTime(t *testing.T) {
 	// Minutes 5, 60, 180. The p90 is at position 0.9 x 2 = 1.8: 60 + 0.8 x 120 =
 	// 156 minutes, 9360 seconds.
 	previous := report["previous"].(fields)
-	assert.Equal(t, []any{4.0, 1.0, 3600.0}, []any{previous["leads"], previous["not_contacted"], previous["median_seconds"]})
+	assert.Equal(t, []any{4.0, 1.0, 0.0, 3600.0},
+		[]any{previous["leads"], previous["not_contacted"], previous["lost_without_contact"], previous["median_seconds"]}, "P3 is still new")
 	assert.InDelta(t, 9360, previous["p90_seconds"], 1e-6)
 	assert.Equal(t, []any{0.0, 1.0, 0.0, 2.0, 0.0, 0.0}, column(previous["buckets"], "leads"))
 
 	empty := a.report("response-time?from=2026-03-13&to=2026-03-13")["current"].(fields)
-	assert.Equal(t, []any{0.0, 0.0, nil, nil}, []any{empty["leads"], empty["not_contacted"], empty["median_seconds"], empty["p90_seconds"]})
+	assert.Equal(t, []any{0.0, 0.0, 0.0, nil, nil},
+		[]any{empty["leads"], empty["not_contacted"], empty["lost_without_contact"], empty["median_seconds"], empty["p90_seconds"]})
 	assert.Len(t, empty["buckets"], 6)
 }
 
@@ -633,8 +654,8 @@ func TestPostgresReportsOfALeadLostAtOnce(t *testing.T) {
 			}
 
 			waits := current("response-time?")
-			assert.Equal(t, []any{1.0, 1 - tt.count, tt.median, tt.median},
-				[]any{waits["leads"], waits["not_contacted"], waits["median_seconds"], waits["p90_seconds"]})
+			assert.Equal(t, []any{1.0, 1 - tt.count, 1 - tt.count, tt.median, tt.median},
+				[]any{waits["leads"], waits["not_contacted"], waits["lost_without_contact"], waits["median_seconds"], waits["p90_seconds"]})
 			assert.Equal(t, []any{tt.count, 0.0, 0.0, 0.0, 0.0, 0.0}, column(waits["buckets"], "leads"))
 			assert.Equal(t, []any{tt.count, 0.0, 0.0, 0.0, 0.0, 0.0}, column(waits["buckets"], "lost"))
 			assert.Equal(t, []any{tt.winRate, nil, nil, nil, nil, nil}, column(waits["buckets"], "win_rate"))
@@ -673,7 +694,7 @@ func TestPostgresReportsWithIDsOfAnotherOrganization(t *testing.T) {
 				assert.Empty(t, report("breakdown?by=source&")["items"], section)
 				assert.Empty(t, report("breakdown?by=partner&")["items"], section)
 				waits := report("response-time?")
-				assert.Equal(t, []any{0.0, 0.0, nil}, []any{waits["leads"], waits["not_contacted"], waits["p90_seconds"]}, section)
+				assert.Equal(t, []any{0.0, 0.0, 0.0, nil}, []any{waits["leads"], waits["not_contacted"], waits["lost_without_contact"], waits["p90_seconds"]}, section)
 				assert.Equal(t, []any{0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, column(waits["buckets"], "lost"), section)
 				assert.Equal(t, []any{0.0, 0.0, 0.0, 0.0, 0.0}, column(report("funnel?")["stages"], "open_here"), section)
 			}

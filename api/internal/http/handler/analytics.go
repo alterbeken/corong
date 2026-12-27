@@ -54,7 +54,7 @@ func (h Analytics) GetOverview(ctx context.Context, req oapi.GetOverviewRequestO
 		return nil, err
 	}
 	current, previous := sections(report, overviewBody)
-	return oapi.GetOverview200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetOverview200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func overviewBody(from, to openapi_types.Date, n queries.OverviewRow) oapi.Overview {
@@ -77,7 +77,7 @@ func (h Analytics) GetFunnel(ctx context.Context, req oapi.GetFunnelRequestObjec
 		return nil, err
 	}
 	current, previous := sections(report, funnelBody)
-	return oapi.GetFunnel200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetFunnel200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func funnelBody(from, to openapi_types.Date, rows []queries.FunnelRow) oapi.Funnel {
@@ -109,7 +109,7 @@ func (h Analytics) GetTimeseries(ctx context.Context, req oapi.GetTimeseriesRequ
 		return nil, err
 	}
 	current, previous := sections(report, timeseriesBody)
-	return oapi.GetTimeseries200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetTimeseries200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func timeseriesBody(from, to openapi_types.Date, buckets []service.Bucket) oapi.Timeseries {
@@ -139,7 +139,7 @@ func (h Analytics) GetBreakdown(ctx context.Context, req oapi.GetBreakdownReques
 		return nil, err
 	}
 	current, previous := sections(report, breakdownBody)
-	return oapi.GetBreakdown200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetBreakdown200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func breakdownBody(from, to openapi_types.Date, items []service.BreakdownItem) oapi.Breakdown {
@@ -148,7 +148,7 @@ func breakdownBody(from, to openapi_types.Date, items []service.BreakdownItem) o
 		body.Items[i] = oapi.BreakdownItem{
 			Id: item.ID, Name: item.Name, Leads: item.Leads, Share: item.Share, Contacted: item.Contacted, Won: item.Won, Lost: item.Lost,
 			WinRate: domain.Ratio(item.Won, item.Leads), ClosedWinRate: domain.Ratio(item.Won, item.Won+item.Lost),
-			RevenueIdr: item.RevenueIDR, MedianSecondsToContact: item.MedianWait,
+			RevenueIdr: item.RevenueIDR, WonWithoutValue: item.WonWithoutValue, MedianSecondsToContact: item.MedianWait,
 		}
 	}
 	return body
@@ -165,12 +165,12 @@ func (h Analytics) GetResponseTime(ctx context.Context, req oapi.GetResponseTime
 		return nil, err
 	}
 	current, previous := sections(report, responseTimeBody)
-	return oapi.GetResponseTime200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetResponseTime200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func responseTimeBody(from, to openapi_types.Date, times service.ResponseTimes) oapi.ResponseTime {
 	body := oapi.ResponseTime{
-		From: from, To: to, Leads: times.Leads, NotContacted: times.NotContacted,
+		From: from, To: to, Leads: times.Leads, NotContacted: times.NotContacted, LostWithoutContact: times.LostWithoutContact,
 		MedianSeconds: times.Median, P90Seconds: times.P90, Buckets: make([]oapi.ResponseTimeBucket, len(times.Buckets)),
 	}
 	for i, b := range times.Buckets {
@@ -192,7 +192,7 @@ func (h Analytics) GetHeatmap(ctx context.Context, req oapi.GetHeatmapRequestObj
 		return nil, err
 	}
 	current, previous := sections(report, heatmapBody)
-	return oapi.GetHeatmap200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetHeatmap200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func heatmapBody(from, to openapi_types.Date, rows []queries.HeatmapRow) oapi.Heatmap {
@@ -217,7 +217,7 @@ func (h Analytics) GetCohorts(ctx context.Context, req oapi.GetCohortsRequestObj
 		return nil, err
 	}
 	current, previous := sections(report, cohortsBody)
-	return oapi.GetCohorts200JSONResponse{Timezone: report.Timezone, Current: current, Previous: previous}, nil
+	return oapi.GetCohorts200JSONResponse{Timezone: report.Timezone, FirstLeadAt: report.FirstLeadAt, Current: current, Previous: previous}, nil
 }
 
 func cohortsBody(from, to openapi_types.Date, cohorts []service.Cohort) oapi.Cohorts {

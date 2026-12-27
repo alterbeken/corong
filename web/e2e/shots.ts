@@ -97,6 +97,9 @@ const overview = {
   median_seconds_to_contact: 47 * 60,
 }
 
+// What every report says besides its numbers.
+const reportOf = { timezone: 'Asia/Jakarta', first_lead_at: '2025-06-26T03:00:00Z' }
+
 const waits = [0, 300, 900, 3600, 14_400, 86_400]
 
 const responseTime = (
@@ -110,6 +113,8 @@ const responseTime = (
   ...period,
   leads: leads.reduce((sum, one) => sum + one, missing),
   not_contacted: missing,
+  // Most of the others are still waiting.
+  lost_without_contact: Math.floor(missing / 4),
   median_seconds: median,
   p90_seconds: p90,
   buckets: waits.map((from, index) => ({
@@ -141,6 +146,7 @@ const row = (
   win_rate: won / leads,
   closed_win_rate: won + lost === 0 ? null : won / (won + lost),
   revenue_idr: revenue,
+  won_without_value: 0,
   median_seconds_to_contact: median,
 })
 
@@ -201,7 +207,7 @@ const cohorts = (
 })
 
 const breakdownReport = ({ current, previous }: typeof breakdown.source) => ({
-  timezone: 'Asia/Jakarta',
+  ...reportOf,
   current: { ...november, items: current },
   previous: { ...october, items: previous },
 })
@@ -218,7 +224,7 @@ const noLeads = { items: [], next_cursor: null }
 
 const nothingYet = {
   '/api/v1/analytics/overview': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: {
       ...november,
       leads: 0,
@@ -237,29 +243,29 @@ const nothingYet = {
     previous: { ...overview, ...october },
   },
   '/api/v1/analytics/funnel': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: funnel(november, [0, 0, 0, 0, 0], []),
     previous: funnel(october, [0, 0, 0, 0, 0], []),
   },
   '/api/v1/analytics/response-time': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: responseTime(november, [], [], 0, null, null),
     previous: responseTime(october, [], [], 0, null, null),
   },
   '/api/v1/analytics/heatmap': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: heatmap(november, [0, 0, 0, 0, 0, 0, 0]),
     previous: heatmap(october, [0, 0, 0, 0, 0, 0, 0]),
   },
   '/api/v1/analytics/cohorts': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: cohorts(november, [['2026-11-01', '2026-11-30', 0, [], 3]]),
     previous: cohorts(october, [['2026-10-02', '2026-10-31', 0, [], 3]]),
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/timeseries': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: { ...november, buckets: days(november.from, zeros) },
     previous: { ...october, buckets: days(october.from, zeros) },
   },
@@ -277,6 +283,7 @@ const lead = {
   created_at: '2026-11-03T12:42:00Z',
   first_contacted_at: '2026-11-03T13:29:00Z',
   closed_at: null,
+  stage_since: '2026-11-03T13:29:00Z',
 }
 
 const arrival = [
@@ -867,13 +874,18 @@ const shots: Shot[] = [
     name: 'prospek-tersimpan',
     path: '/prospek?from=2026-10-01&to=2026-10-31',
     signedIn: true,
-    answers: { [`/api/v1/leads/${lead.id}`]: { lead, events: arrival, same_phone_leads: 0 } },
+    answers: {
+      [`/api/v1/leads/${lead.id}`]: { lead, events: arrival, has_phone: true, same_phone_leads: 0 },
+    },
     prepare: async (page) => {
       await page.getByRole('link', { name: 'Tambah prospek' }).click()
       await page.getByLabel('Nama kontak').fill('Rizal Hutagalung')
       await page.getByLabel('Sumber', { exact: true }).selectOption('Iklan Instagram')
       await page.route('**/api/v1/leads', (route) =>
-        route.fulfill({ status: 201, json: { lead, events: arrival, same_phone_leads: 0 } }),
+        route.fulfill({
+          status: 201,
+          json: { lead, events: arrival, has_phone: true, same_phone_leads: 0 },
+        }),
       )
       await page.getByRole('button', { name: 'Simpan prospek' }).click()
       await page.getByText('Prospek tersimpan').waitFor()
@@ -914,6 +926,7 @@ const shots: Shot[] = [
       [`/api/v1/leads/${lead.id}`]: {
         lead: { ...lead, stage: 'new', first_contacted_at: null },
         events: arrival,
+        has_phone: true,
         same_phone_leads: 0,
       },
     },
@@ -1081,7 +1094,7 @@ const widths =
 
 const answers: Record<string, unknown> = {
   '/api/v1/analytics/overview': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: { ...november, ...overview },
     previous: {
       ...october,
@@ -1096,12 +1109,12 @@ const answers: Record<string, unknown> = {
     },
   },
   '/api/v1/analytics/funnel': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: funnel(november, [347, 268, 151, 102, 64], [12, 71, 23, 19]),
     previous: funnel(october, [312, 251, 149, 108, 71], [9, 80, 31, 28]),
   },
   '/api/v1/analytics/response-time': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: responseTime(
       november,
       [31, 42, 71, 63, 44, 17],
@@ -1120,7 +1133,7 @@ const answers: Record<string, unknown> = {
     ),
   },
   '/api/v1/analytics/timeseries': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: {
       ...november,
       buckets: days(
@@ -1143,12 +1156,12 @@ const answers: Record<string, unknown> = {
     },
   },
   '/api/v1/analytics/heatmap': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: heatmap(november, [2.5, 1.8, 1.6, 1.7, 1.5, 1.4, 2.1]),
     previous: heatmap(october, [1.6, 1.5, 1.4, 1.9, 1.9, 1.3, 1.2]),
   },
   '/api/v1/analytics/cohorts': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     // From early October, so that every column has weeks that are old enough.
     current: cohorts({ from: '2026-10-08', to: '2026-11-30' }, [
       ['2026-10-08', '2026-10-11', 41, [3, 6, 9], 3],
@@ -1184,6 +1197,7 @@ const answers: Record<string, unknown> = {
         stage: 'new',
         created_at: '2026-11-03T09:17:00Z',
         first_contacted_at: null,
+        stage_since: '2026-11-03T09:17:00Z',
       },
       {
         ...lead,
@@ -1196,6 +1210,7 @@ const answers: Record<string, unknown> = {
         created_at: '2026-10-28T02:05:00Z',
         first_contacted_at: '2026-10-31T07:40:00Z',
         closed_at: '2026-11-19T04:12:00Z',
+        stage_since: '2026-11-19T04:12:00Z',
       },
       {
         ...lead,
@@ -1208,6 +1223,7 @@ const answers: Record<string, unknown> = {
         created_at: '2026-10-27T14:31:00Z',
         first_contacted_at: null,
         closed_at: '2026-11-02T08:00:00Z',
+        stage_since: '2026-11-02T08:00:00Z',
       },
     ],
     next_cursor: 'lanjut',
@@ -1226,6 +1242,7 @@ const answers: Record<string, unknown> = {
         value_idr: 11_830_000,
       },
     ],
+    has_phone: true,
     same_phone_leads: 2,
   },
   '/api/v1/sources': {

@@ -7,7 +7,7 @@ import { stopClock } from '../../test/clock'
 import { FakeApi, problem } from '../../test/fakeApi'
 import { darma, instagram, selaras, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
-import { breakdownItem, november, october } from '../../test/reports'
+import { breakdownItem, november, october, reportOf } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 
 const url = apiUrl('/api/v1/analytics/breakdown')
@@ -48,7 +48,7 @@ beforeEach(() => {
       asked.push(query)
       const by = query.by === 'source' ? 'source' : 'partner'
       return HttpResponse.json({
-        timezone: 'Asia/Jakarta',
+        ...reportOf,
         current: { ...november, items: current[by] },
         previous: { ...october, items: previous[by] },
       })
@@ -375,7 +375,7 @@ describe('comparison page', () => {
     server.use(
       http.get(url, () =>
         HttpResponse.json({
-          timezone: 'Asia/Jakarta',
+          ...reportOf,
           current: { ...november, items: [] },
           previous: { ...october, items: [] },
         }),

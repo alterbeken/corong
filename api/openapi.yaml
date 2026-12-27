@@ -739,13 +739,14 @@ paths:
       operationId: listLeads
       summary: One page of leads
       description: |
-        Ordered by when the lead came in. An ID of a source or partner that does not
-        exist gives an empty page.
+        Ordered by when the lead came in, or by how long it has been in its stage. An ID of
+        a source, partner or import that does not exist gives an empty page.
       tags: [leads]
       parameters:
         - $ref: "#/components/parameters/Stage"
         - $ref: "#/components/parameters/FilterSourceId"
         - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FilterImportId"
         - $ref: "#/components/parameters/FromDate"
         - $ref: "#/components/parameters/ToDate"
         - $ref: "#/components/parameters/Search"
@@ -819,6 +820,7 @@ paths:
         - $ref: "#/components/parameters/Stage"
         - $ref: "#/components/parameters/FilterSourceId"
         - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FilterImportId"
         - $ref: "#/components/parameters/FromDate"
         - $ref: "#/components/parameters/ToDate"
         - $ref: "#/components/parameters/Search"
@@ -1514,6 +1516,13 @@ components:
       schema:
         type: string
         format: uuid
+    FilterImportId:
+      name: import_id
+      in: query
+      description: Only the leads this import added.
+      schema:
+        type: string
+        format: uuid
     Stage:
       name: stage
       in: query
@@ -1548,10 +1557,13 @@ components:
     LeadSort:
       name: sort
       in: query
-      description: By created_at. A minus sign means newest first, which is the default.
+      description: |
+        By created_at. A minus sign means newest first, which is the default. waiting puts the
+        open leads that have been in their stage the longest first, and the leads that were
+        won or lost after all of them.
       schema:
         type: string
-        enum: ["-created_at", created_at]
+        enum: ["-created_at", created_at, waiting]
     Limit:
       name: limit
       in: query
@@ -2032,7 +2044,7 @@ components:
           type: string
     Lead:
       type: object
-      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, created_at, first_contacted_at, closed_at]
+      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, stage_since, created_at, first_contacted_at, closed_at]
       properties:
         id:
           type: string
@@ -2061,6 +2073,10 @@ components:
           example: 1275000
         stage:
           $ref: "#/components/schemas/Stage"
+        stage_since:
+          type: string
+          format: date-time
+          description: When the lead reached the stage it is in. For a new lead that is created_at.
         created_at:
           type: string
           format: date-time
@@ -2111,7 +2127,7 @@ components:
           description: The value set with this move, if any.
     LeadDetail:
       type: object
-      required: [lead, events, same_phone_leads]
+      required: [lead, events, has_phone, same_phone_leads]
       properties:
         lead:
           $ref: "#/components/schemas/Lead"
@@ -2119,6 +2135,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LeadEvent"
+        has_phone:
+          type: boolean
+          description: |
+            Whether a phone number was given. If so and contact_phone is null, the
+            organization did not keep numbers at the time.
         same_phone_leads:
           type: integer
           description: Other leads in the organization with the same phone number.
@@ -2468,14 +2489,24 @@ components:
     Comparison:
       type: string
       enum: [previous]
+    FirstLeadAt:
+      type: string
+      format: date-time
+      nullable: true
+      description: |
+        When the first lead of the organization came in, whatever the filters. Null without
+        a lead. A previous period that starts on an earlier day is not all there, so its
+        numbers are no base for a change in percent.
     OverviewReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Overview"
         previous:
@@ -2555,12 +2586,14 @@ components:
           example: 4500
     FunnelReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Funnel"
         previous:
@@ -2623,12 +2656,14 @@ components:
           example: 1
     TimeseriesReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Timeseries"
         previous:
@@ -2667,12 +2702,14 @@ components:
           example: 5
     BreakdownReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Breakdown"
         previous:
@@ -2695,7 +2732,7 @@ components:
             $ref: "#/components/schemas/BreakdownItem"
     BreakdownItem:
       type: object
-      required: [id, name, leads, share, contacted, won, lost, win_rate, closed_win_rate, revenue_idr, median_seconds_to_contact]
+      required: [id, name, leads, share, contacted, won, lost, win_rate, closed_win_rate, revenue_idr, won_without_value, median_seconds_to_contact]
       properties:
         id:
           type: string
@@ -2743,6 +2780,11 @@ components:
           type: integer
           format: int64
           example: 1000000
+        won_without_value:
+          type: integer
+          format: int64
+          description: Won leads whose value is not known. They add nothing to revenue_idr.
+          example: 1
         median_seconds_to_contact:
           type: number
           format: double
@@ -2750,19 +2792,21 @@ components:
           example: 1500
     ResponseTimeReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/ResponseTime"
         previous:
           $ref: "#/components/schemas/ResponseTime"
     ResponseTime:
       type: object
-      required: [from, to, leads, not_contacted, median_seconds, p90_seconds, buckets]
+      required: [from, to, leads, not_contacted, lost_without_contact, median_seconds, p90_seconds, buckets]
       properties:
         from:
           type: string
@@ -2779,7 +2823,13 @@ components:
         not_contacted:
           type: integer
           format: int64
+          description: Leads without a first contact, also if they were lost.
           example: 2
+        lost_without_contact:
+          type: integer
+          format: int64
+          description: Those of not_contacted that were lost. The others are still waiting.
+          example: 1
         median_seconds:
           type: number
           format: double
@@ -2830,12 +2880,14 @@ components:
           example: 0.5
     HeatmapReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Heatmap"
         previous:
@@ -2878,12 +2930,14 @@ components:
           format: int64
     CohortsReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Cohorts"
         previous:

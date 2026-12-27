@@ -38,18 +38,19 @@ func TestPostgresExportHasTheLeadsOfTheList(t *testing.T) {
 	website, ads := a.newSource(s.access, "Website"), a.newSource(s.access, "Iklan")
 	partner := a.newPartner(s.access, "Darma")
 	// 17.00 UTC is midnight in Jakarta.
-	a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "" +
+	imported := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "" +
 		"external_id,created_at,contact_name,source,partner,value_idr,contacted_at,won_at\n" +
 		"WEB-1,2026-02-01T16:59:59Z,Agus,Website,,,,\n" +
 		"WEB-2,2026-02-01T17:00:00Z,Bambang,Website,Darma,1275000,2026-02-01T17:30:00Z,2026-02-03T02:00:00Z\n" +
 		",2026-02-02T03:00:00Z,Citra,Iklan,,,,\n" +
 		",2026-02-02T03:00:00Z,Dewi,Iklan,,,,\n" +
-		",2026-02-02T17:00:00Z,Eko,Website,,,,\n"}))
+		",2026-02-02T17:00:00Z,Eko,Website,,,,\n"}))["id"].(string)
+	a.newLead(s.access, website, nil)
 
 	for _, query := range []string{
 		"", "sort=created_at", "sort=-created_at", "from=2026-02-02&to=2026-02-02", "from=2026-02-03", "to=2026-02-01", "stage=won",
 		"stage=new&source_id=" + website, "source_id=" + ads, "partner_id=" + partner, "q=BAMB", "q=web-1", "q=tidak+ada",
-		"source_id=" + uuid.NewString(),
+		"sort=waiting", "sort=waiting&stage=new", "import_id=" + imported, "source_id=" + uuid.NewString(), "import_id=" + uuid.NewString(),
 	} {
 		t.Run(query, func(t *testing.T) {
 			var want []string
@@ -183,11 +184,14 @@ func TestPostgresExportsAreLogged(t *testing.T) {
 	assert.Equal(t, map[string]any{"rows": 1.0}, entry["meta"])
 
 	a.now = a.now.Add(time.Minute)
-	query := "?q=wahyu&stage=new&from=2026-03-01&to=2026-03-02&source_id=" + source + "&partner_id="
+	imported := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{
+		"prospek.csv", "created_at,contact_name,source,partner\n2026-03-01,Wahyu,Website,Darma\n",
+	}))["id"].(string)
+	query := "?q=wahyu&stage=new&from=2026-03-01&to=2026-03-02&source_id=" + source + "&import_id=" + imported + "&partner_id="
 	csvRows(t, a.get(exportPath+query+partner, s.access))
 	entry = a.must(http.StatusOK, a.get(auditPath, s.access))["items"].([]any)[0].(map[string]any)
 	assert.Equal(t, map[string]any{
-		"rows": 1.0, "searched": true, "stage": "new", "from": "2026-03-01", "to": "2026-03-02", "source_id": source, "partner_id": partner,
+		"rows": 1.0, "searched": true, "stage": "new", "from": "2026-03-01", "to": "2026-03-02", "source_id": source, "partner_id": partner, "import_id": imported,
 	}, entry["meta"], "that there was a search, but not for whom")
 
 	a.now = a.now.Add(time.Minute)

@@ -20,6 +20,7 @@ WITH counted AS (
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.value_idr IS NULL) AS won_without_value,
            count(l.first_contacted_at) AS contacted,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
@@ -33,7 +34,7 @@ SELECT c.is_current::bool AS is_current, c.partner_id, p.name,
        (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
        c.won, c.lost,
        COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
-       c.contacted,
+       c.won_without_value, c.contacted,
        COALESCE(c.median_wait, 0)::float8 AS median_wait
 FROM counted c
 LEFT JOIN partners p ON p.org_id = $1 AND p.id = c.partner_id
@@ -50,16 +51,17 @@ type BreakdownByPartnerParams struct {
 }
 
 type BreakdownByPartnerRow struct {
-	IsCurrent  bool
-	PartnerID  *uuid.UUID
-	Name       *string
-	Leads      int64
-	Share      float64
-	Won        int64
-	Lost       int64
-	RevenueIdr int64
-	Contacted  int64
-	MedianWait float64
+	IsCurrent       bool
+	PartnerID       *uuid.UUID
+	Name            *string
+	Leads           int64
+	Share           float64
+	Won             int64
+	Lost            int64
+	RevenueIdr      int64
+	WonWithoutValue int64
+	Contacted       int64
+	MedianWait      float64
 }
 
 // Which partner turns leads into customers, and who is slow to answer? The same
@@ -89,6 +91,7 @@ func (q *Queries) BreakdownByPartner(ctx context.Context, arg BreakdownByPartner
 			&i.Won,
 			&i.Lost,
 			&i.RevenueIdr,
+			&i.WonWithoutValue,
 			&i.Contacted,
 			&i.MedianWait,
 		); err != nil {
@@ -109,6 +112,7 @@ WITH counted AS (
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.value_idr IS NULL) AS won_without_value,
            count(l.first_contacted_at) AS contacted,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
@@ -122,7 +126,7 @@ SELECT c.is_current::bool AS is_current, s.id, s.name,
        (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
        c.won, c.lost,
        COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
-       c.contacted,
+       c.won_without_value, c.contacted,
        COALESCE(c.median_wait, 0)::float8 AS median_wait
 FROM counted c
 JOIN sources s ON s.org_id = $1 AND s.id = c.source_id
@@ -139,16 +143,17 @@ type BreakdownBySourceParams struct {
 }
 
 type BreakdownBySourceRow struct {
-	IsCurrent  bool
-	ID         domain.SourceID
-	Name       string
-	Leads      int64
-	Share      float64
-	Won        int64
-	Lost       int64
-	RevenueIdr int64
-	Contacted  int64
-	MedianWait float64
+	IsCurrent       bool
+	ID              domain.SourceID
+	Name            string
+	Leads           int64
+	Share           float64
+	Won             int64
+	Lost            int64
+	RevenueIdr      int64
+	WonWithoutValue int64
+	Contacted       int64
+	MedianWait      float64
 }
 
 // Which source brings the leads, and which one brings the customers? Sources
@@ -179,6 +184,7 @@ func (q *Queries) BreakdownBySource(ctx context.Context, arg BreakdownBySourcePa
 			&i.Won,
 			&i.Lost,
 			&i.RevenueIdr,
+			&i.WonWithoutValue,
 			&i.Contacted,
 			&i.MedianWait,
 		); err != nil {
@@ -398,8 +404,11 @@ const getPeriodBounds = `-- name: GetPeriodBounds :one
 SELECT o.timezone,
        ($1::date::timestamp AT TIME ZONE o.timezone)::timestamptz AS scan_from,
        ($2::date::timestamp AT TIME ZONE o.timezone)::timestamptz AS current_from,
-       (($3::date + 1)::timestamp AT TIME ZONE o.timezone)::timestamptz AS scan_to
+       (($3::date + 1)::timestamp AT TIME ZONE o.timezone)::timestamptz AS scan_to,
+       f.created_at AS first_lead_at
 FROM organizations o
+LEFT JOIN leads f ON f.org_id = o.id
+     AND f.id = (SELECT l.id FROM leads l WHERE l.org_id = o.id ORDER BY l.created_at LIMIT 1)
 WHERE o.id = $4
 `
 
@@ -415,6 +424,7 @@ type GetPeriodBoundsRow struct {
 	ScanFrom    time.Time
 	CurrentFrom time.Time
 	ScanTo      time.Time
+	FirstLeadAt *time.Time
 }
 
 // Every report is about the leads that came in during a period, as they are now.
@@ -423,7 +433,8 @@ type GetPeriodBoundsRow struct {
 // current_from. docs/analytics.md defines the numbers.
 // When does the period start and end, in the organization's own timezone?
 // The reports get the answer as plain times, because Postgres can then estimate
-// how many leads lie between them.
+// how many leads lie between them. first_lead_at is when the very first lead came
+// in, whatever the filters: a period from before that is not all there.
 func (q *Queries) GetPeriodBounds(ctx context.Context, arg GetPeriodBoundsParams) (GetPeriodBoundsRow, error) {
 	row := q.db.QueryRow(ctx, getPeriodBounds,
 		arg.FirstDay,
@@ -437,6 +448,7 @@ func (q *Queries) GetPeriodBounds(ctx context.Context, arg GetPeriodBoundsParams
 		&i.ScanFrom,
 		&i.CurrentFrom,
 		&i.ScanTo,
+		&i.FirstLeadAt,
 	)
 	return i, err
 }
