@@ -9,7 +9,9 @@ import {
   previousPeriod,
   readReportFilters,
   reportSearch,
+  reportSearchFromList,
   unusableDates,
+  withoutDates,
   withoutFilters,
   withPeriod,
 } from './filters'
@@ -156,6 +158,22 @@ describe('ways to other pages', () => {
     expect(
       reportSearch('?to=2026-11-30&period=all&stage=won&q=budi&sort_source=-leads&metric=win_rate'),
     ).toBe('?to=2026-11-30')
+  })
+
+  it('open the list from the menu without the dates', () => {
+    expect(withoutDates(`?from=2026-01-01&to=2026-03-31&source_id=${id}`)).toBe(`?source_id=${id}`)
+    expect(withoutDates('?from=2026-01-01&to=2026-03-31')).toBe('')
+  })
+
+  it('come back from the list with the dates from before, unless it has its own', () => {
+    const before = `?from=2026-01-01&to=2026-03-31&source_id=${id}`
+    expect(reportSearchFromList('?stage=won', before)).toBe('?from=2026-01-01&to=2026-03-31')
+    expect(reportSearchFromList(`?partner_id=${id}`, '')).toBe(`?partner_id=${id}`)
+    expect(reportSearchFromList('?from=2026-04-01&to=2026-06-30', before)).toBe(
+      '?from=2026-04-01&to=2026-06-30',
+    )
+    // One of the two is enough. Mixed with the other one it would be days nobody picked.
+    expect(reportSearchFromList('?to=2025-12-31', before)).toBe('?to=2025-12-31')
   })
 
   it('keep the number of the chart when the filters go', () => {

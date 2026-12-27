@@ -6,7 +6,7 @@ import { test } from './test.ts'
 test('phones fold the period of the list away, wide screens do not', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await signIn(page, await addOrganization(request))
-  await page.goto('/prospek?period=all')
+  await page.goto('/prospek')
   await expect(page.getByRole('rowheader').first()).toBeInViewport({ ratio: 1 })
   const period = page.getByRole('button', { name: /^Periode/ })
   const quarters = page.getByRole('group', { name: 'Periode' })

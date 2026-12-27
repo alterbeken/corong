@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { t } from '../lib/i18n'
 import { stopClock } from '../test/clock'
 import { biliar, FakeApi, owner, problem } from '../test/fakeApi'
+import { instagram } from '../test/leads'
 import { renderApp } from '../test/renderApp'
 import { apiUrl, server } from '../test/server'
 
@@ -202,14 +203,30 @@ describe('the menu', () => {
     expect(address()).toBe(`/asal-prospek?${period}`)
   })
 
-  it('takes the period to the list of leads and back, without its other filters', async () => {
+  it('opens the list of leads with all time, and the reports keep their period', async () => {
     fake.signedInBefore()
-    const { address } = renderApp(`/?${period}`)
+    const { address } = renderApp(`/?${period}&source_id=${instagram.id}`)
     await heading(t('overview.title'))
     await go(t('leads.title'))
-    expect(address()).toBe(`/prospek?${period}`)
+    expect(address()).toBe(`/prospek?source_id=${instagram.id}`)
+    // What is picked on the list counts for the reports too.
+    fireEvent.click(screen.getByRole('button', { name: t('filter.clear') }))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
     await go(t('response.title'))
     expect(address()).toBe(`/respons?${period}`)
+  })
+
+  it('leaves the period of a report behind on the list too', async () => {
+    fake.signedInBefore()
+    // As after a click on a number of a report.
+    const { address } = renderApp(`/prospek?${period}&stage=new`)
+    await heading(t('leads.title'))
+    fireEvent.click(link(t('leads.title')))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
   })
 
   it('starts from the list of leads as well', async () => {
@@ -230,7 +247,7 @@ describe('the menu', () => {
       screen.getByText(t('period.unusableNoStart', { quarter: 'Q4 2026' })),
     ).toBeInTheDocument()
     await go(t('leads.title'))
-    expect(address()).toBe('/prospek?to=2026-01-31')
+    expect(address()).toBe('/prospek')
   })
 
   it('writes no period down when nobody picked one', async () => {

@@ -787,7 +787,7 @@ const shots: Shot[] = [
   },
   {
     name: 'prospek-filter-terbuka',
-    path: '/prospek?stage=won&period=all',
+    path: '/prospek?stage=won&from=2026-10-01&to=2026-12-31',
     signedIn: true,
     prepare: async (page) => {
       await table(page)

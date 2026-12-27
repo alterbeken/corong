@@ -10,7 +10,8 @@ first.
   and sources and partners are a section of the settings. Old addresses lead to the new ones.
 - Changed: a period is a quarter, or some days of one, instead of the last 7, 30 or 90 days or 12
   months. In the first 14 days of a quarter the pages open with the one before.
-- Changed: the list of leads opens with a quarter too. "Semua waktu" shows all of them.
+- The list of leads opens with all of them, and a quarter is a filter. A number in a report that
+  links to its leads takes the period along.
 - A page has at most one sentence that explains something. The rest is behind "Cara menghitung" at
   its end. The p90, the shares per waiting time and the numbers of the period before next to the
   hours are gone.

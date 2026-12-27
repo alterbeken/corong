@@ -20,7 +20,7 @@ import { signOutFailure } from '../lib/api/failureMessage'
 import type { Session } from '../lib/api/session'
 import { isDemoAccount } from '../lib/deployment'
 import { t, type MessageKey } from '../lib/i18n'
-import { reportSearch } from '../features/reports/filters'
+import { reportSearch, reportSearchFromList, withoutDates } from '../features/reports/filters'
 import { contentId, focusTitle } from './focusTitle'
 import { OrganizationPicker } from './OrganizationPicker'
 import { isMe, meQuery } from './queries'
@@ -35,7 +35,7 @@ interface Destination {
   also?: string[]
   // Hides pages the API would refuse, see docs/authz.md. The API still decides.
   roles?: Me['role'][]
-  // These share their period, source and partner.
+  // These share their source and partner, and the reports their period too.
   shares?: boolean
 }
 
@@ -62,10 +62,12 @@ function useLastSeen() {
   const { pathname, search } = useLocation()
   const [filters, setFilters] = useState('')
   const [leads, setLeads] = useState('')
-  if (sharing.includes(pathname) && filters !== reportSearch(search)) {
-    setFilters(reportSearch(search))
+  const isList = pathname === leadsPath
+  if (sharing.includes(pathname)) {
+    const next = isList ? reportSearchFromList(search, filters) : reportSearch(search)
+    if (filters !== next) setFilters(next)
   }
-  if (pathname === leadsPath && leads !== search) setLeads(search)
+  if (isList && leads !== search) setLeads(search)
   return { filters, leadsPath: leadsPath + leads }
 }
 
@@ -216,12 +218,14 @@ function Shell({
                     const { path, label, shares } = destination
                     const here = isWithin(destination, pathname)
                     const pending = !here && coming !== undefined && isWithin(destination, coming)
+                    const shared =
+                      path === leadsPath ? withoutDates(lastSeen.filters) : lastSeen.filters
                     return (
                       <li key={path}>
                         <Link
                           to={{
                             pathname: path,
-                            search: shares === true ? lastSeen.filters : '',
+                            search: shares === true ? shared : '',
                           }}
                           // On the pages below it the item is marked too, but it leads elsewhere.
                           aria-current={here ? (path === pathname ? 'page' : 'true') : undefined}

@@ -40,7 +40,7 @@ any business. The first real users should correct this page.
 | All reports | Line under the title | Remove | The title and the headings say it |
 | | 7, 30, 90 hari, 12 bulan, Pilih tanggal | Replace | Quarter and year, see section 4 |
 | | "…, dibandingkan dengan …" | Trim | The dates of the period stay. The dates before go to Cara menghitung |
-| | "Lihat daftar prospeknya" | Remove | Prospek in the menu opens the same list with the same filters |
+| | "Lihat daftar prospeknya" | Remove | The numbers of open leads link to the list with the period, Prospek in the menu opens all of them |
 | | Selects for source and partner | Keep | Behind "Filter lain". Not on Asal prospek, where the rows do this |
 | | Notice about unusable dates | Keep | Only when true. It names the quarter that is shown instead |
 | | Notes about counting, hints to scroll | Remove | Notes to Cara menghitung. A page keeps one sentence, see section 4 |
@@ -94,7 +94,7 @@ compared yet, Ringkasan and Asal prospek have "Persentase dan nilai menang belum
 masih terlalu dini.", and the single figures do not repeat it. Otherwise it is the one listed below,
 if any. Hints of fields, questions before a change, errors and empty states do not count.
 
-**The period**, on all reports and the list:
+**The period**, on all reports. The list has the same control:
 
 - A year and buttons Q1 to Q4, on phones behind one button such as "Q4 2026". Quarters that have not
   begun are not there. Years start with the oldest lead (`GET /leads?sort=created_at&limit=1`).
@@ -102,12 +102,12 @@ if any. Hints of fields, questions before a change, errors and empty states do n
 - The address keeps `from` and `to`. For the current quarter `to` is its last day, and reports stop at
   today, so tomorrow the same address has a day more.
 - Without dates: the current quarter, or on its days 1 to 14 the one before, in the timezone of the
-  business. On those days the list links to the new one, "Lihat yang masuk di Q1 2027", or the newest
-  leads would be missing without a word.
+  business. On those days a report without a lead links to the new one, "Lihat yang masuk di Q1 2027".
 - Older addresses with dates across quarters still work: the dates are shown, no quarter is pressed.
 - A comparison is still with as many days right before, not with the quarter before by name.
-- Only the list also has "Semua waktu" (`period=all`), for question 2 and old open leads. It stays
-  behind when somebody goes to a report. A search without a result offers it.
+- The list opens with "Semua waktu", for questions 1 and 2: whoever still waits may have come in
+  last quarter. A quarter is a filter there. The period of a report does not come along through the
+  menu, only with a number that links to its leads. An empty list with dates offers all time.
 - The usual period always ends today or less than 30 days ago, so it never compares win rates or
   revenue. An older quarter does.
 - Coba demo opens the newest quarter that ended more than 30 days ago. Most of its leads should have
@@ -196,7 +196,7 @@ Everything after the `?` comes along unchanged, and the back button skips the ol
 | `/impor`, `/impor/:importId` | `/prospek/impor`, `/prospek/impor/:importId` |
 
 All others stay, also `/kohort`. Links in the app use the new ones. A `metric` or sort column that is
-gone gives the usual one. `/prospek` without dates now shows a quarter instead of everything.
+gone gives the usual one.
 
 ## 7. Left for phase 7b
 

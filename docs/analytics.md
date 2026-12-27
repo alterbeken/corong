@@ -118,7 +118,8 @@ days ago, because a young week would look worse than it is.
 ## The period
 
 A period on the pages is a quarter, or some days of one. The rules are the same for every report,
-"Menang per minggu masuk" included, and for the list of leads.
+"Menang per minggu masuk" included. The list of leads can be narrowed to the same periods, but
+opens with every lead: who is waiting or is looked for may have come in long ago.
 
 | Quarter | First day | Last day | Days |
 | --- | --- | --- | --- |
@@ -141,12 +142,12 @@ What the address says:
 
 | Address | Shown |
 | --- | --- |
-| No dates | The usual quarter. Another one after day 14, so this address is not for keeping |
+| No dates | On reports the usual quarter. Another one after day 14, so this address is not for keeping. On the list every lead |
 | `from` and `to` | These days, both included. If `to` is after today, until today |
 | Only `from` | Until today |
-| `to` before `from`, `from` after today, a day that does not exist or is before 2000 | The usual quarter, and a notice that names it |
+| `to` before `from`, `from` after today, a day that does not exist or is before 2000 | The same as without dates, and a notice that says so |
 | Only `to`, or more than 731 days until the last one shown | The list shows them, as before. Reports show the usual quarter and the notice |
-| `period=all` | On the list every lead, unless there are dates. Reports ignore it and do not pass it on |
+| `period=all` | From an older address of the list. Ignored |
 
 - Picking a quarter writes both dates, also for the usual one, with its last day as `to`. For the
   quarter that is running the same address has a day more tomorrow. Narrowed dates are written as
@@ -154,8 +155,8 @@ What the address says:
 - The quarter that is shown as picked is the one both days are in, after `to` was cut at today. It
   is narrowed if the days are not all of that quarter so far. Dates across quarters, from an older
   address, show the dates and no quarter.
-- On days 1 to 14 the list links to the new quarter. A report without a lead does that too: whoever
-  started on 3 January has no leads in Q4.
+- On days 1 to 14 a report without a lead links to the new quarter: whoever started on 3 January
+  has no leads in Q4.
 
 ## When two periods can be compared
 
@@ -210,7 +211,10 @@ menghitung" at the end of each report.
 **All reports**
 
 - The period, source and partner are in the address, with the names the API uses, and come along to
-  other reports and to the list of leads, also by way of a page that has none, such as the import.
+  other reports, also by way of a page that has none, such as the import. To the list of leads the
+  menu takes only the source and the partner. The reports find their period again afterwards.
+- A number that links to the list writes the period into the address, so the list has exactly
+  those leads.
 - Counts and revenue change by percent, rates by percentage points, and the time to contact by
   minutes, hours or days.
 - "Nilai menang" is not the revenue of the quarter but that of the leads that came in then.

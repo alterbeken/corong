@@ -67,8 +67,7 @@ export function ImportPage({ api }: { api: Api }) {
       <PageHeader title={title} />
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
-        {/* What came in earlier than this quarter was imported as well. */}
-        <TextLink to="/prospek?period=all">{t('import.openLeads')}</TextLink>
+        <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
         {canEdit && <TextLink to="/prospek/impor">{t('import.another')}</TextLink>}
       </p>
     </>

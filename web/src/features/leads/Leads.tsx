@@ -116,10 +116,12 @@ export function Leads({ api }: { api: Api }) {
   const query = useInfiniteQuery(leadsQuery(api, filters))
   const leads = query.data?.pages.flatMap((page) => page.items)
   const allTime = filters.from === undefined && filters.to === undefined
-  // Without a lead now or ever there is something else to do than to pick another period.
+  // Without a lead now or ever there is something else to do than to change the filters.
   const oldest = useQuery(oldestLeadQuery(api))
   let nothing: 'leads.empty' | 'leads.noMatch' | 'report.empty' = 'leads.empty'
-  if (oldest.data !== null) nothing = isFiltered(params, today) ? 'leads.noMatch' : 'report.empty'
+  if (oldest.data !== null) {
+    nothing = isFiltered(withAllTime(params), today) ? 'leads.noMatch' : 'report.empty'
+  }
   const count = useRef<HTMLParagraphElement>(null)
 
   const showMore = async () => {

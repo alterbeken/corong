@@ -1,5 +1,5 @@
 import { isDay, todayIn } from '../../lib/calendar'
-import { untilToday, usualPeriod, type Period } from '../../lib/quarters'
+import { untilToday, type Period } from '../../lib/quarters'
 import type { Lead } from './queries'
 import { stages, type Stage } from './stages'
 
@@ -14,6 +14,7 @@ export interface LeadFilters {
 }
 
 const filterNames = ['stage', 'source_id', 'partner_id', 'q'] as const
+// Without dates the list has every lead. Addresses from before that was so have period=all.
 const periodNames = ['from', 'to', 'period'] as const
 
 export const minSearch = 3
@@ -29,9 +30,6 @@ const accepts: Record<(typeof filterNames)[number], (text: string) => boolean> =
   partner_id: isId,
   q: (text) => text.trim().length >= minSearch && text.length <= maxSearch,
 }
-
-// Every lead, whenever it came in. Only the list has this.
-const isAll = (params: URLSearchParams) => params.get('period') === 'all'
 
 // The days in the address. Undefined if there are none, false if they cannot be used. An end
 // without a start is fine here, unlike in the reports.
@@ -51,7 +49,8 @@ export const hasUnusableDates = (params: URLSearchParams, today: string) =>
   writtenPeriod(params, today) === false
 
 // Leaves out what the API would refuse, so an address someone edited by hand
-// still shows a list. Without dates it is the usual quarter, as on the reports.
+// still shows a list. Without dates it has every lead, whenever it came in: who is
+// waiting or is looked for may have come in long ago.
 export function readFilters(params: URLSearchParams, today: string): LeadFilters {
   const filters: Record<string, string> = {}
   for (const name of filterNames) {
@@ -59,19 +58,11 @@ export function readFilters(params: URLSearchParams, today: string): LeadFilters
     if (text !== null && accepts[name](text)) filters[name] = text
   }
   const written = writtenPeriod(params, today)
-  if (written === undefined && isAll(params)) return filters
-  return {
-    ...filters,
-    ...(written === undefined || written === false ? usualPeriod(today) : written),
-  }
+  return written === undefined || written === false ? filters : { ...filters, ...written }
 }
 
-// Whether somebody set a filter. The usual period is none, also when it is written down.
-export function isFiltered(params: URLSearchParams, today: string): boolean {
-  const { from, to, ...others } = readFilters(params, today)
-  const usual = usualPeriod(today)
-  return Object.keys(others).length > 0 || from !== usual.from || to !== usual.to
-}
+export const isFiltered = (params: URLSearchParams, today: string): boolean =>
+  Object.keys(readFilters(params, today)).length > 0
 
 export function withoutFilters(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params)
@@ -81,9 +72,7 @@ export function withoutFilters(params: URLSearchParams): URLSearchParams {
 
 export function withAllTime(params: URLSearchParams): URLSearchParams {
   const next = new URLSearchParams(params)
-  next.delete('from')
-  next.delete('to')
-  next.set('period', 'all')
+  for (const name of periodNames) next.delete(name)
   return next
 }
 

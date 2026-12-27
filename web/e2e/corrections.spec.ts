@@ -93,7 +93,7 @@ test('an exported file brings every stage back in another organization', async (
 }) => {
   await signIn(page, await addOrganization(request))
   const download = async (from: Page) => {
-    await from.goto('/prospek?period=all')
+    await from.goto('/prospek')
     const file = from.waitForEvent('download')
     await from.getByRole('button', { name: 'Unduh CSV' }).click()
     return readFile(await (await file).path(), 'utf8')
