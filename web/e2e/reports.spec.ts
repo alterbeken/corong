@@ -23,6 +23,8 @@ test('a source filter gives the same numbers in the funnel and in the list of le
     .getByText(/^\d+ \S+( \d+)? \u2013 \d+ \S+ \d+$/)
     .innerText()
   const trend = page.getByRole('region', { name: 'Prospek masuk per hari' })
+  // It is only drawn once it is almost on the screen.
+  await trend.scrollIntoViewIfNeeded()
   await expect(trend.getByRole('listitem').first()).toHaveText(picked)
 
   await page.getByRole('button', { name: 'Filter lain' }).click()
