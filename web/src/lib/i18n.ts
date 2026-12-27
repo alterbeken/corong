@@ -87,7 +87,8 @@ const id = {
   'leads.noMatchAdvice': 'Kurangi filternya, atau pilih periode lain.',
   'leads.noMatchAll': 'Kurangi filternya.',
   'leads.importGone': 'Tidak ada lagi prospek dari impor ini yang tersimpan.',
-  'leads.importGoneAdvice': 'Berkasnya bisa diimpor lagi, kalau belum diimpor lagi sesudahnya.',
+  'leads.importGoneAdvice':
+    'Kalau sesudah itu berkasnya belum diimpor ulang, Anda bisa mengimpornya lagi.',
   'leads.openAll': 'Lihat di semua waktu',
   'export.action': 'Unduh CSV',
   'export.busy': 'Menyiapkan berkas…',

@@ -156,10 +156,9 @@ function ImportForm({ api }: { api: Api }) {
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
       if (job.id === undefined) return
       queryClient.setQueryData(importQuery(api, job.id).queryKey, job)
-      await navigate(`/prospek/impor/${job.id}`, {
-        replace: true,
-        state: { names: preview?.notices },
-      })
+      // With another number of rows left out, a name was added since the check.
+      const names = job.error_rows === preview?.error_rows ? preview.notices : undefined
+      await navigate(`/prospek/impor/${job.id}`, { replace: true, state: { names } })
     },
     onError: (error) => {
       // Somebody else was faster, so what the check said is no longer true.
