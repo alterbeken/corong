@@ -80,8 +80,8 @@ any business. The first real users should correct this page.
 
 Sign-in, registration, invites and unknown addresses stay as they are.
 
-- **The same number on two pages** is allowed once: "dari 412 yang sudah dihubungi, 38 belum" stays
-  below the typical time on Respons. Without it a fast time can hide leads nobody answered.
+- **The same number on two pages** is allowed once: "Belum dihubungi: 26 masih jalan, 12 tidak jadi"
+  stays below the typical time on Respons, as in the first bar on Ringkasan. Without it a fast time can hide leads nobody answered.
 - **One word for lost leads:** "Tidak jadi", as the stage is called. "Gugur" goes.
 
 ## 4. The pages

@@ -96,7 +96,13 @@ export const responseTimeOf = (
   })),
 })
 
-export const responseTimeNow = responseTimeOf([31, 42, 71, 63, 44, 17], [12, 14, 19, 12, 6, 1], 79)
+export const responseTimeNow = responseTimeOf(
+  [31, 42, 71, 63, 44, 17],
+  [12, 14, 19, 12, 6, 1],
+  79,
+  november,
+  12,
+)
 export const responseTimeBefore = {
   ...responseTimeOf([38, 47, 66, 52, 35, 13], [15, 17, 20, 12, 6, 1], 61, october),
   median_seconds: 38 * 60,

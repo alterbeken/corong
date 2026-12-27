@@ -115,8 +115,8 @@ const responseTime = (
   ...period,
   leads: leads.reduce((sum, one) => sum + one, missing),
   not_contacted: missing,
-  // Most of the others are still waiting.
-  lost_without_contact: Math.floor(missing / 4),
+  // As many as in the funnel.
+  lost_without_contact: Math.min(missing, period === october ? 9 : 12),
   median_seconds: median,
   p90_seconds: p90,
   buckets: waits.map((from, index) => ({

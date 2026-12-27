@@ -14,17 +14,26 @@ interface OpenCountProps {
   today: string
   // What to show, if it is more than the number. The number has to be in it.
   children?: string
+  // On the dark card, where the color of links cannot be read.
+  onDark?: boolean
 }
 
 // Opens the list with exactly these leads.
-export function OpenCount({ count, stage, filters, today, children }: OpenCountProps) {
+export function OpenCount({
+  count,
+  stage,
+  filters,
+  today,
+  children,
+  onDark = false,
+}: OpenCountProps) {
   const text = children ?? formatNumber(count)
   if (count === 0) return <>{text}</>
   return (
     <Link
       to={leadsPath(filters, stage, today)}
       aria-label={`${text}, ${t('funnel.openList', { stage: t(`stage.${stage}`) })}`}
-      className="inline-flex min-h-6 items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:-my-2.5 max-md:min-h-11"
+      className={`inline-flex min-h-6 items-center rounded-titik font-semibold underline underline-offset-2 hover:decoration-2 max-md:-my-2.5 max-md:min-h-11 ${onDark ? 'text-kartu' : 'text-aksen'}`}
     >
       {text}
     </Link>

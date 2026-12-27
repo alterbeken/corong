@@ -25,6 +25,7 @@ first.
   new leads that is the usual order. On phones a lead takes two lines.
 - A period is no longer compared with one before that the business was not there for in full, and
   what grew more than tenfold has the number before instead of a percentage.
+- Respons tells leads that still wait for an answer from those that were lost without one.
 - The revenue of a source or partner says how many of its won leads have no value yet.
 - Changed: the revenue of a source or partner with fewer than 50 leads is not compared, like its win
   rate.

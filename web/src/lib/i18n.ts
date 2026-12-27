@@ -642,7 +642,7 @@ const id = {
   'kpi.nothingBefore': 'sebelumnya tidak ada',
   'kpi.alike': 'sama seperti sebelumnya',
   'kpi.wonOfClosed': 'Dari yang sudah selesai: {rate}',
-  'kpi.ofContacted': 'dari {contacted} yang sudah dihubungi, {missing} belum',
+  'kpi.ofContacted': 'dari {contacted} yang sudah dihubungi',
   'kpi.cameIn': 'dari prospek yang masuk di periode ini',
   'kpi.withoutValue': '{count} yang menang belum diisi nilainya',
   'chart.asTable': 'Lihat sebagai tabel',
