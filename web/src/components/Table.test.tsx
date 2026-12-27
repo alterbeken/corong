@@ -82,7 +82,7 @@ describe('Table', () => {
     const hidden = (role: 'cell' | 'columnheader') =>
       screen
         .getAllByRole(role)
-        .filter(({ classList }) => classList.contains('max-sm:hidden'))
+        .filter(({ classList }) => classList.contains('max-md:hidden'))
         .map(({ textContent }) => textContent)
     // A header without its cells would count one column too many.
     expect(hidden('cell')).toEqual(['Darma'])

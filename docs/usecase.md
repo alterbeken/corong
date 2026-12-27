@@ -121,7 +121,7 @@ if any. Hints of fields, questions before a change, errors and empty states do n
 3. Prospek tertahan di mana: key with totals, four bars whose open leads link to the list, the largest
    loss, "Lihat sebagai tabel".
 4. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the
-   sentence with the numbers. Not there if nothing stands out. Desktop: right of 3. Phone: below it.
+   sentence with the numbers. Not there if nothing stands out. Desktop: in one row. Phone: below each other.
 5. Trend, link "Menang per minggu masuk". Won leads and their value are "per hari masuk".
 
 **Menang per minggu masuk:** link back, period, "Filter lain", three figures, grid or table.

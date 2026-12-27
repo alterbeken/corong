@@ -149,7 +149,7 @@ function MemberList({ api, members }: { api: Api; members: Member[] }) {
     {
       header: t('members.name'),
       cell: (member) => (
-        <span className="max-sm:wrap-anywhere sm:block sm:max-w-60 sm:wrap-break-word">
+        <span className="max-md:wrap-anywhere md:block md:max-w-60 md:wrap-break-word">
           {member.user.display_name}
           {member.user.id === user.id && ` ${t('members.you')}`}
         </span>

@@ -19,6 +19,8 @@ first.
   is shown on every page and can be taken off there.
 - What stands out on the overview links to the sentence with the numbers.
 - The page of an import links to the leads it added.
+- Tables turn into cards below 768px, not 640px, so nothing has to be scrolled sideways there. What
+  stands out on the overview is a row of its own, and the page of a lead fills both columns.
 - A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It
   sends nothing by itself. Without it the page of the lead says why. In the demo it is switched off.
 - The list says since when a lead is in its stage, and can be sorted by who waits the longest. For

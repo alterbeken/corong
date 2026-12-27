@@ -87,7 +87,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
           }}
         />
         <div className="flex w-full flex-wrap items-start gap-x-3 gap-y-3 md:gap-x-6">
-          <div className="w-full md:w-44">
+          <div className="w-full sm:w-44">
             <SelectField
               label={t('filter.stage')}
               placeholder={t('filter.allStages')}
@@ -111,9 +111,9 @@ export function LeadFilterBar({ api }: { api: Api }) {
               if (problem !== undefined) search.current?.focus()
               else set('q', text)
             }}
-            className="flex w-full max-w-sm items-start gap-x-3 md:w-auto"
+            className="flex w-full max-w-sm items-start gap-x-3 sm:w-auto sm:max-md:min-w-0 sm:max-md:flex-1"
           >
-            <div className="grow">
+            <div className="min-w-0 grow">
               <TextField
                 ref={search}
                 label={t('filter.search')}

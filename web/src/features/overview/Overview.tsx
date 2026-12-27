@@ -54,13 +54,8 @@ export function Overview({ api }: { api: Api }) {
           </Card>
         )}
       </section>
-      <div className="grid items-start gap-3 md:gap-4.5 xl:grid-cols-[2fr_1fr]">
-        {/* As wide as the page when nothing stands out. */}
-        <div className="min-w-0 xl:only:col-span-2">
-          <HeldUpPanel api={api} />
-        </div>
-        <InsightsCard api={api} />
-      </div>
+      <HeldUpPanel api={api} />
+      <InsightsCard api={api} />
       <TrendPanel api={api} />
       <div>
         <TextLink to={{ pathname: '/kohort', search: reportSearch(params.toString()) }}>

@@ -43,7 +43,7 @@ interface TableProps<Row> {
   rowKey: (row: Row) => string
   // The line the table adds up to, on a color of its own.
   result?: Row
-  // Below 640px rows become cards. Tables with a few short columns can stay
+  // Below 768px rows become cards. Tables with a few short columns can stay
   // tables, which keeps the numbers comparable down the column. A short card has the name with
   // the action beside it, and one line below, so many fit on a screen.
   narrow?: 'cards' | 'short' | 'table'
@@ -64,8 +64,8 @@ export function Table<Row>({
   const short = narrow === 'short'
   // On a tablet many columns need less space in between, and even more smaller text. From
   // 1024px on the menu is beside the page, so up to 1280px there is no more room than that.
-  const gap = columns.length > 4 ? 'sm:px-2 xl:px-3' : 'sm:px-3'
-  const text = columns.length > 6 ? 'sm:max-xl:text-label' : ''
+  const gap = columns.length > 4 ? 'md:px-2 xl:px-3' : 'md:px-3'
+  const text = columns.length > 6 ? 'md:max-xl:text-label' : ''
   // Browsers drop the table semantics of elements that are not displayed as a
   // table, so the cards have to spell them out.
   const role = (name: AriaRole) => (cards ? { role: name } : {})
@@ -74,19 +74,17 @@ export function Table<Row>({
   const lastShort = columns.findLastIndex((column) => column.short)
   const mainFigure = columns.findIndex((column) => column.numeric)
 
-  // The detail of the row has these anyway. Up to 768px there is no room for all columns and
-  // the action either, and numbers are the widest.
-  const leftOut = (column: Column<Row>) =>
-    column.numeric === true ? 'max-md:hidden' : 'max-sm:hidden'
+  // The detail of the row has these anyway.
+  const leftOut = 'max-md:hidden'
 
   const shortLayout = (column: Column<Row>, index: number) => {
     if (index === 0) {
-      return `max-sm:col-start-1 max-sm:row-start-1 max-sm:py-0 max-sm:font-semibold ${acts ? 'max-sm:col-span-2' : 'max-sm:col-span-3'}`
+      return `max-md:col-start-1 max-md:row-start-1 max-md:py-0 max-md:font-semibold ${acts ? 'max-md:col-span-2' : 'max-md:col-span-3'}`
     }
     if (column.action)
-      return 'max-sm:col-start-3 max-sm:row-start-1 max-sm:py-0 max-sm:empty:hidden'
-    if (!column.short) return leftOut(column)
-    return `max-sm:row-start-2 max-sm:py-0 ${index === lastShort ? 'max-sm:col-span-2' : ''}`
+      return 'max-md:col-start-3 max-md:row-start-1 max-md:py-0 max-md:empty:hidden'
+    if (!column.short) return leftOut
+    return `max-md:row-start-2 max-md:py-0 ${index === lastShort ? 'max-md:col-span-2' : ''}`
   }
 
   const renderRow = (row: Row, isResult: boolean) => {
@@ -98,7 +96,7 @@ export function Table<Row>({
       <tr
         key={rowKey(row)}
         {...role('row')}
-        className={`${colors} ${short ? 'max-sm:grid max-sm:grid-cols-[auto_1fr_auto] max-sm:items-center max-sm:gap-x-3 max-sm:pt-1.5 max-sm:pb-2.5' : cards ? 'max-sm:block max-sm:py-2.5' : ''}`}
+        className={`${colors} ${short ? 'max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:gap-x-3 max-md:pt-1.5 max-md:pb-2.5' : cards ? 'max-md:block max-md:py-2.5' : ''}`}
       >
         {columns.map((column, index) => {
           const Cell = index === 0 ? 'th' : 'td'
@@ -106,12 +104,12 @@ export function Table<Row>({
             ? shortLayout(column, index)
             : cards
               ? index === 0
-                ? 'max-sm:block max-sm:py-0.5 max-sm:font-semibold'
+                ? 'max-md:block max-md:py-0.5 max-md:font-semibold'
                 : column.action === true
-                  ? 'max-sm:block max-sm:pt-2.5 max-sm:text-left max-sm:empty:hidden'
-                  : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:py-0.5 max-sm:empty:hidden max-sm:before:text-left max-sm:before:font-normal max-sm:before:whitespace-normal max-sm:before:content-[attr(data-label)] ${isResult || marked ? '' : 'max-sm:before:text-redup'}`
+                  ? 'max-md:block max-md:pt-2.5 max-md:text-left max-md:empty:hidden'
+                  : `${column.long === true ? 'max-md:block max-md:before:block' : 'max-md:flex max-md:justify-between max-md:gap-4'} max-md:py-0.5 max-md:empty:hidden max-md:before:text-left max-md:before:font-normal max-md:before:whitespace-normal max-md:before:content-[attr(data-label)] ${isResult || marked ? '' : 'max-md:before:text-redup'}`
               : ''
-          const figure = isResult && index === mainFigure ? 'font-bold sm:text-title' : ''
+          const figure = isResult && index === mainFigure ? 'font-bold md:text-title' : ''
           return (
             <Cell
               key={column.header}
@@ -130,19 +128,19 @@ export function Table<Row>({
 
   return (
     // Very long names and numbers may need more than a tablet has. Only then it scrolls.
-    <div className="relative min-w-0 sm:overflow-x-auto">
+    <div className="relative min-w-0 md:overflow-x-auto">
       <table
         {...role('table')}
-        className={`w-full border-collapse ${cards ? 'max-sm:block' : ''} ${text}`}
+        className={`w-full border-collapse ${cards ? 'max-md:block' : ''} ${text}`}
       >
         <caption
-          className={`pb-2 text-left text-body font-semibold ${cards ? 'max-sm:block' : ''}`}
+          className={`pb-2 text-left text-body font-semibold ${cards ? 'max-md:block' : ''}`}
         >
           {caption}
         </caption>
         <thead
           {...role('rowgroup')}
-          className={cards ? (sorts ? 'max-sm:hidden' : 'max-sm:sr-only') : ''}
+          className={cards ? (sorts ? 'max-md:hidden' : 'max-md:sr-only') : ''}
         >
           <tr {...role('row')}>
             {columns.map((column, index) => (
@@ -154,7 +152,7 @@ export function Table<Row>({
                   column.sort?.direction &&
                   (column.sort.direction === 'asc' ? 'ascending' : 'descending')
                 }
-                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut(column) : ''}`}
+                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut : ''}`}
               >
                 {column.sort === undefined ? (
                   column.action === true ? (
@@ -178,11 +176,11 @@ export function Table<Row>({
             ))}
           </tr>
         </thead>
-        <tbody {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+        <tbody {...role('rowgroup')} className={cards ? 'max-md:block' : ''}>
           {rows.map((row) => renderRow(row, false))}
         </tbody>
         {result !== undefined && (
-          <tfoot {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+          <tfoot {...role('rowgroup')} className={cards ? 'max-md:block' : ''}>
             {renderRow(result, true)}
           </tfoot>
         )}
