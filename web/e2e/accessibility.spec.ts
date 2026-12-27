@@ -68,6 +68,8 @@ for (const width of [1280, 375]) {
     test('no report has a serious accessibility problem', async ({ page, request }) => {
       await signIn(page, await addOrganization(request))
       await check(page, '/', 'Ringkasan')
+      // On phones it is only drawn once it is almost on the screen.
+      await page.getByRole('region', { name: 'Prospek masuk per hari' }).scrollIntoViewIfNeeded()
       // The last one is this period. The one before may have no leads, and a flat line has no height.
       await expect(page.locator('.recharts-line-curve').last()).toBeVisible()
       await showTables(page)
