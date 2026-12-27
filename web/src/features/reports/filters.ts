@@ -1,5 +1,11 @@
 import { addDays, daysFromTo, isDay } from '../../lib/calendar'
-import { comparedFrom, untilToday, usualPeriod, type Period } from '../../lib/quarters'
+import {
+  comparedFrom,
+  lastingDates,
+  untilToday,
+  usualPeriod,
+  type Period,
+} from '../../lib/quarters'
 import { mostlyOpen, type Group } from '../insights/rules'
 import { isId } from '../leads/filters'
 import type { Stage } from '../leads/stages'
@@ -36,7 +42,8 @@ export function periodProblem({ from, to }: Period, today: string): PeriodProble
 // end, which is today. Days to come are cut off: compared with days that are over, they
 // would look like a drop.
 function writtenPeriod(params: URLSearchParams, today: string): Period | undefined {
-  const end = params.get('to') ?? today
+  const to = params.get('to') ?? ''
+  const end = to === '' ? today : to
   const written = { from: params.get('from') ?? '', to: end }
   const asked = isDay(end) ? untilToday(written, today) : written
   return periodProblem(asked, today) === undefined ? asked : undefined
@@ -101,14 +108,14 @@ export function reportSearch(search: string): string {
   return kept.size === 0 ? '' : `?${kept.toString()}`
 }
 
-// The leads a report is about, or those that are in one stage now. Always with its dates,
-// because the list has no usual period.
+// The leads of a report that are in one stage now. Always with its dates, because the usual
+// quarter is another one some day.
 export const leadsPath = (
   { from, to, source_id, partner_id }: ReportFilters,
-  stage?: Stage,
+  stage: Stage,
+  today: string,
 ): string => {
-  const params = new URLSearchParams({ from, to })
-  if (stage !== undefined) params.set('stage', stage)
+  const params = new URLSearchParams({ ...lastingDates({ from, to }, today), stage })
   if (source_id !== undefined) params.set('source_id', source_id)
   if (partner_id !== undefined) params.set('partner_id', partner_id)
   return `/prospek?${params.toString()}`

@@ -84,6 +84,13 @@ export function isNarrowed(period: Period, today: string): boolean {
   return shown.from !== whole.from || shown.to !== whole.to
 }
 
+// The dates to write down for a period. A whole quarter gets its last day, also if that is still
+// to come. Until today would be some days of it tomorrow.
+export function lastingDates(period: Period, today: string): Period {
+  const quarter = quarterIn(period, today)
+  return quarter === undefined || isNarrowed(period, today) ? period : datesOf(quarter)
+}
+
 // The same quarter in another year, or the newest one that has begun by then.
 export function quarterInYear(year: number, number: Quarter['number'], today: string): Quarter {
   const newest = quarterOf(today)

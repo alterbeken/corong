@@ -47,6 +47,7 @@ describe('report filters in the address', () => {
 
   it('go on until today when only the first day is given, as in the list of leads', () => {
     expect(read('from=2026-01-01')).toEqual({ from: '2026-01-01', to: today })
+    expect(read('from=2026-01-01&to=')).toEqual({ from: '2026-01-01', to: today })
   })
 
   it.each([
@@ -134,20 +135,21 @@ describe('report filters in the address', () => {
     expect(isFiltered(new URLSearchParams(address), today)).toBe(filtered)
   })
 
-  it('go along to another report, and with dates to the list of leads', () => {
+  it('go along to another report', () => {
     expect(reportSearch(`?metric=win_rate&source_id=${id}`)).toBe(`?source_id=${id}`)
     expect(reportSearch('?metric=win_rate')).toBe('')
-    expect(leadsPath({ ...november, source_id: id })).toBe(
-      `/prospek?from=2026-11-01&to=2026-11-30&source_id=${id}`,
-    )
   })
 })
 
 describe('ways to other pages', () => {
   it('lead to the leads of one stage, with everything the report is about', () => {
-    expect(leadsPath({ ...november, source_id: id, partner_id: id }, 'qualified')).toBe(
+    expect(leadsPath({ ...november, source_id: id, partner_id: id }, 'qualified', today)).toBe(
       `/prospek?from=2026-11-01&to=2026-11-30&stage=qualified&source_id=${id}&partner_id=${id}`,
     )
+  })
+
+  it('take the running quarter along until its last day, so it has a day more tomorrow', () => {
+    expect(leadsPath(usual, 'new', today)).toBe('/prospek?from=2026-10-01&to=2026-12-31&stage=new')
   })
 
   it('leave behind what only the list of leads or one report has', () => {

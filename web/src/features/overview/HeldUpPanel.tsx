@@ -20,7 +20,7 @@ interface Row {
 const share = (ratio: number | null | undefined) =>
   ratio === null || ratio === undefined ? '\u2013' : formatPercent(ratio)
 
-const columnsFor = (filters: ReportFilters): Column<Row>[] => [
+const columnsFor = (filters: ReportFilters, today: string): Column<Row>[] => [
   { header: t('funnel.stage'), cell: ({ now }) => stageLabel(now.stage) },
   { header: t('funnel.reached'), numeric: true, cell: ({ now }) => formatNumber(now.reached) },
   { header: t('funnel.fromPrevious'), numeric: true, cell: ({ now }) => share(now.from_previous) },
@@ -33,7 +33,7 @@ const columnsFor = (filters: ReportFilters): Column<Row>[] => [
       stage === 'won' ? (
         formatNumber(open)
       ) : (
-        <OpenCount count={open} stage={stage} filters={filters} />
+        <OpenCount count={open} stage={stage} filters={filters} today={today} />
       ),
   },
 ]
@@ -54,6 +54,7 @@ const columnsBefore: Column<Row>[] = [
 export function HeldUpPanel({ api }: { api: Api }) {
   const { filters, today } = useReportFilters()
   const query = useQuery(funnelQuery(api, filters))
+  const columns = columnsFor(filters, today)
 
   const table = ({ current, previous }: FunnelReport) => {
     const rows = current.stages.map((now, index) => ({ now, before: previous?.stages[index] }))
@@ -65,7 +66,7 @@ export function HeldUpPanel({ api }: { api: Api }) {
     return (
       <Table
         caption={t('funnel.tableCaption')}
-        columns={compared ? [...columnsFor(filters), ...columnsBefore] : columnsFor(filters)}
+        columns={compared ? [...columns, ...columnsBefore] : columns}
         rows={rows.slice(0, -1)}
         rowKey={({ now }) => now.stage}
         result={rows.at(-1)}
@@ -80,7 +81,7 @@ export function HeldUpPanel({ api }: { api: Api }) {
       query={query}
       loading={t('funnel.loading')}
       empty={({ current }) => (groupOf(current).leads === 0 ? <NoLeads /> : undefined)}
-      chart={({ current }) => <HeldUp funnel={current} filters={filters} />}
+      chart={({ current }) => <HeldUp funnel={current} filters={filters} today={today} />}
       table={table}
     />
   )

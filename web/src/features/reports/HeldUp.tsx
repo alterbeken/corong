@@ -11,17 +11,18 @@ interface OpenCountProps {
   count: number
   stage: OpenStage
   filters: ReportFilters
+  today: string
   // What to show, if it is more than the number. The number has to be in it.
   children?: string
 }
 
 // Opens the list with exactly these leads.
-export function OpenCount({ count, stage, filters, children }: OpenCountProps) {
+export function OpenCount({ count, stage, filters, today, children }: OpenCountProps) {
   const text = children ?? formatNumber(count)
   if (count === 0) return <>{text}</>
   return (
     <Link
-      to={leadsPath(filters, stage)}
+      to={leadsPath(filters, stage, today)}
       aria-label={`${text}, ${t('funnel.openList', { stage: t(`stage.${stage}`) })}`}
       className="inline-flex min-h-6 items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:-my-2.5 max-md:min-h-11"
     >
@@ -70,11 +71,12 @@ function Key({ color, label, count }: { color: string; label: string; count: num
 interface HeldUpProps {
   funnel: Funnel
   filters: ReportFilters
+  today: string
 }
 
 // Where leads that were not won are, or were lost. Four bars on one scale. They repeat
 // the numbers below them, so screen readers skip them.
-export function HeldUp({ funnel, filters }: HeldUpProps) {
+export function HeldUp({ funnel, filters, today }: HeldUpProps) {
   const steps = stepsOf(funnel)
   const widest = Math.max(1, ...steps.map(({ held }) => held))
   const leak = largestLeak(steps)
@@ -110,7 +112,7 @@ export function HeldUp({ funnel, filters }: HeldUpProps) {
             <p className="flex flex-wrap items-center gap-x-5 tabular-nums">
               <span className="inline-flex items-center gap-1.5">
                 <Square color={colors.open} />
-                <OpenCount count={open} stage={stage} filters={filters}>
+                <OpenCount count={open} stage={stage} filters={filters} today={today}>
                   {t('funnel.openCount', { count: formatNumber(open) })}
                 </OpenCount>
               </span>

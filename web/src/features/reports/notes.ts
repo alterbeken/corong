@@ -1,7 +1,7 @@
 import { daysFromTo } from '../../lib/calendar'
 import { formatDay, formatDays } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { comparedFrom, datesOf, isNarrowed, quarterIn } from '../../lib/quarters'
+import { comparedFrom, lastingDates } from '../../lib/quarters'
 import type { Group } from '../insights/rules'
 import type { CountingNote } from './CountingNotes'
 import { comparableOf, isYoung, previousPeriod, type Period } from './filters'
@@ -23,12 +23,7 @@ export const isTooEarly = (period: Period, today: string, { now, before }: Compa
 
 // The day of a quarter that is still running is counted from its last day. From today it
 // would be another one every morning.
-function firstCompared(period: Period, today: string): string {
-  const quarter = quarterIn(period, today)
-  return comparedFrom(
-    quarter === undefined || isNarrowed(period, today) ? period : datesOf(quarter),
-  )
-}
+const firstCompared = (period: Period, today: string) => comparedFrom(lastingDates(period, today))
 
 export function comparedWith(period: Period): CountingNote {
   const before = previousPeriod(period)

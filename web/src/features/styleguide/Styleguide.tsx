@@ -617,7 +617,11 @@ export default function Styleguide() {
             warna pucat untuk yang tidak jadi, dan kedua angkanya selalu tertulis. Angka yang masih
             jalan membuka daftar prospeknya.
           </p>
-          <HeldUp funnel={november} filters={{ from: november.from, to: november.to }} />
+          <HeldUp
+            funnel={november}
+            filters={{ from: november.from, to: november.to }}
+            today={november.to}
+          />
           <p className="max-w-prose">Dua ukuran ditulis berdampingan, tidak di dua sumbu.</p>
           <SpeedBars groups={waitGroups(waited(november, 79, waitedNow))} />
           <p className="max-w-prose">
