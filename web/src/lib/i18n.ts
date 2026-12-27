@@ -707,6 +707,8 @@ const id = {
     'Dari prospek yang masuk di periode ini, walaupun menangnya baru belakangan. Yang menang tapi belum diisi nilainya tidak ikut dijumlahkan.',
   'notes.notContacted': 'Termasuk yang tidak jadi sebelum sempat dihubungi.',
   'notes.leak': 'Kebocoran terbesar',
+  'notes.lostReasons':
+    'Alasan yang dicatat waktu prospek dipindahkan ke Tidak jadi, untuk prospek yang masuk di periode ini. Belum diisi berarti tidak ada yang mencatatnya.',
   'notes.leakAbout':
     'Tahap dengan persentase tidak jadi paling besar. Tahap yang dicapai kurang dari {count} prospek tidak ikut dibandingkan.',
   'notes.insights':
