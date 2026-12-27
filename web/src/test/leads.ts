@@ -36,6 +36,7 @@ export const rizal: Schemas['Lead'] = {
   first_contacted_at: '2026-11-03T13:29:00Z',
   stage_since: '2026-11-03T13:29:00Z',
   closed_at: null,
+  follow_up_on: null,
 }
 
 export const rizalDetail: Schemas['LeadDetail'] = {
@@ -59,6 +60,7 @@ export const rizalDetail: Schemas['LeadDetail'] = {
       value_idr: 11_830_000,
     },
   ],
+  notes: [],
   has_phone: true,
   same_phone_leads: 2,
 }

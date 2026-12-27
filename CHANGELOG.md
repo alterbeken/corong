@@ -3,6 +3,22 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: following up
+
+- "Perlu dihubungi" is a second view of the list of leads: promised follow-ups, new leads that wait and
+  those nobody wrote to for 7 to 30 days. The overview has one line with the number.
+- A lead has notes, one follow-up date with quick choices, and a button for its next stage with a way
+  back. The form for any stage and time is one click further.
+- Losing a lead asks for the reason. The overview counts them, and each number opens its leads.
+- All leads of an import can be deleted at once. Then the same file can be imported again.
+- The CSV download has the follow-up date and the lost reason, and an import reads the reason.
+- The demo account sees the new buttons switched off, with one sentence why.
+- Changed: the demo data looks like a business that is looked after. No lead waits for months.
+- Changed: the button that imports a file comes before the list of its problems.
+- The list by who waits the longest is about four times as fast with 300,000 leads.
+- Fixed: renewing the demo could deadlock with someone who signed in at that moment.
+- Needs migration 10, before the merge.
+
 ## Unreleased: fewer pages, and quarters
 
 - The menu has five items: Ringkasan, Prospek, Asal prospek, Respons and Pengaturan. The funnel is

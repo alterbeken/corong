@@ -747,6 +747,8 @@ paths:
         - $ref: "#/components/parameters/FilterSourceId"
         - $ref: "#/components/parameters/FilterPartnerId"
         - $ref: "#/components/parameters/FilterImportId"
+        - $ref: "#/components/parameters/FilterLostReason"
+        - $ref: "#/components/parameters/Over30"
         - $ref: "#/components/parameters/FromDate"
         - $ref: "#/components/parameters/ToDate"
         - $ref: "#/components/parameters/Search"
@@ -807,7 +809,8 @@ paths:
         the answer is a 422 with too_many_rows and no file.
 
         There is a column for the time of each stage, with the names of an import, so the
-        file can be imported again. Seconds are kept, fractions of them are not. A time
+        file can be imported again. follow_up_on is a day, and lost_reason has the words of
+        the web app. An import reads the second one only. Seconds are kept, fractions of them are not. A time
         has an offset only in the hour that comes twice when the clocks go back.
 
         The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
@@ -821,6 +824,8 @@ paths:
         - $ref: "#/components/parameters/FilterSourceId"
         - $ref: "#/components/parameters/FilterPartnerId"
         - $ref: "#/components/parameters/FilterImportId"
+        - $ref: "#/components/parameters/FilterLostReason"
+        - $ref: "#/components/parameters/Over30"
         - $ref: "#/components/parameters/FromDate"
         - $ref: "#/components/parameters/ToDate"
         - $ref: "#/components/parameters/Search"
@@ -847,6 +852,61 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/Busy"
+  /api/v1/leads/to-contact:
+    get:
+      operationId: listLeadsToContact
+      summary: Who has to be contacted today
+      description: |
+        Open leads in three groups, each lead once. First those with a follow-up date of
+        today or earlier, the earliest date first. Then new leads without a date that came
+        in up to 30 days ago, and last leads that were contacted, have no date, and had no
+        move and no note for 7 to 30 days. In both the longest wait is first. Days are those
+        of the organization's timezone. docs/analytics.md has the rules.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: One page, in the order of the groups
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactPage"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/to-contact/counts:
+    get:
+      operationId: countLeadsToContact
+      summary: How many leads have to be contacted today
+      description: |
+        The number of leads in each group of listLeadsToContact, and of those that are not in
+        it because they are older. The older ones can be listed with over_30.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+      responses:
+        "200":
+          description: The numbers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactCounts"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/leads/{lead_id}:
     get:
       operationId: getLead
@@ -930,7 +990,11 @@ paths:
         move that was a mistake can be undone with undoMove.
 
         A lead that is lost straight from new needs was_contacted. If it was, the lead
-        moves to contacted and to lost at the same moment.
+        moves to contacted and to lost at the same moment. Why it was lost can be said with
+        lost_reason.
+
+        A follow-up day that is not after the day of the move is removed, and any day if the
+        lead is won or lost.
       tags: [leads]
       parameters:
         - $ref: "#/components/parameters/LeadId"
@@ -966,7 +1030,8 @@ paths:
       description: |
         Needs the admin or owner role. The lead is then as it was before the move. If the
         move changed the value, the one from before comes back, unless it was changed
-        again since or the move is from a version that did not keep it. Only the last event can be
+        again since or the move is from a version that did not keep it. A follow-up day that the
+        move removed comes back too, unless there is another one by now, and the reason for losing the lead goes. Only the last event can be
         undone, and not the one with which the lead came in: that gives a 409. The audit
         log keeps that it happened.
       tags: [leads]
@@ -987,6 +1052,102 @@ paths:
         "404":
           $ref: "#/components/responses/Problem"
         "409":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/{lead_id}/follow-up:
+    put:
+      operationId: setFollowUp
+      summary: Set or remove the day to get in touch again
+      description: |
+        Needs the admin or owner role. A lead has at most one such day, from today until a
+        year ahead in the organization's timezone. A lead that was won or lost has none:
+        that gives a 409. Moving a lead removes a day that has come, and winning or losing
+        it removes any.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FollowUp"
+      responses:
+        "200":
+          description: The lead after the change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "409":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/{lead_id}/notes:
+    post:
+      operationId: addLeadNote
+      summary: Write a note about a lead
+      description: |
+        Needs the admin or owner role. Plain text. It is deleted together with the lead. A
+        lead has at most 200 notes, then the answer is a 422 with too_many_notes for text.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LeadNoteCreate"
+      responses:
+        "201":
+          description: The lead with the note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "422":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/leads/{lead_id}/notes/{note_id}:
+    delete:
+      operationId: deleteLeadNote
+      summary: Delete a note
+      description: |
+        Needs the admin or owner role, also for notes of others. Cannot be undone. The audit
+        log keeps that it happened, without the text.
+      tags: [leads]
+      parameters:
+        - $ref: "#/components/parameters/LeadId"
+        - $ref: "#/components/parameters/NoteId"
+      responses:
+        "200":
+          description: The lead without the note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LeadDetail"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
@@ -1155,6 +1316,71 @@ paths:
         "403":
           $ref: "#/components/responses/Problem"
         "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/imports/{import_id}/leads:
+    delete:
+      operationId: deleteImportedLeads
+      summary: Delete all leads of an import
+      description: |
+        Needs the admin or owner role. Their events and notes go with them. Cannot be
+        undone. Leads that were deleted before are not counted. The audit log keeps how many
+        there were, and the file can be imported again. Takes a place of the imports that can
+        run at the same time. Without a free one, or if it takes longer than an import may,
+        the answer is a 503 and nothing was deleted.
+      tags: [imports]
+      parameters:
+        - $ref: "#/components/parameters/ImportId"
+      responses:
+        "200":
+          description: How many leads were deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/Busy"
+  /api/v1/analytics/lost-reasons:
+    get:
+      operationId: getLostReasons
+      summary: Why leads were lost
+      description: |
+        About the leads that came in during the period and are lost now, the same as lost in
+        the overview. listLeads with stage lost, lost_reason and the same period has the
+        leads behind each number.
+      tags: [analytics]
+      parameters:
+        - $ref: "#/components/parameters/PeriodFrom"
+        - $ref: "#/components/parameters/PeriodTo"
+        - $ref: "#/components/parameters/FilterSourceId"
+        - $ref: "#/components/parameters/FilterPartnerId"
+      responses:
+        "200":
+          description: The reasons with at least one lead, the most frequent first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LostReasonsReport"
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "403":
+          $ref: "#/components/responses/Problem"
+        "422":
           $ref: "#/components/responses/Problem"
         "429":
           $ref: "#/components/responses/TooManyRequests"
@@ -1452,6 +1678,13 @@ components:
       schema:
         type: string
         format: uuid
+    NoteId:
+      name: note_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     EventId:
       name: event_id
       in: path
@@ -1528,6 +1761,22 @@ components:
       schema:
         type: string
         format: uuid
+    FilterLostReason:
+      name: lost_reason
+      in: query
+      description: Only leads that were lost for this reason, none for those without one.
+      schema:
+        $ref: "#/components/schemas/LostReasonFilter"
+    Over30:
+      name: over_30
+      in: query
+      description: |
+        Only open leads that are too old for listLeadsToContact. new are those nobody has
+        contacted, quiet the others. They have no follow-up day, and nothing happened to them
+        for more than 30 days.
+      schema:
+        type: string
+        enum: [new, quiet]
     Stage:
       name: stage
       in: query
@@ -1852,7 +2101,7 @@ components:
           description: |
             One of api_key.created, api_key.revoked, invite.accepted, invite.created,
             invite.restored, invite.revoked, lead.deleted, lead.move_undone,
-            lead.updated, leads.exported, member.removed, member.role_changed and
+            lead.note_deleted, lead.updated, leads.exported, import.leads_deleted, member.removed, member.role_changed and
             organization.updated. More may be added.
           example: member.role_changed
         entity:
@@ -1866,7 +2115,7 @@ components:
           nullable: true
           description: |
             What it is called now: the name of a member, API key or lead, the email of
-            an invite. null if it is gone or has no name.
+            an invite, the file of an import. null if it is gone or has no name.
         meta:
           type: object
           additionalProperties: true
@@ -1951,6 +2200,12 @@ components:
     Stage:
       type: string
       enum: [new, contacted, qualified, proposal, won, lost]
+    LostReason:
+      type: string
+      enum: [price, no_reply, elsewhere, not_served, only_asking, other]
+    LostReasonFilter:
+      type: string
+      enum: [price, no_reply, elsewhere, not_served, only_asking, other, none]
     SourceKind:
       type: string
       enum: [website, whatsapp, referral, ads, other]
@@ -2049,7 +2304,7 @@ components:
           type: string
     Lead:
       type: object
-      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, stage_since, created_at, first_contacted_at, closed_at]
+      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, stage_since, created_at, first_contacted_at, closed_at, follow_up_on]
       properties:
         id:
           type: string
@@ -2093,6 +2348,102 @@ components:
           type: string
           format: date-time
           nullable: true
+        follow_up_on:
+          type: string
+          format: date
+          nullable: true
+          description: The day to get in touch again. Always null for a lead that was won or lost.
+    ContactPage:
+      type: object
+      required: [items, next_cursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContactItem"
+        next_cursor:
+          type: string
+          nullable: true
+          description: null on the last page.
+    ContactItem:
+      type: object
+      required: [group, last_activity_at, lead]
+      properties:
+        group:
+          type: string
+          enum: [due, new, quiet]
+        last_activity_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            The last move or note, or when the lead came in. Only for quiet, null for the
+            other groups.
+        lead:
+          $ref: "#/components/schemas/Lead"
+    ContactCounts:
+      type: object
+      required: [due, new, quiet, new_over_30, quiet_over_30, any_leads]
+      properties:
+        due:
+          type: integer
+          format: int64
+          description: With a follow-up day of today or earlier.
+        new:
+          type: integer
+          format: int64
+          description: Not contacted, came in up to 30 days ago.
+        quiet:
+          type: integer
+          format: int64
+          description: Contacted, nothing happened for 7 to 30 days.
+        new_over_30:
+          type: integer
+          format: int64
+          description: Not contacted, came in more than 30 days ago.
+        quiet_over_30:
+          type: integer
+          format: int64
+          description: Contacted, nothing happened for more than 30 days.
+        any_leads:
+          type: boolean
+          description: Whether the organization has any lead at all, whatever the filters.
+    LeadNote:
+      type: object
+      required: [id, text, author_name, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        text:
+          type: string
+          description: Plain text, may have line breaks.
+        author_name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    LeadNoteCreate:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 1000
+          example: Minta dikirimi contoh warna dulu.
+    FollowUp:
+      type: object
+      required: [follow_up_on]
+      properties:
+        follow_up_on:
+          type: string
+          format: date
+          nullable: true
+          description: null removes the day.
+          x-go-type: domain.Patch[openapi_types.Date]
+          x-go-type-import: &domain
+            path: github.com/alterbeken/corong/api/internal/domain
+          x-go-type-skip-optional-pointer: true
     LeadPage:
       type: object
       required: [items, next_cursor]
@@ -2130,9 +2481,14 @@ components:
           format: int64
           nullable: true
           description: The value set with this move, if any.
+        lost_reason:
+          $ref: "#/components/schemas/LostReason"
+        lost_reason_text:
+          type: string
+          description: Only with the reason other, and only if there is one.
     LeadDetail:
       type: object
-      required: [lead, events, has_phone, same_phone_leads]
+      required: [lead, events, notes, has_phone, same_phone_leads]
       properties:
         lead:
           $ref: "#/components/schemas/Lead"
@@ -2140,6 +2496,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LeadEvent"
+        notes:
+          type: array
+          description: Oldest first.
+          items:
+            $ref: "#/components/schemas/LeadNote"
         has_phone:
           type: boolean
           description: |
@@ -2215,8 +2576,7 @@ components:
             replaced or removed.
           example: 0812-3456-7890
           x-go-type: domain.Patch[string]
-          x-go-type-import: &domain
-            path: github.com/alterbeken/corong/api/internal/domain
+          x-go-type-import: *domain
           x-go-type-skip-optional-pointer: true
           x-oapi-codegen-extra-tags:
             validate: max=40
@@ -2251,6 +2611,20 @@ components:
           example: 2026-12-25T09:00
           x-oapi-codegen-extra-tags:
             validate: omitnil,max=40
+        lost_reason:
+          type: string
+          nullable: true
+          enum: [price, no_reply, elsewhere, not_served, only_asking, other]
+          description: Only for a lead that is lost. It replaces the reason and its text.
+          x-go-type: domain.Patch[domain.LostReason]
+          x-go-type-import: *domain
+          x-go-type-skip-optional-pointer: true
+        lost_reason_text:
+          type: string
+          maxLength: 100
+          description: A few words, only with the reason other.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100
     LeadMove:
       type: object
       required: [stage]
@@ -2287,6 +2661,14 @@ components:
           description: |
             Whether someone talked to the lead before it was lost. Required to go from
             new to lost, and not used for other moves.
+        lost_reason:
+          $ref: "#/components/schemas/LostReason"
+        lost_reason_text:
+          type: string
+          maxLength: 100
+          description: A few words, only with the reason other.
+          x-oapi-codegen-extra-tags:
+            validate: omitnil,max=100
     IngestLead:
       type: object
       required: [contact_name, source]
@@ -2451,6 +2833,14 @@ components:
             $ref: "#/components/schemas/ImportError"
         errors_truncated:
           type: boolean
+        leads_left:
+          type: integer
+          description: How many of the leads it added are still there. Only from getImport.
+        leads_worked_on:
+          type: integer
+          description: |
+            How many of leads_left were moved since, have a note or have a follow-up day. Only
+            from getImport.
         notices:
           $ref: "#/components/schemas/ImportNotices"
         created_at:
@@ -2521,6 +2911,38 @@ components:
         When the first lead of the organization came in, whatever the filters. Null without
         a lead. A previous period that starts on an earlier day is not all there, so its
         numbers are no base for a change in percent.
+    LostReasonsReport:
+      type: object
+      required: [timezone, from, to, lost, reasons]
+      properties:
+        timezone:
+          type: string
+          description: The timezone of the days.
+          example: Asia/Jakarta
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        lost:
+          type: integer
+          format: int64
+          description: All leads that were lost. The reasons add up to it.
+          example: 96
+        reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/LostReasonCount"
+    LostReasonCount:
+      type: object
+      required: [reason, leads]
+      properties:
+        reason:
+          $ref: "#/components/schemas/LostReasonFilter"
+        leads:
+          type: integer
+          format: int64
     OverviewReport:
       type: object
       required: [timezone, first_lead_at, current]

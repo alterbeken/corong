@@ -50,7 +50,7 @@ func TestPostgresExportHasTheLeadsOfTheList(t *testing.T) {
 	for _, query := range []string{
 		"", "sort=created_at", "sort=-created_at", "from=2026-02-02&to=2026-02-02", "from=2026-02-03", "to=2026-02-01", "stage=won",
 		"stage=new&source_id=" + website, "source_id=" + ads, "partner_id=" + partner, "q=BAMB", "q=web-1", "q=tidak+ada",
-		"sort=waiting", "sort=waiting&stage=new", "import_id=" + imported, "source_id=" + uuid.NewString(), "import_id=" + uuid.NewString(),
+		"sort=waiting", "sort=waiting&stage=new", "lost_reason=none", "over_30=new", "over_30=quiet&sort=waiting", "import_id=" + imported, "source_id=" + uuid.NewString(), "import_id=" + uuid.NewString(),
 	} {
 		t.Run(query, func(t *testing.T) {
 			var want []string
@@ -67,8 +67,8 @@ func TestPostgresExportHasTheLeadsOfTheList(t *testing.T) {
 
 	rec := a.get(exportPath+"?partner_id="+partner, s.access)
 	assert.Equal(t, [][]string{
-		{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "contacted_at", "qualified_at", "proposal_at", "won_at", "lost_at", "stage"},
-		{"WEB-2", "2026-02-02 00:00:00", "Bambang", "", "Website", "Darma", "1275000", "2026-02-02 00:30:00", "", "", "2026-02-03 09:00:00", "", "won"},
+		{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "contacted_at", "qualified_at", "proposal_at", "won_at", "lost_at", "lost_reason", "follow_up_on", "stage"},
+		{"WEB-2", "2026-02-02 00:00:00", "Bambang", "", "Website", "Darma", "1275000", "2026-02-02 00:30:00", "", "", "2026-02-03 09:00:00", "", "", "", "won"},
 	}, csvRows(t, rec), "times are those of Jakarta")
 	assert.Equal(t, "text/csv", rec.Header().Get("Content-Type"))
 	assert.Equal(t, `attachment; filename="prospek.csv"`, rec.Header().Get("Content-Disposition"))
@@ -77,6 +77,8 @@ func TestPostgresExportHasTheLeadsOfTheList(t *testing.T) {
 	for query, want := range map[string]string{
 		"stage=menang":                  "stage unknown_stage",
 		"sort=value":                    "sort unknown_sort",
+		"lost_reason=mahal":             "lost_reason unknown_reason",
+		"over_30=due":                   "over_30 unknown_over_30",
 		"from=2026-02-02&to=2026-02-01": "to before_from",
 		"q=ab":                          "q too_short",
 	} {

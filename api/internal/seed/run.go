@@ -98,7 +98,7 @@ func Run(ctx context.Context, pool *pgxpool.Pool, opts Options) ([]Account, erro
 	// Otherwise the planner knows nothing about the new rows until autovacuum comes by,
 	// and the space of replaced ones is not used again. A database that sleeps when
 	// nobody uses it may never get that far.
-	if _, err := pool.Exec(ctx, "VACUUM (ANALYZE) leads, lead_events"); err != nil {
+	if _, err := pool.Exec(ctx, "VACUUM (ANALYZE) leads, lead_events, lead_notes"); err != nil {
 		return nil, fmt.Errorf("vacuum: %w", err)
 	}
 	return accounts, nil
@@ -181,8 +181,10 @@ func addMember(ctx context.Context, q *queries.Queries, org domain.OrgID, who pe
 
 var leadColumns = []string{
 	"org_id", "id", "external_id", "source_id", "partner_id", "contact_name", "contact_phone_hash", "value_idr",
-	"current_stage", "created_at", "first_contacted_at", "closed_at",
+	"current_stage", "created_at", "first_contacted_at", "closed_at", "follow_up_on",
 }
+
+var noteColumns = []string{"org_id", "id", "lead_id", "body", "created_by", "created_at"}
 
 func copyLeads(ctx context.Context, tx pgx.Tx, org domain.OrgID, owner domain.UserID, sources []domain.SourceID, partners []domain.PartnerID, leads []Lead, secret auth.DataSecret) error {
 	var events []queries.InsertLeadEventsParams
@@ -190,7 +192,7 @@ func copyLeads(ctx context.Context, tx pgx.Tx, org domain.OrgID, owner domain.Us
 		l := leads[i]
 		return []any{
 			org, l.ID, l.ExternalID, sources[l.Source], partners[l.Partner], l.ContactName, secret.PhoneHash(org, l.Phone), l.Value,
-			l.State.Stage, l.CreatedAt, l.State.FirstContactedAt, l.State.ClosedAt,
+			l.State.Stage, l.CreatedAt, l.State.FirstContactedAt, l.State.ClosedAt, l.FollowUpOn,
 		}, nil
 	})
 	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"leads"}, leadColumns, rows); err != nil {
@@ -205,11 +207,23 @@ func copyLeads(ctx context.Context, tx pgx.Tx, org domain.OrgID, owner domain.Us
 		for _, step := range l.Steps {
 			from := event.StageTo
 			event.StageFrom, event.StageTo, event.OccurredAt = &from, step.Stage, step.At
+			if step.Stage == domain.StageLost {
+				event.LostReason, event.LostReasonText = l.Lost.Columns()
+			}
 			events = append(events, event)
 		}
 	}
 	if _, err := queries.New(tx).InsertLeadEvents(ctx, events); err != nil {
 		return fmt.Errorf("copy lead events: %w", err)
+	}
+	var notes [][]any
+	for _, l := range leads {
+		if l.Note != "" {
+			notes = append(notes, []any{org, uuid.New(), l.ID, l.Note, owner, l.NotedAt})
+		}
+	}
+	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"lead_notes"}, noteColumns, pgx.CopyFromRows(notes)); err != nil {
+		return fmt.Errorf("copy notes: %w", err)
 	}
 	return nil
 }

@@ -16,6 +16,8 @@ const messages: Partial<Record<string, MessageKey>> = {
   stage_not_allowed: 'problem.stage_not_allowed',
   unknown_source: 'problem.unknown_source',
   unknown_partner: 'problem.unknown_partner',
+  unknown_reason: 'problem.unknown_reason',
+  not_lost: 'problem.not_lost',
 }
 
 // An import that is done tells what was true at its time.

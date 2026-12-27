@@ -52,6 +52,8 @@ const chart = async (page: Page) => {
   await page.evaluate('window.scrollTo(0, 0)')
 }
 
+const openForm = (page: Page) => page.getByRole('button', { name: 'Tahap atau waktu lain' }).click()
+
 // Goes before the usual answers from now on.
 const refuse = (page: Page, path: string, status: number, headers: object, problem: object) =>
   page.route(`**${path}*`, (route) =>
@@ -289,6 +291,7 @@ const lead = {
   first_contacted_at: '2026-11-03T13:29:00Z',
   closed_at: null,
   stage_since: '2026-11-03T13:29:00Z',
+  follow_up_on: '2026-12-02',
 }
 
 const arrival = [
@@ -301,6 +304,60 @@ const arrival = [
     value_idr: null,
   },
 ]
+
+// The other way to look at the list. It is Monday 30 November.
+const waiting = (id: string, contact_name: string, own: object) => ({
+  ...lead,
+  id,
+  contact_name,
+  ...own,
+})
+const asNew = (created_at: string) => ({
+  stage: 'new',
+  created_at,
+  stage_since: created_at,
+  first_contacted_at: null,
+  follow_up_on: null,
+})
+const toContact = {
+  items: [
+    {
+      group: 'due',
+      last_activity_at: null,
+      lead: waiting('11', 'Dewi Lubis', { stage: 'qualified', follow_up_on: '2026-11-27' }),
+    },
+    {
+      group: 'due',
+      last_activity_at: null,
+      lead: waiting('12', 'Rizal Hutagalung', { follow_up_on: '2026-11-30' }),
+    },
+    {
+      group: 'new',
+      last_activity_at: null,
+      lead: waiting('13', 'Ayu Anggraini Kusumawardhani', asNew('2026-11-24T06:30:00Z')),
+    },
+    {
+      group: 'new',
+      last_activity_at: null,
+      // From before numbers were stored.
+      lead: waiting('14', 'Agus Halim', { ...asNew('2026-11-30T02:05:00Z'), contact_phone: null }),
+    },
+    {
+      group: 'quiet',
+      last_activity_at: '2026-11-18T04:00:00Z',
+      lead: waiting('15', 'Maya Siregar', { stage: 'proposal', follow_up_on: null }),
+    },
+  ],
+  next_cursor: null,
+}
+const contactCounts = {
+  due: 2,
+  new: 2,
+  quiet: 1,
+  new_over_30: 26,
+  quiet_over_30: 41,
+  any_leads: true,
+}
 
 const importJob = {
   id: '1',
@@ -323,6 +380,19 @@ const importJob = {
     unknown_partners: { names: [], total: 0 },
   },
   created_at: '2026-12-01T03:20:00Z',
+}
+
+// As many as the API lists.
+const manyProblems = {
+  ...importJob,
+  total_rows: 412,
+  error_rows: 200,
+  errors: Array.from({ length: 200 }, (_, index) => ({
+    row: 2 * index + 3,
+    field: index % 3 === 0 ? 'contact_phone' : 'created_at',
+    code: index % 3 === 0 ? 'invalid_phone' : 'invalid_date',
+    message: '',
+  })),
 }
 
 // A new business: neither its sources nor its partners exist.
@@ -862,6 +932,95 @@ const shots: Shot[] = [
     answers: { '/api/v1/auth/refresh': refreshed(demoViewer), '/api/v1/me': demoViewer },
     prepare: table,
   },
+  { name: 'perlu-dihubungi', path: '/prospek?contact=due', signedIn: true, prepare: table },
+  {
+    name: 'perlu-dihubungi-banyak',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    answers: {
+      '/api/v1/leads/to-contact': { ...toContact, next_cursor: 'lanjut' },
+      '/api/v1/leads/to-contact/counts': {
+        due: 1086,
+        new: 139,
+        quiet: 275,
+        new_over_30: 26,
+        quiet_over_30: 41,
+        any_leads: true,
+      },
+    },
+    prepare: table,
+  },
+  {
+    name: 'perlu-dihubungi-dipindah',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.route('**/api/v1/leads/13/events', (route) =>
+        route.fulfill({
+          status: 201,
+          json: {
+            lead: { ...toContact.items[2]?.lead, stage: 'contacted' },
+            events: [
+              ...arrival,
+              { ...arrival[0], id: 2, stage_from: 'new', stage_to: 'contacted' },
+            ],
+            notes: [],
+            has_phone: true,
+            same_phone_leads: 0,
+          },
+        }),
+      )
+      await page
+        .getByRole('button', { name: /^Tandai dihubungi/ })
+        .first()
+        .click()
+      await page.getByText('Dipindahkan ke Dihubungi, dicatat pukul').waitFor()
+    },
+  },
+  {
+    name: 'perlu-dihubungi-lihat',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    answers: asViewer,
+    prepare: table,
+  },
+  {
+    name: 'perlu-dihubungi-demo',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    demo: true,
+    answers: { '/api/v1/auth/refresh': refreshed(demoViewer), '/api/v1/me': demoViewer },
+    prepare: table,
+  },
+  {
+    name: 'perlu-dihubungi-kosong',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    answers: {
+      '/api/v1/leads/to-contact': noLeads,
+      '/api/v1/leads/to-contact/counts': { ...contactCounts, due: 0, new: 0, quiet: 0 },
+    },
+    prepare: (page) => page.getByText('Tidak ada yang perlu dihubungi hari ini.').last().waitFor(),
+  },
+  {
+    name: 'perlu-dihubungi-memuat',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    pending: '/api/v1/leads/to-contact',
+  },
+  {
+    name: 'perlu-dihubungi-gagal',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    broken: '/api/v1/leads/to-contact',
+    prepare: failed,
+  },
+  {
+    name: 'prospek-lama-didiamkan',
+    path: '/prospek?contact=quiet_over_30',
+    signedIn: true,
+    prepare: table,
+  },
   {
     name: 'prospek-terunduh',
     path: '/prospek?stage=won',
@@ -915,7 +1074,13 @@ const shots: Shot[] = [
     path: '/prospek?from=2026-10-01&to=2026-10-31',
     signedIn: true,
     answers: {
-      [`/api/v1/leads/${lead.id}`]: { lead, events: arrival, has_phone: true, same_phone_leads: 0 },
+      [`/api/v1/leads/${lead.id}`]: {
+        lead,
+        events: arrival,
+        notes: [],
+        has_phone: true,
+        same_phone_leads: 0,
+      },
     },
     prepare: async (page) => {
       await page.getByRole('link', { name: 'Tambah prospek' }).click()
@@ -924,7 +1089,7 @@ const shots: Shot[] = [
       await page.route('**/api/v1/leads', (route) =>
         route.fulfill({
           status: 201,
-          json: { lead, events: arrival, has_phone: true, same_phone_leads: 0 },
+          json: { lead, events: arrival, notes: [], has_phone: true, same_phone_leads: 0 },
         }),
       )
       await page.getByRole('button', { name: 'Simpan prospek' }).click()
@@ -953,8 +1118,9 @@ const shots: Shot[] = [
     path: `/prospek/${lead.id}`,
     signedIn: true,
     prepare: async (page) => {
+      await openForm(page)
       await page.getByLabel('Tahap berikutnya').selectOption('won')
-      await page.getByRole('button', { name: 'Pindahkan' }).click()
+      await page.getByRole('button', { name: 'Pindahkan', exact: true }).click()
       await page.getByRole('group', { name: 'Pindahkan dari' }).waitFor()
     },
   },
@@ -966,14 +1132,16 @@ const shots: Shot[] = [
       [`/api/v1/leads/${lead.id}`]: {
         lead: { ...lead, stage: 'new', first_contacted_at: null },
         events: arrival,
+        notes: [],
         has_phone: true,
         same_phone_leads: 0,
       },
     },
     prepare: async (page) => {
-      await page.getByLabel('Tahap berikutnya').selectOption('lost')
-      await page.getByRole('button', { name: 'Pindahkan' }).click()
-      await page.getByText('Pilih salah satu.').waitFor()
+      await page.getByRole('button', { name: 'Tidak jadi', exact: true }).click()
+      await page.getByRole('radio', { name: 'Lainnya' }).check()
+      await page.getByRole('button', { name: 'Pindahkan', exact: true }).click()
+      await page.getByText('Pilih salah satu.').first().waitFor()
     },
   },
   {
@@ -982,6 +1150,7 @@ const shots: Shot[] = [
     path: `/prospek/${lead.id}`,
     signedIn: true,
     prepare: async (page) => {
+      await openForm(page)
       await page.getByLabel('Tahap berikutnya').selectOption('won')
       await page.getByLabel('Kapan terjadi').focus()
       await page.keyboard.type('1111')
@@ -1008,6 +1177,46 @@ const shots: Shot[] = [
     },
   },
   {
+    name: 'prospek-riwayat',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Pilih tanggal' }).click()
+      await page.getByLabel('Tanggal follow-up').fill('')
+      await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+      await page
+        .getByRole('button', { name: /^Hapus catatan/ })
+        .first()
+        .click()
+      await page.getByRole('group', { name: 'Hapus catatan ini?' }).waitFor()
+    },
+  },
+  {
+    name: 'prospek-sudah-tidak-jadi',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    answers: {
+      [`/api/v1/leads/${lead.id}`]: {
+        lead: { ...lead, stage: 'lost', closed_at: '2026-11-12T03:00:00Z' },
+        events: [
+          ...arrival,
+          {
+            ...arrival[0],
+            id: 2,
+            stage_from: 'contacted',
+            stage_to: 'lost',
+            occurred_at: '2026-11-12T03:00:00Z',
+            lost_reason: 'other',
+            lost_reason_text: 'renovasinya ditunda sampai tahun depan',
+          },
+        ],
+        notes: [],
+        has_phone: true,
+        same_phone_leads: 0,
+      },
+    },
+  },
+  {
     // Why there is no button for a chat, with the way to the setting.
     name: 'prospek-tanpa-nomor',
     path: `/prospek/${lead.id}`,
@@ -1018,6 +1227,7 @@ const shots: Shot[] = [
       [`/api/v1/leads/${lead.id}`]: {
         lead: { ...lead, contact_phone: null },
         events: arrival,
+        notes: [],
         has_phone: true,
         same_phone_leads: 0,
       },
@@ -1036,11 +1246,12 @@ const shots: Shot[] = [
       [`/api/v1/leads/${lead.id}`]: {
         lead: { ...lead, contact_phone: '+62 8•• ••• 7890' },
         events: arrival,
+        notes: [],
         has_phone: true,
         same_phone_leads: 0,
       },
     },
-    prepare: (page) => page.getByText('Tombol WhatsApp dimatikan').waitFor(),
+    prepare: (page) => page.getByText('Di akun demo tombolnya dimatikan').waitFor(),
   },
   { name: 'sumber', path: '/pengaturan/sumber', signedIn: true, prepare: table },
   { name: 'sumber-memuat', path: '/pengaturan/sumber', signedIn: true, pending: '/api/v1/sources' },
@@ -1129,6 +1340,28 @@ const shots: Shot[] = [
     },
   },
   { name: 'impor-selesai', path: '/prospek/impor/1', signedIn: true, prepare: table },
+  {
+    name: 'impor-hapus',
+    path: '/prospek/impor/1',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.getByRole('button', { name: 'Hapus semua prospek dari impor ini' }).click()
+      await page.getByRole('group', { name: /^Hapus 203/ }).waitFor()
+    },
+  },
+  {
+    name: 'impor-banyak-masalah',
+    path: '/prospek/impor',
+    signedIn: true,
+    answers: { '/api/v1/imports': manyProblems },
+    prepare: async (page) => {
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.getByText('Belum ada yang disimpan.').waitFor()
+    },
+  },
   { name: 'impor-ditolak', path: '/prospek/impor', signedIn: true, answers: asViewer },
   { name: 'impor-memuat', path: '/prospek/impor/1', signedIn: true, pending: '/api/v1/imports' },
   {
@@ -1287,6 +1520,21 @@ const answers: Record<string, unknown> = {
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
+  '/api/v1/analytics/lost-reasons': {
+    ...november,
+    lost: 125,
+    reasons: [
+      { reason: 'no_reply', leads: 41 },
+      { reason: 'price', leads: 29 },
+      { reason: 'elsewhere', leads: 17 },
+      { reason: 'only_asking', leads: 14 },
+      { reason: 'none', leads: 13 },
+      { reason: 'not_served', leads: 8 },
+      { reason: 'other', leads: 3 },
+    ],
+  },
+  '/api/v1/leads/to-contact': toContact,
+  '/api/v1/leads/to-contact/counts': contactCounts,
   '/api/v1/leads?limit=1': {
     items: [{ ...lead, created_at: '2025-06-26T03:00:00Z' }],
     next_cursor: 'lanjut',
@@ -1349,6 +1597,20 @@ const answers: Record<string, unknown> = {
         value_idr: 11_830_000,
       },
     ],
+    notes: [
+      {
+        id: 'n1',
+        text: 'Rumahnya di gang, truk tidak bisa masuk.\nMinta dihitung ulang tanpa plafon.',
+        author_name: 'Bagus Hidayat',
+        created_at: '2026-11-09T02:17:00Z',
+      },
+      {
+        id: 'n2',
+        text: 'Mau dibicarakan dulu di rumah.',
+        author_name: 'Sari Wulandari',
+        created_at: '2026-11-24T09:40:00Z',
+      },
+    ],
     has_phone: true,
     same_phone_leads: 2,
   },
@@ -1367,7 +1629,13 @@ const answers: Record<string, unknown> = {
     ],
   },
   '/api/v1/imports': importJob,
-  '/api/v1/imports/1': { ...importJob, status: 'completed', notices: undefined },
+  '/api/v1/imports/1': {
+    ...importJob,
+    status: 'completed',
+    notices: undefined,
+    leads_left: 203,
+    leads_worked_on: 12,
+  },
   '/api/v1/auth/refresh': refreshed(me),
   '/api/v1/me': me,
   '/api/v1/me/organizations': { items: [{ id: '1', name: 'Renovasi Rapi', role: 'owner' }] },
@@ -1539,7 +1807,7 @@ async function playApi(
     }
     if (answer !== undefined && pathname.startsWith('/api/v1/analytics/')) {
       // The weeks of the cohorts are written out for the period of their pictures.
-      if (!pathname.endsWith('/cohorts')) {
+      if (!pathname.endsWith('/cohorts') && !pathname.endsWith('/lost-reasons')) {
         answer = forPeriod(answer as Parameters<typeof forPeriod>[0], searchParams)
       }
       if (begun) answer = { ...(answer as object), first_lead_at: began }

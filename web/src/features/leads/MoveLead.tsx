@@ -1,263 +1,179 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
-import { useController, useForm, useWatch } from 'react-hook-form'
-import * as z from 'zod'
+import { useLocation } from 'react-router'
 
-import { useChangeHeaders, useMe } from '../../app/useMe'
+import { useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
-import { ChoiceField } from '../../components/ChoiceField'
-import { Confirm } from '../../components/Confirm'
-import { DateTimeField } from '../../components/DateTimeField'
 import { Notice } from '../../components/Notice'
-import { SelectField } from '../../components/SelectField'
-import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
-import { ApiError, unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
-import { showFieldErrors } from '../../lib/api/showFieldErrors'
-import { formatDateTime, formatNumber, formatRupiah } from '../../lib/format'
+import { todayIn } from '../../lib/calendar'
+import { isDemoAccount } from '../../lib/deployment'
 import { t } from '../../lib/i18n'
-import { timezoneName, timezoneShort } from '../../lib/timezones'
-import { zodResolver } from '../../lib/zodResolver'
-import { amountField, parseAmount } from './amount'
-import { leadChanged, type LeadDetail } from './queries'
+import { MoveForm } from './MoveForm'
+import type { LeadDetail } from './queries'
+import { winHash } from './RowActions'
 import { nextStages, type Stage } from './stages'
+import { movedText, nextStep, stepFailure, useStep } from './steps'
 
-const schema = z.object({
-  stage: z.string().min(1, { error: () => t('field.pickOne') }),
-  // Null until someone types. Until then the field shows what suits the stage.
-  value_idr: amountField.nullable(),
-  occurred_at: z.string(),
-  was_contacted: z.enum(['', 'yes', 'no']),
-})
-
-type Values = z.infer<typeof schema>
-
-const schemaFromNew = schema.superRefine(({ stage, was_contacted: answer }, context) => {
-  if (stage === 'lost' && answer === '') {
-    context.addIssue({
-      code: 'custom',
-      path: ['was_contacted'],
-      message: t('field.pickOne'),
-    })
-  }
-})
-
-const fields = ['stage', 'value_idr', 'occurred_at', 'was_contacted'] as const
-
-interface Move {
-  stage: Stage
-  value: number | undefined
-  occurredAt: string | undefined
-  // Only for a lead that is lost straight from new.
-  wasContacted: boolean | undefined
+interface Moved {
+  text: string
+  detail: LeadDetail
+  // A move without a question can be taken back without one too. The form asked first, and
+  // the button in the history does the same for it.
+  quick: boolean
 }
-
-// The time as it was typed. It already is on the clock of this zone, so it is not turned
-// into another one here.
-const typedTime = (time: string, zone: string) =>
-  `${formatDateTime(`${time}Z`, 'UTC')} ${timezoneShort(zone)}`
-
-const isAbout = (error: unknown, field: string) =>
-  error instanceof ApiError && error.fields.some((one) => one.field === field)
 
 export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
   const { lead, events } = detail
-  const headers = useChangeHeaders()
-  const { organization } = useMe()
-  const queryClient = useQueryClient()
-  const [asking, setAsking] = useState<Move>()
-  const next = nextStages(lead.stage)
-  const { register, handleSubmit, reset, setError, control, formState } = useForm<Values>({
-    resolver: zodResolver(lead.stage === 'new' ? schemaFromNew : schema),
-    defaultValues: { stage: '', value_idr: null, occurred_at: '', was_contacted: '' },
-  })
-  const { errors } = formState
-  const stage = useWatch({ control, name: 'stage' })
-  const chosen = next.find((candidate) => candidate === stage)
-  const winning = stage === 'won'
-  const { field: value } = useController({ control, name: 'value_idr' })
-  const estimate = winning && lead.value_idr !== null ? formatNumber(lead.value_idr) : ''
-  const shownValue = value.value ?? estimate
-
-  const move = useMutation({
-    mutationFn: async ({ stage: to, value: amount, occurredAt, wasContacted }: Move) =>
-      unwrap(
-        await api.POST('/api/v1/leads/{lead_id}/events', {
-          headers,
-          params: { path: { lead_id: lead.id } },
-          body: {
-            stage: to,
-            // A win has to say that there is no value.
-            value_idr: to === 'won' ? (amount ?? null) : amount,
-            occurred_at: occurredAt,
-            was_contacted: wasContacted,
-          },
-        }),
-      ),
-    onSuccess: async (moved) => {
-      reset()
-      await leadChanged(queryClient, api, moved)
-    },
-    onError: async (error) => {
-      // Someone else moved or deleted it. What the page shows is out of date. A lead
-      // that is back in new needs an answer this form had no question for.
-      const unasked = lead.stage !== 'new' && isAbout(error, 'was_contacted')
-      if (unasked || (error instanceof ApiError && [404, 409].includes(error.status))) {
-        reset()
-        await queryClient.invalidateQueries({ queryKey: ['leads'] })
-        setError('root.server', {
-          message:
-            error instanceof ApiError && error.status === 404
-              ? failureMessage(error)
-              : t('lead.moveConflict'),
-        })
-        return
-      }
-      // The fields cannot take the focus while the question is open.
-      flushSync(() => {
-        setAsking(undefined)
-      })
-      if (!showFieldErrors(error, fields, setError)) {
-        setError('root.server', { message: failureMessage(error) })
-      }
-    },
-    onSettled: () => {
-      setAsking(undefined)
-    },
-  })
-  // The form may be gone by now, and the button that had the focus with it.
+  const { organization, user } = useMe()
+  const { hash } = useLocation()
+  const next = nextStep(lead.stage)
+  // A link from the list of whom to contact, because a win needs its value.
+  const [linked] = useState(hash === winHash && nextStages(lead.stage).includes('won'))
+  const [form, setForm] = useState<{ preset: Stage | undefined } | undefined>(
+    linked ? { preset: 'won' } : undefined,
+  )
+  const [moved, setMoved] = useState<Moved>()
+  const [problem, setProblem] = useState<string>()
+  const { move, undo, press } = useStep(api, lead)
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
-    if (move.isSuccess) title.current?.focus()
-  }, [move.isSuccess])
-  // Not anymore once that move was undone.
-  const moved = move.data?.events.at(-1)?.id === events.at(-1)?.id ? move.data : undefined
+    if (linked) title.current?.focus()
+  }, [linked])
+
+  const start = () => {
+    setProblem(undefined)
+    setMoved(undefined)
+    undo.reset()
+  }
+  const done = (after: LeadDetail, quick: boolean) => {
+    const text = movedText(lead, after, quick, {
+      today: todayIn(organization.timezone),
+      timeZone: organization.timezone,
+    })
+    setMoved({ text, detail: after, quick })
+    setForm(undefined)
+    // The button or the form that had the focus is gone.
+    title.current?.focus()
+  }
+  const failed = (error: Error) => {
+    setProblem(stepFailure(error))
+    title.current?.focus()
+  }
+  // Not anymore once something else happened to the lead.
+  const isLast = (one: LeadDetail | undefined) => one?.events.at(-1)?.id === events.at(-1)?.id
+  const shown = moved !== undefined && isLast(moved.detail) ? moved : undefined
+
+  if (isDemoAccount(user.email)) {
+    if (next === undefined) return null
+    return (
+      <Card>
+        <h2 className="text-title">{t('lead.move')}</h2>
+        <div className="flex flex-wrap gap-3">
+          <Button disabled>{next.label}</Button>
+          <Button disabled>{t('stage.lost')}</Button>
+        </div>
+      </Card>
+    )
+  }
 
   return (
     <Card>
-      <h2 ref={title} tabIndex={-1} className="text-title">
+      <h2 ref={title} id={winHash.slice(1)} tabIndex={-1} className="text-title">
         {t('lead.move')}
       </h2>
-      {moved !== undefined && (
-        <Notice>{t('lead.moved', { to: t(`stage.${moved.lead.stage}`) })}</Notice>
-      )}
-      {errors.root?.server !== undefined && (
-        <Notice tone="error">{errors.root.server.message}</Notice>
-      )}
-      {next.length === 0 ? (
-        <p>{t('lead.final')}</p>
-      ) : (
-        <form
-          noValidate
-          onSubmit={(event) =>
-            void handleSubmit((values) => {
-              const to = next.find((candidate) => candidate === values.stage)
-              if (to === undefined) return
-              move.reset()
-              setAsking({
-                stage: to,
-                value: parseAmount(shownValue),
-                occurredAt: values.occurred_at || undefined,
-                wasContacted:
-                  lead.stage === 'new' && to === 'lost'
-                    ? values.was_contacted === 'yes'
-                    : undefined,
-              })
-            })(event)
-          }
-          className="flex flex-col gap-4"
-        >
-          {/* What was asked about must not change while the question is open. */}
-          <fieldset
-            disabled={asking !== undefined}
-            className="grid max-w-2xl min-w-0 items-start gap-4 sm:grid-cols-2"
-          >
-            <SelectField
-              label={t('lead.moveTo')}
-              hint={chosen && t(`stage.${chosen}.about`)}
-              placeholder={t('lead.pickStage')}
-              options={next.map((one) => ({ value: one, label: t(`stage.${one}`) }))}
-              error={errors.stage?.message}
-              {...register('stage')}
-            />
-            {lead.stage === 'new' && stage === 'lost' && (
-              <ChoiceField
-                label={t('lead.wasContacted')}
-                options={[
-                  { value: 'yes', label: t('lead.wasContactedYes') },
-                  { value: 'no', label: t('lead.wasContactedNo') },
-                ]}
-                error={errors.was_contacted?.message}
-                {...register('was_contacted')}
-              />
-            )}
-            <TextField
-              label={t(winning ? 'lead.finalValue' : 'lead.moveValue')}
-              hint={t(winning ? 'lead.finalValueHint' : 'lead.moveValueHint')}
-              inputMode="numeric"
-              autoComplete="off"
-              error={errors.value_idr?.message}
-              {...value}
-              value={shownValue}
-              onChange={({ target }) => {
-                // Emptied means no value for a won lead, and nothing typed for others.
-                value.onChange(target.value === '' && !winning ? null : target.value)
+      {shown !== undefined && (
+        <div className="flex flex-wrap items-center gap-3">
+          <Notice>{shown.text}</Notice>
+          {shown.quick && (
+            <Button
+              variant="secondary"
+              busy={undo.isPending}
+              onClick={() => {
+                press(() => {
+                  undo.mutate(shown.detail, {
+                    onSuccess: () => title.current?.focus(),
+                    onError: failed,
+                  })
+                })
               }}
-            />
-            <DateTimeField
-              label={t('lead.moveTime')}
-              hint={t('lead.moveTimeHint', { zone: timezoneName(organization.timezone) })}
-              timeZone={organization.timezone}
-              error={errors.occurred_at?.message}
-              {...register('occurred_at')}
-            />
-          </fieldset>
-          <div>
-            <Button type="submit" busy={asking !== undefined}>
-              {t('lead.moveSubmit')}
+            >
+              {t('lead.quickUndo')}
             </Button>
-          </div>
-        </form>
+          )}
+        </div>
       )}
-      {asking !== undefined && (
-        <Confirm
-          question={t('lead.moveQuestion', {
-            from: t(`stage.${lead.stage}`),
-            to: t(`stage.${asking.stage}`),
-            time:
-              asking.occurredAt === undefined
-                ? t('lead.moveNow')
-                : typedTime(asking.occurredAt, organization.timezone),
-          })}
-          action={
-            move.isPending
-              ? t('lead.moving')
-              : t('lead.moveConfirm', { to: t(`stage.${asking.stage}`) })
-          }
-          cancel={t('action.cancel')}
-          busy={move.isPending}
-          onConfirm={() => {
-            move.mutate(asking)
-          }}
-          onCancel={() => {
-            setAsking(undefined)
-          }}
-        >
-          {asking.stage === 'won' && (
-            <p>
-              {asking.value === undefined
-                ? t('lead.moveNoValue')
-                : t('lead.moveFinalValue', { value: formatRupiah(asking.value) })}
-            </p>
+      {undo.data !== undefined && isLast(undo.data) && (
+        <Notice>{t('lead.undone', { to: t(`stage.${undo.data.lead.stage}`) })}</Notice>
+      )}
+      {problem !== undefined && <Notice tone="error">{problem}</Notice>}
+      {next === undefined && <p>{t('lead.final')}</p>}
+      {next !== undefined && form === undefined && (
+        <div className="flex flex-wrap gap-3">
+          <Button
+            busy={move.isPending}
+            onClick={() => {
+              press(() => {
+                start()
+                if (next.to === 'won') setForm({ preset: 'won' })
+                else {
+                  move.mutate(next.to, {
+                    onSuccess: (after) => {
+                      done(after, true)
+                    },
+                    onError: failed,
+                  })
+                }
+              })
+            }}
+          >
+            {move.isPending ? t('lead.moving') : next.label}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={move.isPending}
+            onClick={() => {
+              start()
+              setForm({ preset: 'lost' })
+            }}
+          >
+            {t('stage.lost')}
+          </Button>
+          {/* After an offer the two above are all there is. */}
+          {lead.stage !== 'proposal' && (
+            <Button
+              variant="secondary"
+              disabled={move.isPending}
+              onClick={() => {
+                start()
+                setForm({ preset: undefined })
+              }}
+            >
+              {t('lead.nextOther')}
+            </Button>
           )}
-          {asking.wasContacted !== undefined && (
-            <p>{t(asking.wasContacted ? 'lead.moveContacted' : 'lead.moveNotContacted')}</p>
-          )}
-          <p>{t(asking.wasContacted === true ? 'lead.moveWarningTwice' : 'lead.moveWarning')}</p>
-        </Confirm>
+        </div>
+      )}
+      {next !== undefined && form !== undefined && (
+        <MoveForm
+          // Another stage has other questions.
+          key={lead.stage}
+          api={api}
+          detail={detail}
+          preset={form.preset}
+          onMoved={(after) => {
+            done(after, false)
+          }}
+          onOutdated={(message) => {
+            setForm(undefined)
+            setProblem(message)
+            title.current?.focus()
+          }}
+          onClose={() => {
+            setForm(undefined)
+            title.current?.focus()
+          }}
+        />
       )}
     </Card>
   )

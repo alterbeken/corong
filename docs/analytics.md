@@ -115,6 +115,12 @@ days. A day is 24 hours counted from when each lead came in. `count` is the
 number so far. `share` stays `null` until the last moment of the week is that many
 days ago, because a young week would look worse than it is.
 
+**Lost reasons.** The lost leads of the report by why they were lost, together as many as `lost` of
+the overview. A reason belongs to the move to lost, so undoing that move takes it away. `none` is a
+lead without one: lost before there were reasons, through the API or a file that did not say it, or
+with the reason taken out again.
+Each number opens the list of exactly those leads.
+
 ## The period
 
 A period on the pages is a quarter, or some days of one. The rules are the same for every report,
@@ -214,6 +220,27 @@ instead. "Cara menghitung" gives the first day of the comparison, for a quarter 
 last day, and does not repeat the words. If the period before has no leads, there is nothing to
 wait for and no sentence. The other pages have no comparison that depends on the age of the leads,
 except [the page of weeks](#on-the-pages), which has a rule of its own.
+
+## Whom to contact
+
+Not a report: it is about today, in the timezone of the organization, and not about a period. Every
+open lead is in at most one group, the first that fits:
+
+| Group | Which leads | First |
+| --- | --- | --- |
+| Janji follow-up | the follow-up day is today or was before | the most overdue |
+| Belum dihubungi | still new, came in during the last 30 days, no follow-up day ahead | the longest wait |
+| Didiamkan | contacted, no follow-up day, last move or note 7 to 30 days ago | the longest silence |
+
+- The days are calendar days. A lead whose last note is from Monday is "didiamkan 7 hari" on the next
+  Monday, whatever the hour. The 7 and the 30 are choices: a week is what a shop can remember, and
+  what waited longer than a month would fill the view every day without anybody calling.
+- What is older than 30 days is not hidden. The view says how many there are in each of the last two
+  groups and links to the list with them (`over_30`).
+- A follow-up day ahead means that somebody has a plan, so the lead waits in no group until then.
+- Moving a lead clears a day that is not after the day of the move, because the promise was kept, and
+  any day when the lead is won or lost. Undoing the move brings it back.
+- The line on Ringkasan is the sum of the three groups, without the filters of that page.
 
 ## On the pages
 
@@ -392,9 +419,10 @@ The newest quarter that ended more than 30 days ago, with both dates in the addr
 I made the demo data for each day of a year (26 December 2026 to 26 December 2027) and applied the
 rules above. In this quarter the ads and the waiting time stood out every time, and also with data
 that was 30 days old. The usual quarter is no choice for the demo: with fresh data nothing stood
-out on 126 of the 366 days, all of them between day 15 of a quarter and the 18th of its second
-month, because most leads were still open. `TestDemoQuarterHasSomethingThatStandsOut` checks 15
-days, among them every change of quarter in 2027, with data that is new and 30 days old.
+out on 104 of the 366 days, all of them between day 15 of a quarter and the 11th of its second
+month. On 82 of these days more than half of the leads were still open.
+`TestDemoQuarterHasSomethingThatStandsOut` checks 15 days, among them every change of quarter in
+2027, with data that is new and 30 days old.
 
 Data that is at most 30 days old covers this quarter to its last day. Older data may not, and then
 the number of leads seems to drop. So the demo has to be renewed at least every 30 days.

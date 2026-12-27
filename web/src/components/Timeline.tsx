@@ -6,10 +6,13 @@ export interface TimelineEntry {
   title: ReactNode
   // Who did it, or anything else worth a second line.
   note?: ReactNode
+  // Something written in between. It is not where things stand.
+  aside?: boolean
 }
 
-// Oldest first. The last entry is where things stand now, so it is bold.
+// Oldest first. The last entry that is no aside is where things stand now, so it is bold.
 export function Timeline({ label, entries }: { label: string; entries: TimelineEntry[] }) {
+  const latest = entries.findLastIndex(({ aside }) => aside !== true)
   return (
     <ol aria-label={label} className="flex max-w-prose flex-col">
       {entries.map(({ id, time, title, note }, index) => (
@@ -19,8 +22,10 @@ export function Timeline({ label, entries }: { label: string; entries: TimelineE
         >
           <span className="text-redup tabular-nums max-sm:text-label">{time}</span>
           <div className="min-w-0">
-            <p className={index === entries.length - 1 ? 'font-semibold' : ''}>{title}</p>
-            {note !== undefined && <p className="text-label wrap-anywhere text-redup">{note}</p>}
+            <div className={index === latest ? 'font-semibold' : ''}>{title}</div>
+            {note !== undefined && (
+              <div className="text-label wrap-anywhere text-redup">{note}</div>
+            )}
           </div>
         </li>
       ))}

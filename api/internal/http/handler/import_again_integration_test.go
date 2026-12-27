@@ -79,7 +79,7 @@ func TestPostgresImportAgainOnceItsLeadsAreGone(t *testing.T) {
 	require.Equal(t, 1, a.count("SELECT count(*) FROM leads"), "the one that was there before")
 
 	assert.Equal(t, "6 4 1 1", counts(a.must(http.StatusOK, a.post(importsPath+"?dry_run=true", s.access, file))))
-	assert.Equal(t, first, a.must(http.StatusOK, a.get(importsPath+"/"+first["id"].(string), s.access)))
+	assert.Equal(t, first, a.importReport(s.access, first["id"].(string)))
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM import_jobs"), "a preview changes nothing")
 
 	second := a.must(http.StatusCreated, a.post(importsPath, s.access, file))
@@ -88,7 +88,7 @@ func TestPostgresImportAgainOnceItsLeadsAreGone(t *testing.T) {
 	assert.NotEqual(t, first["id"], second["id"])
 	refused(second, 4)
 
-	assert.Equal(t, first, a.must(http.StatusOK, a.get(importsPath+"/"+first["id"].(string), s.access)), "the old link still works")
+	assert.Equal(t, first, a.importReport(s.access, first["id"].(string)), "the old link still works")
 	assert.Empty(t, a.leadIDs(s.access, first["id"].(string)))
 	assert.Len(t, a.leadIDs(s.access, second["id"].(string)), 4)
 

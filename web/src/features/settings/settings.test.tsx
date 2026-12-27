@@ -550,6 +550,11 @@ describe('activity', () => {
         },
         'Ayu Lubis',
       ),
+      updated('11', { fields: ['lost_reason'] }),
+      entry('12', 'lead.note_deleted', 'Rizal Hutagalung', {}),
+      entry('13', 'import.leads_deleted', 'november.csv', { leads: 1203, worked_on: 4 }),
+      entry('14', 'import.leads_deleted', null, {}),
+      entry('15', 'import.leads_deleted', 'oktober.csv', { leads: 1203, worked_on: 4, won: 12 }),
     ]
     server.use(
       http.get(apiUrl('/api/v1/org/audit-log'), () =>
@@ -568,6 +573,10 @@ describe('activity', () => {
       'Membatalkan perpindahan terakhir prospek yang sudah tidak ada, dari ? kembali ke ?',
       'Membatalkan perpindahan terakhir prospek Ayu Lubis, dari Menang (terjadi 28 Nov 2026, 09.10) kembali ke Baru',
       'Mengubah data prospek Ayu Lubis: waktu masuk dari 28 Nov 2026, 09.10 jadi 27 Nov 2026, 09.00',
+      'Mengubah data prospek Rizal Hutagalung: alasan tidak jadi',
+      'Menghapus catatan di prospek Rizal Hutagalung',
+      'Menghapus 1.203 prospek dari impor november.csv',
+      'Menghapus 1.203 prospek dari impor oktober.csv, 12 di antaranya sudah menang',
     ]) {
       expect(await screen.findByText(sentence)).toBeInTheDocument()
     }

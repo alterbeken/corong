@@ -161,12 +161,9 @@ test('a file waits for its sources, and can be imported again once its leads are
   // The link to the first import still tells what it did.
   await page.goto(firstImport)
   await expect(page.getByRole('heading', { level: 1, name: 'Impor selesai' })).toBeVisible()
-  await page.getByRole('link', { name: 'Lihat prospek dari impor ini' }).click()
   await expect(
-    page
-      .getByRole('status')
-      .filter({ hasText: 'Tidak ada lagi prospek dari impor ini yang tersimpan.' }),
-  ).toBeAttached()
+    page.getByText('Tidak ada lagi prospek dari impor ini yang tersimpan.'),
+  ).toBeVisible()
 })
 
 test('the phone setting can be switched on while a file is chosen', async ({ page, request }) => {

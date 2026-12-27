@@ -37,6 +37,8 @@ func (r iteratorForInsertLeadEvents) Values() ([]interface{}, error) {
 		r.rows[0].ActorKind,
 		r.rows[0].ActorID,
 		r.rows[0].Meta,
+		r.rows[0].LostReason,
+		r.rows[0].LostReasonText,
 	}, nil
 }
 
@@ -45,5 +47,5 @@ func (r iteratorForInsertLeadEvents) Err() error {
 }
 
 func (q *Queries) InsertLeadEvents(ctx context.Context, arg []InsertLeadEventsParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"lead_events"}, []string{"org_id", "lead_id", "stage_from", "stage_to", "occurred_at", "actor_kind", "actor_id", "meta"}, &iteratorForInsertLeadEvents{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"lead_events"}, []string{"org_id", "lead_id", "stage_from", "stage_to", "occurred_at", "actor_kind", "actor_id", "meta", "lost_reason", "lost_reason_text"}, &iteratorForInsertLeadEvents{rows: arg})
 }

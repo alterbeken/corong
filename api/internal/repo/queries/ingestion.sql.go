@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/google/uuid"
 )
 
 const claimIdempotencyKey = `-- name: ClaimIdempotencyKey :execrows
@@ -52,6 +53,39 @@ func (q *Queries) CountActiveAPIKeys(ctx context.Context, orgID domain.OrgID) (i
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countImportedLeads = `-- name: CountImportedLeads :one
+SELECT count(*) AS leads,
+       count(*) FILTER (WHERE (l.follow_up_on IS NOT NULL AND l.closed_at IS NULL)
+           OR EXISTS (SELECT 1 FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.actor_kind <> 'import')
+           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on,
+       count(*) FILTER (WHERE l.current_stage = 'won') AS won
+FROM leads l
+WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2))
+`
+
+type CountImportedLeadsParams struct {
+	OrgID    domain.OrgID
+	ImportID uuid.UUID
+}
+
+type CountImportedLeadsRow struct {
+	Leads    int64
+	WorkedOn int64
+	Won      int64
+}
+
+// How many leads of an import are left, how many of them somebody has worked on since and how
+// many were won. The ids come from an array here and below. Right after an import Postgres
+// expects next to no rows of it, and a join with leads then takes minutes for a large one.
+func (q *Queries) CountImportedLeads(ctx context.Context, arg CountImportedLeadsParams) (CountImportedLeadsRow, error) {
+	row := q.db.QueryRow(ctx, countImportedLeads, arg.OrgID, arg.ImportID)
+	var i CountImportedLeadsRow
+	err := row.Scan(&i.Leads, &i.WorkedOn, &i.Won)
+	return i, err
 }
 
 const createAPIKey = `-- name: CreateAPIKey :one
@@ -148,6 +182,27 @@ func (q *Queries) CreateImportJob(ctx context.Context, arg CreateImportJobParams
 		&i.CreatedAt,
 	)
 	return i, err
+}
+
+const deleteImportedLeads = `-- name: DeleteImportedLeads :execrows
+DELETE FROM leads l
+WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2))
+`
+
+type DeleteImportedLeadsParams struct {
+	OrgID    domain.OrgID
+	ImportID uuid.UUID
+}
+
+// Their events and notes go with them.
+func (q *Queries) DeleteImportedLeads(ctx context.Context, arg DeleteImportedLeadsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteImportedLeads, arg.OrgID, arg.ImportID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getAPIKeyByPrefix = `-- name: GetAPIKeyByPrefix :one
@@ -313,6 +368,56 @@ func (q *Queries) ListExistingExternalIDs(ctx context.Context, arg ListExistingE
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockImportJob = `-- name: LockImportJob :one
+SELECT id FROM import_jobs WHERE org_id = $1 AND id = $2 FOR UPDATE
+`
+
+type LockImportJobParams struct {
+	OrgID domain.OrgID
+	ID    domain.ImportID
+}
+
+// Two people who delete the leads of one import take turns, and so does an import that
+// wants to take over its file.
+func (q *Queries) LockImportJob(ctx context.Context, arg LockImportJobParams) (domain.ImportID, error) {
+	row := q.db.QueryRow(ctx, lockImportJob, arg.OrgID, arg.ID)
+	var id domain.ImportID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const lockImportedLeads = `-- name: LockImportedLeads :exec
+SELECT l.id FROM leads l
+WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2))
+ORDER BY l.id
+FOR UPDATE
+`
+
+type LockImportedLeadsParams struct {
+	OrgID    domain.OrgID
+	ImportID uuid.UUID
+}
+
+func (q *Queries) LockImportedLeads(ctx context.Context, arg LockImportedLeadsParams) error {
+	_, err := q.db.Exec(ctx, lockImportedLeads, arg.OrgID, arg.ImportID)
+	return err
+}
+
+const planWithoutOrganization = `-- name: PlanWithoutOrganization :exec
+SELECT set_config('plan_cache_mode', 'force_generic_plan', true)
+`
+
+// Until the end of the transaction. The events of each deleted lead are found with a query of
+// Postgres itself. Right after a large import it expects next to no events in this
+// organization and reads all of them for every single lead. Without looking at which
+// organization it is, it goes by the id of the lead.
+func (q *Queries) PlanWithoutOrganization(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, planWithoutOrganization)
+	return err
 }
 
 const releaseImportedFile = `-- name: ReleaseImportedFile :execrows

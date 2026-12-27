@@ -789,6 +789,79 @@ describe('import', () => {
   })
 })
 
+describe('deleting the leads of an import', () => {
+  const left = { ...done, leads_left: 203, leads_worked_on: 0 }
+  let deleted: number
+  // What the server says now, which can be more than when the page was opened.
+  let now: ImportJob
+  const open = (job: ImportJob, me = owner) => {
+    now = job
+    deleted = 0
+    fake.signedInBefore(me)
+    server.use(
+      http.get(`${importsUrl}/${id}`, () => HttpResponse.json(now)),
+      http.delete(`${importsUrl}/${id}/leads`, () => {
+        deleted += 1
+        now = { ...now, leads_left: 0, leads_worked_on: 0 }
+        return HttpResponse.json({ deleted: 203 })
+      }),
+    )
+    renderApp(`/prospek/impor/${id}`)
+  }
+
+  it('asks with the numbers of this moment, and says what happened', async () => {
+    open(left)
+    const button = await screen.findByRole('button', { name: t('import.deleteLeads') })
+    now = { ...left, leads_worked_on: 12 }
+    fireEvent.click(button)
+    const question = await screen.findByRole('group', { name: 'Hapus 203 prospek dari impor ini?' })
+    expect(question).toHaveTextContent('12 di antaranya sudah dipindahkan tahapnya')
+    expect(question).toHaveTextContent(t('import.deleteWarning'))
+    expect(deleted).toBe(0)
+    fireEvent.click(within(question).getByRole('button', { name: 'Hapus 203 prospek' }))
+
+    expect(
+      await screen.findByText('203 prospek dihapus. Berkas yang sama bisa diimpor lagi.'),
+    ).toBeInTheDocument()
+    expect(await screen.findByText(t('import.allGone'))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('import.deleteLeads') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: t('import.openImported') })).not.toBeInTheDocument()
+    expect(deleted).toBe(1)
+  })
+
+  it('does not mention work nobody did, and does nothing when it is called off', async () => {
+    open(left)
+    fireEvent.click(await screen.findByRole('button', { name: t('import.deleteLeads') }))
+    const question = await screen.findByRole('group', { name: 'Hapus 203 prospek dari impor ini?' })
+    expect(question).not.toHaveTextContent('di antaranya')
+    fireEvent.click(within(question).getByRole('button', { name: t('action.cancel') }))
+    expect(question).not.toBeInTheDocument()
+    expect(deleted).toBe(0)
+  })
+
+  it('keeps everything when it fails', async () => {
+    open(left)
+    server.use(http.delete(`${importsUrl}/${id}/leads`, () => problem(503)))
+    fireEvent.click(await screen.findByRole('button', { name: t('import.deleteLeads') }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Hapus 203 prospek' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: t('import.deleteLeads') })).toBeInTheDocument()
+  })
+
+  it('is not offered by a server that cannot do it yet', async () => {
+    open(done)
+    await screen.findByText(/november\.csv/)
+    expect(screen.queryByRole('button', { name: t('import.deleteLeads') })).not.toBeInTheDocument()
+    expect(screen.queryByText(t('import.allGone'))).not.toBeInTheDocument()
+  })
+
+  it('is not for viewers', async () => {
+    open(left, { ...owner, role: 'viewer' })
+    expect(await screen.findByText(t('import.forbidden'))).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: t('import.deleteLeads') })).not.toBeInTheDocument()
+  })
+})
+
 describe('messages', () => {
   it('writes a report a spreadsheet can open', () => {
     expect(reportCsv(preview)).toBe(

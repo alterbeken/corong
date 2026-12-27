@@ -42,12 +42,24 @@ type LeadFilter struct {
 	PartnerID *domain.PartnerID
 	// ImportID picks the leads that one import added.
 	ImportID *domain.ImportID
+	// LostReason can also be domain.NoLostReason.
+	LostReason *domain.LostReason
+	// Over30 picks the open leads that are too old for ToContact.
+	Over30   *Over30
 	From, To *time.Time
 	Search   string
 	Order    LeadOrder
 	Limit    int
 	Cursor   string
 }
+
+// Over30 is one of the two kinds of leads that ToContact leaves out for their age.
+type Over30 string
+
+const (
+	NewOver30   Over30 = "new"
+	QuietOver30 Over30 = "quiet"
+)
 
 type LeadOrder int
 
@@ -72,13 +84,13 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 	if f.Limit == 0 {
 		f.Limit = defaultPageSize
 	}
-	params, err := s.listParams(actor, f)
+	params, err := s.listParams(ctx, s.Store.Queries, actor, f)
 	if err != nil {
 		return LeadPage{}, err
 	}
 	// One row more than asked for tells whether there is another page.
 	params.MaxRows = int32(f.Limit) + 1 //nolint:gosec // at most 100
-	after, err := readCursor(f.Cursor)
+	after, err := readCursor(f.Cursor, partOpen, partClosed)
 	if err != nil {
 		return LeadPage{}, err
 	}
@@ -100,7 +112,7 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 }
 
 // listParams checks the filter. It leaves out where the page starts and ends.
-func (s *Leads) listParams(actor domain.Actor, f LeadFilter) (queries.ListLeadsNewestParams, error) {
+func (s *Leads) listParams(ctx context.Context, q *queries.Queries, actor domain.Actor, f LeadFilter) (queries.ListLeadsNewestParams, error) {
 	params := queries.ListLeadsNewestParams{
 		OrgID: actor.OrgID, SourceID: (*uuid.UUID)(f.SourceID), PartnerID: (*uuid.UUID)(f.PartnerID),
 		ImportID: (*uuid.UUID)(f.ImportID), FromDate: f.From, ToDate: f.To,
@@ -113,6 +125,22 @@ func (s *Leads) listParams(actor domain.Actor, f LeadFilter) (queries.ListLeadsN
 			return params, unknownStage()
 		}
 		params.Stage = (*string)(f.Stage)
+	}
+	if f.LostReason != nil {
+		if !f.LostReason.Valid() && *f.LostReason != domain.NoLostReason {
+			return params, domain.Invalid("lost_reason", "unknown_reason", "is not a known reason")
+		}
+		params.LostReason = (*string)(f.LostReason)
+	}
+	if f.Over30 != nil {
+		if *f.Over30 != NewOver30 && *f.Over30 != QuietOver30 {
+			return params, domain.Invalid("over_30", "unknown_over_30", "must be new or quiet")
+		}
+		days, err := contactDays(ctx, q, actor.OrgID, s.Now())
+		if err != nil {
+			return params, err
+		}
+		params.Over30, params.QuietFrom = (*string)(f.Over30), &days.QuietFrom
 	}
 	if search := strings.TrimSpace(f.Search); search != "" {
 		params.Search = &search
@@ -138,8 +166,9 @@ func listLeads(ctx context.Context, q *queries.Queries, params queries.ListLeads
 	}
 	rows, err := q.ListLeadsWaiting(ctx, queries.ListLeadsWaitingParams{
 		OrgID: params.OrgID, Stage: params.Stage, SourceID: params.SourceID, PartnerID: params.PartnerID, ImportID: params.ImportID,
+		LostReason: params.LostReason, Over30: params.Over30, QuietFrom: params.QuietFrom,
 		FromDate: params.FromDate, ToDate: params.ToDate, Search: params.Search, PhoneHash: params.PhoneHash,
-		AfterClosed: after.closed, AfterCreatedAt: after.at, AfterID: after.id, MaxRows: params.MaxRows,
+		AfterClosed: after.part == partClosed, AfterCreatedAt: after.at, AfterID: after.id, MaxRows: params.MaxRows,
 	})
 	return leadRows(rows, func(r queries.ListLeadsWaitingRow) queries.GetLeadRow { return queries.GetLeadRow(r) }), err
 }
@@ -156,35 +185,47 @@ func leadRows[Row any](rows []Row, convert func(Row) queries.GetLeadRow) []queri
 type position struct {
 	at *time.Time
 	id *uuid.UUID
-	// closed is only used by LongestWaitFirst, where the closed leads are a second part.
-	closed bool
+	// part is for lists that have several, one after the other.
+	part listPart
 }
+
+// listPart is a part of LongestWaitFirst, where the closed leads come second, or a group of
+// ToContact.
+type listPart string
+
+const (
+	partOpen   listPart = ""
+	partClosed listPart = "closed"
+)
 
 func positionOf(row queries.GetLeadRow, order LeadOrder) position {
 	id := uuid.UUID(row.Lead.ID)
 	if order == LongestWaitFirst {
-		return position{&row.StageSince, &id, row.Lead.CurrentStage.Closed()}
+		part := partOpen
+		if row.Lead.CurrentStage.Closed() {
+			part = partClosed
+		}
+		return position{&row.StageSince, &id, part}
 	}
 	return position{at: &row.Lead.CreatedAt, id: &id}
 }
 
-const closedMark = ".closed"
-
 // Postgres keeps microseconds, so nothing is lost.
 func cursor(last position) string {
 	text := strconv.FormatInt(last.at.UnixMicro(), 10) + "." + last.id.String()
-	if last.closed {
-		text += closedMark
+	if last.part != partOpen {
+		text += "." + string(last.part)
 	}
 	return base64.RawURLEncoding.EncodeToString([]byte(text))
 }
 
-func readCursor(text string) (position, error) {
+// readCursor accepts a place in one of the parts that the list has.
+func readCursor(text string, parts ...listPart) (position, error) {
 	if text == "" {
 		return position{}, nil
 	}
 	after, ok := parseCursor(text)
-	if !ok {
+	if !ok || !slices.Contains(parts, after.part) {
 		return position{}, domain.Invalid("cursor", "invalid", "is not a cursor from this list")
 	}
 	return after, nil
@@ -195,8 +236,8 @@ func parseCursor(text string) (position, bool) {
 	if err != nil {
 		return position{}, false
 	}
-	place, closed := strings.CutSuffix(string(raw), closedMark)
-	stamp, rest, _ := strings.Cut(place, ".")
+	stamp, rest, _ := strings.Cut(string(raw), ".")
+	rest, part, _ := strings.Cut(rest, ".")
 	micros, err := strconv.ParseInt(stamp, 10, 64)
 	// Outside of these years Postgres refuses the value.
 	at := time.UnixMicro(micros).UTC()
@@ -204,12 +245,13 @@ func parseCursor(text string) (position, bool) {
 		return position{}, false
 	}
 	id, err := uuid.Parse(rest)
-	return position{&at, &id, closed}, err == nil
+	return position{&at, &id, listPart(part)}, err == nil
 }
 
 type LeadDetail struct {
 	queries.GetLeadRow
 	Events []LeadEvent
+	Notes  []queries.ListLeadNotesRow
 	// SamePhone counts the other leads with the same phone number.
 	SamePhone int
 }
@@ -225,6 +267,8 @@ type eventMeta struct {
 	// Value is there if the move changed the value, so that undoing it can bring the
 	// old one back.
 	Value *valueChange `json:"value,omitempty"`
+	// FollowUpOn is the day the move removed.
+	FollowUpOn string `json:"follow_up_on,omitempty"`
 }
 
 type valueChange struct {
@@ -267,6 +311,9 @@ func leadDetail(ctx context.Context, q *queries.Queries, actor domain.Actor, id 
 			return LeadDetail{}, fmt.Errorf("read event %d: %w", event.ID, err)
 		}
 		detail.Events = append(detail.Events, LeadEvent{ListLeadEventsRow: event, ValueIDR: meta.ValueIDR})
+	}
+	if detail.Notes, err = q.ListLeadNotes(ctx, queries.ListLeadNotesParams{OrgID: actor.OrgID, LeadID: id}); err != nil {
+		return LeadDetail{}, fmt.Errorf("list lead notes: %w", err)
 	}
 	maskFor(actor, &detail.Lead)
 	return detail, nil
@@ -385,6 +432,8 @@ type LeadMove struct {
 	OccurredAt string
 	// WasContacted has to be there for a lead that is lost straight from new.
 	WasContacted *bool
+	// Lost is only for a lead that is lost, and may be empty.
+	Lost domain.Lost
 }
 
 // Move adds an event and updates the columns that repeat it, in one
@@ -395,6 +444,12 @@ func (s *Leads) Move(ctx context.Context, actor domain.Actor, id domain.LeadID, 
 	}
 	if !m.To.Valid() {
 		return LeadDetail{}, unknownStage()
+	}
+	if m.Lost.Reason != "" && m.To != domain.StageLost {
+		return LeadDetail{}, notLost()
+	}
+	if wrong := m.Lost.Clean(); len(wrong) > 0 {
+		return LeadDetail{}, &domain.ValidationError{Fields: wrong}
 	}
 
 	var detail LeadDetail
@@ -429,6 +484,13 @@ func (s *Leads) Move(ctx context.Context, actor domain.Actor, id domain.LeadID, 
 		if !same(value, lead.ValueIdr) {
 			meta.Value = &valueChange{From: lead.ValueIdr, To: value}
 		}
+		followUp, err := followUpAfter(ctx, q, lead, m.To, at)
+		if err != nil {
+			return err
+		}
+		if lead.FollowUpOn != nil && followUp == nil {
+			meta.FollowUpOn = lead.FollowUpOn.Format(time.DateOnly)
+		}
 		text, err := json.Marshal(meta)
 		if err != nil {
 			return fmt.Errorf("write event meta: %w", err)
@@ -446,17 +508,35 @@ func (s *Leads) Move(ctx context.Context, actor domain.Actor, id domain.LeadID, 
 				ActorKind: byUser, ActorID: uuid.UUID(actor.UserID), Meta: []byte("{}"),
 			}
 		}
-		events[len(events)-1].Meta = text
+		last := &events[len(events)-1]
+		last.Meta = text
+		last.LostReason, last.LostReasonText = m.Lost.Columns()
 		if _, err = q.InsertLeadEvents(ctx, events); err != nil {
 			return fmt.Errorf("insert lead event: %w", err)
 		}
-		if err := setState(ctx, q, actor.OrgID, id, state, value); err != nil {
+		if err := setState(ctx, q, actor.OrgID, id, state, value, followUp); err != nil {
 			return err
 		}
 		detail, err = leadDetail(ctx, q, actor, id)
 		return err
 	})
 	return detail, err
+}
+
+// followUpAfter is the follow-up day a lead has after a move. One that has come by the day
+// of the move is done, and nobody has to call a lead that was won or lost.
+func followUpAfter(ctx context.Context, q *queries.Queries, lead queries.Lead, to domain.Stage, at time.Time) (*time.Time, error) {
+	if lead.FollowUpOn == nil || to.Closed() {
+		return nil, nil
+	}
+	loc, err := locationOf(ctx, q, lead.OrgID)
+	if err != nil {
+		return nil, err
+	}
+	if !lead.FollowUpOn.After(domain.Day(at, loc)) {
+		return nil, nil
+	}
+	return lead.FollowUpOn, nil
 }
 
 // moveTime is when a move after last happened.
@@ -493,10 +573,10 @@ func lockLead(ctx context.Context, q *queries.Queries, org domain.OrgID, id doma
 	return lead, steps, nil
 }
 
-func setState(ctx context.Context, q *queries.Queries, org domain.OrgID, id domain.LeadID, state domain.LeadState, value *int64) error {
+func setState(ctx context.Context, q *queries.Queries, org domain.OrgID, id domain.LeadID, state domain.LeadState, value *int64, followUp *time.Time) error {
 	err := q.SetLeadState(ctx, queries.SetLeadStateParams{
 		OrgID: org, ID: id, CurrentStage: state.Stage, FirstContactedAt: state.FirstContactedAt,
-		ClosedAt: state.ClosedAt, ValueIdr: value,
+		ClosedAt: state.ClosedAt, ValueIdr: value, FollowUpOn: followUp,
 	})
 	if err != nil {
 		return fmt.Errorf("set lead state: %w", err)
@@ -539,12 +619,21 @@ func (s *Leads) Undo(ctx context.Context, actor domain.Actor, id domain.LeadID, 
 		if meta.Value != nil && same(value, meta.Value.To) {
 			value = meta.Value.From
 		}
+		// Another day that was picked after the move stays.
+		followUp := lead.FollowUpOn
+		if followUp == nil && meta.FollowUpOn != "" {
+			day, err := time.Parse(time.DateOnly, meta.FollowUpOn)
+			if err != nil {
+				return fmt.Errorf("read event %d: %w", last.ID, err)
+			}
+			followUp = &day
+		}
 
 		err = q.DeleteLeadEvent(ctx, queries.DeleteLeadEventParams{OrgID: actor.OrgID, LeadID: id, ID: event})
 		if err != nil {
 			return fmt.Errorf("delete lead event: %w", err)
 		}
-		if err := setState(ctx, q, actor.OrgID, id, state, value); err != nil {
+		if err := setState(ctx, q, actor.OrgID, id, state, value, followUp); err != nil {
 			return err
 		}
 		// The event is gone, so the log says what it was.
@@ -574,6 +663,9 @@ type LeadChange struct {
 	ValueIDR    domain.Patch[int64]
 	// CreatedAt is as typed, for domain.ParseMoment.
 	CreatedAt string
+	// LostReason replaces the reason of a lead that is lost, together with LostText.
+	LostReason domain.Patch[domain.LostReason]
+	LostText   string
 }
 
 func (s *Leads) Update(ctx context.Context, actor domain.Actor, id domain.LeadID, c LeadChange) (LeadDetail, error) {
@@ -595,7 +687,13 @@ func (s *Leads) Update(ctx context.Context, actor domain.Actor, id domain.LeadID
 			return domain.Invalid("created_at", "after_next", "must not be after the event that came next")
 		}
 
-		if changes := leadChanges(before, after); len(changes) > 0 {
+		reasonBefore := lostOf(steps)
+		reason, err := changedReason(before, reasonBefore, c)
+		if err != nil {
+			return err
+		}
+
+		if changes := leadChanges(before, after, reason != reasonBefore); len(changes) > 0 {
 			err = q.UpdateLead(ctx, queries.UpdateLeadParams{
 				OrgID: actor.OrgID, ID: id, ContactName: after.ContactName, ContactPhone: after.ContactPhone,
 				ContactPhoneHash: after.ContactPhoneHash, SourceID: after.SourceID, PartnerID: after.PartnerID,
@@ -608,6 +706,13 @@ func (s *Leads) Update(ctx context.Context, actor domain.Actor, id domain.LeadID
 			if err != nil {
 				return fmt.Errorf("set lead arrival: %w", err)
 			}
+			if reason != reasonBefore {
+				params := queries.SetLostReasonParams{OrgID: actor.OrgID, LeadID: id}
+				params.LostReason, params.LostReasonText = reason.Columns()
+				if err := q.SetLostReason(ctx, params); err != nil {
+					return fmt.Errorf("set lost reason: %w", err)
+				}
+			}
 			if err := audit(ctx, q, actor, s.NewID(), now, "lead.updated", "lead", uuid.UUID(id), changes); err != nil {
 				return err
 			}
@@ -616,6 +721,33 @@ func (s *Leads) Update(ctx context.Context, actor domain.Actor, id domain.LeadID
 		return err
 	})
 	return detail, unknownReference(err)
+}
+
+// lostOf is why a lead was lost. It is empty for a lead that is not.
+func lostOf(steps []queries.ListLeadStepsRow) domain.Lost {
+	last := steps[len(steps)-1]
+	return domain.LostOf(last.LostReason, last.LostReasonText)
+}
+
+func changedReason(lead queries.Lead, before domain.Lost, c LeadChange) (domain.Lost, error) {
+	if !c.LostReason.Set {
+		if c.LostText != "" {
+			return before, domain.Invalid("lost_reason", "required", "is required together with its text")
+		}
+		return before, nil
+	}
+	if lead.CurrentStage != domain.StageLost {
+		return before, notLost()
+	}
+	after := domain.LostOf(c.LostReason.Value, &c.LostText)
+	if wrong := after.Clean(); len(wrong) > 0 {
+		return before, &domain.ValidationError{Fields: wrong}
+	}
+	return after, nil
+}
+
+func notLost() error {
+	return domain.Invalid("lost_reason", "not_lost", "is only for a lead that is lost")
 }
 
 // changed returns the lead with the change in it, checked by the same rules as a
@@ -658,8 +790,9 @@ func (s *Leads) changed(ctx context.Context, q *queries.Queries, lead queries.Le
 }
 
 // leadChanges is what the audit log keeps of a change: the names of the fields, and
-// what they were and are. Of the name and the phone number only that they changed.
-func leadChanges(before, after queries.Lead) map[string]any {
+// what they were and are. Of the name, the phone number and
+// the reason for losing it only that they changed.
+func leadChanges(before, after queries.Lead, otherReason bool) map[string]any {
 	changes := map[string]any{}
 	var fields []string
 	if before.ContactName != after.ContactName {
@@ -683,6 +816,9 @@ func leadChanges(before, after queries.Lead) map[string]any {
 	if !before.CreatedAt.Equal(after.CreatedAt) {
 		fields = append(fields, "created_at")
 		changes["created_at"] = map[string]time.Time{"from": before.CreatedAt, "to": after.CreatedAt}
+	}
+	if otherReason {
+		fields = append(fields, "lost_reason")
 	}
 	if len(fields) > 0 {
 		changes["fields"] = fields

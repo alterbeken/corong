@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useLocation, useParams } from 'react-router'
 
 import { useCanEdit, useLeadsPath, useMe } from '../../app/useMe'
@@ -10,10 +10,11 @@ import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
-import { Timeline } from '../../components/Timeline'
+import { Timeline, type TimelineEntry } from '../../components/Timeline'
 import type { Api } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
 import { todayIn } from '../../lib/calendar'
+import { isDemoAccount } from '../../lib/deployment'
 import { formatDateTime, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -23,8 +24,11 @@ import { DeleteLead } from './DeleteLead'
 import { EditLead } from './EditLead'
 import { matches, readFilters } from './filters'
 import { firstContact } from './firstContact'
+import { FollowUp } from './FollowUp'
 import { isJustAdded } from './justAdded'
+import { reasonText } from './lostReasons'
 import { MoveLead } from './MoveLead'
+import { AddNote, DeleteNote } from './Notes'
 import { PhoneFact } from './PhoneFact'
 import { leadQuery, type Lead, type LeadDetail } from './queries'
 import { UndoMove } from './UndoMove'
@@ -39,6 +43,49 @@ function eventNote(event: Event): string {
   return event.value_idr === null
     ? actor
     : `${actor}, ${t('lead.valueSet', { value: formatRupiah(event.value_idr) })}`
+}
+
+interface HistoryProps {
+  api: Api
+  detail: LeadDetail
+  timeZone: string
+  canEdit: boolean
+  onDeleted: () => void
+}
+
+// Moves and notes by time. A note of the same minute comes after the move it is about.
+function History({ api, detail, timeZone, canEdit, onDeleted }: HistoryProps) {
+  const moves = detail.events.map((event) => ({
+    at: Date.parse(event.occurred_at),
+    entry: {
+      id: event.id,
+      time: formatDateTime(event.occurred_at, timeZone),
+      title:
+        event.stage_to === 'new'
+          ? t('lead.created')
+          : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
+      note: eventNote(event),
+    } satisfies TimelineEntry,
+  }))
+  const notes = detail.notes.map((note) => ({
+    at: Date.parse(note.created_at),
+    entry: {
+      id: note.id,
+      time: formatDateTime(note.created_at, timeZone),
+      title: <p className="whitespace-pre-wrap wrap-anywhere">{note.text}</p>,
+      note: (
+        <>
+          {t('note.by', { name: note.author_name })}
+          {canEdit && (
+            <DeleteNote api={api} leadId={detail.lead.id} noteId={note.id} onDeleted={onDeleted} />
+          )}
+        </>
+      ),
+      aside: true,
+    } satisfies TimelineEntry,
+  }))
+  const entries = [...moves, ...notes].sort((a, b) => a.at - b.at)
+  return <Timeline label={t('lead.history')} entries={entries.map(({ entry }) => entry)} />
 }
 
 function facts(
@@ -62,6 +109,10 @@ function facts(
     { label: t('leads.firstContact'), value: firstContact(lead) },
     { label: t('lead.phone'), value: <PhoneFact detail={detail} /> },
   ]
+  if (lead.stage === 'lost') {
+    const reason = reasonText(detail.events.at(-1) ?? {})
+    list.splice(1, 0, { label: t('lead.lostFact'), value: reason ?? t('leads.unknown') })
+  }
   if (lead.external_id !== null) list.push({ label: t('lead.code'), value: lead.external_id })
   return list
 }
@@ -84,8 +135,10 @@ function Added({ lead }: { lead: Lead }) {
 
 export function LeadPage({ api }: { api: Api }) {
   const { leadId = '' } = useParams()
-  const { organization } = useMe()
+  const { organization, user } = useMe()
   const canEdit = useCanEdit()
+  const isDemo = isDemoAccount(user.email)
+  const [noteGone, setNoteGone] = useState(false)
   const colorOf = useSourceColor(api)
   const { state } = useLocation() as { state: unknown }
   const leadsPath = useLeadsPath()
@@ -125,7 +178,7 @@ export function LeadPage({ api }: { api: Api }) {
         <div className="grid items-start gap-4.5 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
           <div className="min-w-0">
             {canEdit ? (
-              <EditLead api={api} lead={detail.lead}>
+              <EditLead api={api} detail={detail}>
                 {known}
               </EditLead>
             ) : (
@@ -136,22 +189,31 @@ export function LeadPage({ api }: { api: Api }) {
             )}
           </div>
           <div className="flex min-w-0 flex-col gap-4.5 xl:row-span-2">
-            {canEdit && <MoveLead api={api} detail={detail} />}
+            {(canEdit || isDemo) && <MoveLead api={api} detail={detail} />}
+            <FollowUp api={api} lead={detail.lead} />
             <Card>
               <h2 ref={history} tabIndex={-1} className="text-title">
                 {t('lead.history')}
               </h2>
-              <Timeline
-                label={t('lead.history')}
-                entries={detail.events.map((event) => ({
-                  id: event.id,
-                  time: formatDateTime(event.occurred_at, organization.timezone),
-                  title:
-                    event.stage_to === 'new'
-                      ? t('lead.created')
-                      : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
-                  note: eventNote(event),
-                }))}
+              {(canEdit || isDemo) && (
+                <AddNote
+                  api={api}
+                  leadId={detail.lead.id}
+                  onAdded={() => {
+                    setNoteGone(false)
+                  }}
+                />
+              )}
+              {noteGone && <Notice>{t('note.deleted')}</Notice>}
+              <History
+                api={api}
+                detail={detail}
+                timeZone={organization.timezone}
+                canEdit={canEdit}
+                onDeleted={() => {
+                  setNoteGone(true)
+                  history.current?.focus()
+                }}
               />
               {canEdit && (
                 <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />

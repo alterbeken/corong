@@ -21,6 +21,7 @@ func (h Leads) ListLeads(ctx context.Context, req oapi.ListLeadsRequestObject) (
 	p := req.Params
 	filter, err := leadFilter(oapi.ExportLeadsParams{
 		Stage: p.Stage, SourceId: p.SourceId, PartnerId: p.PartnerId, ImportId: p.ImportId, From: p.From, To: p.To, Q: p.Q,
+		LostReason: p.LostReason, Over30: (*oapi.ExportLeadsParamsOver30)(p.Over30),
 		Sort: (*oapi.ExportLeadsParamsSort)(p.Sort),
 	})
 	if err != nil {
@@ -61,11 +62,13 @@ func (h Leads) ExportLeads(ctx context.Context, req oapi.ExportLeadsRequestObjec
 // leadFilter reads what the list and the export have in common.
 func leadFilter(p oapi.ExportLeadsParams) (service.LeadFilter, error) {
 	filter := service.LeadFilter{
-		Stage:     (*domain.Stage)(p.Stage),
-		SourceID:  (*domain.SourceID)(p.SourceId),
-		PartnerID: (*domain.PartnerID)(p.PartnerId),
-		ImportID:  (*domain.ImportID)(p.ImportId),
-		Search:    valueOr(p.Q, ""),
+		Stage:      (*domain.Stage)(p.Stage),
+		SourceID:   (*domain.SourceID)(p.SourceId),
+		PartnerID:  (*domain.PartnerID)(p.PartnerId),
+		ImportID:   (*domain.ImportID)(p.ImportId),
+		LostReason: (*domain.LostReason)(p.LostReason),
+		Over30:     (*service.Over30)(p.Over30),
+		Search:     valueOr(p.Q, ""),
 	}
 	if p.From != nil {
 		filter.From = &p.From.Time
@@ -115,6 +118,7 @@ func (h Leads) MoveLead(ctx context.Context, req oapi.MoveLeadRequestObject) (oa
 	detail, err := h.leads.Move(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), service.LeadMove{
 		To: domain.Stage(req.Body.Stage), ValueIDR: req.Body.ValueIdr,
 		OccurredAt: valueOr(req.Body.OccurredAt, ""), WasContacted: req.Body.WasContacted,
+		Lost: domain.LostOf((*domain.LostReason)(req.Body.LostReason), req.Body.LostReasonText),
 	})
 	if err != nil {
 		return nil, err
@@ -138,6 +142,8 @@ func (h Leads) UpdateLead(ctx context.Context, req oapi.UpdateLeadRequestObject)
 		PartnerID:   domain.Patch[domain.PartnerID]{Set: req.Body.PartnerId.Set, Value: (*domain.PartnerID)(req.Body.PartnerId.Value)},
 		ValueIDR:    req.Body.ValueIdr,
 		CreatedAt:   valueOr(req.Body.CreatedAt, ""),
+		LostReason:  req.Body.LostReason,
+		LostText:    valueOr(req.Body.LostReasonText, ""),
 	})
 	if err != nil {
 		return nil, err
@@ -159,6 +165,9 @@ func leadBody(row queries.GetLeadRow) oapi.Lead {
 		Source: oapi.NamedRef{Id: uuid.UUID(l.SourceID), Name: row.SourceName}, ValueIdr: l.ValueIdr,
 		Stage: oapi.Stage(l.CurrentStage), StageSince: row.StageSince, CreatedAt: l.CreatedAt, FirstContactedAt: l.FirstContactedAt, ClosedAt: l.ClosedAt,
 	}
+	if day := service.FollowUpOf(l); day != nil {
+		body.FollowUpOn = new(date(*day))
+	}
 	if l.PartnerID != nil && row.PartnerName != nil {
 		body.Partner = &oapi.NamedRef{Id: uuid.UUID(*l.PartnerID), Name: *row.PartnerName}
 	}
@@ -171,9 +180,14 @@ func leadDetailBody(d service.LeadDetail) oapi.LeadDetail {
 		events[i] = oapi.LeadEvent{
 			Id: e.ID, StageFrom: (*oapi.Stage)(e.StageFrom), StageTo: oapi.Stage(e.StageTo), OccurredAt: e.OccurredAt,
 			ActorKind: oapi.LeadEventActorKind(e.ActorKind), ActorName: e.ActorName, ValueIdr: e.ValueIDR,
+			LostReason: (*oapi.LostReason)(e.LostReason), LostReasonText: e.LostReasonText,
 		}
 	}
-	return oapi.LeadDetail{Lead: leadBody(d.GetLeadRow), Events: events, HasPhone: d.Lead.ContactPhoneHash != nil, SamePhoneLeads: d.SamePhone}
+	notes := make([]oapi.LeadNote, len(d.Notes))
+	for i, n := range d.Notes {
+		notes[i] = oapi.LeadNote{Id: uuid.UUID(n.ID), Text: n.Body, AuthorName: n.AuthorName, CreatedAt: n.CreatedAt}
+	}
+	return oapi.LeadDetail{Lead: leadBody(d.GetLeadRow), Events: events, Notes: notes, HasPhone: d.Lead.ContactPhoneHash != nil, SamePhoneLeads: d.SamePhone}
 }
 
 func valueOr[T any](p *T, fallback T) T {

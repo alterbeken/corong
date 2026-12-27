@@ -138,6 +138,23 @@ func (s *Analytics) Funnel(ctx context.Context, actor domain.Actor, f ReportFilt
 		func(period []queries.FunnelRow) []queries.FunnelRow { return period }), nil
 }
 
+// LostReasons says why leads were lost. Previous is never there.
+func (s *Analytics) LostReasons(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]queries.LostReasonsRow], error) {
+	f.Compare = false
+	w, err := s.open(ctx, actor, f)
+	if err != nil {
+		return Report[[]queries.LostReasonsRow]{}, err
+	}
+	rows, err := s.store.LostReasons(ctx, queries.LostReasonsParams{
+		OrgID: w.org, ScanFrom: w.CurrentFrom, ScanTo: w.ScanTo, SourceID: w.sourceID, PartnerID: w.partner,
+	})
+	if err != nil {
+		return Report[[]queries.LostReasonsRow]{}, fmt.Errorf("lost reasons: %w", err)
+	}
+	return split(w, rows, func(queries.LostReasonsRow) bool { return true },
+		func(period []queries.LostReasonsRow) []queries.LostReasonsRow { return period }), nil
+}
+
 // Metric is one number of the overview, followed over time.
 type Metric string
 

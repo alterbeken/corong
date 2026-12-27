@@ -39,7 +39,8 @@ an Indonesian one. Each stage has a column with the time it was reached, so a le
 back with the same stages at the same second. At first the file only had the last stage,
 and an import made new leads of them without a word. The stage is still there for people
 who read the file. An import works it out from the times, and its preview names every
-column it does not read. A number that is not stored is not in the file either, so such
+column it does not read. `lost_reason` is read, with the text after "Lainnya:". `follow_up_on` is not, and
+notes are not in the file: they are written for the people of the business, and a file goes to others. A number that is not stored is not in the file either, so such
 leads are no longer recognized as the same contact. The file starts with a byte order mark,
 or Excel shows names with accents wrong.
 
