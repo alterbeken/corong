@@ -5,6 +5,8 @@
 import { chromium, type Page } from '@playwright/test'
 import { createServer } from 'vite'
 
+import { forPeriod } from './playedPeriod.ts'
+
 interface Shot {
   name: string
   path: string
@@ -1447,11 +1449,14 @@ async function playApi(
     if (broken !== undefined && pathname.startsWith(broken)) {
       return route.fulfill({ status: 500, body: '' })
     }
-    const usual = own?.[operation] ?? answers[operation]
-    const answer =
-      begun && pathname.startsWith('/api/v1/analytics/')
-        ? { ...(usual as object), first_lead_at: '2026-10-14T03:00:00Z' }
-        : usual
+    let answer = own?.[operation] ?? answers[operation]
+    if (answer !== undefined && pathname.startsWith('/api/v1/analytics/')) {
+      // The weeks of the cohorts are written out for the period of their pictures.
+      if (!pathname.endsWith('/cohorts')) {
+        answer = forPeriod(answer as Parameters<typeof forPeriod>[0], searchParams)
+      }
+      if (begun) answer = { ...(answer as object), first_lead_at: '2026-09-10T03:00:00Z' }
+    }
     return signedIn && answer !== undefined
       ? route.fulfill({ json: stretched ? stretch(answer) : answer })
       : route.fulfill({

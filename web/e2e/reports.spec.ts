@@ -17,6 +17,13 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await page.goto(`/?${lastDays(30)}`)
   const leads = page.locator('dt', { hasText: 'Prospek masuk' }).locator('xpath=..')
   await expect(leads).toContainText('11')
+  // The key of the chart is the picked period, in the same words.
+  const picked = await page
+    .getByRole('search')
+    .getByText(/^\d+ \S+( \d+)? \u2013 \d+ \S+ \d+$/)
+    .innerText()
+  const trend = page.getByRole('region', { name: 'Prospek masuk per hari' })
+  await expect(trend.getByRole('listitem').first()).toHaveText(picked)
 
   await page.getByRole('button', { name: 'Filter lain' }).click()
   await page.getByRole('combobox', { name: 'Sumber', exact: true }).selectOption('WhatsApp')
