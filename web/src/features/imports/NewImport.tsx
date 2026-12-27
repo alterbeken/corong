@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
+import { meQuery } from '../../app/queries'
 import { useCanEdit, useChangeHeaders, useLeadsPath, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
@@ -220,6 +221,30 @@ function ImportForm({ api }: { api: Api }) {
     if (!busy) checkAgain()
   }, [busy])
 
+  // AppShell notices a new setting when this tab is shown again. A window next to this one
+  // never hid it.
+  useEffect(() => {
+    const askAgain = () => {
+      void queryClient.invalidateQueries(
+        { queryKey: meQuery(api).queryKey },
+        { cancelRefetch: false },
+      )
+    }
+    window.addEventListener('focus', askAgain)
+    return () => {
+      window.removeEventListener('focus', askAgain)
+    }
+  }, [api, queryClient])
+
+  // The link that was used to leave is gone together with the remark about phone numbers.
+  const remarked = useRef(!storesPhones)
+  useEffect(() => {
+    if (remarked.current && storesPhones && document.activeElement === document.body) {
+      input.current?.focus({ preventScroll: true })
+    }
+    remarked.current = !storesPhones
+  }, [storesPhones])
+
   // What had the focus may be gone together with the result.
   useEffect(() => {
     if (failure !== null && !busy && document.activeElement === document.body) {
@@ -271,7 +296,9 @@ function ImportForm({ api }: { api: Api }) {
           {!storesPhones && (
             <p className="max-w-prose text-sekunder">
               {t('import.phonesNotStored')}{' '}
-              <TextLink to="/pengaturan">{t('lead.openPhoneSetting')}</TextLink>
+              <TextLink to="/pengaturan" target="_blank" rel="noopener">
+                {t('lead.openPhoneSetting')} {t('import.newTab')}
+              </TextLink>
             </p>
           )}
           <div>

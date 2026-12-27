@@ -19,7 +19,7 @@ first.
   is shown on every page and can be taken off there.
 - What stands out on the overview links to the sentence with the numbers.
 - The page of an import links to the leads it added. Before an import the page says if phone numbers
-  will not be kept.
+  will not be kept. Its link to the setting opens a new tab, so the chosen file stays.
 - Fixed: a file can be imported again once every lead it added was deleted. Until then the message
   says how many are left and links to them.
 - The check of a file names the sources and partners that do not exist yet, and links to where they
