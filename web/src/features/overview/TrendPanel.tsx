@@ -80,7 +80,12 @@ export function TrendPanel({ api }: { api: Api }) {
   // Asked for here and not where it is drawn, so it loads next to the numbers.
   const code = useQuery({ ...lineChartCode, enabled: near })
   const name = t(`metric.${metric}`)
-  const title = t(granularity === 'day' ? 'trend.perDay' : 'trend.perMonth', { metric: name })
+  // Leads are won later than the day they are shown on, which is the one they came in on.
+  const perTime =
+    metric === 'leads'
+      ? ({ day: 'trend.perDay', month: 'trend.perMonth' } as const)
+      : ({ day: 'trend.perDayIn', month: 'trend.perMonthIn' } as const)
+  const title = t(perTime[granularity], { metric: name })
 
   const chart = (report: TimeseriesReport) => {
     // Nothing is loading yet, so nothing says so either.

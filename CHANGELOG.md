@@ -26,6 +26,10 @@ first.
 - Changed: an import takes files up to 4 MB, no longer 10, on every server. Vercel does not let more
   through.
 - The limit of a CSV download is named when a file is too large, no longer before the click.
+- The revenue on the overview says that it is about leads that came in during the period, and the
+  chart of won leads that its days are those they came in on.
+- Fixed: a page that was open while an owner or admin became a viewer kept whole phone numbers until
+  it was loaded again.
 
 ## Unreleased: a new look, and labels that say what is counted
 

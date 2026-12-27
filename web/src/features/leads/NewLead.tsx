@@ -108,7 +108,7 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
       {errors.root?.server !== undefined && (
         <Notice tone="error">{errors.root.server.message}</Notice>
       )}
-      <div className="grid max-w-3xl items-start gap-x-8 gap-y-5 md:grid-cols-2">
+      <div className="grid items-start gap-x-8 gap-y-5 max-xl:max-w-3xl md:grid-cols-2 xl:grid-cols-3">
         <TextField
           label={t('newLead.name')}
           autoComplete="off"

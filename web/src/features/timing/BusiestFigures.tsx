@@ -44,7 +44,7 @@ export function BusiestFigures({ arrivals }: { arrivals: Arrivals }) {
   const { total } = arrivals
   const tooFew = t('timing.tooFew', { count: fewestLeads })
   return (
-    <dl className="grid max-w-4xl grid-cols-2 gap-3">
+    <dl className="grid grid-cols-2 gap-3">
       <BusiestBox
         label={t('timing.busiestDay')}
         busiest={busiestDays(arrivals)}

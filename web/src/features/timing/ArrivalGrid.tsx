@@ -95,7 +95,7 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
     </table>
   )
   return (
-    <div className="flex max-w-4xl flex-col gap-3">
+    <div className="flex flex-col gap-3">
       {wide ? (
         <div
           role="region"
