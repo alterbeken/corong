@@ -203,3 +203,36 @@ func TestPostgresReplaceKeepsNobodyWaiting(t *testing.T) {
 		}
 	}
 }
+
+// A sign-in locks the account and then the organization. Taking them the other way round
+// ends with one of the two being thrown out.
+func TestPostgresReplaceWaitsForASignIn(t *testing.T) {
+	t.Parallel()
+	pool := testdb.New(t)
+	ctx := t.Context()
+	opts := options()
+	opts.Leads, opts.Replace = 100, true
+	_, err := Run(ctx, pool, opts)
+	require.NoError(t, err)
+
+	replaced := make(chan error, 1)
+	require.NoError(t, pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "UPDATE users SET last_login_at = now() WHERE email = 'akuntan@renovasi.example'")
+		require.NoError(t, err)
+		go func() {
+			_, err := Run(ctx, pool, opts)
+			replaced <- err
+		}()
+		require.Eventually(t, func() bool {
+			var waiting int
+			err := pool.QueryRow(ctx, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'").Scan(&waiting)
+			return err == nil && waiting == 1
+		}, 20*time.Second, 20*time.Millisecond)
+		_, err = tx.Exec(ctx, `
+			INSERT INTO sessions (org_id, user_id, expires_at)
+			SELECT org_id, user_id, now() + interval '1 day' FROM memberships JOIN users u ON u.id = user_id
+			WHERE u.email = 'akuntan@renovasi.example'`)
+		return err
+	}))
+	require.NoError(t, <-replaced)
+}

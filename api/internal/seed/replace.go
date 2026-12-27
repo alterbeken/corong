@@ -59,6 +59,10 @@ func removeLeads(ctx context.Context, tx pgx.Tx, org uuid.UUID) error {
 // this has to be short.
 func takeOver(ctx context.Context, tx pgx.Tx, p profile, old uuid.UUID) error {
 	if old != uuid.Nil {
+		// The accounts first, like a sign-in. The other way round both can wait for each other.
+		if _, err := tx.Exec(ctx, "SELECT 1 FROM users WHERE email = ANY($1::citext[]) FOR UPDATE", []string{p.owner.email, p.viewer.email}); err != nil {
+			return fmt.Errorf("lock accounts: %w", err)
+		}
 		if _, err := tx.Exec(ctx, "SELECT 1 FROM organizations WHERE id = $1 FOR UPDATE", old); err != nil {
 			return fmt.Errorf("lock organization: %w", err)
 		}
