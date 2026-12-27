@@ -52,6 +52,22 @@ test('someone who registers can import their leads and see them in the overview'
   await page.getByRole('button', { name: 'Impor 12 prospek' }).click()
   await title('Impor selesai')
 
+  // Exactly the leads of this file, before and after another one was added.
+  await open('Lihat 12 prospek dari impor ini')
+  await title('Prospek')
+  await expect(page.getByRole('button', { name: 'Hapus filter Impor: prospek.csv' })).toBeVisible()
+  await expect(page.getByRole('rowheader')).toHaveCount(12)
+  await open('Tambah prospek')
+  await page.getByLabel('Nama kontak').fill('Budi Santoso')
+  await page.getByLabel('Sumber', { exact: true }).selectOption('WhatsApp')
+  await page.getByRole('button', { name: 'Simpan prospek' }).click()
+  await title('Budi Santoso')
+  await expect(page.getByText(/^Prospek tersimpan, tapi tidak cocok/)).toBeVisible()
+  await open('Kembali ke daftar prospek')
+  await expect(page.getByRole('rowheader')).toHaveCount(12)
+  await page.getByRole('button', { name: 'Hapus semua filter' }).click()
+  await expect(page.getByRole('rowheader')).toHaveCount(13)
+
   await page.goto(`/?${lastDays(30)}`)
   await title('Ringkasan')
   const figure = (label: string) =>
@@ -59,11 +75,12 @@ test('someone who registers can import their leads and see them in the overview'
       .locator('dt')
       .filter({ hasText: new RegExp(`^${label}$`) })
       .locator('xpath=..')
-  // One of the twelve came in 45 days ago, so it is in the period before.
-  await expect(figure('Prospek masuk')).toContainText(/^Prospek masuk11/)
-  await expect(figure('Prospek masuk')).toContainText('dari 1')
-  await expect(figure('Menang')).toContainText('3 dari 11')
-  // Eleven leads are too few to say that one source does better.
+  // One of the twelve came in 45 days ago, in the middle of the period before. So that one was
+  // only partly recorded, and is not compared with. The one added by hand came in now.
+  await expect(figure('Prospek masuk')).toHaveText('Prospek masuk12')
+  await expect(page.getByText(/^Belum dibandingkan dengan periode sebelumnya/)).toBeVisible()
+  await expect(figure('Menang')).toContainText('3 dari 12')
+  // Twelve leads are too few to say that one source does better.
   await expect(page.getByRole('heading', { name: 'Belum menang' })).toBeVisible()
   await expect(page.getByText(/^Memuat/)).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Yang menonjol' })).toHaveCount(0)

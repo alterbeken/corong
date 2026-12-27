@@ -10,7 +10,7 @@ import { QueryFallback } from '../../components/QueryFallback'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
-import { formatDateTime } from '../../lib/format'
+import { formatDateTime, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { ImportResult } from './ImportResult'
@@ -27,6 +27,8 @@ export function ImportPage({ api }: { api: Api }) {
   const done = query.data === undefined ? 'import.result' : 'import.done'
   const title = t(gone ? 'import.notFound' : done)
   usePageTitle(title)
+
+  const imported = query.data?.ok_rows ?? 0
 
   let content
   if (!canEdit) {
@@ -67,7 +69,13 @@ export function ImportPage({ api }: { api: Api }) {
       <PageHeader title={title} />
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
-        <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
+        {imported > 0 ? (
+          <TextLink to={`/prospek?import_id=${importId}`}>
+            {t('import.openImported', { count: formatNumber(imported) })}
+          </TextLink>
+        ) : (
+          <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
+        )}
         {canEdit && <TextLink to="/prospek/impor">{t('import.another')}</TextLink>}
       </p>
     </>

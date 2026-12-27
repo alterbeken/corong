@@ -20,10 +20,11 @@ const read = (address: string, day = today) => readFilters(new URLSearchParams(a
 
 describe('filters in the address', () => {
   it('are read when the API would take them', () => {
-    const address = `stage=won&source_id=${id}&from=2026-11-01&to=2026-11-30&q=rizal`
+    const address = `stage=won&source_id=${id}&import_id=${id}&from=2026-11-01&to=2026-11-30&q=rizal`
     expect(read(address)).toEqual({
       stage: 'won',
       source_id: id,
+      import_id: id,
       from: '2026-11-01',
       to: '2026-11-30',
       q: 'rizal',
@@ -34,6 +35,7 @@ describe('filters in the address', () => {
     'stage=menang',
     'source_id=1',
     'partner_id=darma',
+    'import_id=november.csv',
     'q=ab',
     'q=%20%20a%20%20',
     'halaman=2',
@@ -132,6 +134,13 @@ describe('whether the search finds a lead', () => {
     ['+62 812 3456', true],
   ])('%s', (q, found) => {
     expect(matches({ q }, rizal, 'Asia/Jakarta')).toBe(found)
+  })
+})
+
+describe('whether a lead added by hand is in the list', () => {
+  it('is not in the one of an import', () => {
+    expect(matches({}, rizal, 'Asia/Jakarta')).toBe(true)
+    expect(matches({ import_id: id }, rizal, 'Asia/Jakarta')).toBe(false)
   })
 })
 

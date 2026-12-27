@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Ref } from 'react'
 
+import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
+import { importQuery } from '../imports/queries'
 import { partnersQuery, sourcesQuery } from '../reference/queries'
 import type { LeadFilters } from './filters'
 
@@ -38,7 +40,13 @@ function Cross() {
 export function ActiveFilters({ api, filters, onRemove, onClear, ref }: ActiveFiltersProps) {
   const sources = useQuery(sourcesQuery(api))
   const partners = useQuery(partnersQuery(api))
-  const { stage, source_id: sourceId, partner_id: partnerId, q } = filters
+  const { stage, source_id: sourceId, partner_id: partnerId, import_id: importId, q } = filters
+  // Viewers may see the leads of an import, but not the import.
+  const canEdit = useCanEdit()
+  const file = useQuery({
+    ...importQuery(api, importId ?? ''),
+    enabled: canEdit && importId !== undefined,
+  })
 
   const chips: { name: keyof LeadFilters; text: string }[] = []
   if (stage !== undefined) {
@@ -51,6 +59,13 @@ export function ActiveFilters({ api, filters, onRemove, onClear, ref }: ActiveFi
   if (partnerId !== undefined) {
     const name = nameIn(partners, partnerId)
     chips.push({ name: 'partner_id', text: t('filter.isPartner', { name }) })
+  }
+  if (importId !== undefined) {
+    const name = file.data?.filename ?? (file.isLoading ? '…' : undefined)
+    chips.push({
+      name: 'import_id',
+      text: name === undefined ? t('filter.isSomeImport') : t('filter.isImport', { name }),
+    })
   }
   if (q !== undefined) chips.push({ name: 'q', text: t('filter.isSearch', { text: q }) })
 

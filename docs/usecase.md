@@ -142,6 +142,8 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   hari lalu" for the other open stages, "selesai 3 Nov" for won and lost ones, with the year if it
   is another one. Below it is when the lead came in, "masuk 28 Okt", except for new leads and on
   phones. The time is written as everywhere, such as "1 jam 54 menit".
+- The page of an import links to the leads it added, "Lihat 203 prospek dari impor ini". The chip then
+  names the file, for viewers only "Dari satu impor", because they may not open imports.
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
   lead in the list has one, there is no column. The demo stores none, so it never shows the button.

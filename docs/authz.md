@@ -33,6 +33,10 @@ The WhatsApp button next to a lead follows `phones:read`: it opens a chat with t
 viewers never have it. The web app decides that by the role, because a masked number is not an empty
 one. It is not there either when the number was not stored.
 
+Everyone who may read leads can narrow the list to those of one import with `import_id`. That says
+which leads came in together. The history of each of them names the file anyway, and its counts and
+errors stay below `/imports`.
+
 Viewers cannot search by phone number either. They could otherwise work out a
 masked number by trying. The exported file has the same masked numbers and the same
 search as the list, and every export is in the audit log.
