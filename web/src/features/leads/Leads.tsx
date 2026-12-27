@@ -24,7 +24,7 @@ import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
 import { ExportLeads } from './ExportLeads'
-import { isFiltered, readFilters, withAllTime } from './filters'
+import { isFiltered, isOnlyImport, readFilters, withAllTime } from './filters'
 import { LeadFilterBar } from './LeadFilterBar'
 import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
@@ -134,9 +134,10 @@ export function Leads({ api }: { api: Api }) {
   const allTime = filters.from === undefined && filters.to === undefined
   // Without a lead now or ever there is something else to do than to change the filters.
   const oldest = useQuery(oldestLeadQuery(api))
-  let nothing: 'leads.empty' | 'leads.noMatch' | 'report.empty' = 'leads.empty'
+  let nothing: 'leads.empty' | 'leads.noMatch' | 'leads.importGone' | 'report.empty' = 'leads.empty'
   if (oldest.data !== null) {
     nothing = isFiltered(withAllTime(params), today) ? 'leads.noMatch' : 'report.empty'
+    if (isOnlyImport(filters)) nothing = 'leads.importGone'
   }
   const count = useRef<HTMLParagraphElement>(null)
 
@@ -170,6 +171,7 @@ export function Leads({ api }: { api: Api }) {
           {nothing === 'leads.noMatch' && (
             <p>{t(allTime ? 'leads.noMatchAll' : 'leads.noMatchAdvice')}</p>
           )}
+          {nothing === 'leads.importGone' && canEdit && <p>{t('leads.importGoneAdvice')}</p>}
           {!allTime && <AllTimeLink />}
         </EmptyState>
       )

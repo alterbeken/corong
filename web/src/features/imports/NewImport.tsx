@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 
 import { useCanEdit, useChangeHeaders, useLeadsPath, useMe } from '../../app/useMe'
@@ -19,7 +19,7 @@ import { t, type MessageKey } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { ImportResult } from './ImportResult'
 import { fileProblem, missingNames } from './problems'
-import { FileChangedError, importQuery, sendFile } from './queries'
+import { FileChangedError, importQuery, sendFile, type ImportJob } from './queries'
 
 // As in the API, see docs/adr/003-leads-and-ingestion.md.
 const maxFileBytes = 4 * 1024 * 1024
@@ -114,6 +114,10 @@ function ImportFailure({ error }: { error: Error }) {
           <TextLink inline to={`/prospek?import_id=${earlier.import_id}`}>
             {t('import.repeatedLeads')}
           </TextLink>
+          {' · '}
+          <TextLink inline to={`/prospek/impor/${earlier.import_id}`}>
+            {t('import.repeatedResult')}
+          </TextLink>
         </>
       )}
     </Notice>
@@ -128,10 +132,15 @@ function ImportForm({ api }: { api: Api }) {
   const [file, setFile] = useState<File>()
   const [fileError, setFileError] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
+  const result = useRef<HTMLHeadingElement>(null)
+  // What the last check said. It stays while the same file is checked again by itself.
+  const [preview, setPreview] = useState<ImportJob>()
 
   const check = useMutation({
     mutationFn: (chosen: File) => sendFile(api, { file: chosen, dryRun: true, headers }),
+    onSuccess: setPreview,
     onError: (error) => {
+      setPreview(undefined)
       if (refusedFile(error) !== undefined) input.current?.focus()
     },
   })
@@ -141,18 +150,47 @@ function ImportForm({ api }: { api: Api }) {
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
       if (job.id === undefined) return
       queryClient.setQueryData(importQuery(api, job.id).queryKey, job)
-      await navigate(`/prospek/impor/${job.id}`, { replace: true })
+      await navigate(`/prospek/impor/${job.id}`, {
+        replace: true,
+        state: { names: preview?.notices },
+      })
+    },
+    onError: (error) => {
+      // Somebody else was faster, so what the check said is no longer true.
+      if (!(error instanceof ApiError) || error.importedFile === undefined) return
+      setPreview(undefined)
+      input.current?.focus()
     },
   })
 
   const problem = refusedFile(check.error)
-  const preview = check.data
-  let nothingToImport: MessageKey = 'import.nothing'
-  if (preview !== undefined) {
-    const { sources, partners } = missingNames(preview)
-    if (sources !== undefined || partners !== undefined) nothingToImport = 'import.nothingYet'
-    if (preview.error_rows === 0) nothingToImport = 'import.allKnown'
-  }
+  const failure = check.error ?? (preview === undefined ? run.error : null)
+  const { sources, partners } = missingNames(preview ?? {})
+  const waiting = sources !== undefined || partners !== undefined
+  let nothingToImport: MessageKey = waiting ? 'import.nothingYet' : 'import.nothing'
+  if (preview?.error_rows === 0) nothingToImport = 'import.allKnown'
+
+  // Whoever comes back has probably added the names. Then the numbers here and on the
+  // button would be those from before.
+  const checkAgain = useEffectEvent(() => {
+    if (document.visibilityState !== 'visible' || file === undefined) return
+    if (check.isPending || run.isPending) return
+    run.reset()
+    check.mutate(file)
+  })
+  useEffect(() => {
+    if (!waiting) return
+    const heading = result.current
+    const again = () => {
+      checkAgain()
+    }
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      document.removeEventListener('visibilitychange', again)
+      // The link that was used to leave is gone together with the names.
+      if (document.activeElement === document.body) heading?.focus()
+    }
+  }, [waiting])
 
   return (
     <>
@@ -170,12 +208,13 @@ function ImportForm({ api }: { api: Api }) {
               input.current?.focus()
             } else {
               run.reset()
+              setPreview(undefined)
               check.mutate(file)
             }
           }}
           className="flex flex-col gap-4"
         >
-          {check.error !== null && problem === undefined && <ImportFailure error={check.error} />}
+          {failure !== null && problem === undefined && <ImportFailure error={failure} />}
           <FileField
             ref={input}
             label={t('import.file')}
@@ -187,6 +226,7 @@ function ImportForm({ api }: { api: Api }) {
               // What was checked is no longer what would be sent.
               check.reset()
               run.reset()
+              setPreview(undefined)
               setFileError(undefined)
               setFile(event.target.files?.[0])
             }}
@@ -222,7 +262,9 @@ function ImportForm({ api }: { api: Api }) {
       {preview !== undefined && file !== undefined && (
         <section className="flex flex-col gap-4.5">
           <div role="status">
-            <h2 className="text-title">{t('import.preview')}</h2>
+            <h2 ref={result} tabIndex={-1} className="text-title">
+              {t('import.preview')}
+            </h2>
             <p>{t('import.previewNote')}</p>
           </div>
           <ImportResult job={preview} />
@@ -238,6 +280,7 @@ function ImportForm({ api }: { api: Api }) {
                 ))}
               <Button
                 busy={run.isPending}
+                disabled={check.isPending}
                 onClick={() => {
                   run.mutate(file)
                 }}

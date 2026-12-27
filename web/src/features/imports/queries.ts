@@ -5,6 +5,7 @@ import { unwrap } from '../../lib/api/errors'
 import type { components } from '../../lib/api/schema.gen'
 
 export type ImportJob = components['schemas']['ImportJob']
+export type Notices = NonNullable<ImportJob['notices']>
 export type RowError = ImportJob['errors'][number]
 
 export const importQuery = (api: Api, id: string) =>

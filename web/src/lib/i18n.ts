@@ -86,6 +86,8 @@ const id = {
   'leads.noMatch': 'Tidak ada prospek yang cocok.',
   'leads.noMatchAdvice': 'Kurangi filternya, atau pilih periode lain.',
   'leads.noMatchAll': 'Kurangi filternya.',
+  'leads.importGone': 'Tidak ada lagi prospek dari impor ini yang tersimpan.',
+  'leads.importGoneAdvice': 'Berkasnya bisa diimpor lagi, kalau belum diimpor lagi sesudahnya.',
   'leads.openAll': 'Lihat di semua waktu',
   'export.action': 'Unduh CSV',
   'export.busy': 'Menyiapkan berkas…',
@@ -290,11 +292,13 @@ const id = {
   'import.missingNames': '{kind}: {names}.',
   'import.missingMore': '{count} nama lain',
   'import.missingAdvice':
-    'Kalau namanya benar, tambahkan dengan nama yang sama. Kalau salah ketik, betulkan di berkasnya. Sesudah itu tekan “Periksa berkas” lagi.',
+    'Kalau namanya benar, tambahkan dengan nama yang sama, lalu kembali ke sini. Berkasnya diperiksa lagi dengan sendirinya. Kalau salah ketik, betulkan di berkasnya, lalu pilih lagi berkasnya.',
+  'import.missingTooLong':
+    'Nama yang terpotong lebih dari 80 karakter. Yang itu harus disingkat dulu, juga di berkasnya.',
   'import.missingFirst':
     'Lakukan ini sebelum mengimpor. Begitu sebagian baris masuk, berkas yang sama tidak bisa diimpor lagi selama prospeknya masih ada.',
   'import.missingAfter':
-    'Baris yang sumber atau mitranya belum ada tidak ikut masuk. Tambahkan namanya, lalu impor baris itu saja di berkas baru.',
+    'Waktu berkas ini diimpor, sumber atau mitra di sebagian baris belum ada, jadi baris itu tidak ikut masuk. Kalau belum dimasukkan sesudahnya, tambahkan dulu namanya, lalu salin baris itu beserta judul kolomnya ke berkas baru dan impor berkas itu.',
   'import.openReference': 'Buka Sumber dan mitra',
   'import.newTab': '(tab baru)',
   'import.notices': 'Perlu diperhatikan',
@@ -325,7 +329,8 @@ const id = {
     'Nomor telepon di berkas tidak akan disimpan, jadi prospeknya tidak punya tombol WhatsApp. Kalau perlu, nyalakan dulu sebelum mengimpor: berkas yang sama baru bisa diimpor lagi kalau semua prospeknya sudah dihapus.',
   'import.another': 'Impor berkas lain',
   'import.repeated':
-    'Berkas ini sudah pernah diimpor, dan {count} prospek dari impor itu masih ada. Berkasnya baru bisa diimpor lagi kalau semuanya sudah dihapus. Kalau hanya ada baris yang belum masuk, impor baris itu saja di berkas baru.',
+    'Berkas ini sudah pernah diimpor, dan {count} prospeknya masih ada. Kalau ada baris yang belum masuk, salin baris itu beserta judul kolomnya ke berkas baru, lalu impor berkas itu. Kalau mau mengulang semuanya, hapus dulu semua prospeknya.',
+  'import.repeatedResult': 'Lihat hasil impor itu',
   'import.repeatedLeads': 'Lihat prospek dari impor itu',
   'import.when': '{file}, {time}',
   'column.external_id': 'Kode prospek di catatan Anda. Mencegah prospek yang sama masuk dua kali.',
@@ -353,6 +358,8 @@ const id = {
   'problem.stage_not_allowed': 'Tidak bisa menang dan tidak jadi sekaligus.',
   'problem.unknown_source': 'Sumber dengan nama ini belum ada.',
   'problem.unknown_partner': 'Mitra dengan nama ini belum ada.',
+  'problem.unknown_source_then': 'Sumber dengan nama ini belum ada waktu itu.',
+  'problem.unknown_partner_then': 'Mitra dengan nama ini belum ada waktu itu.',
   'problem.other': 'Tidak bisa dipakai.',
   'file.required': 'Pilih berkasnya dulu.',
   'file.changed': 'Berkas ini berubah atau pindah sejak dipilih. Pilih lagi berkasnya.',

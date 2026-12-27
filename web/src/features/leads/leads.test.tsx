@@ -372,6 +372,22 @@ describe('list of leads', () => {
       })
     })
 
+    it.each([
+      [owner, 1],
+      [viewer, 0],
+    ])('says when none of its leads are left, and to $role what can be done', async (me, times) => {
+      server.use(answerLeads({ items: [], next_cursor: null }))
+      show(me, () => HttpResponse.json({ filename: 'november.csv' }))
+      await waitFor(() => {
+        expect(said()).toContain(t('leads.importGone'))
+      })
+      expect(screen.queryAllByText(t('leads.importGoneAdvice'))).toHaveLength(times)
+      expect(screen.queryByText(t('leads.noMatchAll'))).not.toBeInTheDocument()
+
+      change(t('filter.stage'), 'won')
+      expect(await screen.findByText(t('leads.noMatchAll'))).toBeInTheDocument()
+    })
+
     it('does not ask for the file as a viewer, who may not see it', async () => {
       show(viewer, () => problem(403))
       await screen.findByRole('table')

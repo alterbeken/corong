@@ -156,10 +156,12 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 - Impor says above its button that numbers are not kept while the setting is off, because the same
   file can only be imported again after all of its leads were deleted.
 - A file that was imported before is refused as long as one of its leads is left. The message says
-  how many there are and links to them.
+  how many there are and links to them, and to the result of that import with the rows that did not
+  come in. An import without a lead left says so in the list, instead of "Kurangi filternya.".
 - The check of a file names the sources and partners that do not exist yet. Its link to add them
-  opens a new tab, so the chosen file is still there. Whoever may import may also add them, and
-  viewers read who can do both. Nothing is ever added by itself.
+  opens a new tab, so the chosen file is still there, and it is checked again when somebody comes
+  back. Whoever may import may also add them, and viewers read who can do both. Nothing is ever
+  added by itself. After the import the names are only shown once, because they are not stored.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
 
