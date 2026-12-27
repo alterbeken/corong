@@ -5,11 +5,8 @@ import {
   arrivalsOf,
   busiestDays,
   busiestHours,
-  fullestParts,
   levelOf,
-  levels,
   parts,
-  rangeOf,
   timesInPeriod,
   weekdays,
 } from './arrivals'
@@ -44,7 +41,6 @@ describe('busiest days and hours', () => {
       ]),
     )
     expect(arrivals.total).toBe(38)
-    expect(arrivals.uneven).toBe(true)
     expect(busiestDays(arrivals)).toEqual({ items: [2], leads: 4.5 })
     expect(busiestHours(arrivals)).toEqual({ items: [9], leads: 28 })
   })
@@ -113,11 +109,9 @@ describe('busiest days and hours', () => {
     expect(during.times(4, 11)).toBe(3)
     expect(during.perDay(4)).toBe(3)
     expect(during.perDay(5)).toBe(3)
-    expect(during.unfinished).toBe(true)
     // The day after it is an evening without leads.
     const later = arrivalsOf(cells, { day: '2026-11-27', hour: 0 })
     expect(later.perDay(4)).toBe(2.5)
-    expect(later.unfinished).toBe(false)
   })
 
   it('have no average for a day that was never over', () => {
@@ -167,18 +161,6 @@ describe('parts of the day', () => {
     }
     expect(parts.reduce((sum, part) => sum + arrivals.inPart(part), 0)).toBe(arrivals.total)
   })
-
-  it('are named by how many came in, with enough leads', () => {
-    expect(fullestParts(arrivals)?.items.map(({ name }) => name)).toEqual(['night'])
-    expect(fullestParts(arrivalsOf(heatmapOf([[1, 9, 29]])))).toBeUndefined()
-    const tie = arrivalsOf(
-      heatmapOf([
-        [1, 10, 15],
-        [1, 11, 15],
-      ]),
-    )
-    expect(fullestParts(tie)?.items.map(({ name }) => name)).toEqual(['morning', 'noon'])
-  })
 })
 
 describe('levels of the shade', () => {
@@ -187,17 +169,5 @@ describe('levels of the shade', () => {
       0, 1, 1, 2, 2, 3, 4, 4,
     ])
     expect(levelOf(0, 0)).toBe(0)
-  })
-
-  it('have the ranges the key gives them', () => {
-    for (let highest = 1; highest <= 60; highest++) {
-      for (let leads = 0; leads <= highest; leads++) {
-        const inRange = ([0, ...levels] as const).filter((level) => {
-          const [from = 1, to = 0] = rangeOf(level, highest) ?? []
-          return leads >= from && leads <= to
-        })
-        expect(inRange, `${String(leads)} of ${String(highest)}`).toEqual([levelOf(leads, highest)])
-      }
-    }
   })
 })

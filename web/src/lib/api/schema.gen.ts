@@ -505,8 +505,8 @@ export interface paths {
         };
         /**
          * One page of leads
-         * @description Ordered by when the lead came in. An ID of a source or partner that does not
-         *     exist gives an empty page.
+         * @description Ordered by when the lead came in, or by how long it has been in its stage. An ID of
+         *     a source, partner or import that does not exist gives an empty page.
          */
         get: operations["listLeads"];
         put?: never;
@@ -680,10 +680,15 @@ export interface paths {
          * @description Needs the admin or owner role. Rows that are fine are added, the others are
          *     reported. A file from /leads/export.csv can be imported too, with the same stages
          *     and times. The columns are those of /imports/template.csv, separated by commas
-         *     or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
+         *     or semicolons, up to 4 MB and 20,000 rows. A server can be set to another
          *     number of rows. Times without an offset are in the organization's timezone.
          *
-         *     A file that added leads before gives a 409.
+         *     A file that added leads before gives a 409 as long as one of them is left. The
+         *     problem then has imported_file. Once all of them are deleted, the file can be
+         *     imported again.
+         *
+         *     A source or partner that does not exist is an error of its row and is never
+         *     created. The notices of a preview name all of them.
          *
          *     Two imports can run at a time, previews included, and eight files can be on
          *     their way, for all organizations together. One more gives a 503 with
@@ -1133,6 +1138,11 @@ export interface components {
              */
             value_idr: number | null;
             stage: components["schemas"]["Stage"];
+            /**
+             * Format: date-time
+             * @description When the lead reached the stage it is in. For a new lead that is created_at.
+             */
+            stage_since: string;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -1165,6 +1175,11 @@ export interface components {
         LeadDetail: {
             lead: components["schemas"]["Lead"];
             events: components["schemas"]["LeadEvent"][];
+            /**
+             * @description Whether a phone number was given. If so and contact_phone is null, the
+             *     organization did not keep numbers at the time.
+             */
+            has_phone: boolean;
             /** @description Other leads in the organization with the same phone number. */
             same_phone_leads: number;
         };
@@ -1258,12 +1273,12 @@ export interface components {
              */
             contact_phone?: string;
             /**
-             * @description Name of an existing source, ignoring case.
+             * @description Name of an existing source, ignoring case, extra spaces and invisible characters.
              * @example Website
              */
             source: string;
             /**
-             * @description Name of an existing partner, ignoring case.
+             * @description Name of an existing partner, ignoring case, extra spaces and invisible characters.
              * @example Tukang Pak Darma
              */
             partner?: string;
@@ -1368,6 +1383,18 @@ export interface components {
              *     stage is only named if it disagrees with the times in the other columns.
              */
             ignored_columns: string[];
+            unknown_sources: components["schemas"]["UnknownNames"];
+            unknown_partners: components["schemas"]["UnknownNames"];
+        };
+        /**
+         * @description Names in a file that the organization does not have yet. Upper and lower case are
+         *     the same, and so are names that only differ in spaces or invisible characters.
+         */
+        UnknownNames: {
+            /** @description Each once, in the order of the file, 20 at most. */
+            names: string[];
+            /** @description How many there are, also those that are not in names. */
+            total: number;
         };
         ImportError: {
             /** @description Line in the file, as a spreadsheet counts them. The header is 1. */
@@ -1380,12 +1407,20 @@ export interface components {
         };
         /** @enum {string} */
         Comparison: "previous";
+        /**
+         * Format: date-time
+         * @description When the first lead of the organization came in, whatever the filters. Null without
+         *     a lead. A previous period that starts on an earlier day is not all there, so its
+         *     numbers are no base for a change in percent.
+         */
+        FirstLeadAt: string | null;
         OverviewReport: {
             /**
              * @description The timezone of all days and hours in the report.
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["Overview"];
             previous?: components["schemas"]["Overview"];
         };
@@ -1475,6 +1510,7 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["Funnel"];
             previous?: components["schemas"]["Funnel"];
         };
@@ -1536,6 +1572,7 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["Timeseries"];
             previous?: components["schemas"]["Timeseries"];
         };
@@ -1572,6 +1609,7 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["Breakdown"];
             previous?: components["schemas"]["Breakdown"];
         };
@@ -1638,6 +1676,12 @@ export interface components {
              */
             revenue_idr: number;
             /**
+             * Format: int64
+             * @description Won leads whose value is not known. They add nothing to revenue_idr.
+             * @example 1
+             */
+            won_without_value: number;
+            /**
              * Format: double
              * @example 1500
              */
@@ -1649,6 +1693,7 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["ResponseTime"];
             previous?: components["schemas"]["ResponseTime"];
         };
@@ -1670,9 +1715,16 @@ export interface components {
             leads: number;
             /**
              * Format: int64
+             * @description Leads without a first contact, also if they were lost.
              * @example 2
              */
             not_contacted: number;
+            /**
+             * Format: int64
+             * @description Those of not_contacted that were lost. The others are still waiting.
+             * @example 1
+             */
+            lost_without_contact: number;
             /**
              * Format: double
              * @description Half of the contacted leads waited at most this long.
@@ -1727,6 +1779,7 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["Heatmap"];
             previous?: components["schemas"]["Heatmap"];
         };
@@ -1760,6 +1813,7 @@ export interface components {
              * @example Asia/Jakarta
              */
             timezone: string;
+            first_lead_at: components["schemas"]["FirstLeadAt"];
             current: components["schemas"]["Cohorts"];
             previous?: components["schemas"]["Cohorts"];
         };
@@ -1823,6 +1877,17 @@ export interface components {
             request_id?: string;
             /** @description One entry per rejected field, on a 422. */
             errors?: components["schemas"]["FieldError"][];
+            imported_file?: components["schemas"]["ImportedFile"];
+        };
+        /**
+         * @description Only on the 409 of a file that was imported before, and only for those who may
+         *     import.
+         */
+        ImportedFile: {
+            /** Format: uuid */
+            import_id: string;
+            /** @description How many leads of that import are still there. */
+            leads_left: number;
         };
         FieldError: {
             /** @example password */
@@ -1909,6 +1974,8 @@ export interface components {
         ImportId: string;
         FilterSourceId: string;
         FilterPartnerId: string;
+        /** @description Only the leads this import added. */
+        FilterImportId: string;
         Stage: components["schemas"]["Stage"];
         /** @description First day to include, in the organization's timezone. */
         FromDate: string;
@@ -1919,8 +1986,12 @@ export interface components {
          *     search by phone number, because they only see part of it.
          */
         Search: string;
-        /** @description By created_at. A minus sign means newest first, which is the default. */
-        LeadSort: "-created_at" | "created_at";
+        /**
+         * @description By created_at. A minus sign means newest first, which is the default. waiting puts the
+         *     open leads that have been in their stage the longest first, and the leads that were
+         *     won or lost after all of them.
+         */
+        LeadSort: "-created_at" | "created_at" | "waiting";
         Limit: number;
         /** @description next_cursor of the previous page, with the same filters and sort, if any. */
         Cursor: string;
@@ -2690,6 +2761,8 @@ export interface operations {
                 stage?: components["parameters"]["Stage"];
                 source_id?: components["parameters"]["FilterSourceId"];
                 partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description Only the leads this import added. */
+                import_id?: components["parameters"]["FilterImportId"];
                 /** @description First day to include, in the organization's timezone. */
                 from?: components["parameters"]["FromDate"];
                 /** @description Last day to include, in the organization's timezone. */
@@ -2699,7 +2772,11 @@ export interface operations {
                  *     search by phone number, because they only see part of it.
                  */
                 q?: components["parameters"]["Search"];
-                /** @description By created_at. A minus sign means newest first, which is the default. */
+                /**
+                 * @description By created_at. A minus sign means newest first, which is the default. waiting puts the
+                 *     open leads that have been in their stage the longest first, and the leads that were
+                 *     won or lost after all of them.
+                 */
                 sort?: components["parameters"]["LeadSort"];
                 limit?: components["parameters"]["Limit"];
                 /** @description next_cursor of the previous page, with the same filters and sort, if any. */
@@ -2760,6 +2837,8 @@ export interface operations {
                 stage?: components["parameters"]["Stage"];
                 source_id?: components["parameters"]["FilterSourceId"];
                 partner_id?: components["parameters"]["FilterPartnerId"];
+                /** @description Only the leads this import added. */
+                import_id?: components["parameters"]["FilterImportId"];
                 /** @description First day to include, in the organization's timezone. */
                 from?: components["parameters"]["FromDate"];
                 /** @description Last day to include, in the organization's timezone. */
@@ -2769,7 +2848,11 @@ export interface operations {
                  *     search by phone number, because they only see part of it.
                  */
                 q?: components["parameters"]["Search"];
-                /** @description By created_at. A minus sign means newest first, which is the default. */
+                /**
+                 * @description By created_at. A minus sign means newest first, which is the default. waiting puts the
+                 *     open leads that have been in their stage the longest first, and the leads that were
+                 *     won or lost after all of them.
+                 */
                 sort?: components["parameters"]["LeadSort"];
             };
             header?: never;

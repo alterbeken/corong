@@ -13,6 +13,7 @@ import { TextLink } from '../../components/TextLink'
 import { Timeline } from '../../components/Timeline'
 import type { Api } from '../../lib/api/client'
 import { ApiError } from '../../lib/api/errors'
+import { todayIn } from '../../lib/calendar'
 import { formatDateTime, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -24,8 +25,10 @@ import { matches, readFilters } from './filters'
 import { firstContact } from './firstContact'
 import { isJustAdded } from './justAdded'
 import { MoveLead } from './MoveLead'
+import { PhoneFact } from './PhoneFact'
 import { leadQuery, type Lead, type LeadDetail } from './queries'
 import { UndoMove } from './UndoMove'
+import { DemoNote, WhatsappLink } from './WhatsappLink'
 
 type Event = LeadDetail['events'][number]
 
@@ -39,10 +42,11 @@ function eventNote(event: Event): string {
 }
 
 function facts(
-  { lead, same_phone_leads: samePhone }: LeadDetail,
+  detail: LeadDetail,
   timeZone: string,
   colorOf: (id: string) => string | undefined,
 ): Fact[] {
+  const { lead } = detail
   const list: Fact[] = [
     { label: t('leads.stage'), value: t(`stage.${lead.stage}`) },
     {
@@ -56,15 +60,7 @@ function facts(
     { label: t('leads.partner'), value: lead.partner?.name ?? t('leads.noPartner') },
     { label: t('leads.created'), value: formatDateTime(lead.created_at, timeZone) },
     { label: t('leads.firstContact'), value: firstContact(lead) },
-    {
-      label: t('lead.phone'),
-      value: (
-        <>
-          {lead.contact_phone ?? t('lead.phoneNotStored')}
-          {samePhone > 0 && <>, {t('lead.samePhone', { count: samePhone })}</>}
-        </>
-      ),
-    },
+    { label: t('lead.phone'), value: <PhoneFact detail={detail} /> },
   ]
   if (lead.external_id !== null) list.push({ label: t('lead.code'), value: lead.external_id })
   return list
@@ -74,7 +70,8 @@ function facts(
 function Added({ lead }: { lead: Lead }) {
   const { organization } = useMe()
   const [, search] = useLeadsPath().split('?')
-  if (matches(readFilters(new URLSearchParams(search)), lead, organization.timezone)) {
+  const today = todayIn(organization.timezone)
+  if (matches(readFilters(new URLSearchParams(search), today), lead, organization.timezone)) {
     return <Notice>{t('lead.added')}</Notice>
   }
   return (
@@ -104,9 +101,10 @@ export function LeadPage({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={title}>
+      <PageHeader title={title} action={detail && <WhatsappLink lead={detail.lead} />}>
         <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
       </PageHeader>
+      {detail !== undefined && <DemoNote />}
       {/* Over once it moved. */}
       {isJustAdded(state) && detail?.events.length === 1 && <Added lead={detail.lead} />}
       {gone && (
@@ -122,8 +120,10 @@ export function LeadPage({ api }: { api: Api }) {
         </Card>
       )}
       {detail !== undefined && (
-        <div className="grid items-start gap-4.5 xl:grid-cols-2">
-          <div className="flex min-w-0 flex-col gap-4.5">
+        // Beside the facts is what changes most: the stage, and what happened so far. The delete
+        // button is below the facts there, and last on a narrow screen.
+        <div className="grid items-start gap-4.5 xl:grid-cols-2 xl:grid-rows-[auto_1fr]">
+          <div className="min-w-0">
             {canEdit ? (
               <EditLead api={api} lead={detail.lead}>
                 {known}
@@ -134,28 +134,30 @@ export function LeadPage({ api }: { api: Api }) {
                 {known}
               </Card>
             )}
-            {canEdit && <MoveLead api={api} detail={detail} />}
           </div>
-          <Card>
-            <h2 ref={history} tabIndex={-1} className="text-title">
-              {t('lead.history')}
-            </h2>
-            <Timeline
-              label={t('lead.history')}
-              entries={detail.events.map((event) => ({
-                id: event.id,
-                time: formatDateTime(event.occurred_at, organization.timezone),
-                title:
-                  event.stage_to === 'new'
-                    ? t('lead.created')
-                    : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
-                note: eventNote(event),
-              }))}
-            />
-            {canEdit && (
-              <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
-            )}
-          </Card>
+          <div className="flex min-w-0 flex-col gap-4.5 xl:row-span-2">
+            {canEdit && <MoveLead api={api} detail={detail} />}
+            <Card>
+              <h2 ref={history} tabIndex={-1} className="text-title">
+                {t('lead.history')}
+              </h2>
+              <Timeline
+                label={t('lead.history')}
+                entries={detail.events.map((event) => ({
+                  id: event.id,
+                  time: formatDateTime(event.occurred_at, organization.timezone),
+                  title:
+                    event.stage_to === 'new'
+                      ? t('lead.created')
+                      : t('lead.movedTo', { stage: t(`stage.${event.stage_to}`) }),
+                  note: eventNote(event),
+                }))}
+              />
+              {canEdit && (
+                <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
+              )}
+            </Card>
+          </div>
           {canEdit && (
             <Card as="div">
               <DeleteLead api={api} lead={detail.lead} />

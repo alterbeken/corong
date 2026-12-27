@@ -5,20 +5,21 @@ off, which source and which partner convert, and how fast the team responds. It 
 service businesses in Indonesia that live on leads and bookings, such as renovation
 contractors, billiard halls, clinics and workshops. The web app is in Indonesian.
 
-![The overview of 90 days: where leads are held up, how many of them are still open or lost, and the main figures next to the 90 days before](docs/images/overview.png)
+![The overview of a quarter: the main figures next to the 92 days before, where leads are held up, how many of them are still open or lost, and what stands out](docs/images/overview.png)
 
 ## What it does
 
-- **Reports** for any period, next to the period before, for all leads or for one source or
-  partner: main figures, funnel, waiting time until the first contact, sources and partners
-  side by side, at which hours leads come in, and how many of each week are won within 7, 14
-  and 30 days. Every chart can be read as a table.
+- **Reports** for a quarter or some days of it, next to as many days before, for all leads or
+  for one source or partner: main figures and funnel, sources and partners side by side, waiting
+  time until the first contact, at which hours leads come in, and how many of each week are won
+  within 7, 14 and 30 days. Every chart can be read as a table, and every page says how it counts.
 - **Differences that stand out.** The overview names a source, a partner or a response time
   only if it is far from the rest by more than chance would explain. The rules are written
   down in [docs/analytics.md](docs/analytics.md).
 - **Three ways in for leads:** a form, a CSV import with a preview and an error for each row,
   and a signed HTTP endpoint that can be called twice without adding a lead twice.
-- **A list of leads** with filters, search and an export as CSV that can be imported again.
+- **A list of leads** with filters, search and an export as CSV that can be imported again. It says
+  how long a new lead has been waiting, and opens a WhatsApp chat if the number was stored.
   Each lead has a timeline of its stages. Its data can be corrected, and its last move undone.
 - **Several people, three roles.** Owners and admins invite by email, manage API keys and see
   in a log who changed what. Someone in several organizations can switch between them.
@@ -131,7 +132,7 @@ most of these leads have an outcome.
 brought 2,783 leads, more than any other source, and 164 of them were won, or 5.9%. Referrals
 brought less than half as many leads and half as many customers again: 247 of 1,013, or 24.4%.
 
-![Sources: leads, win rate, revenue, and the median time to first contact with how many leads it is made of](docs/images/sources.png)
+![Sources: leads, win rate and revenue, and a sentence about the source that stands out](docs/images/sources.png)
 
 **One partner loses leads, and answers late.** Bangun Selaras wins 9.4% of its leads, the
 other three 12.9 to 13.7%. Half of its leads wait 8.5 hours or longer for the first contact,
@@ -171,7 +172,7 @@ api/
   db/               migrations and queries
   internal/         domain (rules), service (permissions, transactions), repo (SQL), http
 web/
-  src/features/     one folder per page
+  src/features/     one folder per page or report
   src/components/   shared parts, all in the styleguide
   worker/           the proxy at Cloudflare
   e2e/              browser tests and screenshots
@@ -192,7 +193,8 @@ docs/               reports, performance, roles, threats, deploy, decisions
   closed, and in the demo it is.
 - Moves are undone from the last one back. The time of an earlier step cannot be corrected on
   its own.
-- An import cannot be undone as a whole, and importing a file again does not update leads.
+- An import cannot be undone as a whole. Its file can only be imported again once each of its
+  leads was deleted, and that does not update leads.
 - Organizations are kept apart by the queries, by foreign keys and by tests. Row level security
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.

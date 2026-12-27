@@ -1,5 +1,5 @@
 import { t } from '../../lib/i18n'
-import { fewestLeads } from '../insights/rules'
+import { fewestLeads, type Group } from '../insights/rules'
 import type { Funnel } from './queries'
 
 export type FunnelStage = Funnel['stages'][number]
@@ -39,32 +39,29 @@ export const stepsOf = ({ stages }: Funnel): Step[] =>
 
 export const lostShare = ({ lost, reached }: Step) => (reached === 0 ? 0 : lost / reached)
 
-// Leads that were lost before anybody contacted them.
-export const lostUncontacted = (funnel: Funnel | undefined) =>
-  funnel?.stages.find(({ stage }) => stage === 'new')?.lost_here ?? 0
+// All leads of a funnel, as a group like any other.
+export const groupOf = ({ stages, lost }: Funnel): Group => ({
+  leads: stages[0]?.reached ?? 0,
+  won: stages.at(-1)?.reached ?? 0,
+  lost,
+})
 
-export interface Leaks {
-  // The step that loses the largest share of the leads that got there. Not there if too few
-  // leads got to any step that loses some.
-  share?: Step
-  // The one that loses the most, if that is another one.
-  most?: Step
-  // A step that too few leads got to loses a larger share.
-  passedOver: boolean
+export interface Leak {
+  step: Step
+  // Whether it loses the largest share of the leads that got there, or only the most leads.
+  byShare: boolean
 }
 
 // Where most leads are lost. Only lost ones count: the others can still get further.
 // Undefined if nobody was lost.
-export function largestLeaks(steps: Step[]): Leaks | undefined {
-  const most = Math.max(0, ...steps.map(({ lost }) => lost))
-  if (most === 0) return undefined
+export function largestLeak(steps: Step[]): Leak | undefined {
+  // The first of those that are alike.
+  const highest = (among: Step[], of: (step: Step) => number) =>
+    among.find((step) => of(step) === Math.max(...among.map(of)))
   // A share of a handful of leads is mostly chance.
   const enough = steps.filter(({ reached, lost }) => reached >= fewestLeads && lost > 0)
-  const highest = Math.max(0, ...enough.map(lostShare))
-  const shares = enough.filter((step) => lostShare(step) === highest)
-  const passedOver = enough.length > 0 && steps.some((step) => lostShare(step) > highest)
-  // With a tie, one step that is both says it in one sentence.
-  const both = shares.find(({ lost }) => lost === most)
-  if (both !== undefined) return { share: both, passedOver }
-  return { share: shares[0], most: steps.find(({ lost }) => lost === most), passedOver }
+  const byShare = highest(enough, lostShare)
+  if (byShare !== undefined) return { step: byShare, byShare: true }
+  const most = highest(steps, ({ lost }) => lost)
+  return most === undefined || most.lost === 0 ? undefined : { step: most, byShare: false }
 }

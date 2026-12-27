@@ -47,7 +47,7 @@ export function CohortGrid({ weeks, weekLabel }: CohortGridProps) {
     ),
   )
   return (
-    <table className="w-full max-w-4xl table-fixed border-collapse tabular-nums">
+    <table className="w-full table-fixed border-collapse tabular-nums">
       <caption className="sr-only">{t('cohorts.tableCaption')}</caption>
       <colgroup>
         <col className="w-1/3 sm:w-1/4" />

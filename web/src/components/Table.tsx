@@ -14,15 +14,12 @@ export interface Column<Row> {
   // The header becomes a button. Cards have no headers, so a page that has them
   // needs another way to sort on phones.
   sort?: SortState
+  // What can be done with the row. Its header is only read out, and on a card it is at the
+  // bottom without one.
+  action?: boolean
+  // Stays on a short card, see narrow. The name and the action are always there.
+  short?: boolean
   cell: (row: Row) => ReactNode
-}
-
-// Rows that can be chosen, for example to filter by them. The first cell is the
-// button, a click anywhere in the row does the same.
-export interface Pick<Row> {
-  isPicked: (row: Row) => boolean
-  canPick: (row: Row) => boolean
-  onPick: (row: Row) => void
 }
 
 function SortMark({ direction }: { direction: SortState['direction'] }) {
@@ -46,10 +43,12 @@ interface TableProps<Row> {
   rowKey: (row: Row) => string
   // The line the table adds up to, on a color of its own.
   result?: Row
-  // Below 640px rows become cards. Tables with a few short columns can stay
-  // tables, which keeps the numbers comparable down the column.
-  narrow?: 'cards' | 'table'
-  pick?: Pick<Row>
+  // Below 768px rows become cards. Tables with a few short columns can stay
+  // tables, which keeps the numbers comparable down the column. A short card has the name with
+  // the action beside it, and one line below, so many fit on a screen.
+  narrow?: 'cards' | 'short' | 'table'
+  // On a color of its own, such as the row the page is filtered by.
+  isMarked?: (row: Row) => boolean
 }
 
 export function Table<Row>({
@@ -59,70 +58,67 @@ export function Table<Row>({
   rowKey,
   result,
   narrow = 'cards',
-  pick,
+  isMarked,
 }: TableProps<Row>) {
-  const cards = narrow === 'cards'
+  const cards = narrow !== 'table'
+  const short = narrow === 'short'
   // On a tablet many columns need less space in between, and even more smaller text. From
   // 1024px on the menu is beside the page, so up to 1280px there is no more room than that.
-  const gap = columns.length > 4 ? 'sm:px-2 xl:px-3' : 'sm:px-3'
-  const text = columns.length > 6 ? 'sm:max-xl:text-label' : ''
+  const gap = columns.length > 4 ? 'md:px-2 xl:px-3' : 'md:px-3'
+  const text = columns.length > 6 ? 'md:max-xl:text-label' : ''
   // Browsers drop the table semantics of elements that are not displayed as a
   // table, so the cards have to spell them out.
   const role = (name: AriaRole) => (cards ? { role: name } : {})
   const sorts = columns.some(({ sort }) => sort !== undefined)
+  const acts = columns.some(({ action }) => action)
+  const lastShort = columns.findLastIndex((column) => column.short)
   const mainFigure = columns.findIndex((column) => column.numeric)
 
+  // The detail of the row has these anyway.
+  const leftOut = 'max-md:hidden'
+
+  const shortLayout = (column: Column<Row>, index: number) => {
+    if (index === 0) {
+      return `max-md:col-start-1 max-md:row-start-1 max-md:py-0 max-md:font-semibold ${acts ? 'max-md:col-span-2' : 'max-md:col-span-3'}`
+    }
+    if (column.action)
+      return 'max-md:col-start-3 max-md:row-start-1 max-md:py-0 max-md:empty:hidden'
+    if (!column.short) return leftOut
+    return `max-md:row-start-2 max-md:py-0 ${index === lastShort ? 'max-md:col-span-2' : ''}`
+  }
+
   const renderRow = (row: Row, isResult: boolean) => {
-    const canPick = !isResult && pick?.canPick(row) === true
-    const picked = canPick && pick.isPicked(row)
+    const marked = !isResult && isMarked?.(row) === true
     const colors = isResult
       ? 'bg-lembut font-semibold'
-      : `border-garis not-first:border-t ${picked ? 'bg-lembut' : canPick ? 'hover:bg-latar' : ''}`
+      : `border-garis not-first:border-t ${marked ? 'bg-lembut' : ''}`
     return (
       <tr
         key={rowKey(row)}
         {...role('row')}
-        // The button in the first cell has no handler of its own: its clicks, also
-        // those from the keyboard, arrive here.
-        onClick={
-          canPick
-            ? ({ detail }) => {
-                // Dragging over a number to copy it also ends in a click. Clicks
-                // from the keyboard have no detail.
-                if (detail > 0 && window.getSelection()?.isCollapsed === false) return
-                pick.onPick(row)
-              }
-            : undefined
-        }
-        className={`${colors} ${canPick ? 'cursor-pointer' : ''} ${cards ? 'max-sm:block max-sm:py-2.5' : ''}`}
+        className={`${colors} ${short ? 'max-md:grid max-md:grid-cols-[auto_1fr_auto] max-md:items-center max-md:gap-x-3 max-md:pt-1.5 max-md:pb-2.5' : cards ? 'max-md:block max-md:py-2.5' : ''}`}
       >
         {columns.map((column, index) => {
           const Cell = index === 0 ? 'th' : 'td'
-          const layout = cards
-            ? index === 0
-              ? 'max-sm:block max-sm:py-0.5 max-sm:font-semibold'
-              : `${column.long === true ? 'max-sm:block max-sm:before:block' : 'max-sm:flex max-sm:justify-between max-sm:gap-4'} max-sm:py-0.5 max-sm:empty:hidden max-sm:before:text-left max-sm:before:font-normal max-sm:before:whitespace-normal max-sm:before:content-[attr(data-label)] ${isResult || picked ? '' : 'max-sm:before:text-redup'}`
-            : ''
-          const figure = isResult && index === mainFigure ? 'font-bold sm:text-title' : ''
+          const layout = short
+            ? shortLayout(column, index)
+            : cards
+              ? index === 0
+                ? 'max-md:block max-md:py-0.5 max-md:font-semibold'
+                : column.action === true
+                  ? 'max-md:block max-md:pt-2.5 max-md:text-left max-md:empty:hidden'
+                  : `${column.long === true ? 'max-md:block max-md:before:block' : 'max-md:flex max-md:justify-between max-md:gap-4'} max-md:py-0.5 max-md:empty:hidden max-md:before:text-left max-md:before:font-normal max-md:before:whitespace-normal max-md:before:content-[attr(data-label)] ${isResult || marked ? '' : 'max-md:before:text-redup'}`
+              : ''
+          const figure = isResult && index === mainFigure ? 'font-bold md:text-title' : ''
           return (
             <Cell
               key={column.header}
               {...role(index === 0 ? 'rowheader' : 'cell')}
               scope={index === 0 ? 'row' : undefined}
               data-label={column.header}
-              className={`px-1.5 py-2 ${pick === undefined ? 'align-baseline' : 'align-top'} ${gap} ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
+              className={`px-1.5 py-2 ${acts ? 'align-top' : 'align-baseline'} ${gap} ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : column.action ? 'text-right' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
             >
-              {index === 0 && canPick ? (
-                <button
-                  type="button"
-                  aria-pressed={picked}
-                  className="cursor-pointer rounded-titik text-left font-semibold text-aksen underline underline-offset-2"
-                >
-                  {column.cell(row)}
-                </button>
-              ) : (
-                column.cell(row)
-              )}
+              {column.cell(row)}
             </Cell>
           )
         })}
@@ -132,22 +128,22 @@ export function Table<Row>({
 
   return (
     // Very long names and numbers may need more than a tablet has. Only then it scrolls.
-    <div className="relative min-w-0 sm:overflow-x-auto">
+    <div className="relative min-w-0 md:overflow-x-auto">
       <table
         {...role('table')}
-        className={`w-full border-collapse ${cards ? 'max-sm:block' : ''} ${text}`}
+        className={`w-full border-collapse ${cards ? 'max-md:block' : ''} ${text}`}
       >
         <caption
-          className={`pb-2 text-left text-body font-semibold ${cards ? 'max-sm:block' : ''}`}
+          className={`pb-2 text-left text-body font-semibold ${cards ? 'max-md:block' : ''}`}
         >
           {caption}
         </caption>
         <thead
           {...role('rowgroup')}
-          className={cards ? (sorts ? 'max-sm:hidden' : 'max-sm:sr-only') : ''}
+          className={cards ? (sorts ? 'max-md:hidden' : 'max-md:sr-only') : ''}
         >
           <tr {...role('row')}>
-            {columns.map((column) => (
+            {columns.map((column, index) => (
               <th
                 key={column.header}
                 {...role('columnheader')}
@@ -156,10 +152,14 @@ export function Table<Row>({
                   column.sort?.direction &&
                   (column.sort.direction === 'asc' ? 'ascending' : 'descending')
                 }
-                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'}`}
+                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut : ''}`}
               >
                 {column.sort === undefined ? (
-                  column.header
+                  column.action === true ? (
+                    <span className="sr-only">{column.header}</span>
+                  ) : (
+                    column.header
+                  )
                 ) : (
                   <button
                     type="button"
@@ -176,11 +176,11 @@ export function Table<Row>({
             ))}
           </tr>
         </thead>
-        <tbody {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+        <tbody {...role('rowgroup')} className={cards ? 'max-md:block' : ''}>
           {rows.map((row) => renderRow(row, false))}
         </tbody>
         {result !== undefined && (
-          <tfoot {...role('rowgroup')} className={cards ? 'max-sm:block' : ''}>
+          <tfoot {...role('rowgroup')} className={cards ? 'max-md:block' : ''}>
             {renderRow(result, true)}
           </tfoot>
         )}

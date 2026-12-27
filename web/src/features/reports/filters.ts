@@ -1,13 +1,17 @@
 import { addDays, daysFromTo, isDay } from '../../lib/calendar'
+import {
+  comparedFrom,
+  lastingDates,
+  untilToday,
+  usualPeriod,
+  type Period,
+} from '../../lib/quarters'
 import { mostlyOpen, type Group } from '../insights/rules'
 import { isId } from '../leads/filters'
 import type { Stage } from '../leads/stages'
 import type { Comparable } from './metrics'
 
-export interface Period {
-  from: string
-  to: string
-}
+export type { Period }
 
 // The names are those of the API and of the list of leads.
 export interface ReportFilters extends Period {
@@ -17,17 +21,8 @@ export interface ReportFilters extends Period {
 
 const names = ['from', 'to', 'source_id', 'partner_id'] as const
 
-export const presets = [7, 30, 90, 365] as const
-export const defaultDays = 30
-// The page about who was won within 30 days only knows that of leads that are older.
-export const usualDays = (path: string): number => (path === '/kohort' ? 90 : defaultDays)
 // The API refuses more.
 export const maxDays = 731
-
-export const lastDays = (days: number, today: string): Period => ({
-  from: addDays(today, 1 - days),
-  to: today,
-})
 
 export const previousPeriod = ({ from, to }: Period): Period => ({
   from: addDays(from, -daysFromTo(from, to)),
@@ -47,8 +42,10 @@ export function periodProblem({ from, to }: Period, today: string): PeriodProble
 // end, which is today. Days to come are cut off: compared with days that are over, they
 // would look like a drop.
 function writtenPeriod(params: URLSearchParams, today: string): Period | undefined {
-  const end = params.get('to') ?? today
-  const asked = { from: params.get('from') ?? '', to: isDay(end) && end > today ? today : end }
+  const to = params.get('to') ?? ''
+  const end = to === '' ? today : to
+  const written = { from: params.get('from') ?? '', to: end }
+  const asked = isDay(end) ? untilToday(written, today) : written
   return periodProblem(asked, today) === undefined ? asked : undefined
 }
 
@@ -65,14 +62,10 @@ export function unusableDates(params: URLSearchParams, today: string): Unusable 
   return periodProblem({ from, to: end }, today) === 'tooLong' ? 'tooLong' : 'other'
 }
 
-// What the API would refuse is left out. Without a period in the address it is the
-// usual one of the page.
-export function readReportFilters(
-  params: URLSearchParams,
-  today: string,
-  days = defaultDays,
-): ReportFilters {
-  const filters: ReportFilters = writtenPeriod(params, today) ?? lastDays(days, today)
+// What the API would refuse is left out. Without a period in the address it is the usual
+// quarter, on every page.
+export function readReportFilters(params: URLSearchParams, today: string): ReportFilters {
+  const filters: ReportFilters = writtenPeriod(params, today) ?? usualPeriod(today)
   for (const name of ['source_id', 'partner_id'] as const) {
     const id = params.get(name)
     if (id !== null && isId(id)) filters[name] = id
@@ -80,17 +73,18 @@ export function readReportFilters(
   return filters
 }
 
-// How many filters somebody set. A period counts once.
-export function activeFilters(params: URLSearchParams, today: string): number {
-  const { source_id, partner_id } = readReportFilters(params, today)
-  return [writtenPeriod(params, today), source_id, partner_id].filter((one) => one !== undefined)
-    .length
+// Whether somebody set a filter. The usual period is none, also when it is written down.
+export function isFiltered(params: URLSearchParams, today: string): boolean {
+  const { from, to, source_id, partner_id } = readReportFilters(params, today)
+  const usual = usualPeriod(today)
+  return [source_id, partner_id].some(Boolean) || from !== usual.from || to !== usual.to
 }
 
-// Always written down, also when it is the usual one: the next page may have another
-// usual period, and what somebody picked has to come along.
+// Always written down, also when it is the usual one, so that the address still shows the
+// same quarter when another one has become usual.
 export function withPeriod(params: URLSearchParams, { from, to }: Period) {
   const next = new URLSearchParams(params)
+  next.delete('period')
   next.set('from', from)
   next.set('to', to)
   return next
@@ -102,8 +96,7 @@ export function withoutFilters(params: URLSearchParams): URLSearchParams {
   return next
 }
 
-// From one report to the next, and to the list of leads, the filters come along. Other
-// parameters do not.
+// From one report to the next the filters come along. Other parameters do not.
 export function reportSearch(search: string): string {
   const current = new URLSearchParams(search)
   const kept = new URLSearchParams()
@@ -114,14 +107,35 @@ export function reportSearch(search: string): string {
   return kept.size === 0 ? '' : `?${kept.toString()}`
 }
 
-// The leads a report is about, or those that are in one stage now. Always with its dates,
-// because the list has no usual period.
+// The menu leads to the list without the dates of the reports, so that it opens with every lead.
+export function withoutDates(search: string): string {
+  const params = new URLSearchParams(search)
+  params.delete('from')
+  params.delete('to')
+  return reportSearch(params.toString())
+}
+
+// What the list of leads leaves behind for the reports. Without dates of its own it does not
+// take away the ones they had.
+export function reportSearchFromList(search: string, before: string): string {
+  const [params, last] = [new URLSearchParams(search), new URLSearchParams(before)]
+  if (!params.has('from') && !params.has('to')) {
+    for (const name of ['from', 'to']) {
+      const value = last.get(name)
+      if (value !== null) params.set(name, value)
+    }
+  }
+  return reportSearch(params.toString())
+}
+
+// The leads of a report that are in one stage now. Always with its dates, because the usual
+// quarter is another one some day.
 export const leadsPath = (
   { from, to, source_id, partner_id }: ReportFilters,
-  stage?: Stage,
+  stage: Stage,
+  today: string,
 ): string => {
-  const params = new URLSearchParams({ from, to })
-  if (stage !== undefined) params.set('stage', stage)
+  const params = new URLSearchParams({ ...lastingDates({ from, to }, today), stage })
   if (source_id !== undefined) params.set('source_id', source_id)
   if (partner_id !== undefined) params.set('partner_id', partner_id)
   return `/prospek?${params.toString()}`
@@ -129,7 +143,7 @@ export const leadsPath = (
 
 // Most leads have an outcome after a month. The day the period ends does not
 // count, because leads came in until midnight.
-export const isYoung = ({ to }: Period, today: string) => addDays(to, 30) >= today
+export const isYoung = (period: Period, today: string) => comparedFrom(period) > today
 
 // What to keep in mind when its figures are compared with the previous period. An older
 // period can also be about leads that are mostly still open, which is known from its group.

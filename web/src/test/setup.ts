@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
-import { afterAll, afterEach } from 'vitest'
+import { afterAll, afterEach, vi } from 'vitest'
 
 import { LockQueue } from './locks'
 import { server } from './server'
@@ -16,9 +16,11 @@ configure({ asyncUtilTimeout: 5_000 })
 // jsdom has no Web Locks and does not scroll.
 Object.defineProperty(navigator, 'locks', { value: new LockQueue() })
 window.scrollTo = () => undefined
+Element.prototype.scrollIntoView = () => undefined
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   server.resetHandlers()
 })
 

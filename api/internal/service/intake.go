@@ -13,6 +13,7 @@ import (
 
 	"github.com/alterbeken/corong/api/internal/auth"
 	"github.com/alterbeken/corong/api/internal/domain"
+	"github.com/alterbeken/corong/api/internal/ingest"
 	"github.com/alterbeken/corong/api/internal/repo/queries"
 )
 
@@ -35,11 +36,41 @@ type origin struct {
 type intake struct {
 	org         domain.OrgID
 	storePhones bool
-	sources     map[string]domain.SourceID
-	partners    map[string]domain.PartnerID
+	sources     directory[domain.SourceID]
+	partners    directory[domain.PartnerID]
 	secret      auth.DataSecret
 	newID       func() uuid.UUID
 	from        origin
+}
+
+// directory finds sources or partners by name. Upper and lower case are the same, and so
+// are names that only differ in what nobody can see: spaces, and characters without a
+// width. A name that is written exactly like this one goes first. If several look like
+// it and none is written like it, there is no telling which one is meant.
+type directory[ID comparable] struct {
+	exact map[string]ID
+	alike map[string][]ID
+}
+
+func newDirectory[ID comparable]() directory[ID] {
+	return directory[ID]{exact: map[string]ID{}, alike: map[string][]ID{}}
+}
+
+func (d directory[ID]) add(name string, id ID) {
+	d.exact[strings.ToLower(name)] = id
+	key := strings.ToLower(ingest.PlainName(name))
+	d.alike[key] = append(d.alike[key], id)
+}
+
+func (d directory[ID]) find(name string) (id ID, ok bool) {
+	if id, ok = d.exact[strings.ToLower(name)]; ok {
+		return id, true
+	}
+	key := strings.ToLower(ingest.PlainName(name))
+	if alike := d.alike[key]; key != "" && len(alike) == 1 {
+		return alike[0], true
+	}
+	return id, false
 }
 
 type newLead struct {
@@ -50,7 +81,7 @@ type newLead struct {
 func openIntake(ctx context.Context, q *queries.Queries, org domain.OrgID, from origin, secret auth.DataSecret, newID func() uuid.UUID) (*intake, error) {
 	in := &intake{
 		org: org, from: from, secret: secret, newID: newID,
-		sources: map[string]domain.SourceID{}, partners: map[string]domain.PartnerID{},
+		sources: newDirectory[domain.SourceID](), partners: newDirectory[domain.PartnerID](),
 	}
 	settings, err := q.GetOrganization(ctx, org)
 	if err != nil {
@@ -63,14 +94,14 @@ func openIntake(ctx context.Context, q *queries.Queries, org domain.OrgID, from 
 		return nil, fmt.Errorf("list sources: %w", err)
 	}
 	for _, s := range sources {
-		in.sources[strings.ToLower(s.Name)] = s.ID
+		in.sources.add(s.Name, s.ID)
 	}
 	partners, err := q.ListPartners(ctx, org)
 	if err != nil {
 		return nil, fmt.Errorf("list partners: %w", err)
 	}
 	for _, p := range partners {
-		in.partners[strings.ToLower(p.Name)] = p.ID
+		in.partners.add(p.Name, p.ID)
 	}
 	return in, nil
 }
@@ -79,13 +110,13 @@ func openIntake(ctx context.Context, q *queries.Queries, org domain.OrgID, from 
 // usable if nothing was wrong.
 func (in *intake) fromDraft(d domain.LeadDraft, now time.Time) (newLead, []domain.FieldError) {
 	wrong := d.Clean(now)
-	source, ok := in.sources[strings.ToLower(d.Source)]
+	source, ok := in.sources.find(d.Source)
 	if !ok && d.Source != "" {
 		wrong = append(wrong, domain.FieldError{Field: "source", Code: "unknown_source", Message: "is not the name of a source"})
 	}
 	var partner *domain.PartnerID
 	if d.Partner != "" {
-		id, ok := in.partners[strings.ToLower(d.Partner)]
+		id, ok := in.partners.find(d.Partner)
 		if !ok {
 			wrong = append(wrong, domain.FieldError{Field: "partner", Code: "unknown_partner", Message: "is not the name of a partner"})
 		}

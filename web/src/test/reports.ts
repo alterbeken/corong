@@ -2,6 +2,10 @@ import type { components } from '../lib/api/schema.gen'
 
 type Schemas = components['schemas']
 
+// What every report says besides its numbers. The business is old enough for every period
+// before to be compared with.
+export const reportOf = { timezone: 'Asia/Jakarta', first_lead_at: '2024-01-08T02:00:00Z' }
+
 export const november = { from: '2026-11-01', to: '2026-11-30' }
 export const october = { from: '2026-10-02', to: '2026-10-31' }
 
@@ -73,10 +77,12 @@ export const responseTimeOf = (
   won: number[],
   not_contacted: number,
   period = november,
+  lost_without_contact = 0,
 ): Schemas['ResponseTime'] => ({
   ...period,
   leads: leads.reduce((sum, one) => sum + one, not_contacted),
   not_contacted,
+  lost_without_contact,
   median_seconds: 47 * 60,
   p90_seconds: 19 * 3600,
   buckets: waits.map((from_seconds, index) => ({
@@ -90,7 +96,13 @@ export const responseTimeOf = (
   })),
 })
 
-export const responseTimeNow = responseTimeOf([31, 42, 71, 63, 44, 17], [12, 14, 19, 12, 6, 1], 79)
+export const responseTimeNow = responseTimeOf(
+  [31, 42, 71, 63, 44, 17],
+  [12, 14, 19, 12, 6, 1],
+  79,
+  november,
+  12,
+)
 export const responseTimeBefore = {
   ...responseTimeOf([38, 47, 66, 52, 35, 13], [15, 17, 20, 12, 6, 1], 61, october),
   median_seconds: 38 * 60,
@@ -147,6 +159,7 @@ export const breakdownItem = (
   win_rate: ratio(won, leads),
   closed_win_rate: ratio(won, won + lost),
   revenue_idr: won * 1_275_000,
+  won_without_value: 0,
   median_seconds_to_contact: 47 * 60,
   ...more,
 })

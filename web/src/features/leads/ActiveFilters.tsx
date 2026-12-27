@@ -1,17 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
-import { useRef } from 'react'
+import type { Ref } from 'react'
 
+import { useCanEdit } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import type { Api } from '../../lib/api/client'
-import { formatDay, formatDays } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { importQuery } from '../imports/queries'
 import { partnersQuery, sourcesQuery } from '../reference/queries'
-import { filterNames, type LeadFilters } from './filters'
+import type { LeadFilters } from './filters'
 
 interface ActiveFiltersProps {
   api: Api
   filters: LeadFilters
-  onRemove: (names: readonly (keyof LeadFilters)[]) => void
+  onRemove: (name: keyof LeadFilters) => void
+  onClear: () => void
+  // Takes the focus while something of it is left.
+  ref: Ref<HTMLDivElement>
 }
 
 function nameIn(
@@ -22,12 +26,6 @@ function nameIn(
   return name ?? (isPending ? '…' : t('filter.isUnknown'))
 }
 
-function periodText({ from, to }: LeadFilters): string {
-  if (from === undefined) return t('filter.isTo', { day: formatDay(to ?? '') })
-  if (to === undefined) return t('filter.isFrom', { day: formatDay(from) })
-  return t('filter.isBetween', { days: formatDays(from, to) })
-}
-
 function Cross() {
   return (
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" className="shrink-0">
@@ -36,48 +34,55 @@ function Cross() {
   )
 }
 
-// Why the list is as short as it is, also when the filters came along from a report or
-// are folded away on a phone. Each of them goes with one click.
-export function ActiveFilters({ api, filters, onRemove }: ActiveFiltersProps) {
+// Why the list or a report is about so few leads, also when the filters came along from another
+// page or are folded away. Each of them goes with one click. The period has none, because the
+// control for it always shows it.
+export function ActiveFilters({ api, filters, onRemove, onClear, ref }: ActiveFiltersProps) {
   const sources = useQuery(sourcesQuery(api))
   const partners = useQuery(partnersQuery(api))
-  const group = useRef<HTMLDivElement>(null)
-  const { stage, source_id: sourceId, partner_id: partnerId, from, to, q } = filters
+  const { stage, source_id: sourceId, partner_id: partnerId, import_id: importId, q } = filters
+  // Viewers may see the leads of an import, but not the import.
+  const canEdit = useCanEdit()
+  const file = useQuery({
+    ...importQuery(api, importId ?? ''),
+    enabled: canEdit && importId !== undefined,
+  })
 
-  const chips: { names: (keyof LeadFilters)[]; text: string }[] = []
+  const chips: { name: keyof LeadFilters; text: string }[] = []
   if (stage !== undefined) {
-    chips.push({ names: ['stage'], text: t('filter.isStage', { stage: t(`stage.${stage}`) }) })
+    chips.push({ name: 'stage', text: t('filter.isStage', { stage: t(`stage.${stage}`) }) })
   }
   if (sourceId !== undefined) {
     const name = nameIn(sources, sourceId)
-    chips.push({ names: ['source_id'], text: t('filter.isSource', { name }) })
+    chips.push({ name: 'source_id', text: t('filter.isSource', { name }) })
   }
   if (partnerId !== undefined) {
     const name = nameIn(partners, partnerId)
-    chips.push({ names: ['partner_id'], text: t('filter.isPartner', { name }) })
+    chips.push({ name: 'partner_id', text: t('filter.isPartner', { name }) })
   }
-  if (from !== undefined || to !== undefined) {
-    chips.push({ names: ['from', 'to'], text: periodText(filters) })
+  if (importId !== undefined) {
+    const name = file.data?.filename ?? (file.isLoading ? '…' : undefined)
+    chips.push({
+      name: 'import_id',
+      text: name === undefined ? t('filter.isSomeImport') : t('filter.isImport', { name }),
+    })
   }
-  if (q !== undefined) chips.push({ names: ['q'], text: t('filter.isSearch', { text: q }) })
-  if (chips.length === 0) return null
+  if (q !== undefined) chips.push({ name: 'q', text: t('filter.isSearch', { text: q }) })
 
   return (
     <div
-      ref={group}
+      ref={ref}
       role="group"
       aria-label={t('filter.active')}
       tabIndex={-1}
       className="flex flex-wrap items-center gap-2"
     >
-      {chips.map(({ names, text }) => (
+      {chips.map(({ name, text }) => (
         <button
-          key={names[0]}
+          key={name}
           type="button"
           onClick={() => {
-            // This button is about to disappear.
-            if (chips.length > 1) group.current?.focus()
-            onRemove(names)
+            onRemove(name)
           }}
           className="inline-flex min-h-10 max-w-full cursor-pointer items-center gap-2 rounded-unsur border border-garis bg-kartu px-3 py-1.5 text-left transition-colors hover:border-tepi max-md:min-h-11"
         >
@@ -86,12 +91,7 @@ export function ActiveFilters({ api, filters, onRemove }: ActiveFiltersProps) {
           <Cross />
         </button>
       ))}
-      <Button
-        variant="secondary"
-        onClick={() => {
-          onRemove(filterNames)
-        }}
-      >
+      <Button variant="secondary" onClick={onClear}>
         {t('filter.clear')}
       </Button>
     </div>

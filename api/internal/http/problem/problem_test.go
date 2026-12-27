@@ -29,6 +29,7 @@ func TestFromError(t *testing.T) {
 		{fmt.Errorf("register: %w", domain.ErrEmailTaken), http.StatusConflict, true},
 		{domain.ErrRegistrationClosed, http.StatusForbidden, true},
 		{domain.ErrNoMail, http.StatusConflict, true},
+		{&domain.FileImportedError{LeadsLeft: 3}, http.StatusConflict, true},
 		{domain.ErrTooManyImports, http.StatusServiceUnavailable, true},
 		{domain.ErrTooManySignIns, http.StatusServiceUnavailable, true},
 		{&domain.RateLimitError{Wait: time.Second}, http.StatusTooManyRequests, true},

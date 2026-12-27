@@ -85,43 +85,115 @@ func TestPlantedFindings(t *testing.T) {
 	}
 }
 
-// "Coba demo" opens the last 90 days, and the overview has to name a difference there. By
-// the rules in web/src/features/insights/rules.ts the waiting time is one, on every day of
-// the week the demo is made and also when it is a month old.
-func TestDemoHasSomethingThatStandsOut(t *testing.T) {
+// group is what the report by source and the one of waiting times know about some leads.
+type group struct{ leads, won, lost float64 }
+
+func (g *group) add(lead Lead) {
+	g.leads++
+	switch lead.State.Stage {
+	case domain.StageWon:
+		g.won++
+	case domain.StageLost:
+		g.lost++
+	}
+}
+
+func (g group) without(part group) group {
+	return group{g.leads - part.leads, g.won - part.won, g.lost - part.lost}
+}
+
+func (g group) winRate() float64 { return g.won / g.leads }
+
+func (g group) mostlyOpen() bool { return 2*(g.leads-g.won-g.lost) > g.leads }
+
+// standsOut has the rules of web/src/features/insights/rules.ts. Their reasons are in
+// docs/analytics.md.
+func standsOut(g, rest group) bool {
+	alike := (g.won + rest.won) / (g.leads + rest.leads)
+	for _, one := range []group{g, rest} {
+		if one.leads < 50 || one.mostlyOpen() || one.leads*min(alike, 1-alike) < 5 {
+			return false
+		}
+	}
+	gap := math.Abs(g.winRate() - rest.winRate())
+	standardError := math.Sqrt(alike * (1 - alike) * (1/g.leads + 1/rest.leads))
+	return gap >= 3*standardError && gap >= 0.2*rest.winRate()
+}
+
+// demoQuarter is the one "Coba demo" opens: the newest that ended more than 30 days ago. It
+// returns its first day and the first day after it.
+func demoQuarter(today time.Time) (from, next time.Time) {
+	year, month, _ := today.Date()
+	next = time.Date(year, month-(month-1)%3, 1, 0, 0, 0, 0, today.Location())
+	if !today.After(next.AddDate(0, 0, 29)) {
+		next = next.AddDate(0, -3, 0)
+	}
+	return next.AddDate(0, -3, 0), next
+}
+
+// The overview has to name a difference in the quarter "Coba demo" opens, on every day of a
+// year, also when the data is a month old. Most of these days are the first or the last one on
+// which a quarter is opened, by "Coba demo" or as the usual one.
+func TestDemoQuarterHasSomethingThatStandsOut(t *testing.T) {
 	const leads = 20_000 // what make demo gives Renovasi Rapi
-	for later := range 7 {
-		until := until.AddDate(0, 0, later)
-		g := newGenerator(profiles[0], 1, until, jakarta)
-		all := make([]Lead, leads)
-		for i := range all {
-			all[i] = g.next()
-		}
-		for _, age := range []int{0, 30} {
-			from := until.AddDate(0, 0, age-90)
-			var quickWon, quickAll, slowWon, slowAll float64
-			for _, lead := range all {
-				first := lead.State.FirstContactedAt
-				if first == nil || lead.CreatedAt.Before(from) {
-					continue
+	for _, day := range []struct{ today, from string }{
+		{"2026-12-31", "2026-07-01"},
+		{"2027-01-01", "2026-07-01"},
+		{"2027-01-14", "2026-07-01"},
+		{"2027-01-15", "2026-07-01"},
+		{"2027-01-30", "2026-07-01"},
+		{"2027-01-31", "2026-10-01"},
+		{"2027-03-31", "2026-10-01"},
+		{"2027-04-30", "2026-10-01"},
+		{"2027-05-01", "2027-01-01"},
+		{"2027-07-30", "2027-01-01"},
+		{"2027-07-31", "2027-04-01"},
+		{"2027-10-30", "2027-04-01"},
+		{"2027-10-31", "2027-07-01"},
+		{"2028-02-29", "2027-10-01"},
+		{"2028-05-01", "2028-01-01"},
+	} {
+		t.Run(day.today, func(t *testing.T) {
+			t.Parallel()
+			today, err := time.ParseInLocation(time.DateOnly, day.today, jakarta)
+			require.NoError(t, err)
+			from, next := demoQuarter(today)
+			require.Equal(t, day.from, from.Format(time.DateOnly))
+
+			for _, age := range []int{0, 30} {
+				until := today.AddDate(0, 0, -age)
+				require.False(t, until.Before(next), "the quarter has to be complete, %d days old", age)
+				g := newGenerator(profiles[0], 1, until, jakarta)
+				var all, ads, quick, slow group
+				before := 0
+				for range leads {
+					lead := g.next()
+					if lead.CreatedAt.Before(from) && !lead.CreatedAt.Before(from.AddDate(0, 0, -92)) {
+						before++
+					}
+					if lead.CreatedAt.Before(from) || !lead.CreatedAt.Before(next) {
+						continue
+					}
+					all.add(lead)
+					if g.profile.sources[lead.Source].kind == "ads" {
+						ads.add(lead)
+					}
+					if first := lead.State.FirstContactedAt; first == nil {
+						continue
+					} else if first.Sub(lead.CreatedAt) < time.Hour {
+						quick.add(lead)
+					} else {
+						slow.add(lead)
+					}
 				}
-				won := 0.0
-				if lead.State.Stage == domain.StageWon {
-					won = 1
-				}
-				if first.Sub(lead.CreatedAt) < time.Hour {
-					quickWon, quickAll = quickWon+won, quickAll+1
-				} else {
-					slowWon, slowAll = slowWon+won, slowAll+1
-				}
+				rest := all.without(ads)
+				assert.True(t, standsOut(ads, rest), "ads %+v, others %+v, %d days old", ads, rest, age)
+				assert.Less(t, ads.winRate(), rest.winRate(), "%d days old", age)
+				assert.True(t, standsOut(quick, slow), "quick %+v, slow %+v, %d days old", quick, slow, age)
+				assert.Greater(t, quick.winRate(), slow.winRate(), "%d days old", age)
+				assert.False(t, all.mostlyOpen(), "%+v cannot be compared, %d days old", all, age)
+				assert.Greater(t, before, 1_000, "nothing to compare with, %d days old", age)
 			}
-			alike := (quickWon + slowWon) / (quickAll + slowAll)
-			standardError := math.Sqrt(alike * (1 - alike) * (1/quickAll + 1/slowAll))
-			gap := quickWon/quickAll - slowWon/slowAll
-			day := until.Format(time.DateOnly)
-			assert.Greater(t, min(quickAll, slowAll), 50.0, "%s, %d days old", day, age)
-			assert.Greater(t, gap, 3*standardError, "%s, %d days old", day, age)
-			assert.Greater(t, gap, 0.2*slowWon/slowAll, "%s, %d days old", day, age)
-		}
+		})
 	}
 }

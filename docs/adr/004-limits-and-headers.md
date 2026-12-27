@@ -77,7 +77,7 @@ many addresses, this does. A sign-in waits up to 5 seconds for its turn and then
 gets a 503 with `Retry-After`.
 
 **Uploads and imports have places.** Eight files may be on their way
-(`IMPORT_MAX_UPLOADS`), because each can take up 10 MB of memory, and two imports
+(`IMPORT_MAX_UPLOADS`), because each can take up 4 MB of memory, and two imports
 may run (`IMPORT_MAX_RUNNING`). One organization gets at most half of the places
 for uploads, since a slow upload can hold one for 30 seconds. Whenever a browser
 is refused, with a 401, a 429 or this 503, the rest of its body is read and thrown
@@ -116,7 +116,7 @@ cookies, so it cannot refresh or end a session.
   character minimum and the list of common passwords have to hold there.
 - If the time of an import runs out in the very moment it is being committed, the
   answer says that nothing was saved although it may have been. Sending the same
-  file again then gives a 409, because a file is only imported once.
+  file again then gives a 409 that says how many leads of it there are.
 - An upload has 30 seconds. Above that it gets the same `took_too_long`, but the
   browser may show a lost connection instead, since it is still sending.
 - An organization can have 20 active API keys and each has a limit of its own, so

@@ -4,6 +4,7 @@ import { ChartPanel } from '../../components/ChartPanel'
 import { KpiLoading } from '../../components/Kpi'
 import { PageHeader } from '../../components/PageHeader'
 import { Table, type Column } from '../../components/Table'
+import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import {
   formatDays,
@@ -14,14 +15,17 @@ import {
 } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
-import { comparableOf, lastDays, type Period } from '../reports/filters'
+import { CountingNotes } from '../reports/CountingNotes'
+import { reportSearch, type Period } from '../reports/filters'
 import { NoLeads } from '../reports/NoLeads'
+import { PageSentence } from '../reports/PageSentence'
 import { cohortsQuery, type Cohort } from '../reports/queries'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { CohortFigures } from './CohortFigures'
 import { CohortGrid } from './CohortGrid'
-import { leadsIn, sameWeeks, spans, wonWithin } from './weeks'
+import { countingNotes } from './countingNotes'
+import { leadsIn, spans, wonWithin } from './weeks'
 
 // The year only when the period has two of them.
 const labelIn =
@@ -46,55 +50,52 @@ const columnsIn = (period: Period): Column<Cohort>[] => [
 
 export function CohortsPage({ api }: { api: Api }) {
   usePageTitle(t('cohorts.title'))
-  const { filters, today } = useReportFilters()
+  const { filters, params } = useReportFilters()
   const query = useQuery(cohortsQuery(api, filters))
   const { data } = query
-  // A longer period only helps when it is not that long already.
-  const tooShort =
-    data !== undefined &&
-    sameWeeks(data.current.cohorts).longest !== 30 &&
-    filters.from > lastDays(90, today).from
-  const note = (
-    <p className="max-w-prose text-label text-redup">
-      {t('cohorts.note')} {tooShort && t('cohorts.longer')}
-    </p>
+  const weeks = data?.current.cohorts ?? []
+  const someYoung = weeks.some((week) =>
+    spans.some((days) => wonWithin(week, days).state === 'young'),
   )
 
   return (
     <>
-      <PageHeader title={t('cohorts.title')} about={t('cohorts.about')} />
-      <ReportFilterBar api={api} />
+      <PageHeader title={t('cohorts.title')}>
+        <TextLink to={{ pathname: '/', search: reportSearch(params.toString()) }}>
+          {t('cohorts.back')}
+        </TextLink>
+      </PageHeader>
+      <ReportFilterBar api={api}>
+        {someYoung && <PageSentence>{t('cohorts.young')}</PageSentence>}
+      </ReportFilterBar>
       {data === undefined
         ? // About as high as the figures, so the chart does not move when they arrive.
           query.errorUpdateCount === 0 && <KpiLoading />
-        : leadsIn(data.current.cohorts) > 0 && (
+        : leadsIn(weeks) > 0 && (
             <section aria-label={t('overview.figures')}>
-              <CohortFigures report={data} comparable={comparableOf(filters, today)} />
+              <CohortFigures report={data} />
             </section>
           )}
       <ChartPanel
         title={t('cohorts.caption')}
         query={query}
         loading={t('cohorts.loading')}
-        empty={({ current }) => (leadsIn(current.cohorts) === 0 ? <NoLeads /> : undefined)}
-        chart={({ current }) => (
-          <>
-            <CohortGrid weeks={current.cohorts} weekLabel={labelIn(current)} />
-            {note}
-          </>
-        )}
+        empty={(report) =>
+          leadsIn(report.current.cohorts) === 0 ? <NoLeads report={report} /> : undefined
+        }
+        chart={({ current }) => <CohortGrid weeks={current.cohorts} weekLabel={labelIn(current)} />}
         table={({ current }) => (
-          <>
-            <Table
-              caption={t('cohorts.tableCaption')}
-              columns={columnsIn(current)}
-              rows={current.cohorts}
-              rowKey={({ start }) => start}
-            />
-            {note}
-          </>
+          <Table
+            caption={t('cohorts.tableCaption')}
+            columns={columnsIn(current)}
+            rows={current.cohorts}
+            rowKey={({ start }) => start}
+          />
         )}
       />
+      {data !== undefined && leadsIn(weeks) > 0 && (
+        <CountingNotes notes={countingNotes(filters, data)} />
+      )}
     </>
   )
 }

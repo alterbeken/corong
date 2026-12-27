@@ -13,7 +13,7 @@ import { DateTimeField } from '../../components/DateTimeField'
 import { EmptyState } from '../../components/EmptyState'
 import { FactList } from '../../components/FactList'
 import { FileField } from '../../components/FileField'
-import { FilterPanel } from '../../components/FilterPanel'
+import { filterBarClass, openedClass } from '../../components/filterBarClass'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
 import { LineChart, type Point } from '../../components/LineChart'
 import { Notice } from '../../components/Notice'
@@ -38,6 +38,7 @@ import { SourceName } from '../reference/SourceName'
 import { HeldUp } from '../reports/HeldUp'
 import type { Cohort, Funnel, ResponseTime } from '../reports/queries'
 import { SpeedBars } from '../speed/SpeedBars'
+import { waitGroups } from '../speed/waits'
 import { ArrivalGrid } from '../timing/ArrivalGrid'
 import { arrivalsOf } from '../timing/arrivals'
 import { colorPairs, colors, pairRatio, type ColorPair, type Theme } from '../../styles/contrast'
@@ -304,7 +305,6 @@ const funnelOf = (from: string, to: string, reached: number[], lost: number[]): 
 })
 
 const november = funnelOf('2026-11-01', '2026-11-30', [347, 268, 151, 102, 64], [12, 71, 23, 19])
-const october = funnelOf('2026-10-01', '2026-10-31', [312, 251, 149, 108, 71], [9, 80, 31, 28])
 
 const waits = [0, 300, 900, 3600, 14_400, 86_400]
 const waited = (period: Funnel, missing: number, groups: [number, number][]): ResponseTime => ({
@@ -312,6 +312,7 @@ const waited = (period: Funnel, missing: number, groups: [number, number][]): Re
   to: period.to,
   leads: groups.reduce((sum, [count]) => sum + count, missing),
   not_contacted: missing,
+  lost_without_contact: 0,
   median_seconds: null,
   p90_seconds: null,
   buckets: groups.map(([count, won], index) => ({
@@ -330,14 +331,6 @@ const waitedNow: [number, number][] = [
   [63, 12],
   [44, 6],
   [17, 1],
-]
-const waitedBefore: [number, number][] = [
-  [38, 15],
-  [47, 17],
-  [66, 20],
-  [52, 12],
-  [35, 6],
-  [13, 1],
 ]
 
 const arrived = arrivalsOf({
@@ -373,7 +366,7 @@ function StyleguideCharts() {
       points={points}
       current="2 – 8 Nov 2026"
       previous="26 Okt – 1 Nov 2026"
-      axis={{ unit: 1, whole: true, format: formatNumber }}
+      axis={{ whole: true, format: formatNumber }}
       format={formatNumber}
     />
   )
@@ -414,35 +407,46 @@ function StyleguideCharts() {
   )
 }
 
-function StyleguidePickTable() {
+function StyleguideRowsTable() {
   const [picked, setPicked] = useState('')
   const [highestFirst, setHighestFirst] = useState(true)
   const byValue = [...leads].sort((a, b) => (highestFirst ? b.value - a.value : a.value - b.value))
   return (
     <Table
-      caption="Prospek, bisa diurutkan dan dipilih"
-      columns={leadColumns.map((column) =>
-        column.numeric === true
-          ? {
-              ...column,
-              sort: {
-                direction: highestFirst ? ('desc' as const) : ('asc' as const),
-                toggle: () => {
-                  setHighestFirst(!highestFirst)
+      caption="Prospek, bisa diurutkan dan difilter"
+      columns={[
+        ...leadColumns.map((column) =>
+          column.numeric === true
+            ? {
+                ...column,
+                sort: {
+                  direction: highestFirst ? ('desc' as const) : ('asc' as const),
+                  toggle: () => {
+                    setHighestFirst(!highestFirst)
+                  },
                 },
-              },
-            }
-          : column,
-      )}
+              }
+            : column,
+        ),
+        {
+          header: 'Filter',
+          action: true,
+          cell: ({ name }: (typeof leads)[number]) => (
+            <Button
+              variant={name === picked ? 'primary' : 'secondary'}
+              onClick={() => {
+                setPicked(name === picked ? '' : name)
+              }}
+            >
+              {name === picked ? 'Lepas filter' : 'Filter ini'}{' '}
+              <span className="sr-only">{name}</span>
+            </Button>
+          ),
+        },
+      ]}
       rows={byValue}
       rowKey={(lead) => lead.name}
-      pick={{
-        isPicked: ({ name }) => name === picked,
-        canPick: () => true,
-        onPick: ({ name }) => {
-          setPicked(name === picked ? '' : name)
-        },
-      }}
+      isMarked={({ name }) => name === picked}
     />
   )
 }
@@ -451,32 +455,38 @@ const sourceNames = ['Iklan Instagram', 'WhatsApp', 'Formulir situs', 'Rekomenda
 
 function StyleguideFilter() {
   const [open, setOpen] = useState(false)
-  const [days, setDays] = useState(30)
+  const [number, setNumber] = useState(4)
   return (
     <div className="rounded-kartu bg-latar p-3">
-      <FilterPanel
-        active={1}
-        open={open}
-        onToggle={() => {
-          setOpen(!open)
-        }}
-      >
+      <div className={filterBarClass}>
         <div className={`${segmentsClass} bg-latar`}>
-          {[7, 30, 90].map((count) => (
+          {[1, 2, 3, 4].map((one) => (
             <button
-              key={count}
+              key={one}
               type="button"
-              aria-pressed={count === days}
-              className={segmentClass(count === days)}
+              aria-pressed={one === number}
+              className={segmentClass(one === number)}
               onClick={() => {
-                setDays(count)
+                setNumber(one)
               }}
             >
-              {count} hari
+              Q{one}
             </button>
           ))}
         </div>
-      </FilterPanel>
+        <Button
+          variant="secondary"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open)
+          }}
+        >
+          Filter lain, 1 aktif
+        </Button>
+        {open && (
+          <p className={`w-full ${openedClass}`}>Di ponsel yang dibuka jadi kartu sendiri.</p>
+        )}
+      </div>
     </div>
   )
 }
@@ -535,10 +545,10 @@ export default function Styleguide() {
           <p className="text-utama tabular-nums">{formatCompactRupiah(186_412_500)}</p>
           <p className="text-title">Prospek dari Iklan lebih jarang menang</p>
           <p className="max-w-prose">
-            Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak gugur setelah
+            Dari 347 prospek yang masuk bulan November, 64 menang. Paling banyak tidak jadi setelah
             memenuhi syarat, jadi mulai dari penawaran yang belum dibalas.
           </p>
-          <p className="text-label text-redup">Median kontak pertama (menit)</p>
+          <p className="text-label text-redup">Biasanya dihubungi dalam</p>
         </div>
         <ul className="w-fit text-right tabular-nums">
           {[111_111_111, 186_412_500, 74_909_000, 8_888_888].map((amount) => (
@@ -584,16 +594,13 @@ export default function Styleguide() {
         </p>
         <KpiStrip>
           <KpiTile main label="Nilai menang" value={formatCompactRupiah(186_412_500)}>
-            dari prospek yang masuk di periode ini
+            3 yang menang belum diisi nilainya
           </KpiTile>
-          <KpiTile label="Menang dari semua prospek" value={formatPercent(64 / 347)}>
+          <KpiTile label="Menang" value={formatPercent(64 / 347)}>
             <Change value={formatSignedPercent(-7 / 71)} direction="worse" /> dari Oktober
           </KpiTile>
           <KpiTile label="Prospek masuk" value={formatNumber(347)}>
             <Change value={formatSignedPercent(35 / 312)} /> dari Oktober
-          </KpiTile>
-          <KpiTile label="Dihubungi" value={formatPercent(268 / 347)}>
-            <p className="text-redup">belum bisa dibandingkan</p>
           </KpiTile>
         </KpiStrip>
       </Section>
@@ -608,23 +615,16 @@ export default function Styleguide() {
         <Card as="div">
           <p className="max-w-prose">
             Corong menunjukkan yang tertahan, bukan yang lolos. Warna kuat untuk yang masih jalan,
-            warna pucat untuk yang gugur, dan kedua angkanya selalu tertulis. Angka yang masih jalan
-            membuka daftar prospeknya.
+            warna pucat untuk yang tidak jadi, dan kedua angkanya selalu tertulis. Angka yang masih
+            jalan membuka daftar prospeknya.
           </p>
           <HeldUp
             funnel={november}
             filters={{ from: november.from, to: november.to }}
-            previous={october}
+            today={november.to}
           />
-          <p className="max-w-prose">
-            Dua ukuran ditulis berdampingan, tidak di dua sumbu. Batang berongga untuk yang belum
-            terjadi.
-          </p>
-          <SpeedBars
-            current={waited(november, 79, waitedNow)}
-            previous={waited(october, 61, waitedBefore)}
-            young={false}
-          />
+          <p className="max-w-prose">Dua ukuran ditulis berdampingan, tidak di dua sumbu.</p>
+          <SpeedBars groups={waitGroups(waited(november, 79, waitedNow))} />
           <p className="max-w-prose">
             Kepadatan memakai satu warna dari muda ke tua, dan setiap kotak tetap menulis angkanya.
             Hari dibagi empat, per jamnya ada di tabel.
@@ -752,7 +752,7 @@ export default function Styleguide() {
             options={[{ value: 'darma', label: 'Tukang Pak Darma' }]}
             error="Pilih salah satu."
           />
-          <FileField label="Berkas CSV" hint="Paling besar 10 MB." accept=".csv" />
+          <FileField label="Berkas CSV" hint="Paling besar 4 MB." accept=".csv" />
           <CheckboxField
             label="Simpan nomor telepon prospek"
             hint="Berlaku untuk prospek yang masuk setelah ini."
@@ -781,7 +781,7 @@ export default function Styleguide() {
 
       <Section title="Tabel dan baris hasil">
         <p className="max-w-prose">
-          Garis tipis memisahkan baris. Di bawah 640 px baris ditumpuk, dengan nama kolom di depan
+          Garis tipis memisahkan baris. Di bawah 768 px baris ditumpuk, dengan nama kolom di depan
           setiap isinya.
         </p>
         <div className="grid items-start gap-x-12 gap-y-8 pb-4 lg:grid-cols-2">
@@ -812,10 +812,21 @@ export default function Styleguide() {
           rowKey={(lead) => lead.name}
         />
         <p className="max-w-prose">
-          Judul kolom yang bergaris bawah mengurutkan, segitiga menunjukkan arahnya. Klik di mana
-          saja pada baris untuk memilihnya. Dengan keyboard, namanya adalah tombol.
+          Judul kolom yang bergaris bawah mengurutkan, segitiga menunjukkan arahnya. Tombol di ujung
+          baris memilihnya, dan baris yang terpilih berwarna.
         </p>
-        <StyleguidePickTable />
+        <StyleguideRowsTable />
+        <p className="max-w-prose">
+          Di ponsel, daftar panjang memakai kartu pendek: nama dan tombolnya, lalu satu baris di
+          bawahnya. Kolom lain ada di halaman detail.
+        </p>
+        <Table
+          caption="Prospek, kartu pendek"
+          columns={leadColumns.map((column) => ({ ...column, short: column.header === 'Tahap' }))}
+          rows={leads}
+          rowKey={(lead) => lead.name}
+          narrow="short"
+        />
       </Section>
     </main>
   )

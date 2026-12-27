@@ -83,12 +83,12 @@ describe('a server that is still waking up', () => {
   it('lets whoever has a session through once it answers', async () => {
     fake.signedInBefore()
     sleepAt(refreshUrl)
-    const { address } = renderApp('/masuk?ke=%2Fcorong')
+    const { address } = renderApp('/masuk?ke=%2Fkohort')
     await screen.findByText(t('waking'))
     awake()
 
     await screen.findByText(owner.organization.name)
-    expect(address()).toBe('/corong')
+    expect(address()).toBe('/kohort')
   })
 
   it('takes a sign-in that was sent too early', async () => {
@@ -120,7 +120,7 @@ describe('a server that is still waking up', () => {
   it('is explained on every other page', async () => {
     fake.signedInBefore()
     sleepAt(refreshUrl)
-    renderApp('/corong')
+    renderApp('/kohort')
     expect(await screen.findByText(t('waking'))).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: t('signIn.title') })).not.toBeInTheDocument()
     awake()

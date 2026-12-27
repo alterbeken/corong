@@ -23,7 +23,6 @@ var (
 	ErrBadSignature   = errors.New("missing, wrong or expired signature")
 	// ErrIdempotencyKeyReused means the key came with a different request before.
 	ErrIdempotencyKeyReused = errors.New("idempotency key was used for another request")
-	ErrFileImported         = errors.New("this file was imported before")
 	ErrTooManyImports       = errors.New("too many imports are running")
 	ErrTooManySignIns       = errors.New("too many passwords are being checked")
 	ErrTooManyIngests       = errors.New("too many ingest requests are running")
@@ -55,6 +54,15 @@ type RateLimitError struct {
 }
 
 func (e *RateLimitError) Error() string { return "too many requests, wait " + e.Wait.String() }
+
+// FileImportedError means that leads from an earlier import of the same file are still
+// there.
+type FileImportedError struct {
+	ImportID  ImportID
+	LeadsLeft int
+}
+
+func (e *FileImportedError) Error() string { return "this file was imported before" }
 
 type ValidationError struct {
 	Fields []FieldError

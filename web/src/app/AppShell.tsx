@@ -1,13 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import {
+  Link,
   NavigationType,
-  NavLink,
   Outlet,
   ScrollRestoration,
   useLoaderData,
   useLocation,
+  useNavigation,
   useNavigationType,
+  useOutletContext,
 } from 'react-router'
 
 import { Button } from '../components/Button'
@@ -18,9 +20,10 @@ import { signOutFailure } from '../lib/api/failureMessage'
 import type { Session } from '../lib/api/session'
 import { isDemoAccount } from '../lib/deployment'
 import { t, type MessageKey } from '../lib/i18n'
-import { reportSearch } from '../features/reports/filters'
+import { reportSearch, reportSearchFromList, withoutDates } from '../features/reports/filters'
+import { contentId, focusTitle } from './focusTitle'
 import { OrganizationPicker } from './OrganizationPicker'
-import { meQuery } from './queries'
+import { isMe, meQuery } from './queries'
 import { pageLayout } from './pageLayout'
 import { Loading } from './StatusPages'
 import type { Me, ShellContext, ShellData } from './useMe'
@@ -28,66 +31,48 @@ import type { Me, ShellContext, ShellData } from './useMe'
 interface Destination {
   path: string
   label: MessageKey
+  // Pages that are not in the menu and do not start with this path, but belong to it.
+  also?: string[]
   // Hides pages the API would refuse, see docs/authz.md. The API still decides.
   roles?: Me['role'][]
-  // These share their period, source and partner.
+  // These share their source and partner, and the reports their period too.
   shares?: boolean
 }
 
 const leadsPath = '/prospek'
 
-const groups: { label: MessageKey; destinations: Destination[] }[] = [
-  {
-    label: 'nav.reports',
-    destinations: [
-      { path: '/', label: 'overview.title', shares: true },
-      { path: '/corong', label: 'funnel.title', shares: true },
-      { path: '/kecepatan', label: 'speed.title', shares: true },
-      { path: '/perbandingan', label: 'comparison.title', shares: true },
-      { path: '/waktu', label: 'timing.title', shares: true },
-      { path: '/kohort', label: 'cohorts.title', shares: true },
-    ],
-  },
-  {
-    label: 'nav.leads',
-    destinations: [
-      { path: leadsPath, label: 'leads.title', shares: true },
-      { path: '/impor', label: 'nav.import', roles: ['owner', 'admin'] },
-    ],
-  },
-  {
-    label: 'nav.manage',
-    destinations: [
-      { path: '/sumber', label: 'reference.title' },
-      { path: '/pengaturan', label: 'settings.title', roles: ['owner', 'admin'] },
-    ],
-  },
+const destinations: Destination[] = [
+  { path: '/', label: 'overview.title', also: ['/kohort'], shares: true },
+  { path: leadsPath, label: 'leads.title', shares: true },
+  { path: '/asal-prospek', label: 'comparison.title', shares: true },
+  { path: '/respons', label: 'response.title', shares: true },
+  { path: '/pengaturan', label: 'settings.title', roles: ['owner', 'admin'] },
 ]
 
-const sharing = groups.flatMap(({ destinations }) =>
-  destinations.filter(({ shares }) => shares).map(({ path }) => path),
-)
+const sharing = destinations
+  .filter(({ shares }) => shares)
+  .flatMap(({ path, also = [] }) => [path, ...also])
+
+const isWithin = ({ path, also = [] }: Destination, pathname: string) =>
+  pathname === path || also.includes(pathname) || (path !== '/' && pathname.startsWith(`${path}/`))
 
 // What the last report or list of leads was about. Kept here, because the pages in
 // between, such as an import, have no period in their address.
 function useLastSeen() {
   const { pathname, search } = useLocation()
   const [filters, setFilters] = useState('')
+  // Of a report only. Dates that were picked on the list count while the list has them, and
+  // afterwards the reports go on where they were.
+  const [report, setReport] = useState('')
   const [leads, setLeads] = useState('')
-  if (sharing.includes(pathname) && filters !== reportSearch(search)) {
-    setFilters(reportSearch(search))
+  const isList = pathname === leadsPath
+  if (sharing.includes(pathname)) {
+    const next = isList ? reportSearchFromList(search, report) : reportSearch(search)
+    if (filters !== next) setFilters(next)
+    if (!isList && report !== next) setReport(next)
   }
-  if (pathname === leadsPath && leads !== search) setLeads(search)
+  if (isList && leads !== search) setLeads(search)
   return { filters, leadsPath: leadsPath + leads }
-}
-
-const contentId = 'isi'
-
-// The title says which page this is. Screen readers read out what gets the focus.
-function focusTitle(content: HTMLElement | null) {
-  const title = content?.querySelector('h1')
-  if (title) title.tabIndex = -1
-  ;(title ?? content)?.focus({ preventScroll: true })
 }
 
 function SignOut({ session }: { session: Session }) {
@@ -113,6 +98,18 @@ function SignOut({ session }: { session: Session }) {
       {failure !== undefined && <Notice tone="error">{failure}</Notice>}
     </div>
   )
+}
+
+// What was loaded for one role may hold more than the next one may see, such as whole phone
+// numbers. So nothing of it is left when somebody changes the role of a person with an open page.
+function useForgetOnNewRole(role: Me['role']) {
+  const queryClient = useQueryClient()
+  const loadedFor = useRef(role)
+  useEffect(() => {
+    if (loadedFor.current === role) return
+    loadedFor.current = role
+    void queryClient.resetQueries({ predicate: ({ queryKey }) => !isMe(queryKey) })
+  }, [queryClient, role])
 }
 
 interface ShellProps {
@@ -150,27 +147,31 @@ function Shell({
   // Always asked again when the window gets focus, so a tab left open notices
   // a new role or a sign-out elsewhere.
   const { data: me = loaded } = useQuery({ ...meQuery(api), refetchOnWindowFocus: 'always' })
+  useForgetOnNewRole(me.role)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
   const menuButton = useRef<HTMLButtonElement>(null)
 
-  const { pathname } = useLocation()
+  const { hash, key, pathname } = useLocation()
+  const coming = useNavigation().location?.pathname
   const lastSeen = useLastSeen()
-  const content = useRef<HTMLElement>(null)
   // On the first page of a visit the focus stays at the top. After that a new shell means
   // that a link led here from outside of it, such as from an address that does not exist.
-  const arrived = useNavigationType() !== NavigationType.Pop
+  const first = useOutletContext<string>()
+  const arrived = useNavigationType() !== NavigationType.Pop && key !== first
   const shownPath = useRef(arrived ? undefined : pathname)
   useEffect(() => {
     if (shownPath.current === pathname) return
     shownPath.current = pathname
-    // By now the code of the page has arrived and its title is there.
-    focusTitle(content.current)
-  }, [pathname])
+    // By now the code of the page has arrived and its title is there. A link can also lead to
+    // a part of the page, which has taken the focus itself.
+    if (hash === '' || document.activeElement?.id !== hash.slice(1)) focusTitle()
+  }, [pathname, hash])
 
   return (
-    <div className="lg:flex">
+    // Menu and content keep their widths and stand in the middle of a wide screen together.
+    <div className="lg:mx-auto lg:flex lg:max-w-388">
       <a
         href={`#${contentId}`}
         className="sr-only rounded-unsur bg-aksen font-semibold text-kartu focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-10 focus:px-4 focus:py-2"
@@ -213,47 +214,43 @@ function Shell({
               sessionId={sessionId}
               organizationId={me.organization.id}
             />
-            <nav
-              aria-label={t('nav.label')}
-              className="grid gap-x-3 gap-y-4 sm:max-lg:grid-cols-3 lg:gap-y-3.5"
-            >
-              {groups.map(({ label: group, destinations }) => (
-                <div key={group} className="min-w-0">
-                  <p id={menuId + group} className="px-3.5 pb-1 text-label text-redup">
-                    {t(group)}
-                  </p>
-                  <ul aria-labelledby={menuId + group} className="flex flex-col gap-0.5">
-                    {destinations
-                      .filter(({ roles }) => roles?.includes(me.role) ?? true)
-                      .map(({ path, label, shares }) => (
-                        <li key={path}>
-                          <NavLink
-                            to={{
-                              pathname: path,
-                              search: shares === true ? lastSeen.filters : '',
-                            }}
-                            end={path === '/'}
-                            onClick={() => {
-                              if (!menuOpen) return
-                              setMenuOpen(false)
-                              // The link disappears with the menu. The focus waits on the
-                              // button until the page is there: going to the content now
-                              // would read out the page that is about to go.
-                              if (path === pathname) focusTitle(content.current)
-                              else menuButton.current?.focus({ preventScroll: true })
-                            }}
-                            // Dashed while the code of the page is on its way, like a busy button.
-                            className={({ isPending }) =>
-                              `flex min-h-10 items-center rounded-unsur border px-3.5 text-sekunder transition-colors hover:text-tinta hover:underline hover:underline-offset-2 aria-[current=page]:bg-kartu aria-[current=page]:font-semibold aria-[current=page]:text-tinta max-md:min-h-11 ${isPending ? 'border-dashed border-tepi' : 'border-transparent'}`
-                            }
-                          >
-                            {t(label)}
-                          </NavLink>
-                        </li>
-                      ))}
-                  </ul>
-                </div>
-              ))}
+            <nav aria-label={t('nav.label')}>
+              <ul className="grid gap-x-3 gap-y-0.5 sm:max-lg:grid-cols-3">
+                {destinations
+                  .filter(({ roles }) => roles?.includes(me.role) ?? true)
+                  .map((destination) => {
+                    const { path, label, shares } = destination
+                    const here = isWithin(destination, pathname)
+                    const pending = !here && coming !== undefined && isWithin(destination, coming)
+                    const shared =
+                      path === leadsPath ? withoutDates(lastSeen.filters) : lastSeen.filters
+                    return (
+                      <li key={path}>
+                        <Link
+                          to={{
+                            pathname: path,
+                            search: shares === true ? shared : '',
+                          }}
+                          // On the pages below it the item is marked too, but it leads elsewhere.
+                          aria-current={here ? (path === pathname ? 'page' : 'true') : undefined}
+                          onClick={() => {
+                            if (!menuOpen) return
+                            setMenuOpen(false)
+                            // The link disappears with the menu. The focus waits on the
+                            // button until the page is there: going to the content now
+                            // would read out the page that is about to go.
+                            if (path === pathname) focusTitle()
+                            else menuButton.current?.focus({ preventScroll: true })
+                          }}
+                          // Dashed while the code of the page is on its way, like a busy button.
+                          className={`flex min-h-10 items-center rounded-unsur border px-3.5 transition-colors hover:text-tinta hover:underline hover:underline-offset-2 max-md:min-h-11 ${here ? 'bg-kartu font-semibold text-tinta' : 'text-sekunder'} ${pending ? 'border-dashed border-tepi' : 'border-transparent'}`}
+                        >
+                          {t(label)}
+                        </Link>
+                      </li>
+                    )
+                  })}
+              </ul>
             </nav>
           </div>
           <div className="flex flex-col gap-3 px-3.5">
@@ -268,7 +265,6 @@ function Shell({
       </header>
       <main
         id={contentId}
-        ref={content}
         tabIndex={-1}
         className="flex max-w-7xl min-w-0 grow flex-col gap-4.5 px-4 py-6 outline-none sm:px-6 lg:py-7 lg:pr-8 lg:pl-2"
       >

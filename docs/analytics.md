@@ -22,11 +22,11 @@ more time.
   Monday.
 - `source_id` and `partner_id` narrow the report down. An ID from another
   organization gives a report about no leads.
-- `compare=previous` adds the same numbers for as many days right before `from`.
-- A period has at most 731 days.
+- `compare=previous` adds the same numbers for as many days right before `from`. The pages use
+  quarters, see [the period](#the-period), but the API takes any two days.
+- A period has at most 731 days. A quarter never gets near that.
 - A rate is a fraction of 1. It is `null` when there is nothing to divide by,
   because 0 would say that nothing succeeded.
-
 - Every time is the one that was given for it: in the form, in the CSV file or by the
   system that sent the lead. Without one it is the moment of typing. Someone who
   writes down yesterday's calls in the evening and gives no times therefore gets
@@ -58,10 +58,10 @@ not pull it down. It has a weakness of its own: if leads are lost faster than
 they are won, or the other way round, the first outcomes of a new period are not
 typical for the rest. It is `null` until the first lead is won or lost.
 
-The pages show the plain one as the main number, "Menang dari semua prospek". The closed one
-is a small line below it, "Dari yang sudah selesai", without a change: next to each other
-the two could go in opposite directions, one green and one red. When they are far apart, many
-leads are still open.
+The pages show the plain one, "Menang", with the counts below it: "41 dari 512". Only Ringkasan
+has the closed one too, as a small line "Dari yang sudah selesai", without a change: next to
+each other the two could go in opposite directions, one green and one red. When they are far
+apart, many leads are still open.
 
 ### Time to contact
 
@@ -80,12 +80,13 @@ preview says how many rows have one.
 Leads that were won before the value had to be confirmed may still carry an estimate as
 their value.
 
-A lead nobody contacted has no time to contact. It is left out of the median and
-the p90 instead of counting as zero or as a very long wait. A partner who answers
-three leads quickly and ignores thirty therefore has a good median, so the
-response time report has `not_contacted` and the breakdown has `contacted`. The pages write
-both next to every median and p90: how many leads it is made of, and how many are missing. Median and p90 are
-interpolated: between 30 and 120 minutes the median is 75.
+A lead nobody contacted has no time to contact. It is left out of the median instead of
+counting as zero or as a very long wait. A partner who answers three leads quickly and ignores
+thirty therefore has a good median, so the response time report has `not_contacted` and the
+breakdown has `contacted`. The pages call the median "Biasanya dihubungi dalam" and write next
+to it, on Respons and for every partner, how many leads it is made of and how many are missing.
+It is interpolated: between 30 and 120 minutes the median is 75. The API also has the p90, which
+no page shows.
 
 ## The reports
 
@@ -102,9 +103,9 @@ leads in the period are left out. Leads without a partner are one item with a
 `null` id. `share` is the part of the leads in the report, after the filters.
 
 **Response time.** Leads grouped by their time to contact: up to 5 minutes, 15
-minutes, 1 hour, 4 hours, 24 hours, and longer, each with how many were won and lost. A lead that waited exactly 4
-hours is in the group that starts at 4 hours. A higher win rate among quick
-answers does not prove that being quick is the reason.
+minutes, 1 hour, 4 hours, 24 hours, and longer, each with how many were won and lost. A lead
+that waited exactly 4 hours is in the group that starts at 4 hours. A higher win rate among
+quick answers does not prove that being quick is the reason.
 
 **Heatmap.** Leads by weekday and hour of arrival, always 168 cells. When the
 clocks go back, one hour happens twice and both are counted in the same cell.
@@ -114,91 +115,192 @@ days. A day is 24 hours counted from when each lead came in. `count` is the
 number so far. `share` stays `null` until the last moment of the week is that many
 days ago, because a young week would look worse than it is.
 
+## The period
+
+A period on the pages is a quarter, or some days of one. The rules are the same for every report,
+"Menang per minggu masuk" included. The list of leads can be narrowed to the same periods, but
+opens with every lead: who is waiting or is looked for may have come in long ago.
+
+| Quarter | First day | Last day | Days |
+| --- | --- | --- | --- |
+| Q1 | 1 January | 31 March | 90, in a leap year 91 |
+| Q2 | 1 April | 30 June | 91 |
+| Q3 | 1 July | 30 September | 92 |
+| Q4 | 1 October | 31 December | 92 |
+
+- **Today** is the day on the clock of the organization, not of the browser. At 17:00 UTC on 31
+  December it is 1 January in Jakarta, and still 31 December in New York.
+- **The usual quarter** is the one today is in. On its days 1 to 14 it is the quarter before,
+  because a few days say little. On 14 January that is Q4, on 15 January Q1.
+- **A quarter that is not over** ends today, today included. Days to come would count as days
+  without leads. Quarters that have not begun cannot be picked.
+- **Narrowed dates** lie within one quarter and not after today, and may be a single day.
+- **Years** go from the one of the oldest lead to this one. The year of the period that is shown is
+  always there too. Another year keeps the quarter, or takes the newest one that has begun.
+
+What the address says:
+
+| Address | Shown |
+| --- | --- |
+| No dates | On reports the usual quarter. Another one after day 14, so this address is not for keeping. On the list every lead |
+| `from` and `to` | These days, both included. If `to` is after today, until today |
+| Only `from` | Until today |
+| `to` before `from`, `from` after today, a day that does not exist or is before 2000 | The same as without dates, and a notice that says so |
+| Only `to`, or more than 731 days until the last one shown | The list shows them, as before. Reports show the usual quarter and the notice |
+| `period=all` | From an older address of the list. Ignored |
+
+- Picking a quarter writes both dates, also for the usual one, with its last day as `to`. For the
+  quarter that is running the same address has a day more tomorrow. Narrowed dates are written as
+  picked and stay the same days.
+- The quarter that is shown as picked is the one both days are in, after `to` was cut at today. It
+  is narrowed if the days are not all of that quarter so far. Dates across quarters, from an older
+  address, show the dates and no quarter.
+- On days 1 to 14 a report without a lead links to the new quarter: whoever started on 3 January
+  has no leads in Q4.
+
+## When two periods can be compared
+
+Every period is compared with **as many days right before it**, also a whole quarter, and not with
+the quarter before by name. Q1 2027 has 90 days and Q4 2026 has 92: with the same number of leads
+every day, Q1 would be 2.2% lower for no reason, and a quarter that is running would be compared
+with a whole one. The price is that the number before is not always the one on the page of that
+quarter. Q1 2027 is compared with 3 October to 31 December, two days less than Q4. "Cara menghitung"
+therefore gives the dates. The comparison knows nothing about seasons: a change may be one that comes
+back every year, such as around Lebaran.
+
+| Figure | Not compared | No color |
+| --- | --- | --- |
+| Number of leads | | Today is in the period, because the day is not over |
+| Time to contact | | It got shorter, but a smaller share of the leads was contacted |
+| Win rate, revenue | Until 30 days after the last day of the period, and while more than half of its leads are open | |
+| Win rate, revenue of a source or partner | The same, decided for each row, and if it had fewer than 50 leads now or before | |
+
+**Not at all if the period before was only partly recorded.** If the first lead of the business came
+in after the first day of the period before, that period has the numbers of a few days, and next to
+them everything seems to have grown by 2,360%. Then no figure, table or chart has the period before,
+its key included. Ringkasan and Asal prospek say so in their sentence, "Belum dibandingkan dengan
+periode sebelumnya, karena prospek pertama baru masuk 14 Okt 2026.", and "Cara menghitung" gives the
+dates. The rule is in `web/src/features/reports/recorded.ts`. Every report of the API has the time
+of the first lead for it, `first_lead_at`, whatever the filters are.
+
+What it cannot see: one old lead that somebody writes down later makes the period before look
+recorded, and a source can be new in a business that is not. So a number of leads or a revenue of
+more than ten times the one before has no percentage either, only "sebelumnya 5".
+
+[Small changes](#small-changes) have no color either. The leads of the period before have had more
+time to be won, so without the third row a recent period would nearly always look worse. The last day
+is today for a quarter that is running, and the day that was picked for narrowed dates: on 26
+December October can be compared, and Q4 cannot. A quarter that ended on 31 December can from 31
+January on, Q1 from 1 May, Q2 from 31 July and Q3 from 31 October.
+
+| Today | Usual quarter, and what it is compared with | Number of leads | Its win rate, revenue | Newest quarter with these compared |
+| --- | --- | --- | --- | --- |
+| 1 Jan 2027 | Q4 2026, 1 Oct to 31 Dec (92 days), with 1 Jul to 30 Sep | yes | no | Q3 2026 |
+| 14 Jan 2027 | the same | yes | no | Q3 2026 |
+| 15 Jan 2027 | Q1 2027, 1 to 15 Jan (15), with 17 to 31 Dec | without a color | no | Q3 2026 |
+| 30 Jan 2027 | Q1 2027, 1 to 30 Jan (30), with 2 to 31 Dec | without a color | no | Q3 2026 |
+| 31 Jan 2027 | Q1 2027, 1 to 31 Jan (31), with 1 to 31 Dec | without a color | no | Q4 2026 |
+| 31 Mar 2027 | Q1 2027, 1 Jan to 31 Mar (90), with 3 Oct to 31 Dec | without a color | no | Q4 2026 |
+| 29 Feb 2028 | Q1 2028, 1 Jan to 29 Feb (60), with 2 Nov to 31 Dec | without a color | no | Q4 2027 |
+
+So the usual quarter never compares its win rate or revenue: it ends today, or ended at most 14
+days ago. Who wants to know picks the quarter in the last column, or narrows the dates.
+
+**"Belum bisa dibandingkan" is on a page at most once,** as the sentence below the period on
+Ringkasan and Asal prospek. It is there if both periods have leads and the win rate and revenue of
+all leads of the report cannot be compared. The figures, the chart and the tables then only leave
+out the number before. A single row of which most leads are open says "sebagian besar masih jalan"
+instead. "Cara menghitung" gives the first day of the comparison, for a quarter counted from its
+last day, and does not repeat the words. If the period before has no leads, there is nothing to
+wait for and no sentence. The other pages have no comparison that depends on the age of the leads,
+except [the page of weeks](#on-the-pages), which has a rule of its own.
+
 ## On the pages
 
-- The period, source and partner are in the address, with the names the API uses.
-  Without `from` and `to` a report is about the last 30 days including today, in
-  the organization's timezone, and the page "Menang per minggu masuk" about the last 90. Such
-  an address shows other days tomorrow. Whatever period somebody picks is written into the
-  address, also if it is the usual one, and always shows the same days. With only `from`
-  a report runs until today. Dates that make no period of at most 731 days, such as only an end,
-  are not used: the report is about its usual period and says so.
-- The period, source and partner come along through the menu, to other reports and to the list
-  of leads, also by way of a page that has none, such as the import.
-- Every number is compared with as many days right before the period. Counts and
-  revenue change by percent, rates by percentage points, and the time to contact by
-  minutes, hours or days. A small change is not called better or worse, see
-  [small changes](#small-changes).
-- The leads of the previous period have had more time to be won. In a recent period
-  the win rate, the qualified rate and the revenue are therefore nearly always lower,
-  also when nothing got worse. Until 30 days after the last day of the period, percentages
-  and the revenue are therefore not compared at all. The pages say "belum bisa dibandingkan"
-  and leave out the number before, also in the chart and in tables. The buttons for 7, 30 and
-  90 days and 12 months all end today, so a comparison needs dates that were picked.
-- Where sales take longer than that, 30 days are not enough. While more than half of the leads
-  of the period are still open, the overview does not compare its percentages and revenue
-  either, and the comparison page decides this for each row.
-- In a young period the chart of a rate or of the revenue nearly always falls at the right end,
-  because the newest leads had no time to be won. The note below it says so.
-- While today is in the period, the change in the number of leads has no color and is not
-  called better or worse, because the day is not over.
-- A shorter time to contact is not called better if the share of contacted leads, as it is
-  written on the page, went down. Ignoring leads would otherwise look like progress.
-- The chart has a point per day up to 92 days, and per month above that. The first
-  and last month are cut to the period.
-- A period ends today at the latest. Days to come would count as days without leads.
-- The speed page groups leads by how long they waited, with the win rate of each group
-  beside it. A group can be small: one won lead out of two is 50%, so the number of leads
-  is always there. Leads nobody contacted are a group of their own below the others.
-  They have no win rate, because a won lead counts as contacted. Leads that were lost without a
-  contact are among them. The overview says how many of them those are, because nobody has to
-  call them any more. In a young period the win rates of the period before are left out.
-- The card of sources on the overview puts sources with fewer than 50 leads last, without a
-  percentage or a bar. One lead that was won would be 100% and first.
-- A source, partner or waiting time of which more than half of the leads are still open says so
-  next to its win rate.
-- The comparison page has a table of sources and one of partners. A click on a row
-  filters every report by it. The table of sources ignores the source filter and the
-  table of partners the partner filter, because a single row compares with nothing. They
-  do follow each other's filter.
-- The page about arrival times has a cell per weekday and part of the day with the number in it:
-  morning is 0:00 to 10:59, midday 11:00 to 14:59, afternoon 15:00 to 17:59 and evening 18:00 to
-  23:59. No part runs past midnight, so the four add up to the day. They are not equally long,
-  so the one named at the top has the most leads, not the most per hour. The single hours are in
-  the table. The shade is a quarter of the busiest cell each. A period of 30 days has five of two weekdays
-  and four of the others, so the busiest day is the one with the highest average, not the
-  highest count. Weekdays that are not in the period have a dash. A period that ends today
-  counts today only for the hours that have begun: the average of a weekday is the sum of
-  the averages of its hours. The hour that is going on counts as a whole one. While an hour
-  of a weekday has not been in the period at all, that weekday has no average. The busiest
-  hour goes by the count. Below 30 leads no day, part or hour is called the busiest, and when more than
-  three share the first place they are not listed.
-- The cohort page leaves a share empty while the week is too young, and writes the day it
-  will be there. A dash means that no leads came in that week. The three figures at the
-  top are about the same leads: those of all weeks that are old enough for 30 days. If there are
-  none, the weeks old enough for 14 days are used, or else for 7, and the longer spans have a
-  dash. Each from weeks of its own could say that more leads were won within 7 days than within
-  30. All of these leads had the same number of days, so unlike the win rate of the overview the
-  figures can be compared with the previous period right away, and their changes do have a color.
-  They are only compared if the previous period has weeks that are old enough for all three.
-- The order of each table is in the address too: `sort_source=-win_rate` is the highest
-  win rate first. Rows without a value are last in both directions. The closed win rate is no
-  column of its own, so nothing is sorted by it.
-- The funnel page and the overview have four bars, for the leads that got to a stage and no
-  further. Each has two parts: still open (`open_here`) and lost (`lost_here`). There is no bar
-  for won leads, because nobody is held up there. The bar "Belum dihubungi" includes leads that
-  were lost without a contact.
+Which page has which block is in [usecase.md](usecase.md). Notes about counting are behind "Cara
+menghitung" at the end of each report.
+
+**All reports**
+
+- The period, source and partner are in the address, with the names the API uses, and come along to
+  other reports, also by way of a page that has none, such as the import. To the list of leads the
+  menu takes only the source and the partner. The reports find their period again afterwards.
+- A number that links to the list writes the period into the address, so the list has exactly
+  those leads.
+- Counts and revenue change by percent, rates by percentage points, and the time to contact by
+  minutes, hours or days.
+- "Nilai menang" is not the revenue of the quarter but that of the leads that came in then.
+
+**Ringkasan**
+
+- The four bars are for the leads that got to a stage and no further. Each has two parts: still open
+  (`open_here`) and lost (`lost_here`), with the totals of both in the key. There is no bar for won
+  leads, because nobody is held up there. "Belum dihubungi" includes leads that were lost without a
+  contact. The period before is only in the table, and only if the win rate can be compared: how far
+  leads got depends on their age too.
 - The number of open leads in a bar opens the list of exactly those leads: the filter of the
-  list is the stage a lead is in now ("Tahap sekarang"), while a report counts who ever got to
-  a stage.
-- "Kebocoran terbesar" counts only the lost: the step that loses the largest share of the
-  leads that got there. By number the first steps would win nearly every time. When another
-  step loses more by number, the sentence names both. If two
-  steps lose the same share, it is the earlier one. Only steps
-  that at least 50 leads got to have a percentage in it. If there is none, it only says before
-  which stage the most leads were lost. Without a lost lead there is no such sentence.
-- "Nilai menang" is not the revenue of the period, and says so: "dari prospek yang masuk di
-  periode ini".
+  list is the stage a lead is in now, while a report counts who ever got to a stage.
+- "Kebocoran terbesar" counts only the lost: the step that loses the largest share of the leads that
+  got there. By number the first steps would win nearly every time. If two steps lose the same
+  share, it is the earlier one. Only steps that at least 50 leads got to count. If there is none, it
+  only says before which stage the most leads were lost. Without a lost lead there is no sentence.
+- The chart has the number of leads, the win rate or the revenue, by the day the leads came in. It
+  has a point per day up to 92 days, so also for the longest quarter, and per month for older
+  addresses with more. Their first and last month are cut to the period. In a young period the win
+  rate and the revenue nearly always fall at the right end, because the newest leads had no time to
+  be won.
+
+**Asal prospek**
+
+- The table of sources ignores the source filter and the table of partners the partner filter,
+  because a single row compares with nothing. They do follow each other's filter.
+- A source or partner with fewer than 50 leads has only its counts, "2 dari 7", without a percentage
+  or a bar. One lead that was won would be 100% and first. Sorted by Menang these rows are last in
+  both directions, the one with the most leads first. Sorted by another column they are in their
+  place. Their revenue is there, but not compared: one lead that was won before and none now would
+  be 100% less.
+- A row of which more than half of the leads are still open says so next to its win rate.
+- Won leads without a value are not in the revenue, so a row that has some says how many next to
+  it, with fewer than 50 leads too.
+- Only partners have the time to contact, because people answer and not a source.
+- The order of each table is in the address: `sort_source=-win_rate` is the highest win rate first.
+  Rows without a value are last in both directions. A column that is gone gives the usual order, the
+  most leads first.
+
+**Respons**
+
+- Leads are grouped by how long they waited, with the win rate of each group beside it. A group can
+  be small: one won lead out of two is 50%, so the number of leads is always there. A group that is
+  mostly open says so. The period before is not there.
+- Leads nobody contacted are in no group. How many there are is below the typical time, in the words
+  of the first bar on Ringkasan and with the same numbers: those still waiting (`not_contacted`
+  minus `lost_without_contact`), which open the list, and those that were lost before anybody
+  talked to them.
+- A day or hour is only called the busiest from 30 leads on, and when more than three share the
+  first place they are not listed. The busiest hour goes by the count.
+- The busiest day has the highest average, not the highest count, because Q4 2026 has 14 Thursdays
+  and 13 of every other day. Today counts only for the hours that have begun: the average of a
+  weekday is the sum of the averages of its hours, and the hour that is going on counts as a whole
+  one. While an hour of a weekday has not been in the period at all, that weekday has no average.
+- The grid has a cell per weekday and part of the day with the number in it: morning is 0:00 to
+  10:59, midday 11:00 to 14:59, afternoon 15:00 to 17:59 and evening 18:00 to 23:59. No part runs
+  past midnight, so the four add up to the day. They are not equally long, so no part is called the
+  busiest. Weekdays that are not in the period have a dash. The single hours are in the table.
+
+**Menang per minggu masuk**
+
+- The first and last week are cut to the quarter. A share stays empty while the week is too young,
+  with the day it will be there. A dash means that no leads came in that week.
+- From day 15 of a quarter on, its first week is old enough for 7 days. The 30 days come between
+  day 32 and 38, so before that the quarter before says more. The page still opens with the same
+  quarter as the others, because a usual period of its own would show other leads after a click.
+- The three figures at the top are about the same leads: those of all weeks that are old enough for
+  30 days. If there are none, the weeks old enough for 14 days are used, or else for 7, and the
+  longer spans have a dash. Each from weeks of its own could say that more leads were won within 7
+  days than within 30.
+- All of these leads had the same number of days, so unlike the win rate the figures can be compared
+  right away, and their changes do have a color. They are only compared if the period before has
+  weeks that are old enough for all three. If not, there is no change and no word about it.
 
 ## Small changes
 
@@ -235,7 +337,8 @@ from 91% to 87%, that has no color, although the leads nobody contacted went fro
 
 ## Differences that stand out
 
-The overview names up to three differences in the win rate. The rules are in
+Up to three differences in the win rate are named: on Ringkasan as headlines without numbers, on
+Asal prospek (source, partner) and Respons (waiting time) with both percentages. The rules are in
 `web/src/features/insights/rules.ts` and tested next to it. They work on the breakdown and
 the response time report, so the API has nothing extra for them.
 
@@ -267,18 +370,34 @@ so it is not.
 Each question gives at most one answer, the one with the widest gap in points. A source far
 below the others pushes them all above it, and naming those as well would say the same
 thing again. The widest gap comes first. When the page is filtered by a source, the
-first question is left out, and the second with a partner.
+first question is left out, and the second with a partner. On Asal prospek both stay, because
+each table leaves out its own filter. If nothing stands out, Ringkasan has no such block.
 
 What the rules cannot do:
 
 - They do not say why. The sentences give two percentages and never a cause. Leads from ads
   may be won less often because of the ads, or because people click on them who only wanted
-  a price. The note below them says so.
+  a price. On Respons the sentence of the page says so, on Asal prospek "Cara menghitung".
 - Open leads count as not won. A group that is mostly open is not named, but one that came in
   somewhat later than the other still looks a little worse than it will in the end.
 - With 20 sources there are more chances for a coincidence than with three.
 - There is no rule for the time to contact of a partner. The table of partners has the median
   and how many of the leads it is made of.
+
+### The quarter "Coba demo" opens
+
+The newest quarter that ended more than 30 days ago, with both dates in the address: Q3 2026 until
+30 January 2027, Q4 2026 from the 31st. It is the newest one whose rates can be compared.
+
+I made the demo data for each day of a year (26 December 2026 to 26 December 2027) and applied the
+rules above. In this quarter the ads and the waiting time stood out every time, and also with data
+that was 30 days old. The usual quarter is no choice for the demo: with fresh data nothing stood
+out on 126 of the 366 days, all of them between day 15 of a quarter and the 18th of its second
+month, because most leads were still open. `TestDemoQuarterHasSomethingThatStandsOut` checks 15
+days, among them every change of quarter in 2027, with data that is new and 30 days old.
+
+Data that is at most 30 days old covers this quarter to its last day. Older data may not, and then
+the number of leads seems to drop. So the demo has to be renewed at least every 30 days.
 
 ## A known gap
 

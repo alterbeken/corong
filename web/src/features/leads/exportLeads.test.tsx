@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { saveAs } from '../../lib/download'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, selaras, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
@@ -25,6 +26,7 @@ const answerWith = (answer: () => Response | Promise<Response>) =>
   })
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
   vi.mocked(saveAs).mockClear()
   asked = []
@@ -60,7 +62,8 @@ describe('downloading the leads', () => {
     expect(
       await screen.findByText(t('export.done', { filename: 'prospek.csv' })),
     ).toBeInTheDocument()
-    expect(asked).toEqual(['?stage=won&from=2026-11-01&q=rizal'])
+    // Until today, as on the page.
+    expect(asked).toEqual(['?stage=won&q=rizal&from=2026-11-01&to=2026-12-26&sort=-created_at'])
     expect(saveAs).toHaveBeenCalledOnce()
     const [blob, filename] = vi.mocked(saveAs).mock.calls[0] ?? []
     expect(filename).toBe('prospek.csv')
@@ -74,26 +77,29 @@ describe('downloading the leads', () => {
     })
   })
 
-  it('says before the click how many fit in one file, if the build knows', async () => {
+  it('comes after the list, without a word about the limit', async () => {
     vi.stubEnv('VITE_EXPORT_MAX_ROWS', '5000')
     renderApp('/prospek')
-    await screen.findByRole('table')
-    expect(screen.getByText(t('export.limit', { count: '5.000' }))).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t('export.action') })).toHaveAccessibleDescription(
-      /Paling banyak 5\.000 baris per berkas.*persempit dulu filternya/,
+    const table = await screen.findByRole('table')
+    const button = screen.getByRole('button', { name: t('export.action') })
+    expect(table.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0)
+    expect(document.body).not.toHaveTextContent('5.000')
+  })
+
+  it('says how many fit in one file when there are too many, if the build knows', async () => {
+    vi.stubEnv('VITE_EXPORT_MAX_ROWS', '5000')
+    server.use(
+      answerWith(() => problem(422, [{ field: 'rows', code: 'too_many_rows', message: '' }])),
+    )
+    renderApp('/prospek')
+    await download()
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Paling banyak 5\.000 prospek per berkas.*Persempit filternya/,
     )
   })
 
   it.each(['', '0', 'banyak', '5.000', '-5'])('says no number when it is "%s"', async (value) => {
     vi.stubEnv('VITE_EXPORT_MAX_ROWS', value)
-    renderApp('/prospek')
-    await screen.findByRole('table')
-    expect(screen.getByRole('button', { name: t('export.action') })).toHaveAccessibleDescription(
-      t('export.what'),
-    )
-  })
-
-  it('advises a narrower filter when there are too many', async () => {
     server.use(
       answerWith(() => problem(422, [{ field: 'rows', code: 'too_many_rows', message: '' }])),
     )
@@ -129,7 +135,7 @@ describe('downloading the leads', () => {
     await download()
     expect(await screen.findByRole('button', { name: t('export.busy') })).toBeInTheDocument()
     await waitFor(() => {
-      expect(asked).toEqual(['?stage=won'])
+      expect(asked).toEqual(['?stage=won&sort=-created_at'])
     })
 
     fireEvent.change(screen.getByLabelText(t('filter.stage')), { target: { value: 'new' } })

@@ -14,7 +14,17 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 -- name: ListLeadsNewest :many
 -- One page of leads, newest first. Dates are days in the organization's
 -- timezone and both ends count. The page starts after the lead in the cursor.
-SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name
+-- stage_since is when the lead reached the stage it is in. The columns know it for
+-- most stages, and only the other two need an event. The event a lead came in with
+-- names the import it is from.
+SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since
 FROM leads l
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
@@ -22,6 +32,10 @@ WHERE l.org_id = @org_id
   AND (sqlc.narg(stage)::text IS NULL OR l.current_stage = sqlc.narg(stage))
   AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
   AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+  AND (sqlc.narg(import_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events i
+       WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
+         AND i.actor_kind = 'import' AND i.actor_id = sqlc.narg(import_id)))
   AND (sqlc.narg(from_date)::date IS NULL OR l.created_at >=
        sqlc.narg(from_date)::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = @org_id))
   AND (sqlc.narg(to_date)::date IS NULL OR l.created_at <
@@ -37,7 +51,14 @@ LIMIT @max_rows;
 
 -- name: ListLeadsOldest :many
 -- The same page as ListLeadsNewest, read from the other end.
-SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name
+SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since
 FROM leads l
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
@@ -45,6 +66,10 @@ WHERE l.org_id = @org_id
   AND (sqlc.narg(stage)::text IS NULL OR l.current_stage = sqlc.narg(stage))
   AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
   AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+  AND (sqlc.narg(import_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events i
+       WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
+         AND i.actor_kind = 'import' AND i.actor_id = sqlc.narg(import_id)))
   AND (sqlc.narg(from_date)::date IS NULL OR l.created_at >=
        sqlc.narg(from_date)::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = @org_id))
   AND (sqlc.narg(to_date)::date IS NULL OR l.created_at <
@@ -58,8 +83,55 @@ WHERE l.org_id = @org_id
 ORDER BY l.created_at, l.id
 LIMIT @max_rows;
 
+-- name: ListLeadsWaiting :many
+-- The same leads as ListLeadsNewest, those that have been in their stage the longest
+-- first. Nobody waits for a lead that was won or lost, so those come last. No index has
+-- this order. Of new leads it is that of ListLeadsOldest, which has one.
+SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name,
+       w.stage_since
+FROM leads l
+JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
+LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
+CROSS JOIN LATERAL (
+    SELECT (CASE
+              WHEN l.current_stage = 'new' THEN l.created_at
+              WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+              WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+              ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                    WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+            END)::timestamptz AS stage_since
+) w
+WHERE l.org_id = @org_id
+  AND (sqlc.narg(stage)::text IS NULL OR l.current_stage = sqlc.narg(stage))
+  AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+  AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+  AND (sqlc.narg(import_id)::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events i
+       WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
+         AND i.actor_kind = 'import' AND i.actor_id = sqlc.narg(import_id)))
+  AND (sqlc.narg(from_date)::date IS NULL OR l.created_at >=
+       sqlc.narg(from_date)::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = @org_id))
+  AND (sqlc.narg(to_date)::date IS NULL OR l.created_at <
+       (sqlc.narg(to_date)::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = @org_id))
+  AND (sqlc.narg(search)::text IS NULL
+       OR strpos(lower(l.contact_name), lower(sqlc.narg(search))) > 0
+       OR strpos(lower(l.external_id), lower(sqlc.narg(search))) > 0
+       OR l.contact_phone_hash = sqlc.narg(phone_hash)::bytea)
+  AND (sqlc.narg(after_created_at)::timestamptz IS NULL
+       OR (l.closed_at IS NOT NULL, w.stage_since, l.id)
+          > (@after_closed::boolean, sqlc.narg(after_created_at)::timestamptz, sqlc.narg(after_id)::uuid))
+ORDER BY l.closed_at IS NOT NULL, w.stage_since, l.id
+LIMIT @max_rows;
+
 -- name: GetLead :one
-SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name
+SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since
 FROM leads l
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id

@@ -101,8 +101,8 @@ The rest of the time goes into counting 600,000 leads and sorting their waiting 
 A table with the numbers per day would avoid the counting, but not for medians, which
 cannot be added up. It would also have to be right again whenever a lead moves on. I
 left that out: it is a decision about how the product keeps its numbers, and only an
-organization with several hundred thousand leads needs it. Until then the dashboard will
-show 30 days by default, and a long period will be something people choose themselves.
+organization with several hundred thousand leads needs it. Until then the pages open with
+one quarter, about 90 days, and a long period is something people choose themselves.
 
 I also tried more `work_mem` (16 and 32 MB instead of 4). The medians did not get
 faster, and the overview failed with "No space left on device", because parallel
@@ -185,6 +185,27 @@ docker stop corong-loadtest-api corong-loadtest-db
 docker network rm corong-loadtest
 ```
 
+## The list by who waits the longest, and by import
+
+Measured on 27 December 2026 with 300,000 leads of one organization and `EXPLAIN (ANALYZE)`, on
+the same laptop, three times each. Execution time in ms, lowest and highest, for a page of 50:
+
+| List | ms |
+| --- | --- |
+| Newest first, no filter | 0.6 to 1.2 |
+| New leads, longest wait first, which is how that stage opens | 0.3 to 0.4 |
+| Every stage, longest wait first | 770 to 1465 |
+| The same, a later page | 640 to 790 |
+| Contacted or proposal, longest wait first | 86 to 222 |
+| The leads of an import of 50 | 377 to 484 |
+| The leads of an import of 20,000 | 65 to 98 |
+
+There is no index for since when a lead is in its stage, or for the import it came from. Both are
+worked out from the history, so Postgres looks at every lead that the other filters leave. New
+leads have been in their stage since they came in, and there is an index for that. An index for
+the others would need a migration. With a few thousand leads nobody will notice, and with 300,000
+it is still about a second.
+
 ## How long the largest import takes
 
 An import stops after 50 seconds. The limit was 50,000 rows at first. The test with a file
@@ -214,8 +235,10 @@ The phone is simulated: a slow 4G connection and a CPU four times slower than th
 laptop, which has a Pentium Gold 7505 and 8 GB of memory. The browser, the web server, the
 API and Postgres all ran on it.
 
-The pages looked different then, and the one with the cohorts opened with 30 days instead of 90.
-I have not measured the new ones.
+The pages were others then. The overview and the funnel are one page now, and so are speed and
+timing. Reports open with a quarter instead of 30 days. **The new ones are not measured.** I tried on 27
+December 2026, and the laptop ran out of memory before the first page was done. `make lighthouse`
+knows the new pages, also the list of leads.
 
 Each cell is before → after two changes: the code of the chart loads once the chart is
 almost on the screen, and the answer to a refresh says who is signed in, so the page does
@@ -268,7 +291,7 @@ To repeat it, with the API and the demo data running on port 8081:
 docker build --target runtime -t corong-web-lighthouse web
 docker run --rm -d --name corong-lighthouse -p 127.0.0.1:5180:8080 \
   -e API_UPSTREAM=host.docker.internal:8081 corong-web-lighthouse
-make lighthouse                    # or PAGES='Overview Funnel'
+make lighthouse                    # or PAGES='Overview Response'
 docker stop corong-lighthouse
 ```
 

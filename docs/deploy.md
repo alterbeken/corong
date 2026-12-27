@@ -103,11 +103,10 @@ request.
    | `VITE_DEMO_PASSWORD` | the value of `SEED_VIEWER_PASSWORD` |
    | `VITE_EXPORT_MAX_ROWS` | `5000`, the same as `EXPORT_MAX_ROWS` at Vercel |
 
-   The last one is the number of rows that the list of leads names next to **Unduh CSV**.
-   The API does not tell the page its limit, so the two have to be the same. If this one is
-   higher, people start downloads that are refused, and every refusal uses up one of the
-   two they have per minute. Whoever changes `EXPORT_MAX_ROWS` changes this one too and
-   builds the pages again. Without it, or if it is not a plain number, no limit is named.
+   The last one is the number of rows that the page names after **Unduh CSV** was refused
+   because the file would be too large. The API does not tell the page its limit, so the two
+   have to be the same. Whoever changes `EXPORT_MAX_ROWS` changes this one too and builds the
+   pages again. Without it, or if it is not a plain number, no limit is named.
 
 4. Deploy, and write down the address: `https://corong.<your subdomain>.workers.dev`. The
    sign-in page opens, but signing in fails for now, because the Worker does not know the
@@ -179,12 +178,13 @@ curl -sI $WEB/masuk | grep -i content-security-policy
 
 Then in a private browser window:
 
-- **Coba demo** opens the overview of Renovasi Rapi for the last 90 days. The figures are
-  not empty, and there is at least one sentence below **Selisih yang menonjol**.
-- Below **Prospek**, the text next to **Unduh CSV** names 5.000 rows. Without a filter the
-  download is refused, with the dates of one month it works.
+- **Coba demo** opens the overview of Renovasi Rapi for the newest quarter that ended more than
+  30 days ago. The figures are not empty, and there is at least one link below
+  **Yang menonjol**.
+- Below **Prospek**, **Unduh CSV** is refused with **Semua waktu**, because the file would have
+  more than 5,000 rows. With the dates of one month it works.
 - There is no link to register, and `/daftar` says that registration is closed.
-- Below **Sumber dan mitra** there is no button to add anything.
+- `/pengaturan/sumber` has no button to add anything.
 - Signing in as `pemilik@renovasi.example` works with `SEED_PASSWORD` and fails with
   `SEED_VIEWER_PASSWORD`.
 - After some minutes without visitors the first answer takes longer. If it takes more than four
@@ -235,8 +235,8 @@ case, so expect the demo to be down. Run the migration then, or roll back.
 
 ### Fresh demo data
 
-The history ends on the day it was made. After a month the last 30 days are empty, so run
-this every few weeks:
+The history ends on the day it was made. Demo data older than 30 days can miss a part of the
+quarter the demo opens, so run this every few weeks:
 
 ```sh
 make deployed-seed SEEDFLAGS=-replace
@@ -264,7 +264,7 @@ Cloudflare, and Vercel needs a new deploy for it. In between, the demo does not 
 | Vercel: 4 hours of a busy processor a month | It counts while the API works, not while it waits for the database. Checking a password is the most expensive thing it does |
 | Vercel: 360 GB-hours of memory a month | 180 hours of one instance with 2 GB. It stops after 5 minutes without requests |
 | Vercel: 1,000,000 calls and 10 GB from the API a month | Reports are a few kilobytes each |
-| Vercel: 4.5 MB per request | Smaller than the 10 MB an import may have elsewhere. The demo account cannot import anyway |
+| Vercel: 4.5 MB per request | An import takes files up to 4 MB, on every server, so that the API can say what is wrong with a larger one |
 | Cloudflare: 100,000 requests a day to the Worker | Requests for the API and for pages other than the first. Files do not count. Someone with a script can use them up, and the demo is back the next day |
 
 Vercel starts more instances when many requests come at once. The limits per minute are counted
@@ -282,7 +282,7 @@ for more than `/healthz`, it keeps the database awake too.
 | Vercel says the deploy is fine, but no request is answered | `PORT` and `HTTP_ADDR` name different ports, or the API stopped at the start. The log says which |
 | Vercel builds something else or finds nothing to build | Root Directory is not `api`, or Framework Preset is not **Container** |
 | The first command of step 6 shows a page to sign in to Vercel | It is the address of a single deployment, or Deployment Protection covers production too |
-| Importing a large file ends with "Server baru dibangunkan" | The file is over 4.5 MB. Vercel refuses it before the API sees it, and the Worker takes that for an API that is still starting. Split the file |
+| A script that sends a file over 4.5 MB gets a 502 instead of `too_large` | Vercel refuses it before the API sees it, and the Worker takes that for an API that is still starting. The web app does not send such a file |
 | `the database is at migration ...` | `make deployed-migrate` was not run |
 | Every request on the web address is a 403 with "The API only answers through its web address" | `PROXY_SECRET` differs between Vercel and Cloudflare |
 | 500 with "API_ORIGIN and PROXY_SECRET are not set" | Step 5 is missing |

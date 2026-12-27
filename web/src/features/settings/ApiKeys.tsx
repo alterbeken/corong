@@ -118,26 +118,33 @@ function Example({ api, created }: { api: Api; created: CreatedKey | undefined }
   const { data: sources } = useQuery(sourcesQuery(api))
   const source = sources?.[0]?.name
   return (
-    <Card>
-      <h2 className="text-title">{t('apiKeys.example')}</h2>
-      <p className="max-w-prose">
-        {t('apiKeys.exampleIntro')} {created === undefined && t('apiKeys.exampleKey')}
-      </p>
-      {sources?.length === 0 && (
-        <div className="flex flex-col items-start gap-2">
-          <p>{t('apiKeys.exampleNoSource')}</p>
-          <TextLink to="/sumber">{t('newLead.openSources')}</TextLink>
+    <Card as="div">
+      <details>
+        <summary className="w-fit cursor-pointer rounded-titik text-title max-md:min-h-11 max-md:py-2.5">
+          {t('apiKeys.example')}
+        </summary>
+        <div className="flex flex-col gap-4 pt-3">
+          <p className="max-w-prose">
+            {t('apiKeys.exampleIntro')} {created === undefined && t('apiKeys.exampleKey')}
+          </p>
+          {sources?.length === 0 && (
+            <div className="flex flex-col items-start gap-2">
+              <p>{t('apiKeys.exampleNoSource')}</p>
+              <TextLink to="/pengaturan/sumber">{t('newLead.openSources')}</TextLink>
+            </div>
+          )}
+          <CopyBlock
+            label={t('apiKeys.exampleCopy')}
+            text={curlExample({
+              origin: window.location.origin,
+              key: created?.key ?? 'API_KEY_ANDA',
+              source: source ?? 'WhatsApp',
+              secret:
+                created?.api_key.require_signature === true ? created.signing_secret : undefined,
+            })}
+          />
         </div>
-      )}
-      <CopyBlock
-        label={t('apiKeys.exampleCopy')}
-        text={curlExample({
-          origin: window.location.origin,
-          key: created?.key ?? 'API_KEY_ANDA',
-          source: source ?? 'WhatsApp',
-          secret: created?.api_key.require_signature === true ? created.signing_secret : undefined,
-        })}
-      />
+      </details>
     </Card>
   )
 }
@@ -286,8 +293,7 @@ export function ApiKeys({ api }: { api: Api }) {
   const form = useRef<HTMLDivElement>(null)
 
   return (
-    <SettingsPage title={t('apiKeys.title')} errors={[query.error]}>
-      <p className="max-w-prose">{t('apiKeys.intro')}</p>
+    <SettingsPage title={t('apiKeys.title')} about={t('apiKeys.intro')} errors={[query.error]}>
       {query.data === undefined ? (
         <Card as="div">
           <QueryFallback query={query} loading={t('apiKeys.loading')} />
