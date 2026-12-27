@@ -24,6 +24,9 @@ async function showTables(page: Page) {
 
 test.describe.configure({ mode: 'parallel' })
 
+// Buttons fade from one color to another. Halfway, their text has too little contrast.
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
 // Opens a page and checks it once everything has arrived.
 async function check(page: Page, path: string, name: string) {
   await page.goto(path)
