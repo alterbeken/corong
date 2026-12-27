@@ -20,8 +20,8 @@ first.
 - What stands out on the overview links to the sentence with the numbers.
 - A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It
   sends nothing by itself.
-- The list says how long a new lead has been waiting, when others came in and when they ended. On
-  phones a lead takes two lines.
+- The list says since when a lead is in its stage, and can be sorted by who waits the longest. For
+  new leads that is the usual order. On phones a lead takes two lines.
 - Changed: the revenue of a source or partner with fewer than 50 leads is not compared, like its win
   rate.
 - Changed: an import takes files up to 4 MB, no longer 10, on every server. Vercel does not let more

@@ -4,19 +4,20 @@ import type { Api } from '../../lib/api/client'
 import { unwrap } from '../../lib/api/errors'
 import type { components } from '../../lib/api/schema.gen'
 import type { LeadFilters } from './filters'
+import type { LeadOrder } from './order'
 
 export type Lead = components['schemas']['Lead']
 export type LeadDetail = components['schemas']['LeadDetail']
 
 // Every key starts with leads, so a change can refresh all of them at once.
-export const leadsQuery = (api: Api, filters: LeadFilters) =>
+export const leadsQuery = (api: Api, filters: LeadFilters, sort: LeadOrder) =>
   infiniteQueryOptions({
-    queryKey: ['leads', 'list', filters],
+    queryKey: ['leads', 'list', filters, sort],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) =>
       unwrap(
         await api.GET('/api/v1/leads', {
-          params: { query: { ...filters, cursor: pageParam } },
+          params: { query: { ...filters, sort, cursor: pageParam } },
           signal,
         }),
       ),

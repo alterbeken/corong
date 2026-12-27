@@ -89,7 +89,7 @@ describe('list of leads', () => {
     const cells = within(row as HTMLElement).getAllByRole('cell')
     expect(cells.map((cell) => cell.textContent)).toEqual([
       'Dihubungi',
-      'masuk 52 hari lalu',
+      'sejak 52 hari lalumasuk 3 Nov',
       'Iklan Instagram',
       'Tukang Pak Darma',
       '11.830.000',
@@ -179,7 +179,7 @@ describe('list of leads', () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek?stage=won&q=rizal')
     await screen.findByRole('table')
-    expect(asked[0]?.toString()).toBe('stage=won&q=rizal')
+    expect(asked[0]?.toString()).toBe('stage=won&q=rizal&sort=-created_at')
 
     await screen.findByRole('option', { name: whatsapp.name })
     change(t('leads.source'), whatsapp.id)
@@ -337,6 +337,63 @@ describe('list of leads', () => {
     })
   })
 
+  describe('has an order', () => {
+    const select = () => screen.getByLabelText(t('leads.order'))
+    const caption = async (key: 'leads.captionNewest' | 'leads.captionWaiting') =>
+      screen.findByRole('table', { name: t(key) })
+
+    it('that starts with the longest wait once the new leads are picked', async () => {
+      fake.signedInBefore()
+      const { address } = renderApp('/prospek')
+      await caption('leads.captionNewest')
+      expect(select()).toHaveValue('-created_at')
+
+      change(t('filter.stage'), 'new')
+      await caption('leads.captionWaiting')
+      expect(select()).toHaveValue('waiting')
+      expect(asked.at(-1)?.toString()).toBe('stage=new&sort=waiting')
+      expect(address()).toBe('/prospek?stage=new')
+
+      // Another stage has its own again.
+      change(t('filter.stage'), 'contacted')
+      await caption('leads.captionNewest')
+      expect(asked.at(-1)?.toString()).toBe('stage=contacted&sort=-created_at')
+    })
+
+    it('that can be picked, is in the address and goes on with the next page', async () => {
+      fake.signedInBefore()
+      server.use(
+        answerLeads(
+          { items: [rizal], next_cursor: null },
+          { items: [rizal], next_cursor: 'lanjut' },
+          { items: [{ ...rizal, id: 'c2', contact_name: 'Ayu Lubis' }], next_cursor: null },
+        ),
+      )
+      const { address } = renderApp('/prospek')
+      await caption('leads.captionNewest')
+      select().focus()
+      change(t('leads.order'), 'waiting')
+      await caption('leads.captionWaiting')
+      expect(address()).toBe('/prospek?sort=waiting')
+      expect(select()).toHaveFocus()
+
+      fireEvent.click(screen.getByRole('button', { name: t('leads.more') }))
+      await screen.findByRole('rowheader', { name: 'Ayu Lubis' })
+      expect(asked.at(-1)?.toString()).toBe('sort=waiting&cursor=lanjut')
+
+      // It is no filter, so there is nothing to clear.
+      expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+    })
+
+    it.each(['won', 'lost'])('without a wait for leads that are over: %s', async (stage) => {
+      fake.signedInBefore()
+      renderApp(`/prospek?stage=${stage}&sort=waiting`)
+      await caption('leads.captionNewest')
+      expect(asked.at(-1)?.get('sort')).toBe('-created_at')
+      expect(screen.queryByLabelText(t('leads.order'))).not.toBeInTheDocument()
+    })
+  })
+
   it('says what to do before there is any lead', async () => {
     fake.signedInBefore()
     oldest = undefined
@@ -361,7 +418,7 @@ describe('list of leads', () => {
     fireEvent.click(screen.getByRole('link', { name: t('leads.openAll') }))
     await screen.findByText(t('leads.noMatchAll'))
     expect(address()).toBe('/prospek?stage=won')
-    expect(asked.at(-1)?.toString()).toBe('stage=won')
+    expect(asked.at(-1)?.toString()).toBe('stage=won&sort=-created_at')
     expect(await heading(t('leads.title'))).toHaveFocus()
     expect(screen.queryByRole('link', { name: t('leads.openAll') })).not.toBeInTheDocument()
   })
@@ -371,7 +428,7 @@ describe('list of leads', () => {
     let refused = false
     server.use(
       http.get(leadsUrl, ({ request }) => {
-        if (refused || new URL(request.url).searchParams.has('sort')) return undefined
+        if (refused || new URL(request.url).searchParams.has('limit')) return undefined
         refused = true
         return problem(429)
       }),

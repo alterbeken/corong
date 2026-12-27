@@ -37,6 +37,7 @@ beforeEach(() => {
         const items = oldest === undefined ? [] : [{ ...rizal, created_at: oldest }]
         return HttpResponse.json({ items, next_cursor: null })
       }
+      delete query.sort
       asked.list.push(query)
       return HttpResponse.json({ items: [rizal], next_cursor: null })
     }),

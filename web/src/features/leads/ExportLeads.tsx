@@ -11,6 +11,7 @@ import { saveAs } from '../../lib/download'
 import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import type { LeadFilters } from './filters'
+import type { LeadOrder } from './order'
 
 const filename = 'prospek.csv'
 
@@ -20,13 +21,14 @@ const tooMany = (error: Error) =>
 interface ExportLeadsProps {
   api: Api
   filters: LeadFilters
+  sort: LeadOrder
   // False while nobody knows yet whether there are any.
   ready: boolean
 }
 
-// Needs the filters as its key. With other filters it starts over, and a file that was
+// Needs the filters and the order as its key. With others it starts over, and a file that was
 // still on its way is not saved: it would look like the one for the list on the screen.
-export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
+export function ExportLeads({ api, filters, sort, ready }: ExportLeadsProps) {
   const limit = exportMaxRows()
   const tooManyText =
     limit === undefined
@@ -46,7 +48,7 @@ export function ExportLeads({ api, filters, ready }: ExportLeadsProps) {
       const { signal } = (running.current = new AbortController())
       const blob = unwrap(
         await api.GET('/api/v1/leads/export.csv', {
-          params: { query: filters },
+          params: { query: { ...filters, sort } },
           parseAs: 'blob',
           signal,
         }),
