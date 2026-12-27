@@ -182,6 +182,37 @@ describe('the period nobody picked', () => {
   })
 })
 
+describe('a number of a report that opens the list', () => {
+  it.each([
+    ['1 January', '2027-01-01T03:00:00Z', 'from=2026-10-01&to=2026-12-31', '2026-12-31', 'Q4 2026'],
+    [
+      '14 January',
+      '2027-01-14T03:00:00Z',
+      'from=2026-10-01&to=2026-12-31',
+      '2026-12-31',
+      'Q4 2026',
+    ],
+    [
+      '15 January',
+      '2027-01-15T03:00:00Z',
+      'from=2027-01-01&to=2027-03-31',
+      '2027-01-15',
+      'Q1 2027',
+    ],
+  ])('keeps the period nobody picked on %s', async (_, now, dates, to, name) => {
+    stopClock(now)
+    const { address } = renderApp('/respons')
+    fireEvent.click(await screen.findByRole('link', { name: /^67 masih jalan/ }))
+    await arrivesAt(address, `/prospek?${dates}&stage=new`)
+    // The same days as the report, and not all time as in the menu.
+    await waitFor(() => {
+      expect(asked.list).toEqual([{ from: dates.slice(5, 15), to, stage: 'new' }])
+    })
+    expect(asked.report[0]).toMatchObject({ from: dates.slice(5, 15), to })
+    expect(phoneButton()).toHaveAccessibleName(`Periode: ${name}`)
+  })
+})
+
 describe('picking a period', () => {
   it('writes the last day of a quarter that is not over, and asks until today', async () => {
     const { address } = renderApp('/respons?from=2026-07-01&to=2026-09-30')

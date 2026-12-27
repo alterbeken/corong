@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -230,6 +231,54 @@ func TestPostgresPhoneNumbers(t *testing.T) {
 	assert.Equal(t, "+62 8•• ••• 7890", byName[0].(map[string]any)["contact_phone"])
 	assert.NotContains(t, a.logs.String(), "3456")
 	assert.NotContains(t, a.logs.String(), "Wahyu")
+}
+
+func TestPostgresWhetherThereIsAPhoneNumber(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	viewer := a.addMember(ownerEmail, "budi@renovasirapi.id", "viewer")
+	source := a.newSource(s.access, "Website")
+	key := a.newKey(s.access, false)
+	// What the owner and a viewer read about a number.
+	phone := func(lead string) (read []any) {
+		for _, access := range []string{s.access, viewer.access} {
+			detail := a.lead(access, lead)
+			read = append(read, detail["has_phone"], detail["lead"].(fields)["contact_phone"])
+		}
+		return read
+	}
+	none := []any{false, nil, false, nil}
+
+	for _, tt := range []struct {
+		name string
+		keep bool
+		want []any
+	}{
+		{"not-kept", false, []any{true, nil, true, nil}},
+		{"kept", true, []any{true, "6281234567890", true, "+62 8•• ••• 7890"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			a.setOrg(s.access, fields{"store_contact_phones": tt.keep})
+			a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "external_id,created_at,contact_name,contact_phone,source\n" +
+				tt.name + "-file,2026-01-05,Agus,0812-3456-7890,Website\n" + tt.name + "-file-empty,2026-01-05,Agus,,Website\n"}))
+			body := ingestBody(tt.name+"-api", tt.name+"-api-empty")
+			body["leads"].([]map[string]any)[0]["contact_phone"] = "+62 812 3456 7890"
+			a.must(http.StatusOK, a.ingest(key.key, tt.name, body))
+			for way, want := range map[string][]any{"-file": tt.want, "-file-empty": none, "-api": tt.want, "-api-empty": none} {
+				assert.Equal(t, want, phone(a.texts("SELECT id::text FROM leads WHERE external_id = $1", tt.name+way)[0]), way)
+			}
+
+			lead := a.newLead(s.access, source, nil)
+			assert.Equal(t, none, phone(lead), "typed in without one")
+			assert.Equal(t, true, a.edit(s.access, lead, fields{"contact_phone": "0812 3456 7890"})["has_phone"])
+			assert.Equal(t, tt.want, phone(lead), "filled in later")
+			a.move(s.access, lead, fields{"stage": "contacted"})
+			assert.Equal(t, tt.want, phone(lead), "a move changes nothing about it")
+			assert.Equal(t, false, a.edit(s.access, lead, fields{"contact_phone": nil})["has_phone"])
+			assert.Equal(t, none, phone(lead), "taken away")
+		})
+	}
 }
 
 func TestPostgresListLeads(t *testing.T) {
@@ -472,6 +521,249 @@ func TestPostgresLeadsOfAnImport(t *testing.T) {
 		assert.Empty(t, names(s.access, "import_id="+key.id), "an API key brought leads too")
 		assert.Empty(t, names(s.access, "import_id="+a.userID(ownerEmail)), "and so did a person")
 		assert.Empty(t, names(s.access, "import_id="+byHand))
+	})
+}
+
+// The pages of a list are read one after the other, and the leads change in between.
+func TestPostgresPagesByTimeInStage(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	a.now = time.Date(2026, 3, 20, 5, 0, 0, 0, time.UTC)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	website := a.newSource(s.access, "Website")
+	// A, B and C are in their stages since the same moment, and G ended at that moment too.
+	// E and F ended together. Leads of the same moment are in the order they were written down.
+	a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "" +
+		"created_at,contact_name,source,contacted_at,qualified_at,proposal_at,won_at,lost_at\n" +
+		"2026-03-01T00:00:00Z,A baru,Website,,,,,\n" +
+		"2026-02-01T00:00:00Z,B dihubungi,Website,2026-03-01T00:00:00Z,,,,\n" +
+		"2026-01-01T00:00:00Z,C memenuhi,Website,2026-01-02T00:00:00Z,2026-03-01T00:00:00Z,,,\n" +
+		"2026-01-01T00:00:00Z,D penawaran,Website,,,2026-03-02T00:00:00Z,,\n" +
+		"2026-01-01T00:00:00Z,E menang,Website,,,,2026-02-01T00:00:00Z,\n" +
+		"2026-01-01T00:00:00Z,F hilang,Website,,,,,2026-02-01T00:00:00Z\n" +
+		"2026-01-01T00:00:00Z,G hilang,Website,2026-03-01T00:00:00Z,,,,2026-03-01T00:00:00Z\n"}))
+	ids := map[string]string{}
+	// The first letters of the names on one page.
+	page := func(access, query string) (letters string, next any) {
+		body := a.must(http.StatusOK, a.get(leadsPath+"?"+query, access))
+		for _, item := range body["items"].([]any) {
+			letter := item.(fields)["contact_name"].(string)[:1]
+			letters += letter
+			ids[letter] = item.(fields)["id"].(string)
+		}
+		return letters, body["next_cursor"]
+	}
+	rest := func(query string, next any) (letters string) {
+		for next != nil {
+			var more string
+			more, next = page(s.access, query+"&cursor="+next.(string))
+			require.NotEmpty(t, more, "a next page is never empty")
+			letters += more
+		}
+		return letters
+	}
+	add := func(name, createdAt string) {
+		a.newLead(s.access, website, fields{"contact_name": name, "created_at": createdAt})
+	}
+
+	for limit := 1; limit <= 7; limit++ {
+		query := fmt.Sprintf("sort=waiting&limit=%d", limit)
+		first, next := page(s.access, query)
+		assert.Equal(t, "ABCDEFG", first+rest(query, next), "pages of %d", limit)
+	}
+
+	t.Run("a cursor of another order", func(t *testing.T) {
+		// Only the same order goes on where it was. Another one still answers, shows nobody
+		// twice and stays within the organization that asks.
+		budi := a.register("budi@biliar88.id", "Biliar 88")
+		a.newLead(budi.access, a.newSource(budi.access, "Website"), fields{"contact_name": "Z lain"})
+		for _, from := range []string{"-created_at&limit=1", "created_at&limit=1", "waiting&limit=1", "waiting&limit=5"} {
+			_, next := page(s.access, "sort="+from)
+			require.NotNil(t, next, from)
+			for _, to := range []string{"-created_at", "created_at", "waiting", "waiting&stage=new", "waiting&stage=lost"} {
+				got, _ := page(s.access, "sort="+to+"&cursor="+next.(string))
+				for _, letter := range got {
+					assert.Contains(t, "ABCDEFG", string(letter), "%s after %s", to, from)
+					assert.Equal(t, 1, strings.Count(got, string(letter)), "%s after %s: %s", to, from, got)
+				}
+				got, _ = page(budi.access, "sort="+to+"&cursor="+next.(string))
+				assert.Contains(t, []string{"", "Z"}, got, "%s after %s, in another organization", to, from)
+			}
+		}
+	})
+	t.Run("leads written down between two pages", func(t *testing.T) {
+		const query = "sort=waiting&limit=2"
+		first, next := page(s.access, query)
+		assert.Equal(t, "AB", first)
+		add("H bersamaan", "2026-03-01T00:00:00Z")
+		add("I lebih lama", "2026-02-15T00:00:00Z")
+		add("J sekarang", "")
+		// The lead that the next page starts after is gone.
+		a.must(http.StatusNoContent, a.do(http.MethodDelete, leadsPath+"/"+ids["B"], nil, withAccess(s.access)))
+		assert.Equal(t, "CHDJEFG", rest(query, next), "I belongs to the page before")
+		again, _ := page(s.access, "sort=waiting")
+		assert.Equal(t, "IACHDJEFG", again)
+	})
+	t.Run("a lead that ends while the ended ones are read", func(t *testing.T) {
+		const query = "sort=waiting&limit=7"
+		first, next := page(s.access, query)
+		assert.Equal(t, "IACHDJE", first)
+		add("K sekarang", "")
+		a.move(s.access, ids["A"], fields{"stage": "lost", "was_contacted": false})
+		assert.Equal(t, "FGA", rest(query, next), "A ended last, and K is still open")
+	})
+}
+
+// Times without a zone are on the clock of Jakarta, seven hours before UTC.
+func TestPostgresTimeInStageAfterCorrections(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	source := a.newSource(s.access, "Website")
+	is := func(t *testing.T, detail fields, stage, since string) {
+		t.Helper()
+		lead := detail["lead"].(fields)
+		assert.Equal(t, []any{stage, since}, []any{lead["stage"], lead["stage_since"]})
+		for _, sort := range []string{"waiting", "created_at", "-created_at"} {
+			for _, item := range a.must(http.StatusOK, a.get(leadsPath+"?sort="+sort, s.access))["items"].([]any) {
+				if item.(fields)["id"] == lead["id"] {
+					assert.Equal(t, since, item.(fields)["stage_since"], "in the list by %s", sort)
+				}
+			}
+		}
+	}
+
+	t.Run("by hand", func(t *testing.T) {
+		lead := a.newLead(s.access, source, fields{"created_at": "2026-03-01T09:00"})
+		move := func(stage, clock string) fields {
+			return a.move(s.access, lead, fields{"stage": stage, "occurred_at": "2026-03-01T" + clock})
+		}
+		lose := func(contacted bool) fields {
+			return a.move(s.access, lead, fields{"stage": "lost", "occurred_at": "2026-03-01T14:00", "was_contacted": contacted})
+		}
+		undo := func() fields { return a.undo(s.access, lead, lastEvent(a.lead(s.access, lead))) }
+
+		is(t, a.lead(s.access, lead), "new", "2026-03-01T02:00:00Z")
+		is(t, a.edit(s.access, lead, fields{"created_at": "2026-03-01T08:00"}), "new", "2026-03-01T01:00:00Z")
+		is(t, move("contacted", "10:00"), "contacted", "2026-03-01T03:00:00Z")
+		is(t, a.edit(s.access, lead, fields{"created_at": "2026-03-01T07:00"}), "contacted", "2026-03-01T03:00:00Z")
+		is(t, move("qualified", "11:00"), "qualified", "2026-03-01T04:00:00Z")
+		is(t, a.edit(s.access, lead, fields{"contact_name": "Rizal", "value_idr": 5}), "qualified", "2026-03-01T04:00:00Z")
+		is(t, move("proposal", "12:00"), "proposal", "2026-03-01T05:00:00Z")
+		is(t, move("won", "13:00"), "won", "2026-03-01T06:00:00Z")
+		is(t, undo(), "proposal", "2026-03-01T05:00:00Z")
+		is(t, undo(), "qualified", "2026-03-01T04:00:00Z")
+		is(t, undo(), "contacted", "2026-03-01T03:00:00Z")
+		is(t, undo(), "new", "2026-03-01T00:00:00Z")
+
+		is(t, move("proposal", "13:00"), "proposal", "2026-03-01T06:00:00Z")
+		is(t, undo(), "new", "2026-03-01T00:00:00Z")
+		is(t, lose(false), "lost", "2026-03-01T07:00:00Z")
+		is(t, undo(), "new", "2026-03-01T00:00:00Z")
+		is(t, lose(true), "lost", "2026-03-01T07:00:00Z")
+		is(t, undo(), "contacted", "2026-03-01T07:00:00Z")
+		is(t, undo(), "new", "2026-03-01T00:00:00Z")
+	})
+	t.Run("imported", func(t *testing.T) {
+		a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "" +
+			"external_id,created_at,contact_name,source,contacted_at,qualified_at,proposal_at,won_at,lost_at\n" +
+			"WEB-1,2026-01-05 10:00,Rizal,Website,2026-01-06 10:00,2026-01-07 10:00,2026-01-08 10:00,2026-01-09 10:00,\n" +
+			"WEB-2,2026-01-05 10:00,Sukma,Website,,2026-01-07 10:00,,,2026-01-07 10:00\n"}))
+		for code, steps := range map[string][][2]string{
+			"WEB-1": {
+				{"won", "2026-01-09T03:00:00Z"}, {"proposal", "2026-01-08T03:00:00Z"}, {"qualified", "2026-01-07T03:00:00Z"},
+				{"contacted", "2026-01-06T03:00:00Z"}, {"new", "2026-01-05T03:00:00Z"},
+			},
+			"WEB-2": {{"lost", "2026-01-07T03:00:00Z"}, {"qualified", "2026-01-07T03:00:00Z"}, {"new", "2026-01-05T03:00:00Z"}},
+		} {
+			lead := a.texts("SELECT id::text FROM leads WHERE external_id = $1", code)[0]
+			detail := a.lead(s.access, lead)
+			for i, step := range steps {
+				if i > 0 {
+					detail = a.undo(s.access, lead, lastEvent(detail))
+				}
+				is(t, detail, step[0], step[1])
+			}
+		}
+	})
+	t.Run("the place in the list follows", func(t *testing.T) {
+		first := a.newLead(s.access, source, fields{"contact_name": "Agus", "created_at": "2025-12-01T09:00"})
+		a.newLead(s.access, source, fields{"contact_name": "Bambang", "created_at": "2025-12-02T09:00"})
+		names := func() []any {
+			return column(a.must(http.StatusOK, a.get(leadsPath+"?sort=waiting&limit=2", s.access))["items"], "contact_name")
+		}
+		assert.Equal(t, []any{"Agus", "Bambang"}, names())
+		a.edit(s.access, first, fields{"created_at": "2025-12-03T09:00"})
+		assert.Equal(t, []any{"Bambang", "Agus"}, names())
+	})
+}
+
+// The list and the exported file have to have the same leads.
+func TestPostgresLeadsOfAnImportWithOtherFilters(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	const file = "created_at,contact_name,source,partner,contacted_at,won_at,lost_at\n" +
+		"2026-01-05 10:00,Agus,Website,Darma,2026-01-06 10:00,,\n" +
+		"2026-01-31 23:59,Bambang,Iklan,,,,\n" +
+		"2026-02-01 00:00,Citra,Website,,,2026-02-03 10:00,\n" +
+		"2026-02-05 10:00,Dewi,Website,Darma,,,2026-02-06 10:00\n"
+	type importer struct{ access, website, ads, partner, imported string }
+	set := func(email, organization string) importer {
+		one := importer{access: a.register(email, organization).access}
+		one.website, one.ads = a.newSource(one.access, "Website"), a.newSource(one.access, "Iklan")
+		one.partner = a.newPartner(one.access, "Darma")
+		one.imported = a.must(http.StatusCreated, a.post(importsPath, one.access, csvFile{"prospek.csv", file}))["id"].(string)
+		return one
+	}
+	theirs, own := set("budi@biliar88.id", "Biliar 88"), set(ownerEmail, "Renovasi Rapi")
+	// These match some of the filters too, but came in another way.
+	a.must(http.StatusCreated, a.post(importsPath, own.access, csvFile{
+		"lain.csv", "created_at,contact_name,source,partner,contacted_at\n2026-01-10 10:00,Eko,Website,Darma,2026-01-10 11:00\n",
+	}))
+	a.newLead(own.access, own.ads, fields{"contact_name": "Fitri", "created_at": "2026-01-31T12:00"})
+
+	check := func(t *testing.T, query string, want ...any) {
+		t.Helper()
+		assert.Equal(t, want, column(a.must(http.StatusOK, a.get(leadsPath+"?"+query, own.access))["items"], "contact_name"), "list: %s", query)
+		var exported []any
+		for _, row := range csvRows(t, a.get(exportPath+"?"+query, own.access))[1:] {
+			exported = append(exported, row[2])
+		}
+		assert.Equal(t, want, exported, "export: %s", query)
+	}
+	for filter, want := range map[string][]any{
+		"":                                        {"Dewi", "Citra", "Bambang", "Agus"},
+		"&sort=created_at":                        {"Agus", "Bambang", "Citra", "Dewi"},
+		"&sort=waiting":                           {"Agus", "Bambang", "Citra", "Dewi"},
+		"&sort=waiting&stage=new":                 {"Bambang"},
+		"&stage=contacted":                        {"Agus"},
+		"&stage=proposal":                         nil,
+		"&source_id=" + own.ads:                   {"Bambang"},
+		"&partner_id=" + own.partner:              {"Dewi", "Agus"},
+		"&stage=won&partner_id=" + own.partner:    nil,
+		"&from=2026-01-31&to=2026-01-31":          {"Bambang"},
+		"&from=2026-02-01":                        {"Dewi", "Citra"},
+		"&to=2026-01-31&source_id=" + own.website: {"Agus"},
+		"&q=bamb":                                 {"Bambang"},
+		"&q=eko":                                  nil,
+		"&source_id=" + theirs.website:            nil,
+	} {
+		check(t, "import_id="+own.imported+filter, want...)
+		check(t, "import_id="+theirs.imported+filter)
+		check(t, "import_id="+uuid.NewString()+filter)
+	}
+	assert.Equal(t, http.StatusBadRequest, a.get(exportPath+"?import_id=1", own.access).Code)
+
+	t.Run("corrected leads are still from the import", func(t *testing.T) {
+		id := func(name string) string {
+			return a.must(http.StatusOK, a.get(leadsPath+"?q="+name, own.access))["items"].([]any)[0].(fields)["id"].(string)
+		}
+		agus := id("agus")
+		a.undo(own.access, agus, lastEvent(a.lead(own.access, agus)))
+		a.edit(own.access, agus, fields{"created_at": "2026-02-28T10:00", "source_id": own.ads, "partner_id": nil})
+		check(t, "import_id="+own.imported, "Agus", "Dewi", "Citra", "Bambang")
+		a.must(http.StatusNoContent, a.do(http.MethodDelete, leadsPath+"/"+id("bambang"), nil, withAccess(own.access)))
+		check(t, "import_id="+own.imported, "Agus", "Dewi", "Citra")
 	})
 }
 

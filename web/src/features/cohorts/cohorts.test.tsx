@@ -111,6 +111,16 @@ describe('cohort page', () => {
     expect(screen.queryByText(t('notes.before'))).not.toBeInTheDocument()
   })
 
+  it('does not compare with a previous period that was only partly recorded', async () => {
+    // Its weeks are old enough, but the first lead came in four days after it began.
+    server.use(answer({ ...reportOf, first_lead_at: '2026-10-06T03:00:00Z', current, previous }))
+    renderApp('/kohort')
+    expect(await figure('Menang dalam 7 hari')).toBe('Menang dalam 7 hari0,0%0 dari 10')
+    expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari20,0%2 dari 10')
+    fireEvent.click(screen.getByRole('button', { name: t('notes.open') }))
+    expect(screen.queryByText(t('notes.before'))).not.toBeInTheDocument()
+  })
+
   it('has no figure while every week is too young for it', async () => {
     const young = [cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 1)]
     server.use(answer({ ...reportOf, current: { ...november, cohorts: young }, previous }))
