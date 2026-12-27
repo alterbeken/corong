@@ -53,16 +53,18 @@ business.
 A demo with leads that waited for a year would say more about the demo than about the app.
 
 - Leads that nobody called are given up after 2 to 13 days, one in twenty of them after 14 to 40. So
-  of 20,000 leads of Renovasi Rapi about 40 are new, and 3 of those older than 14 days.
+  of 20,000 leads of Renovasi Rapi about 40 are new, and 3 or 4 of those older than 14 days.
 - Every lost lead has a reason. It depends on how far the lead got: price is the most common one after
   an offer, and nobody turns down a price they never heard. One in five of those with "Lainnya" has no
   text.
-- About half of the open leads that were contacted have a follow-up day, and 85% of those that were
-  quiet for more than 6 days. Most are up to 14 days ahead, 7% are today and 5% one to four days late.
+- About two in three open leads that were contacted have a follow-up day: 45% of those that moved in
+  the last 6 days and 85% of the others. Most are up to 14 days ahead, 7% are today and 5% one to four
+  days late. With `-seed=1` it is 11 to 12% late at Biliar 88, which has only about 150 of them. One
+  new lead in ten has a day too, always ahead.
 - One contacted lead in eight has a note. The sentences are in `profile.go`, without names or
   numbers.
-- These details have random numbers of their own. Who wins, and so what stands out, is the same as
-  before they were added.
+- These details have random numbers of their own, so who wins is the same as before they were added.
+  More leads are lost and fewer are open, so something stands out earlier in a quarter that is running.
 
 `TestTheDemoIsWellKept` checks this. What "Perlu dihubungi" has on the day of the seed and later, if
 nobody touches the data, with `-until=2026-12-27`:

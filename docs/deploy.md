@@ -241,7 +241,7 @@ on my laptop, about one with the demo.
 ### Fresh demo data
 
 The history ends on the day it was made. Demo data older than 30 days can miss a part of the
-quarter the demo opens, and after two weeks every follow-up day in it is overdue, so run this every
+quarter the demo opens, and after two weeks nearly every follow-up day in it is overdue, so run this every
 week or two:
 
 ```sh

@@ -115,6 +115,12 @@ days. A day is 24 hours counted from when each lead came in. `count` is the
 number so far. `share` stays `null` until the last moment of the week is that many
 days ago, because a young week would look worse than it is.
 
+**Lost reasons.** The lost leads of the report by why they were lost, together as many as `lost` of
+the overview. A reason belongs to the move to lost, so undoing that move takes it away. `none` is a
+lead without one: lost before there were reasons, through the API or a file that did not say it, or
+with the reason taken out again.
+Each number opens the list of exactly those leads.
+
 ## The period
 
 A period on the pages is a quarter, or some days of one. The rules are the same for every report,
@@ -214,11 +220,6 @@ instead. "Cara menghitung" gives the first day of the comparison, for a quarter 
 last day, and does not repeat the words. If the period before has no leads, there is nothing to
 wait for and no sentence. The other pages have no comparison that depends on the age of the leads,
 except [the page of weeks](#on-the-pages), which has a rule of its own.
-
-**Lost reasons.** The lost leads of the report by why they were lost, together as many as `lost` of
-the overview. A reason belongs to the move to lost, so undoing that move takes it away. `none` is a
-lead without one: lost before there were reasons, or through the API or a file that did not say it.
-Each number opens the list of exactly those leads.
 
 ## Whom to contact
 
@@ -418,9 +419,10 @@ The newest quarter that ended more than 30 days ago, with both dates in the addr
 I made the demo data for each day of a year (26 December 2026 to 26 December 2027) and applied the
 rules above. In this quarter the ads and the waiting time stood out every time, and also with data
 that was 30 days old. The usual quarter is no choice for the demo: with fresh data nothing stood
-out on 126 of the 366 days, all of them between day 15 of a quarter and the 18th of its second
-month, because most leads were still open. `TestDemoQuarterHasSomethingThatStandsOut` checks 15
-days, among them every change of quarter in 2027, with data that is new and 30 days old.
+out on 104 of the 366 days, all of them between day 15 of a quarter and the 11th of its second
+month. On 82 of these days more than half of the leads were still open.
+`TestDemoQuarterHasSomethingThatStandsOut` checks 15 days, among them every change of quarter in
+2027, with data that is new and 30 days old.
 
 Data that is at most 30 days old covers this quarter to its last day. Older data may not, and then
 the number of leads seems to drop. So the demo has to be renewed at least every 30 days.
