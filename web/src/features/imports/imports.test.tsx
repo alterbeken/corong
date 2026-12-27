@@ -290,6 +290,23 @@ describe('import', () => {
       expect(screen.getByText(t('import.missingFirst'))).toBeInTheDocument()
     })
 
+    it('names partners alone, with the last name that is not in the list', async () => {
+      await check({
+        ok_rows: 0,
+        error_rows: 3,
+        notices: {
+          ...noNotices,
+          unknown_partners: { names: ['<b>Jo</b>', 'Toko “Dua”'], total: 3 },
+        },
+      })
+      expect(screen.getByRole('heading', { name: t('import.missingPartners') })).toBeInTheDocument()
+      expect(
+        screen.getByText('Mitra: “<b>Jo</b>”, “Toko “Dua””, dan 1 nama lain.'),
+      ).toBeInTheDocument()
+      expect(screen.queryByText(/^Sumber:/)).not.toBeInTheDocument()
+      expect(screen.getByText(t('import.nothingYet'))).toBeInTheDocument()
+    })
+
     it('says nothing about them when there are none', async () => {
       await check({ notices: noNotices })
       expect(link()).not.toBeInTheDocument()
@@ -325,6 +342,83 @@ describe('import', () => {
       expect(input).toHaveAccessibleDescription(t('file.changed'))
     })
     expect(sent).toEqual([])
+  })
+
+  // A file that can be read until it is changed on the computer.
+  const changing = () => {
+    const file = new File(['a,b'], 'november.csv')
+    const read = vi.spyOn(file, 'slice')
+    const change = () => {
+      const unreadable = new Blob()
+      vi.spyOn(unreadable, 'arrayBuffer').mockRejectedValue(
+        new DOMException('', 'NotReadableError'),
+      )
+      read.mockReturnValue(unreadable)
+    }
+    return { file, read, change }
+  }
+
+  it('does not import a file that was changed after it was checked', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/prospek/impor')
+    const { file, change } = changing()
+    const input = await screen.findByLabelText(t('import.file'))
+    fireEvent.change(input, { target: { files: [file] } })
+    click(t('import.check'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    change()
+    fireEvent.click(run)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(t('file.changed'))
+    expect(alert.parentElement).toBe(run.parentElement)
+    expect(sent.map(({ dryRun }) => dryRun)).toEqual(['true'])
+    expect(address()).toBe('/prospek/impor')
+  })
+
+  it('imports the file that was checked last, also if choosing it was no change', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek/impor')
+    const [old, saved] = [changing(), changing()]
+    const input = await screen.findByLabelText(t('import.file'))
+    fireEvent.change(input, { target: { files: [old.file] } })
+    old.change()
+    click(t('import.check'))
+    await waitFor(() => {
+      expect(input).toHaveAccessibleDescription(t('file.changed'))
+    })
+
+    // The same name again, so the browser says nothing.
+    Object.defineProperty(input, 'files', { configurable: true, value: [saved.file] })
+    click(t('import.check'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Impor 203 prospek' }))
+    await screen.findByRole('heading', { level: 1, name: t('import.done') })
+    expect(old.read).toHaveBeenCalledTimes(1)
+    expect(saved.read).toHaveBeenCalledTimes(2)
+    expect(sent.map(({ dryRun }) => dryRun)).toEqual(['true', 'false'])
+  })
+
+  it('offers nothing to import while leads of the file are left, until another is chosen', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek/impor')
+    await choose()
+    click(t('import.check'))
+    await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    server.use(
+      http.post(importsUrl, () =>
+        HttpResponse.json(
+          { title: 'Conflict', status: 409, imported_file: { import_id: id, leads_left: 1 } },
+          { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+        ),
+      ),
+    )
+    click(t('import.check'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('import.repeated', { count: 1 }))
+    expect(screen.queryByRole('button', { name: /^Impor/ })).not.toBeInTheDocument()
+
+    await choose()
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
   })
 
   it('does not blame a file whose leads are all known', async () => {

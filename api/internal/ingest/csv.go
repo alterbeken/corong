@@ -141,6 +141,9 @@ func ignored(header []string, stageDiffers bool) []string {
 	return names
 }
 
+// PlainName is a name as it looks: without invisible characters, and with single spaces.
+func PlainName(name string) string { return strings.Join(strings.Fields(columnName(name)), " ") }
+
 // Shown is a cell that can stand in a sentence, with at most as many characters.
 func Shown(cell string, most int) string {
 	return columnName(shorten(strings.TrimSpace(cell), most))
@@ -234,6 +237,9 @@ func columnIndex(header []string) (map[string]int, error) {
 	return index, nil
 }
 
+// A line break in a cell looks like a space.
+var oneLine = strings.NewReplacer("\r\n", " ", "\n", " ", "\t", " ")
+
 func parseRow(number int, record []string, index map[string]int, loc *time.Location) Row {
 	row := Row{Number: number}
 	cell := func(name string) string {
@@ -263,8 +269,8 @@ func parseRow(number int, record []string, index map[string]int, loc *time.Locat
 		ExternalID:  cell("external_id"),
 		ContactName: cell("contact_name"),
 		Phone:       cell("contact_phone"),
-		Source:      cell("source"),
-		Partner:     cell("partner"),
+		Source:      oneLine.Replace(cell("source")),
+		Partner:     oneLine.Replace(cell("partner")),
 	}
 	if cell("created_at") == "" {
 		row.Errors = append(row.Errors, domain.FieldError{Field: "created_at", Code: "required", Message: "is required"})
