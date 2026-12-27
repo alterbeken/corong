@@ -18,6 +18,8 @@ interface Shot {
   stretched?: boolean
   // Answers that differ from the usual ones.
   answers?: Record<string, unknown>
+  // The first lead came in during the period before, so that is not compared with.
+  begun?: boolean
   // The moment it is looked at, instead of the usual one.
   at?: string
   // Brings the page into the state to show.
@@ -500,6 +502,16 @@ const shots: Shot[] = [
     prepare: chart,
   },
   {
+    name: 'ringkasan-usaha-baru',
+    path: '/',
+    signedIn: true,
+    begun: true,
+    prepare: async (page) => {
+      await chart(page)
+      await page.getByRole('button', { name: 'Cara menghitung' }).click()
+    },
+  },
+  {
     // From an address of before there were quarters.
     name: 'ringkasan-dua-kuartal',
     path: '/?from=2026-09-14&to=2026-11-02',
@@ -553,6 +565,13 @@ const shots: Shot[] = [
     name: 'asal-terpilih',
     path: `/asal-prospek?source_id=${adsId}&sort_source=-win_rate`,
     signedIn: true,
+    prepare: table,
+  },
+  {
+    name: 'asal-usaha-baru',
+    path: '/asal-prospek',
+    signedIn: true,
+    begun: true,
     prepare: table,
   },
   {
@@ -1386,7 +1405,7 @@ const stretch = (answer: unknown): unknown =>
 
 async function playApi(
   page: Page,
-  { signedIn = false, stretched = false, broken, pending, answers: own }: Shot,
+  { signedIn = false, stretched = false, begun = false, broken, pending, answers: own }: Shot,
 ) {
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
@@ -1398,7 +1417,11 @@ async function playApi(
     if (broken !== undefined && pathname.startsWith(broken)) {
       return route.fulfill({ status: 500, body: '' })
     }
-    const answer = own?.[operation] ?? answers[operation]
+    const usual = own?.[operation] ?? answers[operation]
+    const answer =
+      begun && pathname.startsWith('/api/v1/analytics/')
+        ? { ...(usual as object), first_lead_at: '2026-10-14T03:00:00Z' }
+        : usual
     return signedIn && answer !== undefined
       ? route.fulfill({ json: stretched ? stretch(answer) : answer })
       : route.fulfill({

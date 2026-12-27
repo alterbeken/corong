@@ -13,6 +13,7 @@ import { CountingNotes } from '../reports/CountingNotes'
 import { comparableOf, reportSearch } from '../reports/filters'
 import { EarlySentence } from '../reports/PageSentence'
 import { overviewQuery } from '../reports/queries'
+import { recordedSince } from '../reports/recorded'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { countingNotes, stageNotes } from './countingNotes'
@@ -25,7 +26,11 @@ export function Overview({ api }: { api: Api }) {
   const { filters, params, today } = useReportFilters()
   const overview = useQuery(overviewQuery(api, filters))
   const { data } = overview
-  const compared = { now: data?.current, before: data?.previous }
+  const compared = {
+    now: data?.current,
+    before: data?.previous,
+    since: data && recordedSince(data),
+  }
 
   return (
     <>

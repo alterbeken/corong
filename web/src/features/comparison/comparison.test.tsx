@@ -330,6 +330,24 @@ describe('comparison page', () => {
     expect(enough.children[3]).toHaveTextContent('50,0% memburuk')
   })
 
+  it('compares no row with a period before that was only partly recorded', async () => {
+    server.use(
+      http.get(url, ({ request }) => {
+        const by = new URL(request.url).searchParams.get('by') === 'source' ? 'source' : 'partner'
+        return HttpResponse.json({
+          ...reportOf,
+          first_lead_at: '2026-10-20T03:00:00Z',
+          current: { ...november, items: current[by] },
+          previous: { ...october, items: [breakdownItem(whatsapp, 5, 0, 0)] },
+        })
+      }),
+    )
+    renderApp('/asal-prospek')
+    const table = await screen.findByRole('table', { name: 'Hasil per sumber' })
+    expect(screen.getByText(t('report.begun', { day: '20 Okt 2026' }))).toBeInTheDocument()
+    expect(table).not.toHaveTextContent(/sebelumnya|\+/)
+  })
+
   it('says which revenue leaves out won leads without a value', async () => {
     const note = (count: number) => t('comparison.withoutValue', { count })
     server.use(
@@ -345,6 +363,7 @@ describe('comparison page', () => {
               breakdownItem(website, 60, 5, 30),
             ],
           },
+          previous: { ...october, items: [] },
         }),
       ),
     )

@@ -32,6 +32,16 @@ describe('what a figure says about the previous period', () => {
     expect(compare('count', 12, 0, alwaysComparable)).toBe('uncountable')
   })
 
+  it('is only the number before once a percentage has no meaning', () => {
+    expect(compare('count', 123, 5, alwaysComparable)).toBe('uncountable')
+    expect(compare('rupiah', 101_000_000, 10_000_000, alwaysComparable)).toBe('uncountable')
+    // Ten times as much is the last one.
+    expect(compare('count', 50, 5, alwaysComparable)).toMatchObject({ text: '+900,0%' })
+    expect(compare('count', 5, 123, alwaysComparable)).toMatchObject({ text: '\u221295,9%' })
+    expect(compare('wait', 36_000, 60, alwaysComparable)).toMatchObject({ direction: 'worse' })
+    expect(compare('rate', 0.5, 0.01, alwaysComparable)).toMatchObject({ text: '+49,0 poin' })
+  })
+
   it('is that both are alike, as a reader sees them', () => {
     expect(compare('count', 10, 10, alwaysComparable)).toBe('alike')
     expect(compare('rate', 0.18401, 0.184, alwaysComparable)).toBe('alike')

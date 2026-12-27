@@ -91,7 +91,8 @@ Ringkasan is marked as current on the page of weeks too, Prospek on add, import 
 
 **The sentence.** A page has room for one, below the period. If win rate and revenue cannot be
 compared yet, Ringkasan and Asal prospek have "Persentase dan nilai menang belum bisa dibandingkan,
-masih terlalu dini.", and the single figures do not repeat it. Otherwise it is the one listed below,
+masih terlalu dini.", and the single figures do not repeat it. A business that has just begun has "Belum dibandingkan
+dengan periode sebelumnya, karena prospek pertama baru masuk 14 Okt 2026." instead. Otherwise it is the one listed below,
 if any. Hints of fields, questions before a change, errors and empty states do not count.
 
 **The period**, on all reports. The list has the same control:

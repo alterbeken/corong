@@ -17,7 +17,7 @@ export function countingNotes(period: Period, report: CohortsReport): CountingNo
           days: longest,
         })}`
   return [
-    ...(isCompared(report) ? [comparedWith(period)] : []),
+    ...(isCompared(report) ? [comparedWith(period, undefined)] : []),
     { term: t('cohorts.figures'), about: t('cohorts.figuresAbout') + basis },
     { term: t('cohorts.empty'), about: t('cohorts.emptyAbout') },
     { term: t('cohorts.ends'), about: t('cohorts.endsAbout') },

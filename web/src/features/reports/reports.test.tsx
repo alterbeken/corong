@@ -180,6 +180,47 @@ describe('overview', () => {
     })
   })
 
+  it('compares nothing with a period before that was only partly recorded', async () => {
+    // The first lead came in a day after the period before began.
+    const begun = { ...reportOf, first_lead_at: '2026-10-03T03:00:00Z' }
+    const funnel = funnelOf([347, 268, 151, 102, 64], [12, 71, 23, 19])
+    server.use(
+      answer('overview', {
+        ...begun,
+        current: overviewNow,
+        previous: { ...overviewBefore, leads: 14, won: 1, revenue_idr: 2_000_000 },
+      }),
+      answer('funnel', { ...begun, current: funnel, previous: funnel }),
+      answer('timeseries', {
+        ...begun,
+        current: daily(november, [11, 17]),
+        previous: daily(october, [0, 14]),
+      }),
+    )
+    renderApp('/?from=2024-06-03&to=2024-06-30')
+    expect(await figure(t('metric.leads'))).toBe('Prospek masuk347')
+    expect(await figure(t('metric.win_rate'))).toBe(
+      'Menang18,4%64 dari 347Dari yang sudah selesai: 33,9%',
+    )
+    expect(screen.getByText(t('report.begun', { day: '3 Okt 2026' }))).toBeInTheDocument()
+
+    // The key of the chart has only the period itself.
+    await screen.findByText(/^1\W+30 Nov 2026$/)
+    expect(screen.queryByText(/31 Okt 2026/)).not.toBeInTheDocument()
+    for (const button of screen.getAllByRole('button', { name: t('chart.asTable') })) {
+      fireEvent.click(button)
+    }
+    expect(
+      screen.queryByRole('columnheader', { name: t('trend.previous') }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('columnheader', { name: t('funnel.reachedBefore') }),
+    ).not.toBeInTheDocument()
+
+    click(t('notes.open'))
+    expect(screen.getByText(/^Belum ada\. Periode sebelumnya/)).toHaveTextContent('3 Okt 2026')
+  })
+
   it('does not call an old period worse while most of its leads are still open', async () => {
     const mostlyOpen = { ...overviewNow, lost: 109 }
     server.use(answer('overview', { ...reportOf, current: mostlyOpen, previous: overviewBefore }))
@@ -453,7 +494,8 @@ describe('report filters', () => {
 
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     await screen.findByRole('heading', { level: 1, name: t('leads.title') })
-    expect(address()).toBe(`/prospek${carried}`)
+    // Without the dates: the list opens with every lead.
+    expect(address()).toBe(`/prospek?source_id=${whatsapp.id}`)
     expect(await screen.findByRole('button', { name: chip })).toBeInTheDocument()
   })
 

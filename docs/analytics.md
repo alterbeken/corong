@@ -175,6 +175,18 @@ back every year, such as around Lebaran.
 | Win rate, revenue | Until 30 days after the last day of the period, and while more than half of its leads are open | |
 | Win rate, revenue of a source or partner | The same, decided for each row, and if it had fewer than 50 leads now or before | |
 
+**Not at all if the period before was only partly recorded.** If the first lead of the business came
+in after the first day of the period before, that period has the numbers of a few days, and next to
+them everything seems to have grown by 2,360%. Then no figure, table or chart has the period before,
+its key included. Ringkasan and Asal prospek say so in their sentence, "Belum dibandingkan dengan
+periode sebelumnya, karena prospek pertama baru masuk 14 Okt 2026.", and "Cara menghitung" gives the
+dates. The rule is in `web/src/features/reports/recorded.ts`. Every report of the API has the time
+of the first lead for it, `first_lead_at`, whatever the filters are.
+
+What it cannot see: one old lead that somebody writes down later makes the period before look
+recorded, and a source can be new in a business that is not. So a number of leads or a revenue of
+more than ten times the one before has no percentage either, only "sebelumnya 5".
+
 [Small changes](#small-changes) have no color either. The leads of the period before have had more
 time to be won, so without the third row a recent period would nearly always look worse. The last day
 is today for a quarter that is running, and the day that was picked for narrowed dates: on 26

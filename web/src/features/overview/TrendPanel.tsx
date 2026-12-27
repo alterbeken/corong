@@ -136,7 +136,7 @@ export function TrendPanel({ api }: { api: Api }) {
         table={(report) => (
           <Table
             caption={title}
-            columns={tableColumns(metric, granularity, !early)}
+            columns={tableColumns(metric, granularity, report.previous !== undefined)}
             rows={pointsOf(report, granularity)}
             rowKey={({ title: day, previousTitle }) => day + previousTitle}
             narrow="table"

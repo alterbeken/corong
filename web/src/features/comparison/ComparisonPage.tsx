@@ -11,6 +11,7 @@ import { CountingNotes } from '../reports/CountingNotes'
 import { NoLeads } from '../reports/NoLeads'
 import { EarlySentence } from '../reports/PageSentence'
 import { breakdownQuery, type Breakdown } from '../reports/queries'
+import { recordedSince } from '../reports/recorded'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { BreakdownSection } from './BreakdownSection'
@@ -34,7 +35,11 @@ export function ComparisonPage({ api }: { api: Api }) {
   )
   const nothing = [sources, partners].every(({ data }) => data?.current.items.length === 0)
   // The leads the period above is about, so those of the picked source if there is one.
-  const compared = { now: sumOf(sources.data?.current), before: sumOf(sources.data?.previous) }
+  const compared = {
+    now: sumOf(sources.data?.current),
+    before: sumOf(sources.data?.previous),
+    since: sources.data && recordedSince(sources.data),
+  }
 
   return (
     <>
@@ -55,7 +60,6 @@ export function ComparisonPage({ api }: { api: Api }) {
         <>
           <BreakdownSection
             title={t('sources.title')}
-            caption={t('comparison.caption', { what: t('comparison.source') })}
             loading={t('comparison.loadingSources')}
             query={sources}
             about="source"
@@ -64,7 +68,6 @@ export function ComparisonPage({ api }: { api: Api }) {
           />
           <BreakdownSection
             title={t('partners.title')}
-            caption={t('comparison.caption', { what: t('comparison.partner') })}
             loading={t('comparison.loadingPartners')}
             query={partners}
             about="partner"

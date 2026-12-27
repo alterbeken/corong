@@ -1,3 +1,4 @@
+import { formatDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { isYoung, type Period } from './filters'
 import { isTooEarly, type Compared } from './notes'
@@ -15,9 +16,13 @@ interface EarlySentenceProps {
   waiting: boolean
 }
 
-// Says for the whole page why the win rate and the revenue have no change. The figures, the
-// chart and the tables only leave it out.
+// Says for the whole page why nothing has a change, or only the win rate and the revenue have
+// none. The figures, the chart and the tables only leave it out.
 export function EarlySentence({ period, today, compared, waiting }: EarlySentenceProps) {
+  const { now, since } = compared
+  if (since !== undefined && now !== undefined && now.leads > 0) {
+    return <PageSentence>{t('report.begun', { day: formatDay(since) })}</PageSentence>
+  }
   if (isTooEarly(period, today, compared)) return <PageSentence>{t('report.early')}</PageSentence>
   // Nearly always it is about to come, so the figures do not have to move for it.
   if (waiting && isYoung(period, today)) {

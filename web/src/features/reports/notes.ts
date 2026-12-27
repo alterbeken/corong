@@ -10,6 +10,8 @@ import { comparableOf, isYoung, previousPeriod, type Period } from './filters'
 export interface Compared {
   now: Group | undefined
   before: Pick<Group, 'leads'> | undefined
+  // The day of the first lead, if the period before is left out because of it.
+  since?: string | undefined
 }
 
 // Whether the win rate and the revenue of a report have to wait before they are compared.
@@ -25,8 +27,17 @@ export const isTooEarly = (period: Period, today: string, { now, before }: Compa
 // would be another one every morning.
 const firstCompared = (period: Period, today: string) => comparedFrom(lastingDates(period, today))
 
-export function comparedWith(period: Period): CountingNote {
+export function comparedWith(period: Period, since: string | undefined): CountingNote {
   const before = previousPeriod(period)
+  if (since !== undefined) {
+    return {
+      term: t('notes.before'),
+      about: t('notes.beforeBegun', {
+        dates: formatDays(before.from, before.to),
+        day: formatDay(since),
+      }),
+    }
+  }
   return {
     term: t('notes.before'),
     about: t('notes.beforeAbout', {
@@ -38,9 +49,9 @@ export function comparedWith(period: Period): CountingNote {
 
 // What a report is compared with, and what its changes wait for if they do.
 export function comparisonNotes(period: Period, today: string, compared: Compared): CountingNote[] {
-  if (!isTooEarly(period, today, compared)) return [comparedWith(period)]
+  if (!isTooEarly(period, today, compared)) return [comparedWith(period, compared.since)]
   return [
-    comparedWith(period),
+    comparedWith(period, compared.since),
     {
       term: t('notes.wait'),
       about: isYoung(period, today)

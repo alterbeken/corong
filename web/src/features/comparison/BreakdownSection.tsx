@@ -54,6 +54,8 @@ const sortOptionsFor = (columns: { id: SortableId; header: string }[]) =>
 interface CellProps {
   figure: Figure
   item: BreakdownItem
+  // Whether there is a previous period at all.
+  compared: boolean
   // Undefined if it had no leads in the previous period.
   before: BreakdownItem | undefined
   comparable: Comparable
@@ -63,8 +65,9 @@ const contactedShare = ({ contacted, leads }: BreakdownItem) =>
   leads === 0 ? null : contacted / leads
 
 // The line below a number about the previous period.
-function ChangeLine({ figure: { id, kind }, item, before, comparable }: CellProps) {
+function ChangeLine({ figure: { id, kind }, item, compared, before, comparable }: CellProps) {
   const value = item[id]
+  if (!compared) return null
   // Without any leads before, saying so once per row is enough.
   if (before === undefined) {
     if (id !== 'leads') return null
@@ -167,7 +170,6 @@ function WinRateCell({ highest, color, ...props }: WinRateCellProps) {
 
 interface BreakdownSectionProps {
   title: string
-  caption: string
   loading: string
   query: UseQueryResult<BreakdownReport>
   about: 'source' | 'partner'
@@ -179,7 +181,6 @@ interface BreakdownSectionProps {
 
 export function BreakdownSection({
   title,
-  caption,
   loading,
   query,
   about,
@@ -200,6 +201,7 @@ export function BreakdownSection({
     sorts.map(({ id }) => id),
   )
   const titleId = useId()
+  const compared = data?.previous !== undefined
   const before = new Map(data?.previous?.items.map((item) => [item.id, item]))
   const highest = Math.max(0, ...items.filter(hasRate).map(({ win_rate: rate }) => rate ?? 0))
   const isPicked = ({ id }: BreakdownItem) => id !== null && id === filters[filter]
@@ -240,6 +242,7 @@ export function BreakdownSection({
         const props = {
           figure,
           item,
+          compared,
           before: before.get(item.id),
           // By the row: one source can be mostly open while the others are not.
           comparable: comparableOf(filters, today, item),
@@ -302,7 +305,9 @@ export function BreakdownSection({
               />
             </div>
             <Table
-              caption={caption}
+              caption={t(compared ? 'comparison.caption' : 'comparison.captionAlone', {
+                what: t(`comparison.${about}`),
+              })}
               columns={columns}
               rows={items}
               rowKey={({ id }) => id ?? 'none'}
