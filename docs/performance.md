@@ -226,8 +226,13 @@ The first request is slow because the pages of the table are not in memory yet. 
 at the history of every open lead that was contacted, 32,000 here. With a few hundred open leads it
 takes a few ms. The new index is 30 MB for 500,000 leads.
 
-Deleting the leads of an import with 20,000 rows took 1.5 and 3.8 seconds, and importing the same
-file again 9.5.
+Deleting the leads of an import with 20,000 rows takes 0.5 to 4 seconds, and the same file can be
+imported again after that. The hard case is right after the import, before Postgres has counted the new
+rows. It then expects next to none in that organization. At first the page of the import took 32 seconds
+and the deletion two and a half minutes. With the queries in `ingestion.sql` as they are now it was 0.3
+and 1.4 seconds, measured with autovacuum switched off so that nothing was counted. Only in a database
+where nothing was ever counted, so in the first minute of a new one, the deletion still took 25 seconds.
+After 50 seconds, the limit of an import, it stops and nothing is deleted.
 
 ## How long the largest import takes
 

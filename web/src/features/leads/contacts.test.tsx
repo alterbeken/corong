@@ -534,6 +534,19 @@ describe('one lead, afterwards', () => {
     ])
   })
 
+  it('says why a lead with 200 notes takes no more', async () => {
+    const full = { field: 'text', code: 'too_many_notes', message: 'cannot be added' }
+    server.use(http.post(`${leadsUrl}/${rizal.id}/notes`, () => problem(422, [full])))
+    await show()
+    const field = screen.getByLabelText(t('note.label'))
+    fireEvent.change(field, { target: { value: 'Satu lagi' } })
+    fireEvent.click(button(t('note.save')))
+    await waitFor(() => {
+      expect(field).toHaveAccessibleDescription(t('note.tooMany'))
+    })
+    expect(field).toHaveValue('Satu lagi')
+  })
+
   it('keeps a note that could not be saved', async () => {
     server.use(http.post(`${leadsUrl}/${rizal.id}/notes`, () => problem(503)))
     await show()

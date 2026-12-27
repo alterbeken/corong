@@ -59,10 +59,12 @@ const countImportedLeads = `-- name: CountImportedLeads :one
 SELECT count(*) AS leads,
        count(*) FILTER (WHERE (l.follow_up_on IS NOT NULL AND l.closed_at IS NULL)
            OR EXISTS (SELECT 1 FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.actor_kind <> 'import')
-           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on
-FROM lead_events i
-JOIN leads l ON l.org_id = i.org_id AND l.id = i.lead_id
-WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2
+           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on,
+       count(*) FILTER (WHERE l.current_stage = 'won') AS won
+FROM leads l
+WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2))
 `
 
 type CountImportedLeadsParams struct {
@@ -73,13 +75,16 @@ type CountImportedLeadsParams struct {
 type CountImportedLeadsRow struct {
 	Leads    int64
 	WorkedOn int64
+	Won      int64
 }
 
-// How many leads of an import are left, and how many of them somebody has worked on since.
+// How many leads of an import are left, how many of them somebody has worked on since and how
+// many were won. The ids come from an array here and below. Right after an import Postgres
+// expects next to no rows of it, and a join with leads then takes minutes for a large one.
 func (q *Queries) CountImportedLeads(ctx context.Context, arg CountImportedLeadsParams) (CountImportedLeadsRow, error) {
 	row := q.db.QueryRow(ctx, countImportedLeads, arg.OrgID, arg.ImportID)
 	var i CountImportedLeadsRow
-	err := row.Scan(&i.Leads, &i.WorkedOn)
+	err := row.Scan(&i.Leads, &i.WorkedOn, &i.Won)
 	return i, err
 }
 
@@ -181,9 +186,9 @@ func (q *Queries) CreateImportJob(ctx context.Context, arg CreateImportJobParams
 
 const deleteImportedLeads = `-- name: DeleteImportedLeads :execrows
 DELETE FROM leads l
-USING lead_events i
-WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2
-  AND l.org_id = i.org_id AND l.id = i.lead_id
+WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2))
 `
 
 type DeleteImportedLeadsParams struct {
@@ -385,10 +390,11 @@ func (q *Queries) LockImportJob(ctx context.Context, arg LockImportJobParams) (d
 
 const lockImportedLeads = `-- name: LockImportedLeads :exec
 SELECT l.id FROM leads l
-JOIN lead_events i ON i.org_id = l.org_id AND i.lead_id = l.id
-WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2
+WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2))
 ORDER BY l.id
-FOR UPDATE OF l
+FOR UPDATE
 `
 
 type LockImportedLeadsParams struct {
@@ -398,6 +404,19 @@ type LockImportedLeadsParams struct {
 
 func (q *Queries) LockImportedLeads(ctx context.Context, arg LockImportedLeadsParams) error {
 	_, err := q.db.Exec(ctx, lockImportedLeads, arg.OrgID, arg.ImportID)
+	return err
+}
+
+const planWithoutOrganization = `-- name: PlanWithoutOrganization :exec
+SELECT set_config('plan_cache_mode', 'force_generic_plan', true)
+`
+
+// Until the end of the transaction. The events of each deleted lead are found with a query of
+// Postgres itself. Right after a large import it expects next to no events in this
+// organization and reads all of them for every single lead. Without looking at which
+// organization it is, it goes by the id of the lead.
+func (q *Queries) PlanWithoutOrganization(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, planWithoutOrganization)
 	return err
 }
 

@@ -47,7 +47,10 @@ export function AddNote({ api, leadId, onAdded }: AddNoteProps) {
       await leadChanged(queryClient, api, detail)
     },
     onError: async (error) => {
-      if (error instanceof ApiError && error.fields.length > 0) setRefused(t('field.invalid'))
+      const code = error instanceof ApiError ? error.fields[0]?.code : undefined
+      if (code !== undefined) {
+        setRefused(t(code === 'too_many_notes' ? 'note.tooMany' : 'field.invalid'))
+      }
       if (isGone(error)) await queryClient.invalidateQueries({ queryKey: ['leads'] })
     },
   })

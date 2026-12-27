@@ -107,11 +107,12 @@ export function describeEntry(
     }
     case 'lead.note_deleted':
       return t('activity.lead.note_deleted', { name })
-    case 'import.leads_deleted':
-      return t('activity.import.leads_deleted', {
-        name,
-        count: typeof meta.leads === 'number' ? formatNumber(meta.leads) : '?',
-      })
+    case 'import.leads_deleted': {
+      const count = typeof meta.leads === 'number' ? formatNumber(meta.leads) : '?'
+      return typeof meta.won === 'number' && meta.won > 0
+        ? t('activity.import.leads_deleted_won', { name, count, won: formatNumber(meta.won) })
+        : t('activity.import.leads_deleted', { name, count })
+    }
     case 'leads.exported':
       return t('activity.leads.exported', {
         count: typeof meta.rows === 'number' ? formatNumber(meta.rows) : '?',

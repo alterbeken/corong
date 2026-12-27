@@ -237,6 +237,7 @@ const id = {
   'note.label': 'Catatan',
   'note.save': 'Simpan catatan',
   'note.tooLong': 'Paling banyak 1.000 karakter.',
+  'note.tooMany': 'Sudah ada 200 catatan. Hapus yang tidak perlu lagi, lalu simpan lagi.',
   'note.by': 'catatan {name}',
   'note.delete': 'Hapus catatan',
   'note.deleteQuestion': 'Hapus catatan ini?',
@@ -630,6 +631,8 @@ const id = {
     'Membatalkan perpindahan terakhir prospek {name}, dari {from} (terjadi {time}) kembali ke {to}',
   'activity.lead.note_deleted': 'Menghapus catatan di prospek {name}',
   'activity.import.leads_deleted': 'Menghapus {count} prospek dari impor {name}',
+  'activity.import.leads_deleted_won':
+    'Menghapus {count} prospek dari impor {name}, {won} di antaranya sudah menang',
   'activity.leadField.lost_reason': 'alasan tidak jadi',
   'activity.leadField.contact_name': 'nama kontak',
   'activity.leadField.contact_phone': 'nomor telepon',

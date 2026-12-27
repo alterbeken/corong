@@ -337,7 +337,8 @@ tanggal". Each one saves at once.
 *Riwayat* begins with the field "Catatan" and the button "Simpan catatan". Below it the notes are
 among the moves, by time.
 
-- A note has up to 1,000 characters, its author and the time it was written. It is plain text: line
+- A lead has up to 200 notes, because every page of it has all of them. A note has up to 1,000
+  characters, its author and the time it was written. It is plain text: line
   breaks stay, and addresses are not links.
 - "Hapus catatan" asks "Hapus catatan ini?" and says "Tidak bisa dikembalikan." Notes are not edited,
   only deleted and written again. Owners and admins may delete those of others too.

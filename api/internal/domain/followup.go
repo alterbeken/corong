@@ -63,7 +63,7 @@ func CheckFollowUp(day, today time.Time) error {
 
 // CleanNote returns the text as it is stored, with plain line breaks.
 func CleanNote(text string) (string, error) {
-	text = strings.TrimSpace(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text))
+	text = cleanText(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text))
 	switch {
 	case text == "":
 		return "", Invalid("text", "required", "is required")

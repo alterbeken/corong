@@ -71,25 +71,37 @@ SELECT external_id::text FROM leads WHERE org_id = @org_id AND external_id = ANY
 SELECT id FROM import_jobs WHERE org_id = @org_id AND id = @id FOR UPDATE;
 
 -- name: CountImportedLeads :one
--- How many leads of an import are left, and how many of them somebody has worked on since.
+-- How many leads of an import are left, how many of them somebody has worked on since and how
+-- many were won. The ids come from an array here and below. Right after an import Postgres
+-- expects next to no rows of it, and a join with leads then takes minutes for a large one.
 SELECT count(*) AS leads,
        count(*) FILTER (WHERE (l.follow_up_on IS NOT NULL AND l.closed_at IS NULL)
            OR EXISTS (SELECT 1 FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.actor_kind <> 'import')
-           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on
-FROM lead_events i
-JOIN leads l ON l.org_id = i.org_id AND l.id = i.lead_id
-WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id;
+           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on,
+       count(*) FILTER (WHERE l.current_stage = 'won') AS won
+FROM leads l
+WHERE l.org_id = @org_id AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id));
 
 -- name: LockImportedLeads :exec
 SELECT l.id FROM leads l
-JOIN lead_events i ON i.org_id = l.org_id AND i.lead_id = l.id
-WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id
+WHERE l.org_id = @org_id AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id))
 ORDER BY l.id
-FOR UPDATE OF l;
+FOR UPDATE;
+
+-- name: PlanWithoutOrganization :exec
+-- Until the end of the transaction. The events of each deleted lead are found with a query of
+-- Postgres itself. Right after a large import it expects next to no events in this
+-- organization and reads all of them for every single lead. Without looking at which
+-- organization it is, it goes by the id of the lead.
+SELECT set_config('plan_cache_mode', 'force_generic_plan', true);
 
 -- name: DeleteImportedLeads :execrows
 -- Their events and notes go with them.
 DELETE FROM leads l
-USING lead_events i
-WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id
-  AND l.org_id = i.org_id AND l.id = i.lead_id;
+WHERE l.org_id = @org_id AND l.id = ANY(ARRAY(
+    SELECT i.lead_id FROM lead_events i
+    WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id));
