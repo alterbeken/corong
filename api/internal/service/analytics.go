@@ -42,8 +42,10 @@ type ReportFilter struct {
 // filter asked for it.
 type Report[T any] struct {
 	Timezone string
-	Current  Section[T]
-	Previous *Section[T]
+	// FirstLeadAt is when the first lead of the organization came in, whatever the filter.
+	FirstLeadAt *time.Time
+	Current     Section[T]
+	Previous    *Section[T]
 }
 
 type Section[T any] struct {
@@ -95,7 +97,7 @@ func (s *Analytics) open(ctx context.Context, actor domain.Actor, f ReportFilter
 // the numbers of the report.
 func split[Row, T any](w window, rows []Row, isCurrent func(Row) bool, numbers func([]Row) T) Report[T] {
 	previous := func(row Row) bool { return !isCurrent(row) }
-	report := Report[T]{Timezone: w.Timezone, Current: Section[T]{
+	report := Report[T]{Timezone: w.Timezone, FirstLeadAt: w.FirstLeadAt, Current: Section[T]{
 		From: w.from, To: w.to, Numbers: numbers(slices.DeleteFunc(slices.Clone(rows), previous)),
 	}}
 	if w.firstDay.Before(w.from) {
@@ -220,7 +222,9 @@ type BreakdownItem struct {
 	Contacted  int64
 	Won, Lost  int64
 	RevenueIDR int64
-	MedianWait *float64
+	// WonWithoutValue are won leads that add nothing to RevenueIDR.
+	WonWithoutValue int64
+	MedianWait      *float64
 }
 
 func (s *Analytics) BySource(ctx context.Context, actor domain.Actor, f ReportFilter) (Report[[]BreakdownItem], error) {
@@ -240,7 +244,7 @@ func (s *Analytics) BySource(ctx context.Context, actor domain.Actor, f ReportFi
 			for i, r := range period {
 				items[i] = BreakdownItem{
 					ID: new(uuid.UUID(r.ID)), Name: &r.Name, Leads: r.Leads, Share: r.Share, Contacted: r.Contacted, Won: r.Won, Lost: r.Lost,
-					RevenueIDR: r.RevenueIdr, MedianWait: ifAny(r.Contacted, r.MedianWait),
+					RevenueIDR: r.RevenueIdr, WonWithoutValue: r.WonWithoutValue, MedianWait: ifAny(r.Contacted, r.MedianWait),
 				}
 			}
 			return items
@@ -264,7 +268,7 @@ func (s *Analytics) ByPartner(ctx context.Context, actor domain.Actor, f ReportF
 			for i, r := range period {
 				items[i] = BreakdownItem{
 					ID: r.PartnerID, Name: r.Name, Leads: r.Leads, Share: r.Share, Contacted: r.Contacted, Won: r.Won, Lost: r.Lost,
-					RevenueIDR: r.RevenueIdr, MedianWait: ifAny(r.Contacted, r.MedianWait),
+					RevenueIDR: r.RevenueIdr, WonWithoutValue: r.WonWithoutValue, MedianWait: ifAny(r.Contacted, r.MedianWait),
 				}
 			}
 			return items
@@ -285,8 +289,10 @@ var responseStarts = []float64{0, 5 * 60, 15 * 60, 60 * 60, 4 * 60 * 60, 24 * 60
 
 type ResponseTimes struct {
 	Leads, NotContacted int64
-	Median, P90         *float64
-	Buckets             []ResponseBucket
+	// LostWithoutContact is the part of NotContacted that nobody has to contact any more.
+	LostWithoutContact int64
+	Median, P90        *float64
+	Buckets            []ResponseBucket
 }
 
 type ResponseBucket struct {
@@ -326,7 +332,9 @@ func responseTimes(rows []queries.ResponseTimeRow) ResponseTimes {
 		case r.IsTotal:
 			times.Leads, times.NotContacted = r.Leads, r.Leads-r.Contacted
 			times.Median, times.P90 = ifAny(r.Contacted, r.MedianWait), ifAny(r.Contacted, r.P90Wait)
-		case r.Bucket > 0:
+		case r.Bucket == 0:
+			times.LostWithoutContact = r.Lost
+		default:
 			bucket := &times.Buckets[r.Bucket-1]
 			bucket.Leads, bucket.Won, bucket.Lost = r.Leads, r.Won, r.Lost
 		}

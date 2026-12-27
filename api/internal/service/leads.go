@@ -40,12 +40,24 @@ type LeadFilter struct {
 	Stage     *domain.Stage
 	SourceID  *domain.SourceID
 	PartnerID *domain.PartnerID
-	From, To  *time.Time
-	Search    string
-	Oldest    bool
-	Limit     int
-	Cursor    string
+	// ImportID picks the leads that one import added.
+	ImportID *domain.ImportID
+	From, To *time.Time
+	Search   string
+	Order    LeadOrder
+	Limit    int
+	Cursor   string
 }
+
+type LeadOrder int
+
+const (
+	NewestFirst LeadOrder = iota
+	OldestFirst
+	// LongestWaitFirst goes by how long a lead has been in its stage. Leads that were won
+	// or lost come after all others, because nobody waits for them.
+	LongestWaitFirst
+)
 
 type LeadPage struct {
 	Leads []queries.GetLeadRow
@@ -70,17 +82,15 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 	if err != nil {
 		return LeadPage{}, err
 	}
-	params.AfterCreatedAt, params.AfterID = after.at, after.id
 
-	rows, err := listLeads(ctx, s.Store.Queries, params, f.Oldest)
+	rows, err := listLeads(ctx, s.Store.Queries, params, f.Order, after)
 	if err != nil {
 		return LeadPage{}, fmt.Errorf("list leads: %w", err)
 	}
 	var page LeadPage
 	if len(rows) > f.Limit {
 		rows = rows[:f.Limit]
-		last := rows[f.Limit-1].Lead
-		page.Next = cursor(last.CreatedAt, uuid.UUID(last.ID))
+		page.Next = cursor(positionOf(rows[f.Limit-1], f.Order))
 	}
 	for i := range rows {
 		maskFor(actor, &rows[i].Lead)
@@ -93,7 +103,7 @@ func (s *Leads) List(ctx context.Context, actor domain.Actor, f LeadFilter) (Lea
 func (s *Leads) listParams(actor domain.Actor, f LeadFilter) (queries.ListLeadsNewestParams, error) {
 	params := queries.ListLeadsNewestParams{
 		OrgID: actor.OrgID, SourceID: (*uuid.UUID)(f.SourceID), PartnerID: (*uuid.UUID)(f.PartnerID),
-		FromDate: f.From, ToDate: f.To,
+		ImportID: (*uuid.UUID)(f.ImportID), FromDate: f.From, ToDate: f.To,
 	}
 	if f.From != nil && f.To != nil && f.To.Before(*f.From) {
 		return params, domain.Invalid("to", "before_from", "must not be before from")
@@ -114,60 +124,87 @@ func (s *Leads) listParams(actor domain.Actor, f LeadFilter) (queries.ListLeadsN
 	return params, nil
 }
 
-func listLeads(ctx context.Context, q *queries.Queries, params queries.ListLeadsNewestParams, oldest bool) ([]queries.GetLeadRow, error) {
-	if oldest {
+// listLeads reads one page, which starts after the given position.
+func listLeads(ctx context.Context, q *queries.Queries, params queries.ListLeadsNewestParams, order LeadOrder, after position) ([]queries.GetLeadRow, error) {
+	params.AfterCreatedAt, params.AfterID = after.at, after.id
+	switch {
+	case order == NewestFirst:
+		rows, err := q.ListLeadsNewest(ctx, params)
+		return leadRows(rows, func(r queries.ListLeadsNewestRow) queries.GetLeadRow { return queries.GetLeadRow(r) }), err
+	// A new lead has been waiting since it came in, and for that there is an index.
+	case order == OldestFirst || (params.Stage != nil && *params.Stage == string(domain.StageNew)):
 		rows, err := q.ListLeadsOldest(ctx, queries.ListLeadsOldestParams(params))
-		leads := make([]queries.GetLeadRow, len(rows))
-		for i, row := range rows {
-			leads[i] = queries.GetLeadRow(row)
-		}
-		return leads, err
+		return leadRows(rows, func(r queries.ListLeadsOldestRow) queries.GetLeadRow { return queries.GetLeadRow(r) }), err
 	}
-	rows, err := q.ListLeadsNewest(ctx, params)
+	rows, err := q.ListLeadsWaiting(ctx, queries.ListLeadsWaitingParams{
+		OrgID: params.OrgID, Stage: params.Stage, SourceID: params.SourceID, PartnerID: params.PartnerID, ImportID: params.ImportID,
+		FromDate: params.FromDate, ToDate: params.ToDate, Search: params.Search, PhoneHash: params.PhoneHash,
+		AfterClosed: after.closed, AfterCreatedAt: after.at, AfterID: after.id, MaxRows: params.MaxRows,
+	})
+	return leadRows(rows, func(r queries.ListLeadsWaitingRow) queries.GetLeadRow { return queries.GetLeadRow(r) }), err
+}
+
+func leadRows[Row any](rows []Row, convert func(Row) queries.GetLeadRow) []queries.GetLeadRow {
 	leads := make([]queries.GetLeadRow, len(rows))
 	for i, row := range rows {
-		leads[i] = queries.GetLeadRow(row)
+		leads[i] = convert(row)
 	}
-	return leads, err
+	return leads
 }
 
-// The cursor is the position of the last row shown. Postgres keeps
-// microseconds, so nothing is lost.
-func cursor(at time.Time, id uuid.UUID) string {
-	return base64.RawURLEncoding.EncodeToString([]byte(strconv.FormatInt(at.UnixMicro(), 10) + "." + id.String()))
-}
-
-// position is empty for the first page.
+// position is where the last row shown stands in its list. It is empty for the first page.
 type position struct {
 	at *time.Time
 	id *uuid.UUID
+	// closed is only used by LongestWaitFirst, where the closed leads are a second part.
+	closed bool
+}
+
+func positionOf(row queries.GetLeadRow, order LeadOrder) position {
+	id := uuid.UUID(row.Lead.ID)
+	if order == LongestWaitFirst {
+		return position{&row.StageSince, &id, row.Lead.CurrentStage.Closed()}
+	}
+	return position{at: &row.Lead.CreatedAt, id: &id}
+}
+
+const closedMark = ".closed"
+
+// Postgres keeps microseconds, so nothing is lost.
+func cursor(last position) string {
+	text := strconv.FormatInt(last.at.UnixMicro(), 10) + "." + last.id.String()
+	if last.closed {
+		text += closedMark
+	}
+	return base64.RawURLEncoding.EncodeToString([]byte(text))
 }
 
 func readCursor(text string) (position, error) {
 	if text == "" {
 		return position{}, nil
 	}
-	at, id, ok := parseCursor(text)
+	after, ok := parseCursor(text)
 	if !ok {
 		return position{}, domain.Invalid("cursor", "invalid", "is not a cursor from this list")
 	}
-	return position{&at, &id}, nil
+	return after, nil
 }
 
-func parseCursor(text string) (time.Time, uuid.UUID, bool) {
+func parseCursor(text string) (position, bool) {
 	raw, err := base64.RawURLEncoding.DecodeString(text)
 	if err != nil {
-		return time.Time{}, uuid.UUID{}, false
+		return position{}, false
 	}
-	stamp, rest, _ := strings.Cut(string(raw), ".")
+	place, closed := strings.CutSuffix(string(raw), closedMark)
+	stamp, rest, _ := strings.Cut(place, ".")
 	micros, err := strconv.ParseInt(stamp, 10, 64)
 	// Outside of these years Postgres refuses the value.
 	at := time.UnixMicro(micros).UTC()
 	if err != nil || at.Year() < 1 || at.Year() > 9999 {
-		return time.Time{}, uuid.UUID{}, false
+		return position{}, false
 	}
 	id, err := uuid.Parse(rest)
-	return at, id, err == nil
+	return position{&at, &id, closed}, err == nil
 }
 
 type LeadDetail struct {

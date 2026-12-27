@@ -42,7 +42,7 @@ func (s *Organizations) AuditLog(ctx context.Context, actor domain.Actor, limit 
 	if len(rows) > limit {
 		page.Entries = rows[:limit]
 		last := rows[limit-1]
-		page.Next = cursor(last.CreatedAt, last.ID)
+		page.Next = cursor(position{at: &last.CreatedAt, id: &last.ID})
 	}
 	return page, nil
 }

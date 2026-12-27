@@ -7,10 +7,9 @@ import { stopClock } from '../../test/clock'
 import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
-import { cohort, november, october } from '../../test/reports'
+import { cohort, november, october, reportOf } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 
-const timezone = 'Asia/Jakarta'
 const url = apiUrl('/api/v1/analytics/cohorts')
 const current = {
   ...november,
@@ -40,7 +39,7 @@ beforeEach(() => {
     ...fake.handlers,
     http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: [instagram] })),
     http.get(apiUrl('/api/v1/partners'), () => HttpResponse.json({ items: [darma] })),
-    answer({ timezone, current, previous }),
+    answer({ ...reportOf, current, previous }),
   )
 })
 
@@ -96,7 +95,7 @@ describe('cohort page', () => {
 
   it('does not speak of empty weeks when there are none', async () => {
     const old = [cohort('2026-07-01', '2026-07-05', 10, [0, 1, 2])]
-    server.use(answer({ timezone, current: { ...november, cohorts: old } }))
+    server.use(answer({ ...reportOf, current: { ...november, cohorts: old } }))
     renderApp('/kohort?from=2026-07-01&to=2026-09-30')
     await figure('Menang dalam 7 hari')
     expect(screen.queryByText(t('cohorts.young'))).not.toBeInTheDocument()
@@ -104,7 +103,7 @@ describe('cohort page', () => {
 
   it('does not compare with a previous period without all three figures', async () => {
     const before = [cohort('2026-10-26', '2026-10-31', 50, [10, 10, 10], 2)]
-    server.use(answer({ timezone, current, previous: { ...october, cohorts: before } }))
+    server.use(answer({ ...reportOf, current, previous: { ...october, cohorts: before } }))
     renderApp('/kohort')
     expect(await figure('Menang dalam 7 hari')).toBe('Menang dalam 7 hari0,0%0 dari 10')
     expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari20,0%2 dari 10')
@@ -114,7 +113,7 @@ describe('cohort page', () => {
 
   it('has no figure while every week is too young for it', async () => {
     const young = [cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 1)]
-    server.use(answer({ timezone, current: { ...november, cohorts: young }, previous }))
+    server.use(answer({ ...reportOf, current: { ...november, cohorts: young }, previous }))
     renderApp('/kohort?from=2026-11-23&to=2026-12-26')
     expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari\u2013')
   })
@@ -126,7 +125,7 @@ describe('cohort page', () => {
       cohort('2026-11-23', '2026-11-29', 30, [3, 3, 3], 0),
     ]
     server.use(
-      answer({ timezone, current: { from: '2026-10-05', to: '2026-11-30', cohorts: weeks } }),
+      answer({ ...reportOf, current: { from: '2026-10-05', to: '2026-11-30', cohorts: weeks } }),
     )
     renderApp('/kohort?from=2026-10-05&to=2026-11-30')
     expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari\u2013')
@@ -143,7 +142,7 @@ describe('cohort page', () => {
   it('writes the year when the period has two', async () => {
     const weeks = [cohort('2025-12-29', '2026-01-04', 10, [1, 1, 1])]
     server.use(
-      answer({ timezone, current: { from: '2025-12-29', to: '2026-01-04', cohorts: weeks } }),
+      answer({ ...reportOf, current: { from: '2025-12-29', to: '2026-01-04', cohorts: weeks } }),
     )
     renderApp('/kohort')
     await figure('Menang dalam 7 hari')
@@ -152,7 +151,7 @@ describe('cohort page', () => {
 
   it('says what to do when no leads came in', async () => {
     const nothing = [cohort('2026-11-02', '2026-11-08', 0, [0, 0, 0])]
-    server.use(answer({ timezone, current: { ...november, cohorts: nothing }, previous }))
+    server.use(answer({ ...reportOf, current: { ...november, cohorts: nothing }, previous }))
     renderApp('/kohort')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
     expect(screen.queryByText('Menang dalam 7 hari')).not.toBeInTheDocument()

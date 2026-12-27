@@ -86,13 +86,27 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	// A filter that matches nothing is an empty page, not an error.
 	"ListLeads": func(own fixtures) tenantRequest {
 		return tenantRequest{
-			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
+			query: map[string]string{"source_id": own.source, "partner_id": own.partner, "import_id": own.imported}, foreign: http.StatusOK,
 			leads: func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
+		}
+	},
+	"ListLeads oldest": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			query:   map[string]string{"source_id": own.source, "partner_id": own.partner, "import_id": own.imported, "sort": "created_at"},
+			foreign: http.StatusOK,
+			leads:   func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
+		}
+	},
+	"ListLeads waiting": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			query:   map[string]string{"source_id": own.source, "partner_id": own.partner, "import_id": own.imported, "sort": "waiting"},
+			foreign: http.StatusOK,
+			leads:   func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
 		}
 	},
 	"ExportLeads": func(own fixtures) tenantRequest {
 		return tenantRequest{
-			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
+			query: map[string]string{"source_id": own.source, "partner_id": own.partner, "import_id": own.imported}, foreign: http.StatusOK,
 			lines: true,
 		}
 	},
@@ -244,7 +258,7 @@ func (a *testAPI) newFixtures(own tenant) fixtures {
 	f.moved = a.texts("SELECT id::text FROM lead_events WHERE lead_id = $1 AND stage_to = 'contacted'", f.lead)[0]
 	f.key = a.newKey(own.access, false)
 	report := a.must(http.StatusCreated, a.post(importsPath, own.access, csvFile{
-		mark + ".csv", "created_at,contact_name,source\n2026-01-05,Impor " + mark + ",Website\n",
+		mark + ".csv", "created_at,contact_name,source,partner\n2026-01-05,Impor " + mark + ",Sumber " + mark + ",Mitra " + mark + "\n",
 	}))
 	f.imported = report["id"].(string)
 	f.member = a.texts(`

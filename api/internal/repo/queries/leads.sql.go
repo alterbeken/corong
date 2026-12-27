@@ -69,7 +69,14 @@ func (q *Queries) DeleteLeadEvent(ctx context.Context, arg DeleteLeadEventParams
 }
 
 const getLead = `-- name: GetLead :one
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since
 FROM leads l
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
@@ -85,6 +92,7 @@ type GetLeadRow struct {
 	Lead        Lead
 	SourceName  string
 	PartnerName *string
+	StageSince  time.Time
 }
 
 func (q *Queries) GetLead(ctx context.Context, arg GetLeadParams) (GetLeadRow, error) {
@@ -106,6 +114,7 @@ func (q *Queries) GetLead(ctx context.Context, arg GetLeadParams) (GetLeadRow, e
 		&i.Lead.ClosedAt,
 		&i.SourceName,
 		&i.PartnerName,
+		&i.StageSince,
 	)
 	return i, err
 }
@@ -227,7 +236,14 @@ func (q *Queries) ListLeadSteps(ctx context.Context, arg ListLeadStepsParams) ([
 }
 
 const listLeadsNewest = `-- name: ListLeadsNewest :many
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since
 FROM leads l
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
@@ -235,18 +251,22 @@ WHERE l.org_id = $1
   AND ($2::text IS NULL OR l.current_stage = $2)
   AND ($3::uuid IS NULL OR l.source_id = $3)
   AND ($4::uuid IS NULL OR l.partner_id = $4)
-  AND ($5::date IS NULL OR l.created_at >=
-       $5::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($6::date IS NULL OR l.created_at <
-       ($6::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($7::text IS NULL
-       OR strpos(lower(l.contact_name), lower($7)) > 0
-       OR strpos(lower(l.external_id), lower($7)) > 0
-       OR l.contact_phone_hash = $8::bytea)
-  AND ($9::timestamptz IS NULL
-       OR (l.created_at, l.id) < ($9::timestamptz, $10::uuid))
+  AND ($5::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events i
+       WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
+         AND i.actor_kind = 'import' AND i.actor_id = $5))
+  AND ($6::date IS NULL OR l.created_at >=
+       $6::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($7::date IS NULL OR l.created_at <
+       ($7::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($8::text IS NULL
+       OR strpos(lower(l.contact_name), lower($8)) > 0
+       OR strpos(lower(l.external_id), lower($8)) > 0
+       OR l.contact_phone_hash = $9::bytea)
+  AND ($10::timestamptz IS NULL
+       OR (l.created_at, l.id) < ($10::timestamptz, $11::uuid))
 ORDER BY l.created_at DESC, l.id DESC
-LIMIT $11
+LIMIT $12
 `
 
 type ListLeadsNewestParams struct {
@@ -254,6 +274,7 @@ type ListLeadsNewestParams struct {
 	Stage          *string
 	SourceID       *uuid.UUID
 	PartnerID      *uuid.UUID
+	ImportID       *uuid.UUID
 	FromDate       *time.Time
 	ToDate         *time.Time
 	Search         *string
@@ -267,16 +288,21 @@ type ListLeadsNewestRow struct {
 	Lead        Lead
 	SourceName  string
 	PartnerName *string
+	StageSince  time.Time
 }
 
 // One page of leads, newest first. Dates are days in the organization's
 // timezone and both ends count. The page starts after the lead in the cursor.
+// stage_since is when the lead reached the stage it is in. The columns know it for
+// most stages, and only the other two need an event. The event a lead came in with
+// names the import it is from.
 func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams) ([]ListLeadsNewestRow, error) {
 	rows, err := q.db.Query(ctx, listLeadsNewest,
 		arg.OrgID,
 		arg.Stage,
 		arg.SourceID,
 		arg.PartnerID,
+		arg.ImportID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.Search,
@@ -308,6 +334,7 @@ func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams
 			&i.Lead.ClosedAt,
 			&i.SourceName,
 			&i.PartnerName,
+			&i.StageSince,
 		); err != nil {
 			return nil, err
 		}
@@ -320,7 +347,14 @@ func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams
 }
 
 const listLeadsOldest = `-- name: ListLeadsOldest :many
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since
 FROM leads l
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
@@ -328,18 +362,22 @@ WHERE l.org_id = $1
   AND ($2::text IS NULL OR l.current_stage = $2)
   AND ($3::uuid IS NULL OR l.source_id = $3)
   AND ($4::uuid IS NULL OR l.partner_id = $4)
-  AND ($5::date IS NULL OR l.created_at >=
-       $5::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($6::date IS NULL OR l.created_at <
-       ($6::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($7::text IS NULL
-       OR strpos(lower(l.contact_name), lower($7)) > 0
-       OR strpos(lower(l.external_id), lower($7)) > 0
-       OR l.contact_phone_hash = $8::bytea)
-  AND ($9::timestamptz IS NULL
-       OR (l.created_at, l.id) > ($9::timestamptz, $10::uuid))
+  AND ($5::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events i
+       WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
+         AND i.actor_kind = 'import' AND i.actor_id = $5))
+  AND ($6::date IS NULL OR l.created_at >=
+       $6::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($7::date IS NULL OR l.created_at <
+       ($7::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($8::text IS NULL
+       OR strpos(lower(l.contact_name), lower($8)) > 0
+       OR strpos(lower(l.external_id), lower($8)) > 0
+       OR l.contact_phone_hash = $9::bytea)
+  AND ($10::timestamptz IS NULL
+       OR (l.created_at, l.id) > ($10::timestamptz, $11::uuid))
 ORDER BY l.created_at, l.id
-LIMIT $11
+LIMIT $12
 `
 
 type ListLeadsOldestParams struct {
@@ -347,6 +385,7 @@ type ListLeadsOldestParams struct {
 	Stage          *string
 	SourceID       *uuid.UUID
 	PartnerID      *uuid.UUID
+	ImportID       *uuid.UUID
 	FromDate       *time.Time
 	ToDate         *time.Time
 	Search         *string
@@ -360,6 +399,7 @@ type ListLeadsOldestRow struct {
 	Lead        Lead
 	SourceName  string
 	PartnerName *string
+	StageSince  time.Time
 }
 
 // The same page as ListLeadsNewest, read from the other end.
@@ -369,6 +409,7 @@ func (q *Queries) ListLeadsOldest(ctx context.Context, arg ListLeadsOldestParams
 		arg.Stage,
 		arg.SourceID,
 		arg.PartnerID,
+		arg.ImportID,
 		arg.FromDate,
 		arg.ToDate,
 		arg.Search,
@@ -400,6 +441,122 @@ func (q *Queries) ListLeadsOldest(ctx context.Context, arg ListLeadsOldestParams
 			&i.Lead.ClosedAt,
 			&i.SourceName,
 			&i.PartnerName,
+			&i.StageSince,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLeadsWaiting = `-- name: ListLeadsWaiting :many
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+       w.stage_since
+FROM leads l
+JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
+LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
+CROSS JOIN LATERAL (
+    SELECT (CASE
+              WHEN l.current_stage = 'new' THEN l.created_at
+              WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+              WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
+              ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                    WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+            END)::timestamptz AS stage_since
+) w
+WHERE l.org_id = $1
+  AND ($2::text IS NULL OR l.current_stage = $2)
+  AND ($3::uuid IS NULL OR l.source_id = $3)
+  AND ($4::uuid IS NULL OR l.partner_id = $4)
+  AND ($5::uuid IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events i
+       WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
+         AND i.actor_kind = 'import' AND i.actor_id = $5))
+  AND ($6::date IS NULL OR l.created_at >=
+       $6::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($7::date IS NULL OR l.created_at <
+       ($7::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($8::text IS NULL
+       OR strpos(lower(l.contact_name), lower($8)) > 0
+       OR strpos(lower(l.external_id), lower($8)) > 0
+       OR l.contact_phone_hash = $9::bytea)
+  AND ($10::timestamptz IS NULL
+       OR (l.closed_at IS NOT NULL, w.stage_since, l.id)
+          > ($11::boolean, $10::timestamptz, $12::uuid))
+ORDER BY l.closed_at IS NOT NULL, w.stage_since, l.id
+LIMIT $13
+`
+
+type ListLeadsWaitingParams struct {
+	OrgID          domain.OrgID
+	Stage          *string
+	SourceID       *uuid.UUID
+	PartnerID      *uuid.UUID
+	ImportID       *uuid.UUID
+	FromDate       *time.Time
+	ToDate         *time.Time
+	Search         *string
+	PhoneHash      []byte
+	AfterCreatedAt *time.Time
+	AfterClosed    bool
+	AfterID        *uuid.UUID
+	MaxRows        int32
+}
+
+type ListLeadsWaitingRow struct {
+	Lead        Lead
+	SourceName  string
+	PartnerName *string
+	StageSince  time.Time
+}
+
+// The same leads as ListLeadsNewest, those that have been in their stage the longest
+// first. Nobody waits for a lead that was won or lost, so those come last. No index has
+// this order. Of new leads it is that of ListLeadsOldest, which has one.
+func (q *Queries) ListLeadsWaiting(ctx context.Context, arg ListLeadsWaitingParams) ([]ListLeadsWaitingRow, error) {
+	rows, err := q.db.Query(ctx, listLeadsWaiting,
+		arg.OrgID,
+		arg.Stage,
+		arg.SourceID,
+		arg.PartnerID,
+		arg.ImportID,
+		arg.FromDate,
+		arg.ToDate,
+		arg.Search,
+		arg.PhoneHash,
+		arg.AfterCreatedAt,
+		arg.AfterClosed,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLeadsWaitingRow{}
+	for rows.Next() {
+		var i ListLeadsWaitingRow
+		if err := rows.Scan(
+			&i.Lead.OrgID,
+			&i.Lead.ID,
+			&i.Lead.ExternalID,
+			&i.Lead.SourceID,
+			&i.Lead.PartnerID,
+			&i.Lead.ContactName,
+			&i.Lead.ContactPhone,
+			&i.Lead.ContactPhoneHash,
+			&i.Lead.ValueIdr,
+			&i.Lead.CurrentStage,
+			&i.Lead.CreatedAt,
+			&i.Lead.FirstContactedAt,
+			&i.Lead.ClosedAt,
+			&i.SourceName,
+			&i.PartnerName,
+			&i.StageSince,
 		); err != nil {
 			return nil, err
 		}

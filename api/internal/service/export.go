@@ -46,7 +46,7 @@ func (s *Leads) Export(ctx context.Context, actor domain.Actor, f LeadFilter) ([
 		if err != nil {
 			return err
 		}
-		rows, err := listLeads(ctx, q, params, f.Oldest)
+		rows, err := listLeads(ctx, q, params, f.Order, position{})
 		if err != nil {
 			return fmt.Errorf("list leads: %w", err)
 		}
@@ -171,6 +171,9 @@ func exportMeta(f LeadFilter, rows int) map[string]any {
 	}
 	if f.PartnerID != nil && rows > 0 {
 		meta["partner_id"] = f.PartnerID.String()
+	}
+	if f.ImportID != nil && rows > 0 {
+		meta["import_id"] = f.ImportID.String()
 	}
 	if f.From != nil {
 		meta["from"] = f.From.Format(time.DateOnly)

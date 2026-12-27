@@ -6,10 +6,9 @@ import { t } from '../../lib/i18n'
 import { FakeApi, problem } from '../../test/fakeApi'
 import { darma, instagram, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
-import { breakdownItem, november, responseTimeOf } from '../../test/reports'
+import { breakdownItem, november, reportOf, responseTimeOf } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 
-const timezone = 'Asia/Jakarta'
 const breakdownUrl = apiUrl('/api/v1/analytics/breakdown')
 
 let asked: string[]
@@ -37,14 +36,14 @@ beforeEach(() => {
     ),
     http.get(apiUrl('/api/v1/analytics/response-time'), () =>
       HttpResponse.json({
-        timezone,
+        ...reportOf,
         current: responseTimeOf([100, 100, 100, 100, 60, 40], [40, 30, 20, 8, 2, 0], 80),
       }),
     ),
     http.get(breakdownUrl, ({ request }) => {
       const by = new URL(request.url).searchParams.get('by') ?? ''
       asked.push(by)
-      return HttpResponse.json({ timezone, current: { ...november, items: items[by] } })
+      return HttpResponse.json({ ...reportOf, current: { ...november, items: items[by] } })
     }),
   )
 })
@@ -127,7 +126,7 @@ describe('insights on the overview', () => {
     server.use(
       http.get(apiUrl('/api/v1/analytics/response-time'), () => {
         answered = true
-        return HttpResponse.json({ timezone, current })
+        return HttpResponse.json({ ...reportOf, current })
       }),
     )
     renderApp('/')

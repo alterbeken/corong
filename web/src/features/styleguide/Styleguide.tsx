@@ -312,6 +312,7 @@ const waited = (period: Funnel, missing: number, groups: [number, number][]): Re
   to: period.to,
   leads: groups.reduce((sum, [count]) => sum + count, missing),
   not_contacted: missing,
+  lost_without_contact: 0,
   median_seconds: null,
   p90_seconds: null,
   buckets: groups.map(([count, won], index) => ({

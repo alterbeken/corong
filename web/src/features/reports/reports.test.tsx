@@ -16,13 +16,13 @@ import {
   october,
   overviewBefore,
   overviewNow,
+  reportOf,
   responseTimeBefore,
   responseTimeNow,
   responseTimeOf,
 } from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 
-const timezone = 'Asia/Jakarta'
 const report = (name: string) => apiUrl(`/api/v1/analytics/${name}`)
 // The usual quarter on the day of the clock below.
 const usual = { from: '2026-10-01', to: '2026-12-26' }
@@ -48,21 +48,21 @@ beforeEach(() => {
     http.get(apiUrl('/api/v1/leads'), () =>
       HttpResponse.json({ items: [rizal], next_cursor: null }),
     ),
-    answer('overview', { timezone, current: overviewNow, previous: overviewBefore }),
+    answer('overview', { ...reportOf, current: overviewNow, previous: overviewBefore }),
     answer('funnel', {
-      timezone,
+      ...reportOf,
       current: funnelOf([347, 268, 151, 102, 64], [12, 71, 23, 19]),
       previous: funnelOf([312, 251, 149, 108, 71], [9, 80, 31, 28], october),
     }),
     answer('response-time', {
-      timezone,
+      ...reportOf,
       current: responseTimeNow,
       previous: responseTimeBefore,
     }),
-    answer('heatmap', { timezone, current: heatmapOf([[1, 9, 40]]) }),
-    answer('breakdown', { timezone, current: { ...november, items: [] } }),
+    answer('heatmap', { ...reportOf, current: heatmapOf([[1, 9, 40]]) }),
+    answer('breakdown', { ...reportOf, current: { ...november, items: [] } }),
     answer('timeseries', {
-      timezone,
+      ...reportOf,
       current: daily(november, [11, 17, null]),
       previous: daily(october, [9, 12, 14]),
     }),
@@ -138,7 +138,7 @@ describe('overview', () => {
   ])('compares the revenue only once the period ended over a month ago: %s', async (path, is) => {
     // 186.4 million is 6.8% less than 200 million.
     const previous = { ...overviewBefore, revenue_idr: 200_000_000 }
-    server.use(answer('overview', { timezone, current: overviewNow, previous }))
+    server.use(answer('overview', { ...reportOf, current: overviewNow, previous }))
     renderApp(path)
     const text = (await figure(t('metric.revenue_idr'))) ?? ''
     expect(text.includes('\u22126,8% memburuk dari Rp')).toBe(is)
@@ -159,9 +159,9 @@ describe('overview', () => {
       ['a period without leads', '', emptyOverview, overviewBefore, 0],
     ])('once on the page, or not at all: %s', async (_, search, current, previous, times) => {
       server.use(
-        answer('overview', { timezone, current, previous }),
+        answer('overview', { ...reportOf, current, previous }),
         ...(current === mostlyOpen
-          ? [answer('funnel', { timezone, current: funnelThen, previous: funnelThen })]
+          ? [answer('funnel', { ...reportOf, current: funnelThen, previous: funnelThen })]
           : []),
       )
       renderApp(`/${search}`)
@@ -182,7 +182,7 @@ describe('overview', () => {
 
   it('does not call an old period worse while most of its leads are still open', async () => {
     const mostlyOpen = { ...overviewNow, lost: 109 }
-    server.use(answer('overview', { timezone, current: mostlyOpen, previous: overviewBefore }))
+    server.use(answer('overview', { ...reportOf, current: mostlyOpen, previous: overviewBefore }))
     renderApp('/?from=2024-06-03&to=2024-06-30&metric=win_rate')
     expect(await figure(t('metric.win_rate'))).toMatch(/^Menang18,4%64 dari 347Dari yang/)
     expect(await figure(t('metric.revenue_idr'))).not.toContain('dari Rp')
@@ -191,14 +191,14 @@ describe('overview', () => {
 
   it('says that a figure is the same, and not that it changed by nothing', async () => {
     const previous = { ...overviewBefore, leads: 347 }
-    server.use(answer('overview', { timezone, current: overviewNow, previous }))
+    server.use(answer('overview', { ...reportOf, current: overviewNow, previous }))
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347sama seperti sebelumnya')
   })
 
   it('gives a small change without a color or a word about it', async () => {
     const previous = { ...overviewBefore, leads: 348 }
-    server.use(answer('overview', { timezone, current: overviewNow, previous }))
+    server.use(answer('overview', { ...reportOf, current: overviewNow, previous }))
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347\u22120,3% dari 348')
     const change = screen.getByText('\u22120,3%')
@@ -207,7 +207,9 @@ describe('overview', () => {
   })
 
   it('has no rates for a period without leads', async () => {
-    server.use(answer('overview', { timezone, current: emptyOverview, previous: overviewBefore }))
+    server.use(
+      answer('overview', { ...reportOf, current: emptyOverview, previous: overviewBefore }),
+    )
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk0\u2212100,0% dari 312')
     expect(await figure(t('metric.win_rate'))).toBe('Menang\u2013')
@@ -216,7 +218,7 @@ describe('overview', () => {
   })
 
   it('has no change after a period without leads', async () => {
-    server.use(answer('overview', { timezone, current: overviewNow, previous: emptyOverview }))
+    server.use(answer('overview', { ...reportOf, current: overviewNow, previous: emptyOverview }))
     renderApp('/')
     expect(await figure(t('metric.leads'))).toBe('Prospek masuk347sebelumnya 0')
     expect(await figure(t('metric.win_rate'))).toBe(
@@ -331,8 +333,8 @@ describe('overview', () => {
   it('says what to do when no leads came in', async () => {
     const nothing = funnelOf([0, 0, 0, 0, 0], [])
     server.use(
-      answer('funnel', { timezone, current: nothing, previous: nothing }),
-      answer('timeseries', { timezone, current: daily(november, [0, 0]) }),
+      answer('funnel', { ...reportOf, current: nothing, previous: nothing }),
+      answer('timeseries', { ...reportOf, current: daily(november, [0, 0]) }),
     )
     renderApp('/')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
@@ -386,7 +388,7 @@ describe('chart below the edge of the screen', () => {
 
 describe('chart of a rate', () => {
   it('draws 0%, which is not the same as no number', async () => {
-    server.use(answer('timeseries', { timezone, current: daily(november, [0, null]) }))
+    server.use(answer('timeseries', { ...reportOf, current: daily(november, [0, null]) }))
     renderApp('/?metric=win_rate')
     fireEvent.click((await trend()).getByRole('button'))
     expect(screen.getByRole('rowheader', { name: '1 Nov' }).nextElementSibling).toHaveTextContent(
@@ -496,7 +498,7 @@ describe('report filters', () => {
     ['/kohort?to=2026-01-31', 'period.unusableNoStart'],
     ['/respons?from=2026-03-31&to=2026-03-01', 'period.unusable'],
   ] as const)('say that the dates of %s are not the ones shown', async (path, key) => {
-    server.use(answer('cohorts', { timezone, current: { ...november, cohorts: [] } }))
+    server.use(answer('cohorts', { ...reportOf, current: { ...november, cohorts: [] } }))
     renderApp(path)
     expect(await screen.findByText(t(key, { quarter: 'Q4 2026' }))).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Q4', pressed: true })).toBeInTheDocument()
@@ -551,7 +553,7 @@ describe('where leads are held up', () => {
   })
 
   it('gives no percentage of a handful of leads, only where most were lost', async () => {
-    server.use(answer('funnel', { timezone, current: funnelOf([10, 7, 5, 3, 1], [2, 1, 0, 0]) }))
+    server.use(answer('funnel', { ...reportOf, current: funnelOf([10, 7, 5, 3, 1], [2, 1, 0, 0]) }))
     renderApp('/')
     expect(
       await screen.findByText('Paling banyak tidak jadi sebelum dihubungi: 2 prospek.'),
@@ -560,7 +562,7 @@ describe('where leads are held up', () => {
   })
 
   it('does not claim a leak when nobody was lost', async () => {
-    server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 0], []) }))
+    server.use(answer('funnel', { ...reportOf, current: funnelOf([9, 7, 5, 3, 0], []) }))
     renderApp('/')
     await screen.findByRole('heading', { name: t('funnel.notWon') })
     expect(screen.queryByText(t('funnel.leak'))).not.toBeInTheDocument()
@@ -594,7 +596,7 @@ describe('where leads are held up', () => {
 
   it('does not link to an empty list', async () => {
     // Everybody was contacted, or was lost before that.
-    server.use(answer('funnel', { timezone, current: funnelOf([9, 7, 5, 3, 1], [2, 0, 0, 0]) }))
+    server.use(answer('funnel', { ...reportOf, current: funnelOf([9, 7, 5, 3, 1], [2, 0, 0, 0]) }))
     renderApp('/')
     await screen.findByText(/^Paling banyak/)
     expect(screen.getAllByRole('link', { name: /tahapnya sekarang/ })).toHaveLength(3)
@@ -627,7 +629,7 @@ describe('where leads are held up', () => {
     ],
   ])('leaves the previous period out of the table while %s', async (_, path, previous) => {
     const current = funnelOf([347, 268, 151, 102, 64], [12, 71, 23, 19])
-    server.use(answer('funnel', { timezone, current, previous }))
+    server.use(answer('funnel', { ...reportOf, current, previous }))
     renderApp(path)
     await screen.findByText(t('funnel.leak'))
     await showTable()
@@ -656,7 +658,7 @@ describe('how the numbers are counted', () => {
     'is folded away at the end of %s, with the dates it is compared with',
     async (path) => {
       const items = [breakdownItem(whatsapp, 141, 45, 96)]
-      server.use(answer('breakdown', { timezone, current: { ...november, items } }))
+      server.use(answer('breakdown', { ...reportOf, current: { ...november, items } }))
       renderApp(path)
       await screen.findByRole('heading', { level: 1 })
       const button = await open()
@@ -734,7 +736,7 @@ describe('how fast leads are contacted', () => {
 
   it('has no such sentence when the difference is not named', async () => {
     const alike = responseTimeOf([100, 100, 100, 100, 60, 40], [20, 20, 20, 20, 12, 8], 80)
-    server.use(answer('response-time', { timezone, current: alike }))
+    server.use(answer('response-time', { ...reportOf, current: alike }))
     renderApp('/respons')
     await typical()
     expect(screen.queryByText(t('response.cause'))).not.toBeInTheDocument()
@@ -760,7 +762,7 @@ describe('how fast leads are contacted', () => {
     // 12 won and 3 lost of 31: 16 are open. With 4 lost it would be 15.
     const young = buckets.map((bucket, index) => (index === 0 ? { ...bucket, lost: 3 } : bucket))
     server.use(
-      answer('response-time', { timezone, current: { ...responseTimeNow, buckets: young } }),
+      answer('response-time', { ...reportOf, current: { ...responseTimeNow, buckets: young } }),
     )
     renderApp('/respons')
     await typical()
@@ -774,7 +776,7 @@ describe('how fast leads are contacted', () => {
 
   it('says that nobody was contacted instead of drawing empty bars', async () => {
     const waiting = { ...responseTimeOf([], [], 6), median_seconds: null, p90_seconds: null }
-    server.use(answer('response-time', { timezone, current: waiting }))
+    server.use(answer('response-time', { ...reportOf, current: waiting }))
     renderApp('/respons')
     expect(await typical()).toBe(
       'Biasanya dihubungi dalam\u2013dari 0 yang sudah dihubungi, 6 belum',
@@ -785,7 +787,7 @@ describe('how fast leads are contacted', () => {
 
   it('says what to do when no leads came in', async () => {
     const nothing = { ...responseTimeOf([], [], 0), median_seconds: null, p90_seconds: null }
-    server.use(answer('response-time', { timezone, current: nothing, previous: nothing }))
+    server.use(answer('response-time', { ...reportOf, current: nothing, previous: nothing }))
     renderApp('/respons')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
     expect(screen.queryByText(t('metric.median_seconds_to_contact'))).not.toBeInTheDocument()

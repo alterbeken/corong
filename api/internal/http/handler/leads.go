@@ -20,7 +20,7 @@ type Leads struct {
 func (h Leads) ListLeads(ctx context.Context, req oapi.ListLeadsRequestObject) (oapi.ListLeadsResponseObject, error) {
 	p := req.Params
 	filter, err := leadFilter(oapi.ExportLeadsParams{
-		Stage: p.Stage, SourceId: p.SourceId, PartnerId: p.PartnerId, From: p.From, To: p.To, Q: p.Q,
+		Stage: p.Stage, SourceId: p.SourceId, PartnerId: p.PartnerId, ImportId: p.ImportId, From: p.From, To: p.To, Q: p.Q,
 		Sort: (*oapi.ExportLeadsParamsSort)(p.Sort),
 	})
 	if err != nil {
@@ -64,6 +64,7 @@ func leadFilter(p oapi.ExportLeadsParams) (service.LeadFilter, error) {
 		Stage:     (*domain.Stage)(p.Stage),
 		SourceID:  (*domain.SourceID)(p.SourceId),
 		PartnerID: (*domain.PartnerID)(p.PartnerId),
+		ImportID:  (*domain.ImportID)(p.ImportId),
 		Search:    valueOr(p.Q, ""),
 	}
 	if p.From != nil {
@@ -75,10 +76,12 @@ func leadFilter(p oapi.ExportLeadsParams) (service.LeadFilter, error) {
 	if p.Sort != nil {
 		switch *p.Sort {
 		case "created_at":
-			filter.Oldest = true
+			filter.Order = service.OldestFirst
 		case "-created_at":
+		case "waiting":
+			filter.Order = service.LongestWaitFirst
 		default:
-			return filter, domain.Invalid("sort", "unknown_sort", "must be created_at or -created_at")
+			return filter, unknownValue("sort", "created_at", "-created_at", "waiting")
 		}
 	}
 	return filter, nil
@@ -154,7 +157,7 @@ func leadBody(row queries.GetLeadRow) oapi.Lead {
 	body := oapi.Lead{
 		Id: uuid.UUID(l.ID), ExternalId: l.ExternalID, ContactName: l.ContactName, ContactPhone: l.ContactPhone,
 		Source: oapi.NamedRef{Id: uuid.UUID(l.SourceID), Name: row.SourceName}, ValueIdr: l.ValueIdr,
-		Stage: oapi.Stage(l.CurrentStage), CreatedAt: l.CreatedAt, FirstContactedAt: l.FirstContactedAt, ClosedAt: l.ClosedAt,
+		Stage: oapi.Stage(l.CurrentStage), StageSince: row.StageSince, CreatedAt: l.CreatedAt, FirstContactedAt: l.FirstContactedAt, ClosedAt: l.ClosedAt,
 	}
 	if l.PartnerID != nil && row.PartnerName != nil {
 		body.Partner = &oapi.NamedRef{Id: uuid.UUID(*l.PartnerID), Name: *row.PartnerName}
@@ -170,7 +173,7 @@ func leadDetailBody(d service.LeadDetail) oapi.LeadDetail {
 			ActorKind: oapi.LeadEventActorKind(e.ActorKind), ActorName: e.ActorName, ValueIdr: e.ValueIDR,
 		}
 	}
-	return oapi.LeadDetail{Lead: leadBody(d.GetLeadRow), Events: events, SamePhoneLeads: d.SamePhone}
+	return oapi.LeadDetail{Lead: leadBody(d.GetLeadRow), Events: events, HasPhone: d.Lead.ContactPhoneHash != nil, SamePhoneLeads: d.SamePhone}
 }
 
 func valueOr[T any](p *T, fallback T) T {

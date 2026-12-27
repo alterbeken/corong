@@ -6,12 +6,16 @@
 -- name: GetPeriodBounds :one
 -- When does the period start and end, in the organization's own timezone?
 -- The reports get the answer as plain times, because Postgres can then estimate
--- how many leads lie between them.
+-- how many leads lie between them. first_lead_at is when the very first lead came
+-- in, whatever the filters: a period from before that is not all there.
 SELECT o.timezone,
        (sqlc.arg(first_day)::date::timestamp AT TIME ZONE o.timezone)::timestamptz AS scan_from,
        (sqlc.arg(from_date)::date::timestamp AT TIME ZONE o.timezone)::timestamptz AS current_from,
-       ((sqlc.arg(to_date)::date + 1)::timestamp AT TIME ZONE o.timezone)::timestamptz AS scan_to
+       ((sqlc.arg(to_date)::date + 1)::timestamp AT TIME ZONE o.timezone)::timestamptz AS scan_to,
+       f.created_at AS first_lead_at
 FROM organizations o
+LEFT JOIN leads f ON f.org_id = o.id
+     AND f.id = (SELECT l.id FROM leads l WHERE l.org_id = o.id ORDER BY l.created_at LIMIT 1)
 WHERE o.id = @org_id;
 
 -- name: Overview :many
@@ -188,6 +192,7 @@ WITH counted AS (
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.value_idr IS NULL) AS won_without_value,
            count(l.first_contacted_at) AS contacted,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
@@ -201,7 +206,7 @@ SELECT c.is_current::bool AS is_current, s.id, s.name,
        (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
        c.won, c.lost,
        COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
-       c.contacted,
+       c.won_without_value, c.contacted,
        COALESCE(c.median_wait, 0)::float8 AS median_wait
 FROM counted c
 JOIN sources s ON s.org_id = @org_id AND s.id = c.source_id
@@ -216,6 +221,7 @@ WITH counted AS (
            count(*) FILTER (WHERE l.current_stage = 'won') AS won,
            count(*) FILTER (WHERE l.current_stage = 'lost') AS lost,
            sum(l.value_idr) FILTER (WHERE l.current_stage = 'won') AS revenue_idr,
+           count(*) FILTER (WHERE l.current_stage = 'won' AND l.value_idr IS NULL) AS won_without_value,
            count(l.first_contacted_at) AS contacted,
            percentile_cont(0.5) WITHIN GROUP (ORDER BY date_part('epoch', l.first_contacted_at - l.created_at)) AS median_wait
     FROM leads l
@@ -229,7 +235,7 @@ SELECT c.is_current::bool AS is_current, c.partner_id, p.name,
        (c.leads / sum(c.leads) OVER (PARTITION BY c.is_current))::float8 AS share,
        c.won, c.lost,
        COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
-       c.contacted,
+       c.won_without_value, c.contacted,
        COALESCE(c.median_wait, 0)::float8 AS median_wait
 FROM counted c
 LEFT JOIN partners p ON p.org_id = @org_id AND p.id = c.partner_id

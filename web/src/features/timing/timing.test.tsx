@@ -7,10 +7,15 @@ import { stopClock } from '../../test/clock'
 import { FakeApi, owner, problem } from '../../test/fakeApi'
 import { darma, instagram } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
-import { heatmapOf, october, responseTimeBefore, responseTimeNow } from '../../test/reports'
+import {
+  heatmapOf,
+  october,
+  reportOf,
+  responseTimeBefore,
+  responseTimeNow,
+} from '../../test/reports'
 import { apiUrl, server } from '../../test/server'
 
-const timezone = 'Asia/Jakarta'
 const url = apiUrl('/api/v1/analytics/heatmap')
 const current = heatmapOf([
   [1, 9, 20],
@@ -38,9 +43,9 @@ beforeEach(() => {
     http.get(apiUrl('/api/v1/partners'), () => HttpResponse.json({ items: [darma] })),
     // The other half of the page.
     http.get(apiUrl('/api/v1/analytics/response-time'), () =>
-      HttpResponse.json({ timezone, current: responseTimeNow, previous: responseTimeBefore }),
+      HttpResponse.json({ ...reportOf, current: responseTimeNow, previous: responseTimeBefore }),
     ),
-    answer({ timezone, current, previous }),
+    answer({ ...reportOf, current, previous }),
   )
 })
 
@@ -100,7 +105,7 @@ describe('when leads come in', () => {
 
   it('does not count weekdays that are not in the period as quiet', async () => {
     const day = { from: '2026-11-04', to: '2026-11-04' }
-    server.use(answer({ timezone, current: heatmapOf([[3, 9, 2]], day) }))
+    server.use(answer({ ...reportOf, current: heatmapOf([[3, 9, 2]], day) }))
     renderApp('/respons?from=2026-11-04&to=2026-11-04')
     expect(await figure(t('timing.busiestDay'))).toBe(
       'Hari paling ramai\u2013perlu minimal 30 prospek',
@@ -114,7 +119,7 @@ describe('when leads come in', () => {
     const period = { from: '2026-10-29', to: '2026-11-04' }
     server.use(
       answer({
-        timezone,
+        ...reportOf,
         current: heatmapOf(
           [
             [3, 9, 5],
@@ -140,7 +145,7 @@ describe('when leads come in', () => {
   ])('names no busiest day before a full day had leads: %s', async (_, from) => {
     stopClock('2026-11-04T03:30:00Z')
     const period = { from, to: '2026-11-04' }
-    server.use(answer({ timezone, current: heatmapOf([[3, 9, 40]], period) }))
+    server.use(answer({ ...reportOf, current: heatmapOf([[3, 9, 40]], period) }))
     renderApp(`/respons?from=${from}&to=2026-11-04`)
     expect(await figure(t('timing.busiestDay'))).toBe(
       'Hari paling ramai\u2013belum cukup hari yang lengkap di periode ini',
@@ -154,7 +159,7 @@ describe('when leads come in', () => {
       [1, 9, 20],
       [2, 14, 16],
     ])
-    server.use(answer({ timezone, current: tie, previous }))
+    server.use(answer({ ...reportOf, current: tie, previous }))
     renderApp('/respons')
     expect(await figure(t('timing.busiestDay'))).toBe(
       'Hari paling ramaiSenin dan Selasarata-rata 4,0 prospek sehari',
@@ -168,7 +173,9 @@ describe('when leads come in', () => {
       hour,
       2,
     ])
-    server.use(answer({ timezone, current: heatmapOf(even), previous: heatmapOf(even, october) }))
+    server.use(
+      answer({ ...reportOf, current: heatmapOf(even), previous: heatmapOf(even, october) }),
+    )
     renderApp('/respons')
     expect(await figure(t('timing.busiestHour'))).toBe(
       'Jam paling ramaiBeberapa jam20 jam sama ramainya, masing-masing 5,0% dari semua prospek',
@@ -184,14 +191,14 @@ describe('when leads come in', () => {
       [2, 10, 20],
       [3, 11, 20],
     ])
-    server.use(answer({ timezone, current: three, previous }))
+    server.use(answer({ ...reportOf, current: three, previous }))
     renderApp('/respons')
     expect(await figure(t('timing.busiestHour'))).toContain('09.00, 10.00, dan 11.00')
   })
 
   it('names nothing as the busiest for a single lead, and needs no key', async () => {
     server.use(
-      answer({ timezone, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),
+      answer({ ...reportOf, current: heatmapOf([[7, 23, 1]]), previous: heatmapOf([], october) }),
     )
     renderApp('/respons')
     expect(await figure(t('timing.busiestHour'))).toBe(
@@ -203,7 +210,7 @@ describe('when leads come in', () => {
   })
 
   it('says what to do when no leads came in', async () => {
-    server.use(answer({ timezone, current: heatmapOf([]), previous }))
+    server.use(answer({ ...reportOf, current: heatmapOf([]), previous }))
     renderApp('/respons')
     expect(await screen.findByText(t('report.empty'))).toBeInTheDocument()
     expect((await chart()).getByRole('button', { name: t('chart.asTable') })).toBeDisabled()
