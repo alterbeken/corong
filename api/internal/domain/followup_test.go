@@ -22,6 +22,16 @@ func TestContactDaysAreThoseOfTheOrganization(t *testing.T) {
 	}
 }
 
+func TestContactDaysWithoutMidnight(t *testing.T) {
+	santiago, err := time.LoadLocation("America/Santiago")
+	require.NoError(t, err)
+	// On 6 September 2026 the clocks go from 23:59 to 1:00.
+	begins := time.Date(2026, 9, 6, 1, 0, 0, 0, santiago)
+	noon := func(month time.Month, day int) time.Time { return time.Date(2026, month, day, 12, 0, 0, 0, santiago) }
+	assert.True(t, ContactDaysAt(noon(9, 12), santiago).QuietTo.Equal(begins))
+	assert.True(t, ContactDaysAt(noon(10, 6), santiago).QuietFrom.Equal(begins))
+}
+
 func TestCheckFollowUp(t *testing.T) {
 	today := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 	require.NoError(t, CheckFollowUp(today, today))

@@ -2435,6 +2435,10 @@ components:
           format: date
           nullable: true
           description: null removes the day.
+          x-go-type: domain.Patch[openapi_types.Date]
+          x-go-type-import: &domain
+            path: github.com/alterbeken/corong/api/internal/domain
+          x-go-type-skip-optional-pointer: true
     LeadPage:
       type: object
       required: [items, next_cursor]
@@ -2567,8 +2571,7 @@ components:
             replaced or removed.
           example: 0812-3456-7890
           x-go-type: domain.Patch[string]
-          x-go-type-import: &domain
-            path: github.com/alterbeken/corong/api/internal/domain
+          x-go-type-import: *domain
           x-go-type-skip-optional-pointer: true
           x-oapi-codegen-extra-tags:
             validate: max=40

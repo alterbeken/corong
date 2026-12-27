@@ -280,6 +280,10 @@ func check(in *intake, rows []ingest.Row, now time.Time) ([]newLead, ImportRepor
 		}
 		problems := row.Errors
 		for _, e := range wrong {
+			// A file has one column for the reason and its text.
+			if e.Field == "lost_reason_text" {
+				e.Field = "lost_reason"
+			}
 			// Midnight was not in the file, so it should not sound as if it was.
 			if e.Code == "out_of_order" && row.NoClock[e.Field] {
 				e.Code, e.Message = "out_of_order_midnight", e.Message+", and a date without a time is read as midnight"
@@ -393,6 +397,10 @@ func (s *Imports) DeleteLeads(ctx context.Context, actor domain.Actor, id domain
 			return domain.ErrNotFound
 		} else if err != nil {
 			return fmt.Errorf("lock import job: %w", err)
+		}
+		// Whoever is moving one of them goes first, or it would be counted as it was before.
+		if err := q.LockImportedLeads(ctx, queries.LockImportedLeadsParams{OrgID: actor.OrgID, ImportID: uuid.UUID(id)}); err != nil {
+			return fmt.Errorf("lock imported leads: %w", err)
 		}
 		left, err := importedLeads(ctx, q, actor.OrgID, id)
 		if err != nil {

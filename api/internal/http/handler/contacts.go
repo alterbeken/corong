@@ -42,9 +42,13 @@ func (h Leads) CountLeadsToContact(ctx context.Context, req oapi.CountLeadsToCon
 }
 
 func (h Leads) SetFollowUp(ctx context.Context, req oapi.SetFollowUpRequestObject) (oapi.SetFollowUpResponseObject, error) {
+	// Without this a misspelled field would remove the day.
+	if !req.Body.FollowUpOn.Set {
+		return nil, domain.Invalid("follow_up_on", "required", "is required, null removes the day")
+	}
 	var day *time.Time
-	if req.Body.FollowUpOn != nil {
-		day = &req.Body.FollowUpOn.Time
+	if picked := req.Body.FollowUpOn.Value; picked != nil {
+		day = &picked.Time
 	}
 	detail, err := h.leads.SetFollowUp(ctx, middleware.ActorFrom(ctx), domain.LeadID(req.LeadId), day)
 	if err != nil {

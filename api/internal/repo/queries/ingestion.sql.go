@@ -383,6 +383,24 @@ func (q *Queries) LockImportJob(ctx context.Context, arg LockImportJobParams) (d
 	return id, err
 }
 
+const lockImportedLeads = `-- name: LockImportedLeads :exec
+SELECT l.id FROM leads l
+JOIN lead_events i ON i.org_id = l.org_id AND i.lead_id = l.id
+WHERE i.org_id = $1 AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = $2
+ORDER BY l.id
+FOR UPDATE OF l
+`
+
+type LockImportedLeadsParams struct {
+	OrgID    domain.OrgID
+	ImportID uuid.UUID
+}
+
+func (q *Queries) LockImportedLeads(ctx context.Context, arg LockImportedLeadsParams) error {
+	_, err := q.db.Exec(ctx, lockImportedLeads, arg.OrgID, arg.ImportID)
+	return err
+}
+
 const releaseImportedFile = `-- name: ReleaseImportedFile :execrows
 UPDATE import_jobs SET file_hash = sha256(file_hash || uuid_send(id))
 WHERE org_id = $1 AND id = $2 AND file_hash = $3

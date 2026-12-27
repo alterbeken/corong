@@ -38,7 +38,15 @@ type ContactDays struct {
 
 func ContactDaysAt(now time.Time, loc *time.Location) ContactDays {
 	year, month, day := now.In(loc).Date()
-	start := func(daysAgo int) time.Time { return time.Date(year, month, day-daysAgo, 0, 0, 0, 0, loc) }
+	start := func(daysAgo int) time.Time {
+		at := time.Date(year, month, day-daysAgo, 0, 0, 0, 0, loc)
+		// Where the clocks go forward at midnight there is no 0:00, and this is 23:00 of the
+		// day before. The day begins when the clocks change.
+		if at.Hour() == 23 {
+			_, at = at.ZoneBounds()
+		}
+		return at
+	}
 	return ContactDays{Today: Day(now, loc), QuietFrom: start(oldDays), QuietTo: start(quietDays - 1)}
 }
 
