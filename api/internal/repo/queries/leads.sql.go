@@ -819,6 +819,8 @@ SELECT m.id, m.closed_at IS NOT NULL AS closed,
        (CASE m.current_stage WHEN 'new' THEN m.created_at WHEN 'contacted' THEN m.first_contacted_at ELSE m.closed_at END) AS since
 FROM matching m
 WHERE m.current_stage NOT IN ('qualified', 'proposal')
+  -- Otherwise a list of one of these two would go through the whole index for nothing.
+  AND COALESCE($2, '') NOT IN ('qualified', 'proposal')
   AND ($13::timestamptz IS NULL
        OR (m.closed_at IS NOT NULL, (CASE m.current_stage WHEN 'new' THEN m.created_at WHEN 'contacted' THEN m.first_contacted_at ELSE m.closed_at END), m.id)
           > ($14::boolean, $13::timestamptz, $15::uuid))
