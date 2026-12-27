@@ -8,12 +8,14 @@ export interface LeadFilters {
   stage?: Stage
   source_id?: string
   partner_id?: string
+  // The leads of one CSV file.
+  import_id?: string
   from?: string
   to?: string
   q?: string
 }
 
-const filterNames = ['stage', 'source_id', 'partner_id', 'q'] as const
+const filterNames = ['stage', 'source_id', 'partner_id', 'import_id', 'q'] as const
 // Without dates the list has every lead. Addresses from before that was so have period=all.
 const periodNames = ['from', 'to', 'period'] as const
 
@@ -28,6 +30,7 @@ const accepts: Record<(typeof filterNames)[number], (text: string) => boolean> =
   stage: (text) => (stages as readonly string[]).includes(text),
   source_id: isId,
   partner_id: isId,
+  import_id: isId,
   q: (text) => text.trim().length >= minSearch && text.length <= maxSearch,
 }
 
@@ -87,10 +90,11 @@ function isFound(search: string, { contact_name: name, external_id: code }: Lead
   return maybePhone(text) || [name, code ?? ''].some((one) => one.toLowerCase().includes(text))
 }
 
-// Whether a lead is in the list with these filters.
+// Whether a lead that was just added by hand is in the list with these filters.
 export function matches(filters: LeadFilters, lead: Lead, timeZone: string): boolean {
   const day = todayIn(timeZone, new Date(lead.created_at))
   return (
+    filters.import_id === undefined &&
     (filters.stage ?? lead.stage) === lead.stage &&
     (filters.source_id ?? lead.source.id) === lead.source.id &&
     (filters.partner_id ?? lead.partner?.id) === lead.partner?.id &&

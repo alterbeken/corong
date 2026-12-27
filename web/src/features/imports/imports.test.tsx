@@ -278,6 +278,16 @@ describe('import', () => {
     expect(address()).toBe(`/prospek/impor/${id}`)
   })
 
+  it.each([
+    [203, 'Lihat 203 prospek dari impor ini', `/prospek?import_id=${id}`],
+    [0, t('import.openLeads'), '/prospek'],
+  ])('that added %d links to those leads, if any', async (ok_rows, name, href) => {
+    fake.signedInBefore()
+    server.use(http.get(`${importsUrl}/${id}`, () => HttpResponse.json({ ...done, ok_rows })))
+    renderApp(`/prospek/impor/${id}`)
+    expect(await screen.findByRole('link', { name })).toHaveAttribute('href', href)
+  })
+
   it('is not for viewers', async () => {
     fake.signedInBefore({ ...owner, role: 'viewer' })
     renderApp('/prospek/impor')

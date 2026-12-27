@@ -18,6 +18,7 @@ first.
 - Every row of the sources and partners has a button that filters all reports by it. What is picked
   is shown on every page and can be taken off there.
 - What stands out on the overview links to the sentence with the numbers.
+- The page of an import links to the leads it added.
 - A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It
   sends nothing by itself.
 - The list says since when a lead is in its stage, and can be sorted by who waits the longest. For

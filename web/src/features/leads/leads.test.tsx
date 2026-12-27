@@ -243,6 +243,50 @@ describe('list of leads', () => {
     expect(screen.getByRole('button', { name: 'Periode: Semua waktu' })).toHaveFocus()
   })
 
+  describe('of one import', () => {
+    const importId = '0197a1c0-0000-7000-8000-0000000000d1'
+    const importUrl = apiUrl(`/api/v1/imports/${importId}`)
+    let imports = 0
+    const show = (me: typeof owner, answer: () => Response) => {
+      imports = 0
+      fake.signedInBefore(me)
+      server.use(
+        http.get(importUrl, () => {
+          imports += 1
+          return answer()
+        }),
+      )
+      return renderApp(`/prospek?import_id=${importId}`)
+    }
+
+    it('names the file, and the filter can be taken off', async () => {
+      const { address } = show(owner, () => HttpResponse.json({ filename: 'november.csv' }))
+      const off = await screen.findByRole('button', { name: 'Hapus filter Impor: november.csv' })
+      expect(asked.at(-1)?.get('import_id')).toBe(importId)
+      fireEvent.click(off)
+      await waitFor(() => {
+        expect(address()).toBe('/prospek')
+      })
+      await waitFor(() => {
+        expect(asked.at(-1)?.has('import_id')).toBe(false)
+      })
+    })
+
+    it('does not ask for the file as a viewer, who may not see it', async () => {
+      show(viewer, () => problem(403))
+      await screen.findByRole('table')
+      const chip = `Hapus filter ${t('filter.isSomeImport')}`
+      expect(screen.getByRole('button', { name: chip })).toBeInTheDocument()
+      expect(imports).toBe(0)
+    })
+
+    it('still is a filter when the file cannot be loaded', async () => {
+      show(owner, () => problem(404))
+      const chip = `Hapus filter ${t('filter.isSomeImport')}`
+      expect(await screen.findByRole('button', { name: chip })).toBeInTheDocument()
+    })
+  })
+
   it('has the filters used less often behind a button that counts them', async () => {
     fake.signedInBefore()
     renderApp('/prospek')

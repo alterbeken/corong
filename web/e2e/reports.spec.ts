@@ -42,10 +42,12 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await expect(page.getByRole('button', { name: 'Hapus filter Sumber: WhatsApp' })).toBeVisible()
   // Others are about the period, and about loading.
   const count = page.getByRole('status').filter({ hasText: /^\d+ prospek|^Tidak ada prospek/ })
-  await expect(count).toHaveText('7 prospek, semuanya ditampilkan.')
+  // The menu leaves the period behind, so the one that was won 45 days ago is there too.
+  await expect(count).toHaveText('8 prospek, semuanya ditampilkan.')
+  expect(new URL(page.url()).searchParams.has('from')).toBe(false)
 
   // Every lead of the funnel is in one stage of the list: still there, won, or lost.
-  const inStage = { Baru: 1, Dihubungi: 1, Penawaran: 1, Menang: 2, 'Tidak jadi': 2 }
+  const inStage = { Baru: 1, Dihubungi: 1, Penawaran: 1, Menang: 3, 'Tidak jadi': 2 }
   for (const [stage, number] of Object.entries(inStage)) {
     await page.getByLabel('Tahap sekarang').selectOption(stage)
     await expect(count).toHaveText(`${String(number)} prospek, semuanya ditampilkan.`)
@@ -60,4 +62,5 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await expect(page.getByLabel('Tahap sekarang').locator('option:checked')).toHaveText('Penawaran')
   await expect(page.getByRole('button', { name: 'Hapus filter Sumber: WhatsApp' })).toBeVisible()
   await expect(count).toHaveText('1 prospek, semuanya ditampilkan.')
+  expect(new URL(page.url()).search).toContain(lastDays(30))
 })
