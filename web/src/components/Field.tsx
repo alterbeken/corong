@@ -10,6 +10,8 @@ export interface FieldProps {
   label: string
   hint?: string
   error?: string
+  // As wide as running text, for more than a few words.
+  wide?: boolean
 }
 
 // The label above a control and the hint or error below it.
@@ -17,13 +19,14 @@ export function Field({
   label,
   hint,
   error,
+  wide = false,
   children,
 }: FieldProps & { children: (control: ControlProps) => ReactNode }) {
   const id = useId()
   const message = error ?? hint
 
   return (
-    <div className="flex min-w-0 max-w-sm flex-col gap-1">
+    <div className={`flex min-w-0 flex-col gap-1 ${wide ? 'max-w-prose' : 'max-w-sm'}`}>
       <label htmlFor={id} className="font-semibold">
         {label}
       </label>

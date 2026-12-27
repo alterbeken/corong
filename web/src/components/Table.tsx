@@ -19,6 +19,8 @@ export interface Column<Row> {
   action?: boolean
   // Stays on a short card, see narrow. The name and the action are always there.
   short?: boolean
+  // A class for its width from tablets on, so that tables below each other line up.
+  width?: string
   cell: (row: Row) => ReactNode
 }
 
@@ -37,6 +39,8 @@ function SortMark({ direction }: { direction: SortState['direction'] }) {
 
 interface TableProps<Row> {
   caption: string
+  // Under a heading that says the same.
+  hideCaption?: boolean
   // The first column names the row.
   columns: Column<Row>[]
   rows: Row[]
@@ -45,14 +49,15 @@ interface TableProps<Row> {
   result?: Row
   // Below 768px rows become cards. Tables with a few short columns can stay
   // tables, which keeps the numbers comparable down the column. A short card has the name with
-  // the action beside it, and one line below, so many fit on a screen.
-  narrow?: 'cards' | 'short' | 'table'
+  // the action beside it, and one line below, so many fit on a screen. In a tall one the action has a line of its own.
+  narrow?: 'cards' | 'short' | 'tall' | 'table'
   // On a color of its own, such as the row the page is filtered by.
   isMarked?: (row: Row) => boolean
 }
 
 export function Table<Row>({
   caption,
+  hideCaption = false,
   columns,
   rows,
   rowKey,
@@ -61,7 +66,8 @@ export function Table<Row>({
   isMarked,
 }: TableProps<Row>) {
   const cards = narrow !== 'table'
-  const short = narrow === 'short'
+  const tall = narrow === 'tall'
+  const short = narrow === 'short' || tall
   // On a tablet many columns need less space in between, and even more smaller text. From
   // 1024px on the menu is beside the page, so up to 1280px there is no more room than that.
   const gap = columns.length > 4 ? 'md:px-2 xl:px-3' : 'md:px-3'
@@ -79,8 +85,10 @@ export function Table<Row>({
 
   const shortLayout = (column: Column<Row>, index: number) => {
     if (index === 0) {
-      return `max-md:col-start-1 max-md:row-start-1 max-md:py-0 max-md:font-semibold ${acts ? 'max-md:col-span-2' : 'max-md:col-span-3'}`
+      return `max-md:col-start-1 max-md:row-start-1 max-md:py-0 max-md:font-semibold ${acts && !tall ? 'max-md:col-span-2' : 'max-md:col-span-3'}`
     }
+    if (column.action && tall)
+      return 'max-md:col-span-3 max-md:row-start-3 max-md:pt-2.5 max-md:pb-0 max-md:text-left max-md:empty:hidden'
     if (column.action)
       return 'max-md:col-start-3 max-md:row-start-1 max-md:py-0 max-md:empty:hidden'
     if (!column.short) return leftOut
@@ -134,7 +142,11 @@ export function Table<Row>({
         className={`w-full border-collapse ${cards ? 'max-md:block' : ''} ${text}`}
       >
         <caption
-          className={`pb-2 text-left text-body font-semibold ${cards ? 'max-md:block' : ''}`}
+          className={
+            hideCaption
+              ? 'sr-only'
+              : `pb-2 text-left text-body font-semibold ${cards ? 'max-md:block' : ''}`
+          }
         >
           {caption}
         </caption>
@@ -152,7 +164,7 @@ export function Table<Row>({
                   column.sort?.direction &&
                   (column.sort.direction === 'asc' ? 'ascending' : 'descending')
                 }
-                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut : ''}`}
+                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut : ''} ${column.width ?? ''}`}
               >
                 {column.sort === undefined ? (
                   column.action === true ? (

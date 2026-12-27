@@ -6,10 +6,10 @@ import { t } from '../../lib/i18n'
 import type { Lead } from './queries'
 import { whatsappUrl } from './whatsapp'
 
-// Once on a page with the button.
+// Once on a page with buttons that are switched off in the demo.
 export function DemoNote() {
   if (!isDemoAccount(useMe().user.email)) return null
-  return <p className="max-w-prose text-sekunder">{t('leads.whatsappDemo')}</p>
+  return <p className="max-w-prose text-sekunder">{t('demo.buttonsOff')}</p>
 }
 
 // Nothing without a number that may be seen. Whoever tries the demo sees that there would be a

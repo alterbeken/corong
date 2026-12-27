@@ -122,6 +122,15 @@ const fullDay = calendar({ dateStyle: 'medium' })
 const shortDay = calendar({ day: 'numeric', month: 'short' })
 const monthOnly = calendar({ month: 'short', year: 'numeric' })
 
+const weekdayAndDay = calendar({
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+// For a day to come: Sel, 29 Des 2026.
+export const formatDayWithWeekday = (day: string) => weekdayAndDay.format(new Date(day))
 export const formatDay = (day: string) => fullDay.format(new Date(day))
 export const formatShortDay = (day: string) => shortDay.format(new Date(day))
 export const formatShortDays = (from: string, to: string) =>

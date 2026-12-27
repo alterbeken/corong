@@ -56,6 +56,7 @@ const fileColumns: FileColumn[] = [
     meaning: t('column.later'),
     example: '11/11/2026 10:05',
   },
+  { name: 'lost_reason', meaning: t('column.lost_reason'), example: 'Harga' },
 ]
 
 const guide: Column<FileColumn>[] = [
@@ -156,7 +157,8 @@ function ImportForm({ api }: { api: Api }) {
     onSuccess: async (job) => {
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
       if (job.id === undefined) return
-      queryClient.setQueryData(importQuery(api, job.id).queryKey, job)
+      // Old from the start, because it does not say how many of the leads are left.
+      queryClient.setQueryData(importQuery(api, job.id).queryKey, job, { updatedAt: 0 })
       // With another number of rows left out, a name was added since the check.
       const names = job.error_rows === preview?.error_rows ? preview.notices : undefined
       await navigate(`/prospek/impor/${job.id}`, { replace: true, state: { names } })
@@ -331,29 +333,30 @@ function ImportForm({ api }: { api: Api }) {
             </h2>
             <p>{t(check.isPending ? 'import.checking' : 'import.previewNote')}</p>
           </div>
-          <ImportResult job={preview} />
-          {preview.ok_rows === 0 ? (
-            <p>{t(nothingToImport)}</p>
-          ) : (
-            <div className="flex flex-col items-start gap-3">
-              {run.error !== null &&
-                (refusedFile(run.error) === undefined ? (
-                  <ImportFailure error={run.error} />
-                ) : (
-                  <Notice tone="error">{refusedFile(run.error)}</Notice>
-                ))}
-              <Button
-                busy={busy}
-                onClick={() => {
-                  run.mutate(checked.file)
-                }}
-              >
-                {run.isPending
-                  ? t('import.running')
-                  : t('import.run', { count: formatNumber(preview.ok_rows) })}
-              </Button>
-            </div>
-          )}
+          <ImportResult job={preview}>
+            {preview.ok_rows === 0 ? (
+              <p>{t(nothingToImport)}</p>
+            ) : (
+              <div className="flex flex-col items-start gap-3">
+                {run.error !== null &&
+                  (refusedFile(run.error) === undefined ? (
+                    <ImportFailure error={run.error} />
+                  ) : (
+                    <Notice tone="error">{refusedFile(run.error)}</Notice>
+                  ))}
+                <Button
+                  busy={busy}
+                  onClick={() => {
+                    run.mutate(checked.file)
+                  }}
+                >
+                  {run.isPending
+                    ? t('import.running')
+                    : t('import.run', { count: formatNumber(preview.ok_rows) })}
+                </Button>
+              </div>
+            )}
+          </ImportResult>
         </section>
       )}
     </>

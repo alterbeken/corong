@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react'
 
 import { buttonClass, buttonVariants } from './buttonClass'
 
-const inactive = 'cursor-not-allowed border-dashed border-tepi text-redup'
+const inactive = 'cursor-not-allowed border-dashed text-redup'
 
 interface ButtonProps extends Omit<ComponentProps<'button'>, 'className' | 'aria-disabled'> {
   variant?: keyof typeof buttonVariants
@@ -28,7 +28,7 @@ export function Button({
         if (busy) event.preventDefault()
         else onClick?.(event)
       }}
-      className={`${buttonClass} ${busy || disabled ? inactive : `cursor-pointer ${buttonVariants[variant]}`}`}
+      className={`${buttonClass} ${busy || disabled ? `${inactive} ${variant === 'text' ? 'border-transparent' : 'border-tepi'}` : `cursor-pointer ${buttonVariants[variant]}`}`}
       {...props}
     />
   )

@@ -399,6 +399,84 @@ describe('overview', () => {
   })
 })
 
+describe('whom to contact, on the first page', () => {
+  const counts = { due: 6, new: 12, quiet: 9, new_over_30: 26, quiet_over_30: 41, any_leads: true }
+  const show = (body: object | null) => {
+    server.use(
+      http.get(apiUrl('/api/v1/leads/to-contact/counts'), () =>
+        body === null ? problem(404) : HttpResponse.json(body),
+      ),
+    )
+    renderApp('/')
+  }
+
+  it('is one line with the number, which leads to them', async () => {
+    show(counts)
+    expect(
+      await screen.findByRole('link', { name: /Perlu dihubungi: 27 prospek/ }),
+    ).toHaveAttribute('href', '/prospek?contact=due')
+  })
+
+  it('says that there is nobody', async () => {
+    show({ ...counts, due: 0, new: 0, quiet: 0 })
+    expect(await screen.findByText(t('contact.nobody'))).toBeInTheDocument()
+  })
+
+  it.each([
+    ['before there are leads', { ...counts, due: 0, new: 0, quiet: 0, any_leads: false }],
+    ['when the number is not known', null],
+  ])('says nothing %s', async (_, body) => {
+    show(body)
+    await screen.findByText(t('metric.leads'), { selector: 'dt' })
+    await waitFor(() => {
+      expect(screen.queryByText(t('contact.nobody'))).not.toBeInTheDocument()
+      expect(screen.queryByText(/Perlu dihubungi/)).not.toBeInTheDocument()
+    })
+  })
+})
+
+describe('why leads were lost', () => {
+  const reasons = {
+    lost: 125,
+    reasons: [
+      { reason: 'none', leads: 40 },
+      { reason: 'no_reply', leads: 31 },
+      { reason: 'other', leads: 33 },
+      { reason: 'price', leads: 21 },
+    ],
+  }
+
+  it('has a number for every reason, which opens those leads', async () => {
+    server.use(answer('lost-reasons', { ...november, ...reasons }))
+    renderApp(`/?from=2026-11-01&to=2026-11-30&source_id=${instagram.id}`)
+    const list = within(await screen.findByRole('list', { name: t('lost.title') }))
+    // The two that say nothing come last.
+    expect(list.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
+      'Tidak membalas31',
+      'Harga21',
+      'Lainnya33',
+      'Belum diisi40',
+    ])
+    const link = list.getByRole('link', {
+      name: '40, buka daftar prospek dengan alasan Belum diisi',
+    })
+    const target = new URL(link.getAttribute('href') ?? '', 'http://x')
+    expect(target.pathname).toBe('/prospek')
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+      source_id: instagram.id,
+      stage: 'lost',
+      lost_reason: 'none',
+    })
+    expect(queryOf('lost-reasons')).toEqual({
+      from: '2026-11-01',
+      to: '2026-11-30',
+      source_id: instagram.id,
+    })
+  })
+})
+
 describe('chart below the edge of the screen', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -462,11 +540,7 @@ describe('a moved lead', () => {
     await screen.findByText(t('metric.median_seconds_to_contact'), { selector: 'dt' })
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     fireEvent.click(await screen.findByRole('link', { name: rizal.contact_name }))
-    fireEvent.change(await screen.findByLabelText(t('lead.moveTo')), {
-      target: { value: 'qualified' },
-    })
-    click(t('lead.moveSubmit'))
-    fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Memenuhi syarat' }))
+    fireEvent.click(await screen.findByRole('button', { name: t('lead.next.contacted') }))
     await screen.findByText('Dipindahkan ke Memenuhi syarat.')
 
     const times = () => asked.filter(({ name }) => name === 'response-time').length

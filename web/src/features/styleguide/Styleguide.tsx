@@ -21,6 +21,7 @@ import { PasswordField } from '../../components/PasswordField'
 import { segmentClass, segmentsClass } from '../../components/segmentClass'
 import { SelectField } from '../../components/SelectField'
 import { Table, type Column } from '../../components/Table'
+import { TextAreaField } from '../../components/TextAreaField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import { Timeline } from '../../components/Timeline'
@@ -566,6 +567,7 @@ export default function Styleguide() {
           <Button>Simpan perubahan</Button>
           <Button variant="secondary">Salin tautan</Button>
           <Button variant="danger">Hapus prospek</Button>
+          <Button variant="text">Batalkan</Button>
           <Button disabled>Impor 214 prospek</Button>
           <Button busy>Sedang masuk…</Button>
           <ButtonLink to="/styleguide">Tautan utama</ButtonLink>
@@ -658,6 +660,13 @@ export default function Styleguide() {
               { id: 1, time: '3 Nov 2026, 19.42', title: 'Masuk', note: 'Formulir situs' },
               { id: 2, time: '3 Nov 2026, 20.29', title: 'Dihubungi', note: 'Bagus Hidayat' },
               { id: 3, time: '11 Nov 2026, 10.05', title: 'Menang', note: 'Sari Wulandari' },
+              {
+                id: 4,
+                time: '12 Nov 2026, 08.17',
+                title: 'Baru bisa mulai minggu depan.',
+                note: 'catatan Bagus Hidayat',
+                aside: true,
+              },
             ]}
           />
         </div>
@@ -738,6 +747,11 @@ export default function Styleguide() {
             readOnly
           />
           <PasswordField label="Kata sandi" defaultValue="kopi tubruk pagi" />
+          <TextAreaField
+            label="Catatan"
+            defaultValue="Minta dihitung ulang tanpa plafon."
+            hint="Kotaknya ikut memanjang."
+          />
           <SelectField
             label="Sumber"
             placeholder="Semua sumber"
@@ -826,6 +840,28 @@ export default function Styleguide() {
           rows={leads}
           rowKey={(lead) => lead.name}
           narrow="short"
+        />
+        <p className="max-w-prose">
+          Kalau satu baris punya dua tombol, kartunya lebih tinggi dan tombolnya di baris sendiri.
+        </p>
+        <Table
+          caption="Prospek, kartu dengan dua tombol"
+          columns={[
+            ...leadColumns.map((column) => ({ ...column, short: column.header === 'Tahap' })),
+            {
+              header: 'Tindakan',
+              action: true,
+              cell: () => (
+                <span className="flex flex-wrap gap-2">
+                  <Button variant="secondary">WhatsApp</Button>
+                  <Button variant="secondary">Tandai dihubungi</Button>
+                </span>
+              ),
+            },
+          ]}
+          rows={leads}
+          rowKey={(lead) => lead.name}
+          narrow="tall"
         />
       </Section>
     </main>

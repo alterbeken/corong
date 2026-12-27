@@ -19,6 +19,8 @@ interface ChartPanelProps<Report> {
   chart: (report: Report) => ReactNode
   // The same numbers as a Table.
   table: (report: Report) => ReactNode
+  // Below both of them, such as a list that goes with the numbers.
+  footer?: (report: Report) => ReactNode
 }
 
 // Every chart goes in one of these. It has the states a chart can be in and the
@@ -32,6 +34,7 @@ export function ChartPanel<Report>({
   empty,
   chart,
   table,
+  footer,
 }: ChartPanelProps<Report>) {
   const titleId = useId()
   const [asTable, setAsTable] = useState(false)
@@ -74,6 +77,7 @@ export function ChartPanel<Report>({
       >
         {content}
       </div>
+      {data !== undefined && drawn && footer?.(data)}
     </Card>
   )
 }
