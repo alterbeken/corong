@@ -63,7 +63,7 @@ describe('downloading the leads', () => {
       await screen.findByText(t('export.done', { filename: 'prospek.csv' })),
     ).toBeInTheDocument()
     // Until today, as on the page.
-    expect(asked).toEqual(['?stage=won&q=rizal&from=2026-11-01&to=2026-12-26'])
+    expect(asked).toEqual(['?stage=won&q=rizal&from=2026-11-01&to=2026-12-26&sort=-created_at'])
     expect(saveAs).toHaveBeenCalledOnce()
     const [blob, filename] = vi.mocked(saveAs).mock.calls[0] ?? []
     expect(filename).toBe('prospek.csv')
@@ -135,7 +135,7 @@ describe('downloading the leads', () => {
     await download()
     expect(await screen.findByRole('button', { name: t('export.busy') })).toBeInTheDocument()
     await waitFor(() => {
-      expect(asked).toEqual(['?stage=won&from=2026-10-01&to=2026-12-26'])
+      expect(asked).toEqual(['?stage=won&sort=-created_at'])
     })
 
     fireEvent.change(screen.getByLabelText(t('filter.stage')), { target: { value: 'new' } })

@@ -70,7 +70,7 @@ any business. The first real users should correct this page.
 | | "Klik satu baris …" and the click | Replace | A button in every row |
 | Menang per minggu masuk | Menang dalam 7, 14, 30 hari; grid, table | Keep | Not in the menu, linked from Ringkasan. "Pilih 90 hari" goes with that choice |
 | Prospek | Tambah prospek | Keep | Impor beside it |
-| | Seven columns | Replace | Nama, Tahap, Waktu, Sumber, Mitra, Nilai, WhatsApp. Exact times are in the detail |
+| | Seven columns | Replace | Nama, Tahap, Di tahap ini, Sumber, Mitra, Nilai, WhatsApp. Exact times are in the detail |
 | | Cards on phones | Replace | Name, stage, waiting, WhatsApp button. Nothing else |
 | | Six filters | Trim | Period, Tahap and Cari in sight, Sumber and Mitra behind "Filter lain" |
 | | Chips, "Hapus semua filter" | Keep | No chip for the period, the control shows it |
@@ -130,13 +130,17 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 
 1. Tambah prospek and Impor, on phones below the title.
 2. Period, Tahap, Cari, "Filter lain", chips.
-3. The list, newest first. Desktop: table. Phone: short cards.
+3. "Urutkan", then the list. Desktop: table. Phone: short cards.
 4. How many are shown, "Tampilkan berikutnya", Unduh CSV.
 
-- "Waktu" is "menunggu 3 jam" for a new lead. Other open stages have "masuk 12 hari lalu", because
-  the list does not know when a lead reached its stage. Won and lost ones have "selesai 3 Nov",
-  with the year if it is another one. The time is written as everywhere, such as
-  "1 jam 54 menit".
+- "Urutkan" has "Terbaru masuk" and "Paling lama menunggu". With the stage Baru the second one is the
+  usual order, because question 1 is about whoever waits the longest. It is how long a lead has been
+  in its stage. Won and lost leads wait for nothing: they come last, and in a list of only those
+  there is nothing to pick.
+- "Di tahap ini" says since when a lead is in its stage: "menunggu 3 jam" for a new one, "sejak 12
+  hari lalu" for the other open stages, "selesai 3 Nov" for won and lost ones, with the year if it
+  is another one. Below it is when the lead came in, "masuk 28 Okt", except for new leads and on
+  phones. The time is written as everywhere, such as "1 jam 54 menit".
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
   lead in the list has one, there is no column. The demo stores none, so it never shows the button.
@@ -202,4 +206,3 @@ gone gives the usual one.
 
 - Notes on a lead, a date for the next follow-up, the reason for losing one, a list "Perlu dihubungi"
   and a quick button that moves a lead to its next stage.
-- How long a lead has been in its stage, in the list. The API has to give it.

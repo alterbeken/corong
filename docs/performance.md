@@ -185,6 +185,27 @@ docker stop corong-loadtest-api corong-loadtest-db
 docker network rm corong-loadtest
 ```
 
+## The list by who waits the longest, and by import
+
+Measured on 27 December 2026 with 300,000 leads of one organization and `EXPLAIN (ANALYZE)`, on
+the same laptop, three times each. Execution time in ms, lowest and highest, for a page of 50:
+
+| List | ms |
+| --- | --- |
+| Newest first, no filter | 0.6 to 1.2 |
+| New leads, longest wait first, which is how that stage opens | 0.3 to 0.4 |
+| Every stage, longest wait first | 770 to 1465 |
+| The same, a later page | 640 to 790 |
+| Contacted or proposal, longest wait first | 86 to 222 |
+| The leads of an import of 50 | 377 to 484 |
+| The leads of an import of 20,000 | 65 to 98 |
+
+There is no index for since when a lead is in its stage, or for the import it came from. Both are
+worked out from the history, so Postgres looks at every lead that the other filters leave. New
+leads have been in their stage since they came in, and there is an index for that. An index for
+the others would need a migration. With a few thousand leads nobody will notice, and with 300,000
+it is still about a second.
+
 ## How long the largest import takes
 
 An import stops after 50 seconds. The limit was 50,000 rows at first. The test with a file

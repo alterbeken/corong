@@ -851,7 +851,7 @@ const shots: Shot[] = [
     name: 'prospek-kosong',
     path: '/prospek',
     signedIn: true,
-    answers: { '/api/v1/leads': noLeads, '/api/v1/leads?sort=created_at': noLeads },
+    answers: { '/api/v1/leads': noLeads, '/api/v1/leads?limit=1': noLeads },
     prepare: (page) => page.getByText('Impor berkas CSV, atau').waitFor(),
   },
   { name: 'prospek-memuat', path: '/prospek', signedIn: true, pending: '/api/v1/leads' },
@@ -1180,7 +1180,7 @@ const answers: Record<string, unknown> = {
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
-  '/api/v1/leads?sort=created_at': {
+  '/api/v1/leads?limit=1': {
     items: [{ ...lead, created_at: '2025-06-26T03:00:00Z' }],
     next_cursor: 'lanjut',
   },
@@ -1390,7 +1390,7 @@ async function playApi(
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
     // The answers that depend on more than the path.
-    const kind = ['by', 'sort'].find((name) => searchParams.has(name))
+    const kind = ['by', 'limit'].find((name) => searchParams.has(name))
     const operation =
       kind === undefined ? pathname : `${pathname}?${kind}=${searchParams.get(kind) ?? ''}`
     if (pending !== undefined && pathname.startsWith(pending)) return undefined

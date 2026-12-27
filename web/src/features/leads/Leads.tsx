@@ -12,6 +12,7 @@ import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { Table, type Column } from '../../components/Table'
+import { SelectField } from '../../components/SelectField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { failureMessage } from '../../lib/api/failureMessage'
@@ -24,10 +25,14 @@ import { SourceName } from '../reference/SourceName'
 import { ExportLeads } from './ExportLeads'
 import { isFiltered, readFilters, withAllTime } from './filters'
 import { LeadFilterBar } from './LeadFilterBar'
+import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
-import { waiting } from './waiting'
+import { cameIn, waiting } from './waiting'
 import { whatsappUrl } from './whatsapp'
 import { WhatsappLink } from './WhatsappLink'
+
+const orderNames = { '-created_at': 'leads.orderNewest', waiting: 'leads.orderWaiting' } as const
+const captions = { '-created_at': 'leads.captionNewest', waiting: 'leads.captionWaiting' } as const
 
 const missing = (text: string) => <span className="text-redup">{text}</span>
 
@@ -57,7 +62,13 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
     header: t('leads.waiting'),
     short: true,
     cell: (lead) => (
-      <span className="text-sekunder xl:whitespace-nowrap">{waiting(lead, now, timeZone)}</span>
+      <div className="text-sekunder xl:whitespace-nowrap">
+        {waiting(lead, now, timeZone)}
+        {/* A short card has no room for it, and the detail has it too. */}
+        <span className="block text-label text-redup empty:hidden max-sm:hidden">
+          {cameIn(lead, now, timeZone)}
+        </span>
+      </div>
     ),
   },
   {
@@ -110,10 +121,12 @@ export function Leads({ api }: { api: Api }) {
   const { organization, role } = useMe()
   const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const today = todayIn(organization.timezone)
   const filters = readFilters(params, today)
-  const query = useInfiniteQuery(leadsQuery(api, filters))
+  const orders = ordersFor(filters.stage)
+  const order = readOrder(params, filters)
+  const query = useInfiniteQuery(leadsQuery(api, filters, order))
   const leads = query.data?.pages.flatMap((page) => page.items)
   const allTime = filters.from === undefined && filters.to === undefined
   // Without a lead now or ever there is something else to do than to change the filters.
@@ -161,7 +174,7 @@ export function Leads({ api }: { api: Api }) {
     content = (
       <>
         <Table
-          caption={t('leads.caption')}
+          caption={t(captions[order])}
           columns={columns({
             now: new Date(),
             timeZone: organization.timezone,
@@ -205,6 +218,22 @@ export function Leads({ api }: { api: Api }) {
         <p role="status" className="sr-only">
           {summary}
         </p>
+        {/* Stays while the list is loaded again, so the focus does too. */}
+        {leads?.length !== 0 && orders.length > 1 && (
+          <div className="w-full sm:w-60">
+            <SelectField
+              label={t('leads.order')}
+              options={orders.map((one) => ({ value: one, label: t(orderNames[one]) }))}
+              value={order}
+              onChange={({ target }) => {
+                setParams((current) => withOrder(current, filters, target.value as LeadOrder), {
+                  replace: true,
+                  preventScrollReset: true,
+                })
+              }}
+            />
+          </div>
+        )}
         {content}
         {leads?.length !== 0 && (
           <div className="flex flex-wrap items-start gap-3">
@@ -218,9 +247,10 @@ export function Leads({ api }: { api: Api }) {
               </Button>
             )}
             <ExportLeads
-              key={JSON.stringify(filters)}
+              key={JSON.stringify([filters, order])}
               api={api}
               filters={filters}
+              sort={order}
               ready={leads !== undefined || query.isError}
             />
           </div>
