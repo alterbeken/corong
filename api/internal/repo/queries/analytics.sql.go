@@ -537,6 +537,58 @@ func (q *Queries) Heatmap(ctx context.Context, arg HeatmapParams) ([]HeatmapRow,
 	return items, nil
 }
 
+const lostReasons = `-- name: LostReasons :many
+SELECT COALESCE(e.lost_reason, 'none')::text AS reason, count(*) AS leads
+FROM leads l
+LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+WHERE l.org_id = $1 AND l.current_stage = 'lost' AND l.created_at >= $2 AND l.created_at < $3
+  AND ($4::uuid IS NULL OR l.source_id = $4)
+  AND ($5::uuid IS NULL OR l.partner_id = $5)
+GROUP BY 1
+ORDER BY 2 DESC, 1
+`
+
+type LostReasonsParams struct {
+	OrgID     domain.OrgID
+	ScanFrom  time.Time
+	ScanTo    time.Time
+	SourceID  *uuid.UUID
+	PartnerID *uuid.UUID
+}
+
+type LostReasonsRow struct {
+	Reason string
+	Leads  int64
+}
+
+// Why were leads lost? The same leads as lost in Overview. An empty reason is one that
+// nobody gave.
+func (q *Queries) LostReasons(ctx context.Context, arg LostReasonsParams) ([]LostReasonsRow, error) {
+	rows, err := q.db.Query(ctx, lostReasons,
+		arg.OrgID,
+		arg.ScanFrom,
+		arg.ScanTo,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LostReasonsRow{}
+	for rows.Next() {
+		var i LostReasonsRow
+		if err := rows.Scan(&i.Reason, &i.Leads); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const overview = `-- name: Overview :many
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false

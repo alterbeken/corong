@@ -17,6 +17,7 @@ import { recordedSince } from '../reports/recorded'
 import { ReportFilterBar } from '../reports/ReportFilterBar'
 import { useReportFilters } from '../reports/useReportFilters'
 import { countingNotes, stageNotes } from './countingNotes'
+import { ContactLine } from './ContactLine'
 import { HeldUpPanel } from './HeldUpPanel'
 import { Kpis } from './Kpis'
 import { TrendPanel } from './TrendPanel'
@@ -34,7 +35,9 @@ export function Overview({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader title={t('overview.title')} />
+      <PageHeader title={t('overview.title')}>
+        <ContactLine api={api} />
+      </PageHeader>
       <ReportFilterBar api={api}>
         <EarlySentence
           period={filters}

@@ -72,6 +72,17 @@ func (s *Imports) StartUpload(actor domain.Actor) (done func(), err error) {
 	return done, nil
 }
 
+// start takes one of the few places for work on many leads, and limits how long it takes.
+func (s *Imports) start(ctx context.Context) (limited context.Context, done func(), err error) {
+	select {
+	case s.running <- struct{}{}:
+	default:
+		return nil, nil, domain.ErrTooManyImports
+	}
+	limited, cancel := context.WithTimeout(ctx, s.Timeout)
+	return limited, func() { cancel(); <-s.running }, nil
+}
+
 type ImportError struct {
 	Row     int    `json:"row"`
 	Field   string `json:"field"`
@@ -86,9 +97,15 @@ type ImportReport struct {
 	Total, OK, Duplicate, Failed int
 	Errors                       []ImportError
 	CreatedAt                    *time.Time
+	// Left is only there for an import that is looked up.
+	Left *ImportedLeads
 	// Notices are only in a preview.
 	Notices *ImportNotices
 }
+
+// ImportedLeads counts the leads of an import that are still there. WorkedOn are those that
+// somebody moved since, wrote a note about or picked a follow-up day for.
+type ImportedLeads struct{ Leads, WorkedOn, Won int }
 
 // ImportNotices is what an import allows, but the sender may not have meant.
 type ImportNotices struct {
@@ -113,20 +130,17 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	if err := actor.Require(domain.PermImport); err != nil {
 		return ImportReport{}, err
 	}
-	select {
-	case s.running <- struct{}{}:
-		defer func() { <-s.running }()
-	default:
-		return ImportReport{}, domain.ErrTooManyImports
+	ctx, done, err := s.start(ctx)
+	if err != nil {
+		return ImportReport{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, s.Timeout)
-	defer cancel()
+	defer done()
 	id := domain.ImportID(s.NewID())
 	hash := sha256.Sum256(content)
 	now := s.Now()
 
 	var report ImportReport
-	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
 		if err := claimFile(ctx, q, actor.OrgID, hash[:], dryRun); err != nil {
 			return err
 		}
@@ -274,6 +288,10 @@ func check(in *intake, rows []ingest.Row, now time.Time) ([]newLead, ImportRepor
 		}
 		problems := row.Errors
 		for _, e := range wrong {
+			// A file has one column for the reason and its text.
+			if e.Field == "lost_reason_text" {
+				e.Field = "lost_reason"
+			}
 			// Midnight was not in the file, so it should not sound as if it was.
 			if e.Code == "out_of_order" && row.NoClock[e.Field] {
 				e.Code, e.Message = "out_of_order_midnight", e.Message+", and a date without a time is read as midnight"
@@ -359,7 +377,67 @@ func (s *Imports) Get(ctx context.Context, actor domain.Actor, id domain.ImportI
 	if err := json.Unmarshal(job.Errors, &report.Errors); err != nil {
 		return ImportReport{}, fmt.Errorf("read import errors: %w", err)
 	}
+	left, err := importedLeads(ctx, s.Store.Queries, actor.OrgID, id)
+	if err != nil {
+		return ImportReport{}, err
+	}
+	report.Left = &left
 	return report, nil
+}
+
+func importedLeads(ctx context.Context, q *queries.Queries, org domain.OrgID, id domain.ImportID) (ImportedLeads, error) {
+	left, err := q.CountImportedLeads(ctx, queries.CountImportedLeadsParams{OrgID: org, ImportID: uuid.UUID(id)})
+	if err != nil {
+		return ImportedLeads{}, fmt.Errorf("count imported leads: %w", err)
+	}
+	return ImportedLeads{Leads: int(left.Leads), WorkedOn: int(left.WorkedOn), Won: int(left.Won)}, nil
+}
+
+// DeleteLeads deletes whatever is left of the leads of an import and says how many that
+// were. The import itself stays, and its file can be imported again. It counts towards
+// MaxRunning, or many who wait for the same import would hold all database connections.
+func (s *Imports) DeleteLeads(ctx context.Context, actor domain.Actor, id domain.ImportID) (int, error) {
+	if err := errors.Join(actor.Require(domain.PermImport), actor.Require(domain.PermLeadsDelete)); err != nil {
+		return 0, err
+	}
+	ctx, done, err := s.start(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer done()
+	deleted := 0
+	err = s.Store.InTx(ctx, func(q *queries.Queries) error {
+		if _, err := q.LockImportJob(ctx, queries.LockImportJobParams{OrgID: actor.OrgID, ID: id}); repo.IsNotFound(err) {
+			return domain.ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("lock import job: %w", err)
+		}
+		// Whoever is moving one of them goes first, or it would be counted as it was before.
+		if err := q.LockImportedLeads(ctx, queries.LockImportedLeadsParams{OrgID: actor.OrgID, ImportID: uuid.UUID(id)}); err != nil {
+			return fmt.Errorf("lock imported leads: %w", err)
+		}
+		left, err := importedLeads(ctx, q, actor.OrgID, id)
+		if err != nil {
+			return err
+		}
+		if err := q.PlanWithoutOrganization(ctx); err != nil {
+			return fmt.Errorf("choose how to plan: %w", err)
+		}
+		rows, err := q.DeleteImportedLeads(ctx, queries.DeleteImportedLeadsParams{OrgID: actor.OrgID, ImportID: uuid.UUID(id)})
+		if err != nil {
+			return fmt.Errorf("delete imported leads: %w", err)
+		}
+		if deleted = int(rows); deleted == 0 {
+			return nil
+		}
+		return audit(ctx, q, actor, s.NewID(), s.Now(), "import.leads_deleted", "import", uuid.UUID(id),
+			map[string]any{"leads": deleted, "worked_on": left.WorkedOn, "won": left.Won})
+	})
+	// Nothing was deleted, and somebody else may just have held it up.
+	if errors.Is(err, context.DeadlineExceeded) {
+		return 0, domain.ErrTooManyImports
+	}
+	return deleted, err
 }
 
 // Template returns the empty CSV file.

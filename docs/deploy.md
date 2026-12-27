@@ -221,6 +221,11 @@ new API does not start and says `run make migrate first` in its log. The image w
 an error, and I found nothing in the documentation of Vercel that keeps the old version in that
 case, so expect the demo to be down. Run the migration then, or roll back.
 
+Migration 10 (notes, follow-up days and lost reasons) only adds: a table, three columns and four
+indexes. The version before it was run on it with all of its integration tests. It locks `leads`
+and `lead_events` until it is done, so pages with leads wait that long: 7 seconds with 500,000 leads
+on my laptop, about one with the demo.
+
 ### Going back
 
 - **API:** choose **Instant Rollback** at Vercel. On the free plan that is only possible to the
@@ -236,7 +241,8 @@ case, so expect the demo to be down. Run the migration then, or roll back.
 ### Fresh demo data
 
 The history ends on the day it was made. Demo data older than 30 days can miss a part of the
-quarter the demo opens, so run this every few weeks:
+quarter the demo opens, and after two weeks nearly every follow-up day in it is overdue, so run this every
+week or two:
 
 ```sh
 make deployed-seed SEEDFLAGS=-replace

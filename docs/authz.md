@@ -13,9 +13,9 @@ matrix itself is `Role.Can` in `api/internal/domain/role.go`.
 | `audit:read`      | `GET /org/audit-log`                                   | yes   | yes   | no     |
 | `reference:read`  | `GET /sources`, `GET /partners`                        | yes   | yes   | yes    |
 | `reference:write` | `POST` and `PATCH` on `/sources` and `/partners`       | yes   | yes   | no     |
-| `leads:read`      | `GET /leads`, `GET /leads/{lead_id}`, `GET /leads/export.csv` | yes   | yes   | yes    |
-| `leads:write`     | `POST /leads`, `PATCH /leads/{lead_id}`, `POST /leads/{lead_id}/events`, `DELETE /leads/{lead_id}/events/{event_id}` | yes | yes | no |
-| `leads:delete`    | `DELETE /leads/{lead_id}`                              | yes   | yes   | no     |
+| `leads:read`      | `GET /leads`, `GET /leads/{lead_id}`, `GET /leads/export.csv`, `GET /leads/to-contact`, `GET /leads/to-contact/counts` | yes   | yes   | yes    |
+| `leads:write`     | `POST /leads`, `PATCH /leads/{lead_id}`, `POST /leads/{lead_id}/events`, `DELETE /leads/{lead_id}/events/{event_id}`, `PUT /leads/{lead_id}/follow-up`, `POST /leads/{lead_id}/notes`, `DELETE /leads/{lead_id}/notes/{note_id}` | yes | yes | no |
+| `leads:delete`    | `DELETE /leads/{lead_id}`, `DELETE /imports/{import_id}/leads` | yes   | yes   | no     |
 | `leads:import`    | everything below `/imports`                            | yes   | yes   | no     |
 | `analytics:read`  | everything below `/analytics`                          | yes   | yes   | yes    |
 | `phones:read`     | full phone numbers in leads, masked for everyone else  | yes   | yes   | no     |
@@ -44,6 +44,14 @@ errors stay below `/imports`.
 Viewers cannot search by phone number either. They could otherwise work out a
 masked number by trying. The exported file has the same masked numbers and the same
 search as the list, and every export is in the audit log.
+
+Everyone who may read a lead can read its notes, viewers too. So a note is no place for what an
+accountant must not see. Owners and admins can delete any note, not only their own. The audit log says
+that a note was deleted and of which lead, never what was in it. Adding one is only in the history of
+the lead.
+
+The demo account is a viewer. The web app shows it the buttons switched off, with one sentence why.
+Other viewers do not see them at all.
 
 `POST /ingest/leads` takes an API key instead of a session. A key can add leads
 to its own organization and do nothing else, and a session cannot use that

@@ -13,6 +13,87 @@ import (
 	"github.com/google/uuid"
 )
 
+const countLeadNotes = `-- name: CountLeadNotes :one
+SELECT count(*) FROM lead_notes WHERE org_id = $1 AND lead_id = $2
+`
+
+type CountLeadNotesParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+}
+
+func (q *Queries) CountLeadNotes(ctx context.Context, arg CountLeadNotesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countLeadNotes, arg.OrgID, arg.LeadID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countLeadsToContact = `-- name: CountLeadsToContact :one
+WITH picked AS (
+SELECT l.id, l.org_id, l.current_stage, l.created_at, l.follow_up_on
+FROM leads l
+WHERE l.org_id = $4 AND l.current_stage IN ('new', 'contacted', 'qualified', 'proposal')
+  AND ($5::uuid IS NULL OR l.source_id = $5)
+  AND ($6::uuid IS NULL OR l.partner_id = $6)
+), last AS (
+SELECT p.current_stage, p.created_at, p.follow_up_on,
+       CASE WHEN p.follow_up_on IS NULL AND p.current_stage <> 'new' THEN
+           greatest((SELECT max(e.occurred_at) FROM lead_events e WHERE e.org_id = p.org_id AND e.lead_id = p.id),
+                    (SELECT max(n.created_at) FROM lead_notes n WHERE n.org_id = p.org_id AND n.lead_id = p.id))
+       END AS active_at
+FROM picked p
+)
+SELECT count(*) FILTER (WHERE follow_up_on <= $1::date) AS due,
+       count(*) FILTER (WHERE follow_up_on IS NULL AND current_stage = 'new' AND created_at >= $2::timestamptz) AS new,
+       count(*) FILTER (WHERE active_at >= $2::timestamptz AND active_at < $3::timestamptz) AS quiet,
+       count(*) FILTER (WHERE follow_up_on IS NULL AND current_stage = 'new' AND created_at < $2::timestamptz) AS new_over_30,
+       count(*) FILTER (WHERE active_at < $2::timestamptz) AS quiet_over_30,
+       EXISTS (SELECT 1 FROM leads o WHERE o.org_id = $4) AS any_leads
+FROM last
+`
+
+type CountLeadsToContactParams struct {
+	Today     time.Time
+	QuietFrom time.Time
+	QuietTo   time.Time
+	OrgID     domain.OrgID
+	SourceID  *uuid.UUID
+	PartnerID *uuid.UUID
+}
+
+type CountLeadsToContactRow struct {
+	Due         int64
+	New         int64
+	Quiet       int64
+	NewOver30   int64
+	QuietOver30 int64
+	AnyLeads    bool
+}
+
+// How many leads ListLeadsToContact has in each group, and how many are left out of it
+// because they are older. The older ones are those of over_30 in the lists.
+func (q *Queries) CountLeadsToContact(ctx context.Context, arg CountLeadsToContactParams) (CountLeadsToContactRow, error) {
+	row := q.db.QueryRow(ctx, countLeadsToContact,
+		arg.Today,
+		arg.QuietFrom,
+		arg.QuietTo,
+		arg.OrgID,
+		arg.SourceID,
+		arg.PartnerID,
+	)
+	var i CountLeadsToContactRow
+	err := row.Scan(
+		&i.Due,
+		&i.New,
+		&i.Quiet,
+		&i.NewOver30,
+		&i.QuietOver30,
+		&i.AnyLeads,
+	)
+	return i, err
+}
+
 const countOtherLeadsWithPhone = `-- name: CountOtherLeadsWithPhone :one
 SELECT count(*) FROM leads
 WHERE org_id = $1 AND contact_phone_hash = $2::bytea AND id <> $3
@@ -68,8 +149,26 @@ func (q *Queries) DeleteLeadEvent(ctx context.Context, arg DeleteLeadEventParams
 	return err
 }
 
+const deleteLeadNote = `-- name: DeleteLeadNote :execrows
+DELETE FROM lead_notes WHERE org_id = $1 AND lead_id = $2 AND id = $3
+`
+
+type DeleteLeadNoteParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+	ID     domain.NoteID
+}
+
+func (q *Queries) DeleteLeadNote(ctx context.Context, arg DeleteLeadNoteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteLeadNote, arg.OrgID, arg.LeadID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getLead = `-- name: GetLead :one
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on, s.name AS source_name, p.name AS partner_name,
        (CASE
           WHEN l.current_stage = 'new' THEN l.created_at
           WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
@@ -112,6 +211,7 @@ func (q *Queries) GetLead(ctx context.Context, arg GetLeadParams) (GetLeadRow, e
 		&i.Lead.CreatedAt,
 		&i.Lead.FirstContactedAt,
 		&i.Lead.ClosedAt,
+		&i.Lead.FollowUpOn,
 		&i.SourceName,
 		&i.PartnerName,
 		&i.StageSince,
@@ -120,18 +220,46 @@ func (q *Queries) GetLead(ctx context.Context, arg GetLeadParams) (GetLeadRow, e
 }
 
 type InsertLeadEventsParams struct {
-	OrgID      domain.OrgID
-	LeadID     domain.LeadID
-	StageFrom  *domain.Stage
-	StageTo    domain.Stage
-	OccurredAt time.Time
-	ActorKind  string
-	ActorID    uuid.UUID
-	Meta       []byte
+	OrgID          domain.OrgID
+	LeadID         domain.LeadID
+	StageFrom      *domain.Stage
+	StageTo        domain.Stage
+	OccurredAt     time.Time
+	ActorKind      string
+	ActorID        uuid.UUID
+	Meta           []byte
+	LostReason     *domain.LostReason
+	LostReasonText *string
+}
+
+const insertLeadNote = `-- name: InsertLeadNote :exec
+INSERT INTO lead_notes (org_id, id, lead_id, body, created_by, created_at)
+VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertLeadNoteParams struct {
+	OrgID     domain.OrgID
+	ID        domain.NoteID
+	LeadID    domain.LeadID
+	Body      string
+	CreatedBy domain.UserID
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertLeadNote(ctx context.Context, arg InsertLeadNoteParams) error {
+	_, err := q.db.Exec(ctx, insertLeadNote,
+		arg.OrgID,
+		arg.ID,
+		arg.LeadID,
+		arg.Body,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const listLeadEvents = `-- name: ListLeadEvents :many
-SELECT e.id, e.stage_from, e.stage_to, e.occurred_at, e.actor_kind, e.meta,
+SELECT e.id, e.stage_from, e.stage_to, e.occurred_at, e.actor_kind, e.meta, e.lost_reason, e.lost_reason_text,
        COALESCE(u.display_name, k.name, j.filename, '')::text AS actor_name
 FROM lead_events e
 LEFT JOIN users u ON e.actor_kind = 'user' AND u.id = e.actor_id
@@ -147,13 +275,15 @@ type ListLeadEventsParams struct {
 }
 
 type ListLeadEventsRow struct {
-	ID         int64
-	StageFrom  *domain.Stage
-	StageTo    domain.Stage
-	OccurredAt time.Time
-	ActorKind  string
-	Meta       []byte
-	ActorName  string
+	ID             int64
+	StageFrom      *domain.Stage
+	StageTo        domain.Stage
+	OccurredAt     time.Time
+	ActorKind      string
+	Meta           []byte
+	LostReason     *domain.LostReason
+	LostReasonText *string
+	ActorName      string
 }
 
 // The timeline of one lead, oldest first, with the name behind each actor.
@@ -173,6 +303,8 @@ func (q *Queries) ListLeadEvents(ctx context.Context, arg ListLeadEventsParams) 
 			&i.OccurredAt,
 			&i.ActorKind,
 			&i.Meta,
+			&i.LostReason,
+			&i.LostReasonText,
 			&i.ActorName,
 		); err != nil {
 			return nil, err
@@ -185,8 +317,54 @@ func (q *Queries) ListLeadEvents(ctx context.Context, arg ListLeadEventsParams) 
 	return items, nil
 }
 
+const listLeadNotes = `-- name: ListLeadNotes :many
+SELECT n.id, n.body, n.created_at, u.display_name AS author_name
+FROM lead_notes n
+JOIN users u ON u.id = n.created_by
+WHERE n.org_id = $1 AND n.lead_id = $2
+ORDER BY n.created_at, n.id
+`
+
+type ListLeadNotesParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+}
+
+type ListLeadNotesRow struct {
+	ID         domain.NoteID
+	Body       string
+	CreatedAt  time.Time
+	AuthorName string
+}
+
+// Oldest first, like the events.
+func (q *Queries) ListLeadNotes(ctx context.Context, arg ListLeadNotesParams) ([]ListLeadNotesRow, error) {
+	rows, err := q.db.Query(ctx, listLeadNotes, arg.OrgID, arg.LeadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLeadNotesRow{}
+	for rows.Next() {
+		var i ListLeadNotesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Body,
+			&i.CreatedAt,
+			&i.AuthorName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listLeadSteps = `-- name: ListLeadSteps :many
-SELECT id, stage_from, stage_to, occurred_at, actor_kind, actor_id, meta FROM lead_events
+SELECT id, stage_from, stage_to, occurred_at, actor_kind, actor_id, meta, lost_reason, lost_reason_text FROM lead_events
 WHERE org_id = $1 AND lead_id = $2
 ORDER BY occurred_at, id
 `
@@ -197,13 +375,15 @@ type ListLeadStepsParams struct {
 }
 
 type ListLeadStepsRow struct {
-	ID         int64
-	StageFrom  *domain.Stage
-	StageTo    domain.Stage
-	OccurredAt time.Time
-	ActorKind  string
-	ActorID    uuid.UUID
-	Meta       []byte
+	ID             int64
+	StageFrom      *domain.Stage
+	StageTo        domain.Stage
+	OccurredAt     time.Time
+	ActorKind      string
+	ActorID        uuid.UUID
+	Meta           []byte
+	LostReason     *domain.LostReason
+	LostReasonText *string
 }
 
 // What a change to a lead has to respect, oldest first.
@@ -224,6 +404,8 @@ func (q *Queries) ListLeadSteps(ctx context.Context, arg ListLeadStepsParams) ([
 			&i.ActorKind,
 			&i.ActorID,
 			&i.Meta,
+			&i.LostReason,
+			&i.LostReasonText,
 		); err != nil {
 			return nil, err
 		}
@@ -236,7 +418,7 @@ func (q *Queries) ListLeadSteps(ctx context.Context, arg ListLeadStepsParams) ([
 }
 
 const listLeadsNewest = `-- name: ListLeadsNewest :many
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on, s.name AS source_name, p.name AS partner_name,
        (CASE
           WHEN l.current_stage = 'new' THEN l.created_at
           WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
@@ -255,18 +437,31 @@ WHERE l.org_id = $1
        SELECT 1 FROM lead_events i
        WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
          AND i.actor_kind = 'import' AND i.actor_id = $5))
-  AND ($6::date IS NULL OR l.created_at >=
-       $6::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($7::date IS NULL OR l.created_at <
-       ($7::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($8::text IS NULL
-       OR strpos(lower(l.contact_name), lower($8)) > 0
-       OR strpos(lower(l.external_id), lower($8)) > 0
-       OR l.contact_phone_hash = $9::bytea)
-  AND ($10::timestamptz IS NULL
-       OR (l.created_at, l.id) < ($10::timestamptz, $11::uuid))
+  AND ($6::text IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events r
+       WHERE r.org_id = l.org_id AND r.lead_id = l.id AND r.stage_to = 'lost'
+         AND COALESCE(r.lost_reason, 'none') = $6))
+  AND ($7::text IS NULL OR (
+       l.closed_at IS NULL AND l.follow_up_on IS NULL
+       AND (l.current_stage = 'new') = ($7 = 'new')
+       AND l.created_at < $8::timestamptz
+       AND NOT EXISTS (SELECT 1 FROM lead_events a
+                       WHERE a.org_id = l.org_id AND a.lead_id = l.id AND a.occurred_at >= $8)
+       AND (l.current_stage = 'new' OR NOT EXISTS (
+            SELECT 1 FROM lead_notes n
+            WHERE n.org_id = l.org_id AND n.lead_id = l.id AND n.created_at >= $8))))
+  AND ($9::date IS NULL OR l.created_at >=
+       $9::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($10::date IS NULL OR l.created_at <
+       ($10::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($11::text IS NULL
+       OR strpos(lower(l.contact_name), lower($11)) > 0
+       OR strpos(lower(l.external_id), lower($11)) > 0
+       OR l.contact_phone_hash = $12::bytea)
+  AND ($13::timestamptz IS NULL
+       OR (l.created_at, l.id) < ($13::timestamptz, $14::uuid))
 ORDER BY l.created_at DESC, l.id DESC
-LIMIT $12
+LIMIT $15
 `
 
 type ListLeadsNewestParams struct {
@@ -275,6 +470,9 @@ type ListLeadsNewestParams struct {
 	SourceID       *uuid.UUID
 	PartnerID      *uuid.UUID
 	ImportID       *uuid.UUID
+	LostReason     *string
+	Over30         *string
+	QuietFrom      *time.Time
 	FromDate       *time.Time
 	ToDate         *time.Time
 	Search         *string
@@ -295,7 +493,8 @@ type ListLeadsNewestRow struct {
 // timezone and both ends count. The page starts after the lead in the cursor.
 // stage_since is when the lead reached the stage it is in. The columns know it for
 // most stages, and only the other two need an event. The event a lead came in with
-// names the import it is from.
+// names the import it is from. over_30 picks the open leads that are too old for
+// ListLeadsToContact: nothing happened to them from quiet_from on.
 func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams) ([]ListLeadsNewestRow, error) {
 	rows, err := q.db.Query(ctx, listLeadsNewest,
 		arg.OrgID,
@@ -303,6 +502,9 @@ func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams
 		arg.SourceID,
 		arg.PartnerID,
 		arg.ImportID,
+		arg.LostReason,
+		arg.Over30,
+		arg.QuietFrom,
 		arg.FromDate,
 		arg.ToDate,
 		arg.Search,
@@ -332,6 +534,7 @@ func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams
 			&i.Lead.CreatedAt,
 			&i.Lead.FirstContactedAt,
 			&i.Lead.ClosedAt,
+			&i.Lead.FollowUpOn,
 			&i.SourceName,
 			&i.PartnerName,
 			&i.StageSince,
@@ -347,7 +550,7 @@ func (q *Queries) ListLeadsNewest(ctx context.Context, arg ListLeadsNewestParams
 }
 
 const listLeadsOldest = `-- name: ListLeadsOldest :many
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on, s.name AS source_name, p.name AS partner_name,
        (CASE
           WHEN l.current_stage = 'new' THEN l.created_at
           WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
@@ -366,18 +569,31 @@ WHERE l.org_id = $1
        SELECT 1 FROM lead_events i
        WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
          AND i.actor_kind = 'import' AND i.actor_id = $5))
-  AND ($6::date IS NULL OR l.created_at >=
-       $6::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($7::date IS NULL OR l.created_at <
-       ($7::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($8::text IS NULL
-       OR strpos(lower(l.contact_name), lower($8)) > 0
-       OR strpos(lower(l.external_id), lower($8)) > 0
-       OR l.contact_phone_hash = $9::bytea)
-  AND ($10::timestamptz IS NULL
-       OR (l.created_at, l.id) > ($10::timestamptz, $11::uuid))
+  AND ($6::text IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events r
+       WHERE r.org_id = l.org_id AND r.lead_id = l.id AND r.stage_to = 'lost'
+         AND COALESCE(r.lost_reason, 'none') = $6))
+  AND ($7::text IS NULL OR (
+       l.closed_at IS NULL AND l.follow_up_on IS NULL
+       AND (l.current_stage = 'new') = ($7 = 'new')
+       AND l.created_at < $8::timestamptz
+       AND NOT EXISTS (SELECT 1 FROM lead_events a
+                       WHERE a.org_id = l.org_id AND a.lead_id = l.id AND a.occurred_at >= $8)
+       AND (l.current_stage = 'new' OR NOT EXISTS (
+            SELECT 1 FROM lead_notes n
+            WHERE n.org_id = l.org_id AND n.lead_id = l.id AND n.created_at >= $8))))
+  AND ($9::date IS NULL OR l.created_at >=
+       $9::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($10::date IS NULL OR l.created_at <
+       ($10::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($11::text IS NULL
+       OR strpos(lower(l.contact_name), lower($11)) > 0
+       OR strpos(lower(l.external_id), lower($11)) > 0
+       OR l.contact_phone_hash = $12::bytea)
+  AND ($13::timestamptz IS NULL
+       OR (l.created_at, l.id) > ($13::timestamptz, $14::uuid))
 ORDER BY l.created_at, l.id
-LIMIT $12
+LIMIT $15
 `
 
 type ListLeadsOldestParams struct {
@@ -386,6 +602,9 @@ type ListLeadsOldestParams struct {
 	SourceID       *uuid.UUID
 	PartnerID      *uuid.UUID
 	ImportID       *uuid.UUID
+	LostReason     *string
+	Over30         *string
+	QuietFrom      *time.Time
 	FromDate       *time.Time
 	ToDate         *time.Time
 	Search         *string
@@ -410,6 +629,9 @@ func (q *Queries) ListLeadsOldest(ctx context.Context, arg ListLeadsOldestParams
 		arg.SourceID,
 		arg.PartnerID,
 		arg.ImportID,
+		arg.LostReason,
+		arg.Over30,
+		arg.QuietFrom,
 		arg.FromDate,
 		arg.ToDate,
 		arg.Search,
@@ -439,6 +661,7 @@ func (q *Queries) ListLeadsOldest(ctx context.Context, arg ListLeadsOldestParams
 			&i.Lead.CreatedAt,
 			&i.Lead.FirstContactedAt,
 			&i.Lead.ClosedAt,
+			&i.Lead.FollowUpOn,
 			&i.SourceName,
 			&i.PartnerName,
 			&i.StageSince,
@@ -453,21 +676,131 @@ func (q *Queries) ListLeadsOldest(ctx context.Context, arg ListLeadsOldestParams
 	return items, nil
 }
 
-const listLeadsWaiting = `-- name: ListLeadsWaiting :many
-SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, s.name AS source_name, p.name AS partner_name,
-       w.stage_since
+const listLeadsToContact = `-- name: ListLeadsToContact :many
+WITH groups AS (
+SELECT l.id, 1 AS part, (l.follow_up_on::timestamp AT TIME ZONE 'UTC')::timestamptz AS since
 FROM leads l
+WHERE l.org_id = $1 AND l.closed_at IS NULL AND l.follow_up_on <= $2::date
+  AND ($3::uuid IS NULL OR l.source_id = $3)
+  AND ($4::uuid IS NULL OR l.partner_id = $4)
+UNION ALL
+SELECT l.id, 2 AS part, l.created_at AS since
+FROM leads l
+WHERE l.org_id = $1 AND l.current_stage = 'new' AND l.follow_up_on IS NULL AND l.created_at >= $5::timestamptz
+  AND ($3::uuid IS NULL OR l.source_id = $3)
+  AND ($4::uuid IS NULL OR l.partner_id = $4)
+UNION ALL
+SELECT l.id, 3 AS part, a.at AS since
+FROM leads l
+CROSS JOIN LATERAL (
+    SELECT greatest((SELECT max(e.occurred_at) FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id),
+                    (SELECT max(n.created_at) FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id))::timestamptz AS at
+) a
+WHERE l.org_id = $1 AND l.current_stage IN ('contacted', 'qualified', 'proposal') AND l.follow_up_on IS NULL
+  AND l.first_contacted_at < $6::timestamptz AND a.at >= $5::timestamptz AND a.at < $6::timestamptz
+  AND ($3::uuid IS NULL OR l.source_id = $3)
+  AND ($4::uuid IS NULL OR l.partner_id = $4)
+), page AS (
+SELECT g.id, g.part, g.since FROM groups g
+WHERE $7::timestamptz IS NULL
+   OR (g.part, g.since, g.id) > ($8::int, $7::timestamptz, $9::uuid)
+ORDER BY g.part, g.since, g.id
+LIMIT $10
+)
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on, s.name AS source_name, p.name AS partner_name,
+       (CASE
+          WHEN l.current_stage = 'new' THEN l.created_at
+          WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
+          ELSE (SELECT max(e.occurred_at) FROM lead_events e
+                WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
+        END)::timestamptz AS stage_since,
+       w.part::int AS part, w.since::timestamptz AS since
+FROM page w
+JOIN leads l ON l.org_id = $1 AND l.id = w.id
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
-CROSS JOIN LATERAL (
-    SELECT (CASE
-              WHEN l.current_stage = 'new' THEN l.created_at
-              WHEN l.current_stage = 'contacted' THEN l.first_contacted_at
-              WHEN l.current_stage IN ('won', 'lost') THEN l.closed_at
-              ELSE (SELECT max(e.occurred_at) FROM lead_events e
-                    WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
-            END)::timestamptz AS stage_since
-) w
+ORDER BY w.part, w.since, w.id
+`
+
+type ListLeadsToContactParams struct {
+	OrgID      domain.OrgID
+	Today      time.Time
+	SourceID   *uuid.UUID
+	PartnerID  *uuid.UUID
+	QuietFrom  time.Time
+	QuietTo    time.Time
+	AfterSince *time.Time
+	AfterPart  int32
+	AfterID    *uuid.UUID
+	MaxRows    int32
+}
+
+type ListLeadsToContactRow struct {
+	Lead        Lead
+	SourceName  string
+	PartnerName *string
+	StageSince  time.Time
+	Part        int32
+	Since       time.Time
+}
+
+// Who has to be contacted today, each lead once: whoever was promised it, then new leads
+// nobody has talked to, then those that went quiet. A lead with a date later than today is
+// in none of them. docs/analytics.md has the rules, and CountLeadsToContact has the same.
+func (q *Queries) ListLeadsToContact(ctx context.Context, arg ListLeadsToContactParams) ([]ListLeadsToContactRow, error) {
+	rows, err := q.db.Query(ctx, listLeadsToContact,
+		arg.OrgID,
+		arg.Today,
+		arg.SourceID,
+		arg.PartnerID,
+		arg.QuietFrom,
+		arg.QuietTo,
+		arg.AfterSince,
+		arg.AfterPart,
+		arg.AfterID,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListLeadsToContactRow{}
+	for rows.Next() {
+		var i ListLeadsToContactRow
+		if err := rows.Scan(
+			&i.Lead.OrgID,
+			&i.Lead.ID,
+			&i.Lead.ExternalID,
+			&i.Lead.SourceID,
+			&i.Lead.PartnerID,
+			&i.Lead.ContactName,
+			&i.Lead.ContactPhone,
+			&i.Lead.ContactPhoneHash,
+			&i.Lead.ValueIdr,
+			&i.Lead.CurrentStage,
+			&i.Lead.CreatedAt,
+			&i.Lead.FirstContactedAt,
+			&i.Lead.ClosedAt,
+			&i.Lead.FollowUpOn,
+			&i.SourceName,
+			&i.PartnerName,
+			&i.StageSince,
+			&i.Part,
+			&i.Since,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLeadsWaiting = `-- name: ListLeadsWaiting :many
+WITH matching AS NOT MATERIALIZED (
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on FROM leads l
 WHERE l.org_id = $1
   AND ($2::text IS NULL OR l.current_stage = $2)
   AND ($3::uuid IS NULL OR l.source_id = $3)
@@ -476,19 +809,62 @@ WHERE l.org_id = $1
        SELECT 1 FROM lead_events i
        WHERE i.org_id = l.org_id AND i.lead_id = l.id AND i.stage_to = 'new'
          AND i.actor_kind = 'import' AND i.actor_id = $5))
-  AND ($6::date IS NULL OR l.created_at >=
-       $6::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($7::date IS NULL OR l.created_at <
-       ($7::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
-  AND ($8::text IS NULL
-       OR strpos(lower(l.contact_name), lower($8)) > 0
-       OR strpos(lower(l.external_id), lower($8)) > 0
-       OR l.contact_phone_hash = $9::bytea)
-  AND ($10::timestamptz IS NULL
-       OR (l.closed_at IS NOT NULL, w.stage_since, l.id)
-          > ($11::boolean, $10::timestamptz, $12::uuid))
-ORDER BY l.closed_at IS NOT NULL, w.stage_since, l.id
-LIMIT $13
+  AND ($6::text IS NULL OR EXISTS (
+       SELECT 1 FROM lead_events r
+       WHERE r.org_id = l.org_id AND r.lead_id = l.id AND r.stage_to = 'lost'
+         AND COALESCE(r.lost_reason, 'none') = $6))
+  AND ($7::text IS NULL OR (
+       l.closed_at IS NULL AND l.follow_up_on IS NULL
+       AND (l.current_stage = 'new') = ($7 = 'new')
+       AND l.created_at < $8::timestamptz
+       AND NOT EXISTS (SELECT 1 FROM lead_events a
+                       WHERE a.org_id = l.org_id AND a.lead_id = l.id AND a.occurred_at >= $8)
+       AND (l.current_stage = 'new' OR NOT EXISTS (
+            SELECT 1 FROM lead_notes n
+            WHERE n.org_id = l.org_id AND n.lead_id = l.id AND n.created_at >= $8))))
+  AND ($9::date IS NULL OR l.created_at >=
+       $9::date::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($10::date IS NULL OR l.created_at <
+       ($10::date + 1)::timestamp AT TIME ZONE (SELECT o.timezone FROM organizations o WHERE o.id = $1))
+  AND ($11::text IS NULL
+       OR strpos(lower(l.contact_name), lower($11)) > 0
+       OR strpos(lower(l.external_id), lower($11)) > 0
+       OR l.contact_phone_hash = $12::bytea)
+), known AS (
+SELECT m.id, m.closed_at IS NOT NULL AS closed,
+       (CASE m.current_stage WHEN 'new' THEN m.created_at WHEN 'contacted' THEN m.first_contacted_at ELSE m.closed_at END) AS since
+FROM matching m
+WHERE m.current_stage NOT IN ('qualified', 'proposal')
+  -- Otherwise a list of one of these two would go through the whole index for nothing.
+  AND COALESCE($2, '') NOT IN ('qualified', 'proposal')
+  AND ($13::timestamptz IS NULL
+       OR (m.closed_at IS NOT NULL, (CASE m.current_stage WHEN 'new' THEN m.created_at WHEN 'contacted' THEN m.first_contacted_at ELSE m.closed_at END), m.id)
+          > ($14::boolean, $13::timestamptz, $15::uuid))
+ORDER BY m.closed_at IS NOT NULL, (CASE m.current_stage WHEN 'new' THEN m.created_at WHEN 'contacted' THEN m.first_contacted_at ELSE m.closed_at END), m.id
+LIMIT $16
+), from_history AS (
+SELECT h.id, false AS closed, h.since
+FROM (SELECT m.id, (SELECT max(e.occurred_at) FROM lead_events e
+                    WHERE e.org_id = m.org_id AND e.lead_id = m.id AND e.stage_to = m.current_stage) AS since
+      FROM matching m
+      WHERE m.current_stage IN ('qualified', 'proposal')) h
+WHERE $13::timestamptz IS NULL
+   OR (false, h.since, h.id) > ($14::boolean, $13::timestamptz, $15::uuid)
+ORDER BY h.since, h.id
+LIMIT $16
+), page AS (
+SELECT id, closed, since FROM known
+UNION ALL
+SELECT id, closed, since FROM from_history
+ORDER BY closed, since, id
+LIMIT $16
+)
+SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on, s.name AS source_name, p.name AS partner_name, w.since::timestamptz AS stage_since
+FROM page w
+JOIN leads l ON l.org_id = $1 AND l.id = w.id
+JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
+LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
+ORDER BY w.closed, w.since, w.id
 `
 
 type ListLeadsWaitingParams struct {
@@ -497,6 +873,9 @@ type ListLeadsWaitingParams struct {
 	SourceID       *uuid.UUID
 	PartnerID      *uuid.UUID
 	ImportID       *uuid.UUID
+	LostReason     *string
+	Over30         *string
+	QuietFrom      *time.Time
 	FromDate       *time.Time
 	ToDate         *time.Time
 	Search         *string
@@ -515,8 +894,10 @@ type ListLeadsWaitingRow struct {
 }
 
 // The same leads as ListLeadsNewest, those that have been in their stage the longest
-// first. Nobody waits for a lead that was won or lost, so those come last. No index has
-// this order. Of new leads it is that of ListLeadsOldest, which has one.
+// first. Nobody waits for a lead that was won or lost, so those come last. The leads are
+// read in two parts. leads_waiting_idx has the order of the first one, as long as the
+// expression is written like there. For qualified and proposal only the history knows the
+// time, and open leads in these stages are few compared to all leads.
 func (q *Queries) ListLeadsWaiting(ctx context.Context, arg ListLeadsWaitingParams) ([]ListLeadsWaitingRow, error) {
 	rows, err := q.db.Query(ctx, listLeadsWaiting,
 		arg.OrgID,
@@ -524,6 +905,9 @@ func (q *Queries) ListLeadsWaiting(ctx context.Context, arg ListLeadsWaitingPara
 		arg.SourceID,
 		arg.PartnerID,
 		arg.ImportID,
+		arg.LostReason,
+		arg.Over30,
+		arg.QuietFrom,
 		arg.FromDate,
 		arg.ToDate,
 		arg.Search,
@@ -554,6 +938,7 @@ func (q *Queries) ListLeadsWaiting(ctx context.Context, arg ListLeadsWaitingPara
 			&i.Lead.CreatedAt,
 			&i.Lead.FirstContactedAt,
 			&i.Lead.ClosedAt,
+			&i.Lead.FollowUpOn,
 			&i.SourceName,
 			&i.PartnerName,
 			&i.StageSince,
@@ -569,7 +954,7 @@ func (q *Queries) ListLeadsWaiting(ctx context.Context, arg ListLeadsWaitingPara
 }
 
 const listStageTimes = `-- name: ListStageTimes :many
-SELECT lead_id, stage_to, occurred_at FROM lead_events
+SELECT lead_id, stage_to, occurred_at, lost_reason, lost_reason_text FROM lead_events
 WHERE org_id = $1 AND lead_id = ANY($2::uuid[]) AND stage_to <> 'new'
 `
 
@@ -579,12 +964,14 @@ type ListStageTimesParams struct {
 }
 
 type ListStageTimesRow struct {
-	LeadID     domain.LeadID
-	StageTo    domain.Stage
-	OccurredAt time.Time
+	LeadID         domain.LeadID
+	StageTo        domain.Stage
+	OccurredAt     time.Time
+	LostReason     *domain.LostReason
+	LostReasonText *string
 }
 
-// When did each of these leads reach each stage?
+// When did each of these leads reach each stage, and why was it lost?
 func (q *Queries) ListStageTimes(ctx context.Context, arg ListStageTimesParams) ([]ListStageTimesRow, error) {
 	rows, err := q.db.Query(ctx, listStageTimes, arg.OrgID, arg.LeadIds)
 	if err != nil {
@@ -594,7 +981,13 @@ func (q *Queries) ListStageTimes(ctx context.Context, arg ListStageTimesParams) 
 	items := []ListStageTimesRow{}
 	for rows.Next() {
 		var i ListStageTimesRow
-		if err := rows.Scan(&i.LeadID, &i.StageTo, &i.OccurredAt); err != nil {
+		if err := rows.Scan(
+			&i.LeadID,
+			&i.StageTo,
+			&i.OccurredAt,
+			&i.LostReason,
+			&i.LostReasonText,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -606,7 +999,7 @@ func (q *Queries) ListStageTimes(ctx context.Context, arg ListStageTimesParams) 
 }
 
 const lockLead = `-- name: LockLead :one
-SELECT org_id, id, external_id, source_id, partner_id, contact_name, contact_phone, contact_phone_hash, value_idr, current_stage, created_at, first_contacted_at, closed_at FROM leads WHERE org_id = $1 AND id = $2 FOR UPDATE
+SELECT org_id, id, external_id, source_id, partner_id, contact_name, contact_phone, contact_phone_hash, value_idr, current_stage, created_at, first_contacted_at, closed_at, follow_up_on FROM leads WHERE org_id = $1 AND id = $2 FOR UPDATE
 `
 
 type LockLeadParams struct {
@@ -633,8 +1026,24 @@ func (q *Queries) LockLead(ctx context.Context, arg LockLeadParams) (Lead, error
 		&i.CreatedAt,
 		&i.FirstContactedAt,
 		&i.ClosedAt,
+		&i.FollowUpOn,
 	)
 	return i, err
+}
+
+const setFollowUp = `-- name: SetFollowUp :exec
+UPDATE leads SET follow_up_on = $1 WHERE org_id = $2 AND id = $3
+`
+
+type SetFollowUpParams struct {
+	FollowUpOn *time.Time
+	OrgID      domain.OrgID
+	ID         domain.LeadID
+}
+
+func (q *Queries) SetFollowUp(ctx context.Context, arg SetFollowUpParams) error {
+	_, err := q.db.Exec(ctx, setFollowUp, arg.FollowUpOn, arg.OrgID, arg.ID)
+	return err
 }
 
 const setLeadArrival = `-- name: SetLeadArrival :exec
@@ -657,8 +1066,8 @@ func (q *Queries) SetLeadArrival(ctx context.Context, arg SetLeadArrivalParams) 
 const setLeadState = `-- name: SetLeadState :exec
 UPDATE leads
 SET current_stage = $1, first_contacted_at = $2,
-    closed_at = $3, value_idr = $4
-WHERE org_id = $5 AND id = $6
+    closed_at = $3, value_idr = $4, follow_up_on = $5
+WHERE org_id = $6 AND id = $7
 `
 
 type SetLeadStateParams struct {
@@ -666,6 +1075,7 @@ type SetLeadStateParams struct {
 	FirstContactedAt *time.Time
 	ClosedAt         *time.Time
 	ValueIdr         *int64
+	FollowUpOn       *time.Time
 	OrgID            domain.OrgID
 	ID               domain.LeadID
 }
@@ -676,8 +1086,31 @@ func (q *Queries) SetLeadState(ctx context.Context, arg SetLeadStateParams) erro
 		arg.FirstContactedAt,
 		arg.ClosedAt,
 		arg.ValueIdr,
+		arg.FollowUpOn,
 		arg.OrgID,
 		arg.ID,
+	)
+	return err
+}
+
+const setLostReason = `-- name: SetLostReason :exec
+UPDATE lead_events SET lost_reason = $1, lost_reason_text = $2
+WHERE org_id = $3 AND lead_id = $4 AND stage_to = 'lost'
+`
+
+type SetLostReasonParams struct {
+	LostReason     *domain.LostReason
+	LostReasonText *string
+	OrgID          domain.OrgID
+	LeadID         domain.LeadID
+}
+
+func (q *Queries) SetLostReason(ctx context.Context, arg SetLostReasonParams) error {
+	_, err := q.db.Exec(ctx, setLostReason,
+		arg.LostReason,
+		arg.LostReasonText,
+		arg.OrgID,
+		arg.LeadID,
 	)
 	return err
 }

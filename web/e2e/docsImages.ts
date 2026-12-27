@@ -14,7 +14,8 @@ const halfYear = 'from=2026-05-30&to=2026-11-25'
 
 // Without a heading it is the whole window, otherwise only the part below it.
 const pictures = [
-  { name: 'overview', path: `/?${quarter}` },
+  { name: 'overview', path: `/?${quarter}`, height: 1460 },
+  { name: 'contact', path: '/prospek?contact=due', height: 760 },
   { name: 'sources', path: `/asal-prospek?${halfYear}`, heading: 'Sumber' },
   { name: 'partners', path: `/asal-prospek?${halfYear}`, heading: 'Mitra' },
   {
@@ -36,19 +37,19 @@ const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } })
   await page.goto(`${origin}/masuk`)
-  await page.getByLabel('Email').fill('akuntan@renovasi.example')
+  await page.getByLabel('Email').fill('pemilik@renovasi.example')
   await page.getByLabel('Kata sandi', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Masuk', exact: true }).click()
   await page.getByRole('heading', { level: 1, name: 'Ringkasan' }).waitFor()
 
-  for (const { name, path, heading } of pictures) {
+  for (const { name, path, heading, height = 1000 } of pictures) {
     await page.goto(origin + path)
     await page.waitForLoadState('networkidle')
     await page.evaluate('document.fonts.ready')
     const file = { path: fileURLToPath(new URL(`${name}.png`, folder)) }
     if (heading === undefined) {
-      // Wide enough for the menu, and as high as what stands out below the funnel.
-      await page.setViewportSize({ width: 1440, height: 1090 })
+      // Wide enough for the menu.
+      await page.setViewportSize({ width: 1440, height })
       await page.screenshot(file)
       await page.setViewportSize({ width: 1280, height: 1000 })
     } else {

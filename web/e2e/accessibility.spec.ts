@@ -24,6 +24,9 @@ async function showTables(page: Page) {
 
 test.describe.configure({ mode: 'parallel' })
 
+// Buttons fade from one color to another. Halfway, their text has too little contrast.
+test.use({ contextOptions: { reducedMotion: 'reduce' } })
+
 // Opens a page and checks it once everything has arrived.
 async function check(page: Page, path: string, name: string) {
   await page.goto(path)
@@ -108,9 +111,13 @@ for (const width of [1280, 375]) {
       await expect(page.getByLabel('Mitra', { exact: true })).toBeVisible()
       await expectNoViolations(page, 'the filters of the list')
       await page.getByRole('button', { name: 'Hapus filter Tahap sekarang: Baru' }).click()
-      await page.getByRole('link', { name: 'Pelanggan WhatsApp 1', exact: true }).click()
+      await page.getByRole('link', { name: 'Pelanggan WhatsApp 6', exact: true }).click()
       await expect(page.getByRole('heading', { name: 'Riwayat' })).toBeVisible()
       await expectNoViolations(page, 'a lead')
+      await page.getByRole('button', { name: 'Tidak jadi', exact: true }).click()
+      await page.getByRole('button', { name: 'Pilih tanggal' }).click()
+      await expectNoViolations(page, 'a lead with the forms open')
+      await check(page, '/prospek?contact=due', 'Prospek')
       await check(page, '/prospek/baru', 'Tambah prospek')
       await check(page, '/prospek/impor', 'Impor prospek')
     })

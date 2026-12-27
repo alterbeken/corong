@@ -12,6 +12,7 @@ import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { Table, type Column } from '../../components/Table'
+import { segmentClass, segmentsClass } from '../../components/segmentClass'
 import { SelectField } from '../../components/SelectField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
@@ -24,11 +25,19 @@ import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
 import { ExportLeads } from './ExportLeads'
-import { isFiltered, isOnlyImport, readFilters, withAllTime } from './filters'
+import {
+  isFiltered,
+  isOnlyImport,
+  isToContact,
+  readFilters,
+  viewPath,
+  withAllTime,
+} from './filters'
 import { LeadFilterBar } from './LeadFilterBar'
 import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
-import { useListParams } from './useListParams'
+import { ToContact } from './ToContact'
+import { useListParams, type ChangeParams } from './useListParams'
 import { cameIn, waiting } from './waiting'
 import { whatsappUrl } from './whatsapp'
 import { DemoNote, WhatsappLink } from './WhatsappLink'
@@ -118,13 +127,17 @@ function AllTimeLink() {
   )
 }
 
-export function Leads({ api }: { api: Api }) {
-  usePageTitle(t('leads.title'))
+interface AllLeadsProps {
+  api: Api
+  params: URLSearchParams
+  change: ChangeParams
+}
+
+function AllLeads({ api, params, change }: AllLeadsProps) {
   const me = useMe()
   const { organization } = me
   const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
-  const { params, change } = useListParams()
   const today = todayIn(organization.timezone)
   const filters = readFilters(params, today)
   const orders = ordersFor(filters.stage)
@@ -207,19 +220,6 @@ export function Leads({ api }: { api: Api }) {
 
   return (
     <>
-      <PageHeader
-        title={t('leads.title')}
-        action={
-          canEdit && (
-            <div className="flex flex-wrap gap-3">
-              <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>
-              <ButtonLink variant="secondary" to="/prospek/impor">
-                {t('leads.import')}
-              </ButtonLink>
-            </div>
-          )
-        }
-      />
       <LeadFilterBar api={api} params={params} change={change} />
       <Card as="div">
         {/* Stays on the page, so screen readers notice when the text changes. */}
@@ -263,6 +263,56 @@ export function Leads({ api }: { api: Api }) {
           </div>
         )}
       </Card>
+    </>
+  )
+}
+
+// The same page twice: everybody, to look somebody up, and whom to contact today.
+export function Leads({ api }: { api: Api }) {
+  usePageTitle(t('leads.title'))
+  const canEdit = useCanEdit()
+  const { params, change } = useListParams()
+  const toContact = isToContact(params)
+  const views = [
+    { view: 'all', label: 'leads.viewAll', on: !toContact },
+    { view: 'contact', label: 'contact.title', on: toContact },
+  ] as const
+
+  return (
+    <>
+      <PageHeader
+        title={t('leads.title')}
+        action={
+          canEdit && (
+            <div className="flex flex-wrap gap-3">
+              <ButtonLink to="/prospek/baru">{t('leads.add')}</ButtonLink>
+              <ButtonLink variant="secondary" to="/prospek/impor">
+                {t('leads.import')}
+              </ButtonLink>
+            </div>
+          )
+        }
+      />
+      <nav aria-label={t('leads.views')}>
+        <ul className={`${segmentsClass} bg-kartu`}>
+          {views.map(({ view, label, on }) => (
+            <li key={view}>
+              <Link
+                to={viewPath(params, view)}
+                aria-current={on ? 'page' : undefined}
+                className={segmentClass(on)}
+              >
+                {t(label)}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      {toContact ? (
+        <ToContact api={api} params={params} change={change} />
+      ) : (
+        <AllLeads api={api} params={params} change={change} />
+      )}
     </>
   )
 }

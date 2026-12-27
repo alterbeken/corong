@@ -8,6 +8,7 @@ import { t } from '../../lib/i18n'
 import { importQuery } from '../imports/queries'
 import { partnersQuery, sourcesQuery } from '../reference/queries'
 import type { LeadFilters } from './filters'
+import { reasonName } from './lostReasons'
 
 interface ActiveFiltersProps {
   api: Api
@@ -41,6 +42,7 @@ export function ActiveFilters({ api, filters, onRemove, onClear, ref }: ActiveFi
   const sources = useQuery(sourcesQuery(api))
   const partners = useQuery(partnersQuery(api))
   const { stage, source_id: sourceId, partner_id: partnerId, import_id: importId, q } = filters
+  const { lost_reason: reason, over_30: older } = filters
   // Viewers may see the leads of an import, but not the import.
   const canEdit = useCanEdit()
   const file = useQuery({
@@ -51,6 +53,16 @@ export function ActiveFilters({ api, filters, onRemove, onClear, ref }: ActiveFi
   const chips: { name: keyof LeadFilters; text: string }[] = []
   if (stage !== undefined) {
     chips.push({ name: 'stage', text: t('filter.isStage', { stage: t(`stage.${stage}`) }) })
+  }
+  if (reason !== undefined) {
+    const text = reason === 'none' ? t('leads.unknown') : reasonName(reason)
+    chips.push({ name: 'lost_reason', text: t('filter.isReason', { reason: text }) })
+  }
+  if (older !== undefined) {
+    chips.push({
+      name: 'over_30',
+      text: t(older === 'new' ? 'filter.isNewOver30' : 'filter.isQuietOver30'),
+    })
   }
   if (sourceId !== undefined) {
     const name = nameIn(sources, sourceId)

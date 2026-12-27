@@ -5,7 +5,7 @@ off, which source and which partner convert, and how fast the team responds. It 
 service businesses in Indonesia that live on leads and bookings, such as renovation
 contractors, billiard halls, clinics and workshops. The web app is in Indonesian.
 
-![The overview of a quarter: the main figures next to the 92 days before, where leads are held up, how many of them are still open or lost, and what stands out](docs/images/overview.png)
+![The overview of a quarter: the main figures next to the 92 days before, where leads are held up, how many of them are still open or lost, why they were lost, and what stands out](docs/images/overview.png)
 
 ## What it does
 
@@ -21,6 +21,9 @@ contractors, billiard halls, clinics and workshops. The web app is in Indonesian
 - **A list of leads** with filters, search and an export as CSV that can be imported again. It says
   how long a new lead has been waiting, and opens a WhatsApp chat if the number was stored.
   Each lead has a timeline of its stages. Its data can be corrected, and its last move undone.
+- **Whom to contact today:** promised follow-ups first, then new leads that wait, then those nobody
+  wrote to for a week. A lead moves on with one button, has notes and one follow-up date, and a lost
+  one says why.
 - **Several people, three roles.** Owners and admins invite by email, manage API keys and see
   in a log who changed what. Someone in several organizations can switch between them.
 
@@ -159,6 +162,10 @@ all of the new leads came from ads, of which 4.7% were won.
 The same figures come out of `go run ./cmd/seed -seed=1 -until=2026-12-26`, and
 `npm run docs-images` in `web/` takes the pictures.
 
+**Who has to be called today** is not about a period. It is the other view of the list of leads:
+
+![Whom to contact: overdue follow-ups with the button for the next stage](docs/images/contact.png)
+
 How each number is counted, which leads belong to a period and why there are two win rates is
 in [docs/analytics.md](docs/analytics.md). The queries are in
 [api/db/queries/analytics.sql](api/db/queries/analytics.sql).
@@ -193,8 +200,9 @@ docs/               reports, performance, roles, threats, deploy, decisions
   closed, and in the demo it is.
 - Moves are undone from the last one back. The time of an earlier step cannot be corrected on
   its own.
-- An import cannot be undone as a whole. Its file can only be imported again once each of its
-  leads was deleted, and that does not update leads.
+- An import does not update leads. Its file can only be imported again once all of its leads were
+  deleted, which the page of the import does at once.
+- Nothing reminds anybody. Whom to contact is there for those who open the page.
 - Organizations are kept apart by the queries, by foreign keys and by tests. Row level security
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.

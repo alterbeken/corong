@@ -31,6 +31,14 @@ describe('since when a lead is in its stage', () => {
     },
   )
 
+  // Whom to contact goes by the calendar, and the two must not disagree about 7 or 30 days.
+  it('counts whole days from a week on', () => {
+    // 23:50 on 26 November and on 19 December in Jakarta.
+    expect(text('new', '2026-11-25T16:50:00Z')).toBe('menunggu 31 hari')
+    expect(text('contacted', '2026-12-19T16:50:00Z')).toBe('sejak 7 hari lalu')
+    expect(text('contacted', '2026-12-19T17:10:00Z')).toBe('sejak 6 hari 9 jam lalu')
+  })
+
   it.each(['won', 'lost'] as const)('is the day it ended for %s', (stage) => {
     expect(text(stage, '2026-11-03T12:42:00Z')).toBe('selesai 3 Nov')
     // The day and the year are those of the organization.

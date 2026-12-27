@@ -37,6 +37,12 @@ The move keeps the value from before, so undoing it brings the estimate back. Mo
 from before this change did not, and leave the value they set. Two columns would be
 clearer and need a migration.
 
+**What people add to a lead is not an event.** The reason a lead was lost belongs to the event that
+lost it, so undoing takes both away. A note is a row of its own, which is why it can be deleted
+without touching the history the reports read. The follow-up day is a column of the lead: there is one
+or none, and what it was before is of no use to anybody. A move clears a day that has come, and keeps
+it in its event so that undoing brings it back.
+
 **A CSV file has one time column per stage, not a stage column.** A stage without
 a time cannot become an event without making up the time.
 
@@ -52,7 +58,8 @@ When none is left, the import before gets another hash, made of its own and its 
 the same transaction as the new leads. The rest of it stays, so its page and its links
 still work. What is lost: the old row alone no longer says which file it was. Whoever has
 the file and the id can still work the hash out. The other ways were to delete the old
-import, which breaks its links, or a column for it, which needs a migration.
+import, which breaks its links, or a column for it, which needs a migration. Deleting all leads of an
+import at once is one transaction, and the import itself stays with its counts.
 
 **An import runs inside the request.** Up to 20,000 rows and 4 MB, in one
 transaction, with a dry run for the preview. `IMPORT_MAX_ROWS` changes the number of

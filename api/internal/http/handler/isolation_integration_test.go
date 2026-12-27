@@ -104,6 +104,34 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 			leads:   func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
 		}
 	},
+	"ListLeadsToContact": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
+			leads: func(answer map[string]any) float64 { return float64(len(answer["items"].([]any))) },
+		}
+	},
+	"CountLeadsToContact": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			query: map[string]string{"source_id": own.source, "partner_id": own.partner}, foreign: http.StatusOK,
+			leads: func(answer map[string]any) float64 { return answer["due"].(float64) + answer["new_over_30"].(float64) },
+		}
+	},
+	"SetFollowUp": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound, body: map[string]any{"follow_up_on": "2026-03-09"},
+		}
+	},
+	"AddLeadNote": func(own fixtures) tenantRequest {
+		return tenantRequest{
+			path: map[string]string{"lead_id": own.lead}, foreign: http.StatusNotFound, body: map[string]any{"text": "Catatan baru " + own.slug},
+		}
+	},
+	"DeleteLeadNote": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"lead_id": own.lead, "note_id": own.note}, foreign: http.StatusNotFound}
+	},
+	"DeleteImportedLeads": func(own fixtures) tenantRequest {
+		return tenantRequest{path: map[string]string{"import_id": own.imported}, foreign: http.StatusNotFound}
+	},
 	"ExportLeads": func(own fixtures) tenantRequest {
 		return tenantRequest{
 			query: map[string]string{"source_id": own.source, "partner_id": own.partner, "import_id": own.imported}, foreign: http.StatusOK,
@@ -172,6 +200,11 @@ var tenantRequests = map[string]func(own fixtures) tenantRequest{
 	"GetOverview": func(own fixtures) tenantRequest {
 		return reportRequest(own, func(current map[string]any) float64 { return current["leads"].(float64) })
 	},
+	"GetLostReasons": func(own fixtures) tenantRequest {
+		request := reportRequest(own, nil)
+		request.leads = func(answer map[string]any) float64 { return answer["lost"].(float64) }
+		return request
+	},
 	"GetFunnel": func(own fixtures) tenantRequest {
 		return reportRequest(own, total("stages", "reached"))
 	},
@@ -239,8 +272,8 @@ type tenant struct {
 // fixtures are fresh rows of one organization. Some operations use them up.
 type fixtures struct {
 	tenant
-	source, partner, lead, moved, imported, member, invite string
-	key                                                    apiKey
+	source, partner, lead, moved, note, imported, member, invite string
+	key                                                          apiKey
 }
 
 func (a *testAPI) newFixtures(own tenant) fixtures {
@@ -256,6 +289,11 @@ func (a *testAPI) newFixtures(own tenant) fixtures {
 	// Contacted, or reports about the time to contact would have nothing to show.
 	a.must(http.StatusCreated, a.post(leadsPath+"/"+f.lead+"/events", own.access, map[string]any{"stage": "contacted"}))
 	f.moved = a.texts("SELECT id::text FROM lead_events WHERE lead_id = $1 AND stage_to = 'contacted'", f.lead)[0]
+	f.note = a.must(http.StatusCreated, a.post(leadsPath+"/"+f.lead+"/notes", own.access, map[string]any{"text": "Catatan " + mark}))["notes"].([]any)[0].(map[string]any)["id"].(string)
+	a.must(http.StatusOK, a.do(http.MethodPut, leadsPath+"/"+f.lead+"/follow-up", map[string]any{"follow_up_on": "2026-03-02"}, withAccess(own.access)))
+	// One that is lost, for the report about the reasons.
+	lost := a.newLead(own.access, f.source, map[string]any{"contact_name": "Batal " + mark, "partner_id": f.partner})
+	a.must(http.StatusCreated, a.post(leadsPath+"/"+lost+"/events", own.access, map[string]any{"stage": "lost", "was_contacted": false, "lost_reason": "price"}))
 	f.key = a.newKey(own.access, false)
 	report := a.must(http.StatusCreated, a.post(importsPath, own.access, csvFile{
 		mark + ".csv", "created_at,contact_name,source,partner\n2026-01-05,Impor " + mark + ",Sumber " + mark + ",Mitra " + mark + "\n",
@@ -527,6 +565,7 @@ func (a *testAPI) tenantSecrets(orgID string) []string {
 		UNION ALL SELECT id::text FROM sources WHERE org_id = $1
 		UNION ALL SELECT v FROM partners, LATERAL (VALUES (id::text), (name::text)) t(v) WHERE org_id = $1
 		UNION ALL SELECT v FROM leads, LATERAL (VALUES (id::text), (contact_name)) t(v) WHERE org_id = $1
+		UNION ALL SELECT v FROM lead_notes, LATERAL (VALUES (id::text), (body)) t(v) WHERE org_id = $1
 		UNION ALL SELECT v FROM api_keys, LATERAL (VALUES (id::text), (key_prefix)) t(v) WHERE org_id = $1
 		UNION ALL SELECT v FROM invites, LATERAL (VALUES (id::text), (email::text)) t(v) WHERE org_id = $1
 		UNION ALL SELECT id::text FROM audit_log WHERE org_id = $1

@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { KpiStrip, KpiTile } from '../../components/Kpi'
@@ -35,9 +37,16 @@ function remarksOn({ notices }: ImportJob): string[] {
   return remarks
 }
 
+interface ImportResultProps {
+  job: ImportJob
+  names?: Notices | undefined
+  children?: ReactNode
+}
+
 // The counts of an import or its preview, and what is wrong with which row.
 // Names are what the check before an import found missing. The import itself does not know.
-export function ImportResult({ job, names }: { job: ImportJob; names?: Notices | undefined }) {
+// Children come before the list of problems, which can be long.
+export function ImportResult({ job, names, children }: ImportResultProps) {
   const rows = job.errors
     .slice(0, shownErrors)
     .map((error, index) => ({ ...error, key: String(index) }))
@@ -65,6 +74,7 @@ export function ImportResult({ job, names }: { job: ImportJob; names?: Notices |
           </ul>
         </Card>
       )}
+      {children}
       {rows.length > 0 && (
         <Card as="div">
           <Table

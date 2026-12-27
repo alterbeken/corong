@@ -21,6 +21,7 @@ const leadFields: Partial<Record<string, MessageKey>> = {
   contact_phone: 'activity.leadField.contact_phone',
   source_id: 'activity.leadField.source_id',
   partner_id: 'activity.leadField.partner_id',
+  lost_reason: 'activity.leadField.lost_reason',
 }
 
 // Null is a lead without a value. Undefined is anything that is not an amount.
@@ -103,6 +104,14 @@ export function describeEntry(
       return time === undefined
         ? t('activity.lead.move_undone', step)
         : t('activity.lead.move_undone_at', { ...step, time })
+    }
+    case 'lead.note_deleted':
+      return t('activity.lead.note_deleted', { name })
+    case 'import.leads_deleted': {
+      const count = typeof meta.leads === 'number' ? formatNumber(meta.leads) : '?'
+      return typeof meta.won === 'number' && meta.won > 0
+        ? t('activity.import.leads_deleted_won', { name, count, won: formatNumber(meta.won) })
+        : t('activity.import.leads_deleted', { name, count })
     }
     case 'leads.exported':
       return t('activity.leads.exported', {

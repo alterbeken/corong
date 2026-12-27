@@ -537,7 +537,8 @@ export interface paths {
          *     the answer is a 422 with too_many_rows and no file.
          *
          *     There is a column for the time of each stage, with the names of an import, so the
-         *     file can be imported again. Seconds are kept, fractions of them are not. A time
+         *     file can be imported again. follow_up_on is a day, and lost_reason has the words of
+         *     the web app. An import reads the second one only. Seconds are kept, fractions of them are not. A time
          *     has an offset only in the hour that comes twice when the clocks go back.
          *
          *     The file is UTF-8 with a byte order mark and commas. Whatever a spreadsheet
@@ -547,6 +548,51 @@ export interface paths {
          *     minute.
          */
         get: operations["exportLeads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/to-contact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has to be contacted today
+         * @description Open leads in three groups, each lead once. First those with a follow-up date of
+         *     today or earlier, the earliest date first. Then new leads without a date that came
+         *     in up to 30 days ago, and last leads that were contacted, have no date, and had no
+         *     move and no note for 7 to 30 days. In both the longest wait is first. Days are those
+         *     of the organization's timezone. docs/analytics.md has the rules.
+         */
+        get: operations["listLeadsToContact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/to-contact/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many leads have to be contacted today
+         * @description The number of leads in each group of listLeadsToContact, and of those that are not in
+         *     it because they are older. The older ones can be listed with over_30.
+         */
+        get: operations["countLeadsToContact"];
         put?: never;
         post?: never;
         delete?: never;
@@ -599,7 +645,11 @@ export interface paths {
          *     move that was a mistake can be undone with undoMove.
          *
          *     A lead that is lost straight from new needs was_contacted. If it was, the lead
-         *     moves to contacted and to lost at the same moment.
+         *     moves to contacted and to lost at the same moment. Why it was lost can be said with
+         *     lost_reason.
+         *
+         *     A follow-up day that is not after the day of the move is removed, and any day if the
+         *     lead is won or lost.
          */
         post: operations["moveLead"];
         delete?: never;
@@ -622,11 +672,77 @@ export interface paths {
          * Undo the last move of a lead
          * @description Needs the admin or owner role. The lead is then as it was before the move. If the
          *     move changed the value, the one from before comes back, unless it was changed
-         *     again since or the move is from a version that did not keep it. Only the last event can be
+         *     again since or the move is from a version that did not keep it. A follow-up day that the
+         *     move removed comes back too, unless there is another one by now, and the reason for losing the lead goes. Only the last event can be
          *     undone, and not the one with which the lead came in: that gives a 409. The audit
          *     log keeps that it happened.
          */
         delete: operations["undoMove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}/follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set or remove the day to get in touch again
+         * @description Needs the admin or owner role. A lead has at most one such day, from today until a
+         *     year ahead in the organization's timezone. A lead that was won or lost has none:
+         *     that gives a 409. Moving a lead removes a day that has come, and winning or losing
+         *     it removes any.
+         */
+        put: operations["setFollowUp"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a note about a lead
+         * @description Needs the admin or owner role. Plain text. It is deleted together with the lead. A
+         *     lead has at most 200 notes, then the answer is a 422 with too_many_notes for text.
+         */
+        post: operations["addLeadNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/leads/{lead_id}/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a note
+         * @description Needs the admin or owner role, also for notes of others. Cannot be undone. The audit
+         *     log keeps that it happened, without the text.
+         */
+        delete: operations["deleteLeadNote"];
         options?: never;
         head?: never;
         patch?: never;
@@ -735,6 +851,52 @@ export interface paths {
          * @description Needs the admin or owner role.
          */
         get: operations["getImport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/imports/{import_id}/leads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete all leads of an import
+         * @description Needs the admin or owner role. Their events and notes go with them. Cannot be
+         *     undone. Leads that were deleted before are not counted. The audit log keeps how many
+         *     there were, and the file can be imported again. Takes a place of the imports that can
+         *     run at the same time. Without a free one, or if it takes longer than an import may,
+         *     the answer is a 503 and nothing was deleted.
+         */
+        delete: operations["deleteImportedLeads"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/lost-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Why leads were lost
+         * @description About the leads that came in during the period and are lost now, the same as lost in
+         *     the overview. listLeads with stage lost, lost_reason and the same period has the
+         *     leads behind each number.
+         */
+        get: operations["getLostReasons"];
         put?: never;
         post?: never;
         delete?: never;
@@ -999,7 +1161,7 @@ export interface components {
             /**
              * @description One of api_key.created, api_key.revoked, invite.accepted, invite.created,
              *     invite.restored, invite.revoked, lead.deleted, lead.move_undone,
-             *     lead.updated, leads.exported, member.removed, member.role_changed and
+             *     lead.note_deleted, lead.updated, leads.exported, import.leads_deleted, member.removed, member.role_changed and
              *     organization.updated. More may be added.
              * @example member.role_changed
              */
@@ -1010,7 +1172,7 @@ export interface components {
             entity_id: string;
             /**
              * @description What it is called now: the name of a member, API key or lead, the email of
-             *     an invite. null if it is gone or has no name.
+             *     an invite, the file of an import. null if it is gone or has no name.
              */
             entity_name: string | null;
             /**
@@ -1071,6 +1233,10 @@ export interface components {
         };
         /** @enum {string} */
         Stage: "new" | "contacted" | "qualified" | "proposal" | "won" | "lost";
+        /** @enum {string} */
+        LostReason: "price" | "no_reply" | "elsewhere" | "not_served" | "only_asking" | "other";
+        /** @enum {string} */
+        LostReasonFilter: "price" | "no_reply" | "elsewhere" | "not_served" | "only_asking" | "other" | "none";
         /** @enum {string} */
         SourceKind: "website" | "whatsapp" | "referral" | "ads" | "other";
         Source: {
@@ -1149,6 +1315,76 @@ export interface components {
             first_contacted_at: string | null;
             /** Format: date-time */
             closed_at: string | null;
+            /**
+             * Format: date
+             * @description The day to get in touch again. Always null for a lead that was won or lost.
+             */
+            follow_up_on: string | null;
+        };
+        ContactPage: {
+            items: components["schemas"]["ContactItem"][];
+            /** @description null on the last page. */
+            next_cursor: string | null;
+        };
+        ContactItem: {
+            /** @enum {string} */
+            group: "due" | "new" | "quiet";
+            /**
+             * Format: date-time
+             * @description The last move or note, or when the lead came in. Only for quiet, null for the
+             *     other groups.
+             */
+            last_activity_at: string | null;
+            lead: components["schemas"]["Lead"];
+        };
+        ContactCounts: {
+            /**
+             * Format: int64
+             * @description With a follow-up day of today or earlier.
+             */
+            due: number;
+            /**
+             * Format: int64
+             * @description Not contacted, came in up to 30 days ago.
+             */
+            new: number;
+            /**
+             * Format: int64
+             * @description Contacted, nothing happened for 7 to 30 days.
+             */
+            quiet: number;
+            /**
+             * Format: int64
+             * @description Not contacted, came in more than 30 days ago.
+             */
+            new_over_30: number;
+            /**
+             * Format: int64
+             * @description Contacted, nothing happened for more than 30 days.
+             */
+            quiet_over_30: number;
+            /** @description Whether the organization has any lead at all, whatever the filters. */
+            any_leads: boolean;
+        };
+        LeadNote: {
+            /** Format: uuid */
+            id: string;
+            /** @description Plain text, may have line breaks. */
+            text: string;
+            author_name: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        LeadNoteCreate: {
+            /** @example Minta dikirimi contoh warna dulu. */
+            text: string;
+        };
+        FollowUp: {
+            /**
+             * Format: date
+             * @description null removes the day.
+             */
+            follow_up_on: string | null;
         };
         LeadPage: {
             items: components["schemas"]["Lead"][];
@@ -1171,10 +1407,15 @@ export interface components {
              * @description The value set with this move, if any.
              */
             value_idr: number | null;
+            lost_reason?: components["schemas"]["LostReason"];
+            /** @description Only with the reason other, and only if there is one. */
+            lost_reason_text?: string;
         };
         LeadDetail: {
             lead: components["schemas"]["Lead"];
             events: components["schemas"]["LeadEvent"][];
+            /** @description Oldest first. */
+            notes: components["schemas"]["LeadNote"][];
             /**
              * @description Whether a phone number was given. If so and contact_phone is null, the
              *     organization did not keep numbers at the time.
@@ -1235,6 +1476,13 @@ export interface components {
              * @example 2026-12-25T09:00
              */
             created_at?: string;
+            /**
+             * @description Only for a lead that is lost. It replaces the reason and its text.
+             * @enum {string|null}
+             */
+            lost_reason?: "price" | "no_reply" | "elsewhere" | "not_served" | "only_asking" | "other" | null;
+            /** @description A few words, only with the reason other. */
+            lost_reason_text?: string;
         };
         LeadMove: {
             stage: components["schemas"]["Stage"];
@@ -1257,6 +1505,9 @@ export interface components {
              *     new to lost, and not used for other moves.
              */
             was_contacted?: boolean;
+            lost_reason?: components["schemas"]["LostReason"];
+            /** @description A few words, only with the reason other. */
+            lost_reason_text?: string;
         };
         IngestLead: {
             /**
@@ -1365,6 +1616,13 @@ export interface components {
             /** @description In the order of the file, 1,000 at most. */
             errors: components["schemas"]["ImportError"][];
             errors_truncated: boolean;
+            /** @description How many of the leads it added are still there. Only from getImport. */
+            leads_left?: number;
+            /**
+             * @description How many of leads_left were moved since, have a note or have a follow-up day. Only
+             *     from getImport.
+             */
+            leads_worked_on?: number;
             notices?: components["schemas"]["ImportNotices"];
             /**
              * Format: date-time
@@ -1414,6 +1672,29 @@ export interface components {
          *     numbers are no base for a change in percent.
          */
         FirstLeadAt: string | null;
+        LostReasonsReport: {
+            /**
+             * @description The timezone of the days.
+             * @example Asia/Jakarta
+             */
+            timezone: string;
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            /**
+             * Format: int64
+             * @description All leads that were lost. The reasons add up to it.
+             * @example 96
+             */
+            lost: number;
+            reasons: components["schemas"]["LostReasonCount"][];
+        };
+        LostReasonCount: {
+            reason: components["schemas"]["LostReasonFilter"];
+            /** Format: int64 */
+            leads: number;
+        };
         OverviewReport: {
             /**
              * @description The timezone of all days and hours in the report.
@@ -1963,6 +2244,7 @@ export interface components {
          */
         RefreshCookie: string;
         LeadId: string;
+        NoteId: string;
         EventId: number;
         SourceId: string;
         PartnerId: string;
@@ -1976,6 +2258,14 @@ export interface components {
         FilterPartnerId: string;
         /** @description Only the leads this import added. */
         FilterImportId: string;
+        /** @description Only leads that were lost for this reason, none for those without one. */
+        FilterLostReason: components["schemas"]["LostReasonFilter"];
+        /**
+         * @description Only open leads that are too old for listLeadsToContact. new are those nobody has
+         *     contacted, quiet the others. They have no follow-up day, and nothing happened to them
+         *     for more than 30 days.
+         */
+        Over30: "new" | "quiet";
         Stage: components["schemas"]["Stage"];
         /** @description First day to include, in the organization's timezone. */
         FromDate: string;
@@ -2763,6 +3053,14 @@ export interface operations {
                 partner_id?: components["parameters"]["FilterPartnerId"];
                 /** @description Only the leads this import added. */
                 import_id?: components["parameters"]["FilterImportId"];
+                /** @description Only leads that were lost for this reason, none for those without one. */
+                lost_reason?: components["parameters"]["FilterLostReason"];
+                /**
+                 * @description Only open leads that are too old for listLeadsToContact. new are those nobody has
+                 *     contacted, quiet the others. They have no follow-up day, and nothing happened to them
+                 *     for more than 30 days.
+                 */
+                over_30?: components["parameters"]["Over30"];
                 /** @description First day to include, in the organization's timezone. */
                 from?: components["parameters"]["FromDate"];
                 /** @description Last day to include, in the organization's timezone. */
@@ -2839,6 +3137,14 @@ export interface operations {
                 partner_id?: components["parameters"]["FilterPartnerId"];
                 /** @description Only the leads this import added. */
                 import_id?: components["parameters"]["FilterImportId"];
+                /** @description Only leads that were lost for this reason, none for those without one. */
+                lost_reason?: components["parameters"]["FilterLostReason"];
+                /**
+                 * @description Only open leads that are too old for listLeadsToContact. new are those nobody has
+                 *     contacted, quiet the others. They have no follow-up day, and nothing happened to them
+                 *     for more than 30 days.
+                 */
+                over_30?: components["parameters"]["Over30"];
                 /** @description First day to include, in the organization's timezone. */
                 from?: components["parameters"]["FromDate"];
                 /** @description Last day to include, in the organization's timezone. */
@@ -2877,6 +3183,62 @@ export interface operations {
             422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["Busy"];
+        };
+    };
+    listLeadsToContact: {
+        parameters: {
+            query?: {
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+                limit?: components["parameters"]["Limit"];
+                /** @description next_cursor of the previous page, with the same filters and sort, if any. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page, in the order of the groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactPage"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    countLeadsToContact: {
+        parameters: {
+            query?: {
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContactCounts"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getLead: {
@@ -3019,6 +3381,96 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    setFollowUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FollowUp"];
+            };
+        };
+        responses: {
+            /** @description The lead after the change */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    addLeadNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LeadNoteCreate"];
+            };
+        };
+        responses: {
+            /** @description The lead with the note */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteLeadNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lead_id: components["parameters"]["LeadId"];
+                note_id: components["parameters"]["NoteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The lead without the note */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadDetail"];
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     ingestLeads: {
         parameters: {
             query?: never;
@@ -3148,6 +3600,67 @@ export interface operations {
             401: components["responses"]["Problem"];
             403: components["responses"]["Problem"];
             404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deleteImportedLeads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                import_id: components["parameters"]["ImportId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many leads were deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        deleted: number;
+                    };
+                };
+            };
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["Busy"];
+        };
+    };
+    getLostReasons: {
+        parameters: {
+            query: {
+                /** @description First day of the period, in the organization's timezone. */
+                from: components["parameters"]["PeriodFrom"];
+                /** @description Last day of the period. At most 731 days together. */
+                to: components["parameters"]["PeriodTo"];
+                source_id?: components["parameters"]["FilterSourceId"];
+                partner_id?: components["parameters"]["FilterPartnerId"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The reasons with at least one lead, the most frequent first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LostReasonsReport"];
+                };
+            };
+            400: components["responses"]["Problem"];
+            401: components["responses"]["Problem"];
+            403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
             429: components["responses"]["TooManyRequests"];
         };
     };

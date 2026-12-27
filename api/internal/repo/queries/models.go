@@ -83,18 +83,30 @@ type Lead struct {
 	CreatedAt        time.Time
 	FirstContactedAt *time.Time
 	ClosedAt         *time.Time
+	FollowUpOn       *time.Time
 }
 
 type LeadEvent struct {
-	ID         int64
-	OrgID      domain.OrgID
-	LeadID     domain.LeadID
-	StageFrom  *domain.Stage
-	StageTo    domain.Stage
-	OccurredAt time.Time
-	ActorKind  string
-	ActorID    uuid.UUID
-	Meta       []byte
+	ID             int64
+	OrgID          domain.OrgID
+	LeadID         domain.LeadID
+	StageFrom      *domain.Stage
+	StageTo        domain.Stage
+	OccurredAt     time.Time
+	ActorKind      string
+	ActorID        uuid.UUID
+	Meta           []byte
+	LostReason     *domain.LostReason
+	LostReasonText *string
+}
+
+type LeadNote struct {
+	OrgID     domain.OrgID
+	ID        domain.NoteID
+	LeadID    domain.LeadID
+	Body      string
+	CreatedBy domain.UserID
+	CreatedAt time.Time
 }
 
 type Membership struct {

@@ -1,6 +1,7 @@
 import { todayIn } from '../../lib/calendar'
-import { formatDay, formatDuration, formatShortDay } from '../../lib/format'
+import { formatDay, formatDuration, formatShortDay, formatWholeDays } from '../../lib/format'
 import { t } from '../../lib/i18n'
+import { daysSince } from './followUpDays'
 import type { Lead } from './queries'
 
 type Times = Pick<Lead, 'stage' | 'created_at' | 'stage_since'>
@@ -24,7 +25,9 @@ export function waiting({ stage, stage_since: since }: Times, now: Date, timeZon
   if (now.getTime() - Date.parse(since) < minute) {
     return t(isNew ? 'leads.justArrived' : 'leads.justNow')
   }
-  const duration = formatDuration(since, now.toISOString())
+  // From a week on in whole days, as whom to contact counts them.
+  const days = daysSince(todayIn(timeZone, new Date(since)), todayIn(timeZone, now))
+  const duration = days < 7 ? formatDuration(since, now.toISOString()) : formatWholeDays(days)
   return t(isNew ? 'leads.waitingFor' : 'leads.since', { duration })
 }
 
