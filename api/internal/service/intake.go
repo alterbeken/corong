@@ -152,6 +152,10 @@ func (in *intake) build(d domain.LeadDraft, source domain.SourceID, partner *dom
 		}
 		events = append(events, event(&from, step.Stage, step.At))
 	}
+	if state.Stage == domain.StageLost {
+		last := &events[len(events)-1]
+		last.LostReason, last.LostReasonText = d.Lost.Columns()
+	}
 
 	row := queries.InsertLeadsParams{
 		OrgID: in.org, ID: id, SourceID: source, PartnerID: partner, ContactName: d.ContactName, ValueIdr: d.ValueIDR,

@@ -66,6 +66,26 @@ func overviewBody(from, to openapi_types.Date, n queries.OverviewRow) oapi.Overv
 	}
 }
 
+func (h Analytics) GetLostReasons(ctx context.Context, req oapi.GetLostReasonsRequestObject) (oapi.GetLostReasonsResponseObject, error) {
+	p := req.Params
+	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, nil)
+	if err != nil {
+		return nil, err
+	}
+	report, err := h.analytics.LostReasons(ctx, middleware.ActorFrom(ctx), filter)
+	if err != nil {
+		return nil, err
+	}
+	body := oapi.GetLostReasons200JSONResponse{
+		Timezone: report.Timezone, From: date(report.Current.From), To: date(report.Current.To), Reasons: []oapi.LostReasonCount{},
+	}
+	for _, r := range report.Current.Numbers {
+		body.Lost += r.Leads
+		body.Reasons = append(body.Reasons, oapi.LostReasonCount{Reason: oapi.LostReasonFilter(r.Reason), Leads: r.Leads})
+	}
+	return body, nil
+}
+
 func (h Analytics) GetFunnel(ctx context.Context, req oapi.GetFunnelRequestObject) (oapi.GetFunnelResponseObject, error) {
 	p := req.Params
 	filter, err := reportFilter(p.From, p.To, p.SourceId, p.PartnerId, p.Compare)

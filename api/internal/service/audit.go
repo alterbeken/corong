@@ -27,7 +27,7 @@ func (s *Organizations) AuditLog(ctx context.Context, actor domain.Actor, limit 
 	if limit == 0 {
 		limit = defaultPageSize
 	}
-	after, err := readCursor(cursorText)
+	after, err := readCursor(cursorText, partOpen)
 	if err != nil {
 		return AuditPage{}, err
 	}

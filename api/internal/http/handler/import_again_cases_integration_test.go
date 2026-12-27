@@ -188,7 +188,7 @@ func TestPostgresImportAgainAfterItsIDsWereTaken(t *testing.T) {
 	fifth := upload(2.0, 0.0, 0.0)
 	assert.Equal(t, []any{fifth["id"], 2.0}, a.refusedFor(a.post(importsPath, s.access, file)))
 	for _, job := range []fields{first, second, third, fourth, fifth} {
-		assert.Equal(t, job, a.must(http.StatusOK, a.get(importsPath+"/"+job["id"].(string), s.access)), "every report stays as it was")
+		assert.Equal(t, job, a.importReport(s.access, job["id"].(string)), "every report stays as it was")
 	}
 }
 
@@ -243,7 +243,7 @@ func TestPostgresImportAgainAfterTheSourceWasRenamed(t *testing.T) {
 	last := a.must(http.StatusCreated, a.post(importsPath, s.access, file))
 	assert.Equal(t, []any{1.0, 0.0, 0.0}, countsOf(last))
 	assert.Equal(t, []any{last["id"], 1.0}, a.refusedFor(a.post(importsPath, s.access, file)))
-	assert.Equal(t, first, a.must(http.StatusOK, a.get(importsPath+"/"+first["id"].(string), s.access)))
+	assert.Equal(t, first, a.importReport(s.access, first["id"].(string)))
 }
 
 // Three at once, several times over. The rows have no external_id, so every upload that

@@ -117,3 +117,17 @@ sql:
               import: github.com/alterbeken/corong/api/internal/domain
               type: Stage
               pointer: true
+          - column: lead_events.lost_reason
+            nullable: true
+            go_type:
+              import: github.com/alterbeken/corong/api/internal/domain
+              type: LostReason
+              pointer: true
+          - column: lead_notes.org_id
+            go_type: *org_id
+          - column: lead_notes.lead_id
+            go_type: *lead_id
+          - column: lead_notes.id
+            go_type: github.com/alterbeken/corong/api/internal/domain.NoteID
+          - column: lead_notes.created_by
+            go_type: *user_id

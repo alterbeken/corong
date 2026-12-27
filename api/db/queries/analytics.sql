@@ -341,3 +341,15 @@ CROSS JOIN LATERAL (
       AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
 ) c
 ORDER BY w.is_current DESC, w.first_day;
+
+-- name: LostReasons :many
+-- Why were leads lost? The same leads as lost in Overview. An empty reason is one that
+-- nobody gave.
+SELECT COALESCE(e.lost_reason, 'none')::text AS reason, count(*) AS leads
+FROM leads l
+LEFT JOIN lead_events e ON e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = 'lost'
+WHERE l.org_id = @org_id AND l.current_stage = 'lost' AND l.created_at >= @scan_from AND l.created_at < @scan_to
+  AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+  AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+GROUP BY 1
+ORDER BY 2 DESC, 1;

@@ -15,6 +15,7 @@ type (
 	APIKeyID  uuid.UUID
 	ImportID  uuid.UUID
 	InviteID  uuid.UUID
+	NoteID    uuid.UUID
 )
 
 func (id OrgID) String() string     { return uuid.UUID(id).String() }
@@ -26,3 +27,4 @@ func (id LeadID) String() string    { return uuid.UUID(id).String() }
 func (id APIKeyID) String() string  { return uuid.UUID(id).String() }
 func (id ImportID) String() string  { return uuid.UUID(id).String() }
 func (id InviteID) String() string  { return uuid.UUID(id).String() }
+func (id NoteID) String() string    { return uuid.UUID(id).String() }

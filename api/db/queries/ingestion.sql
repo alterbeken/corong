@@ -64,3 +64,25 @@ WHERE org_id = @org_id AND id = @id AND file_hash = @file_hash;
 
 -- name: ListExistingExternalIDs :many
 SELECT external_id::text FROM leads WHERE org_id = @org_id AND external_id = ANY(@external_ids::text[]);
+
+-- name: LockImportJob :one
+-- Two people who delete the leads of one import take turns, and so does an import that
+-- wants to take over its file.
+SELECT id FROM import_jobs WHERE org_id = @org_id AND id = @id FOR UPDATE;
+
+-- name: CountImportedLeads :one
+-- How many leads of an import are left, and how many of them somebody has worked on since.
+SELECT count(*) AS leads,
+       count(*) FILTER (WHERE (l.follow_up_on IS NOT NULL AND l.closed_at IS NULL)
+           OR EXISTS (SELECT 1 FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.actor_kind <> 'import')
+           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on
+FROM lead_events i
+JOIN leads l ON l.org_id = i.org_id AND l.id = i.lead_id
+WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id;
+
+-- name: DeleteImportedLeads :execrows
+-- Their events and notes go with them.
+DELETE FROM leads l
+USING lead_events i
+WHERE i.org_id = @org_id AND i.stage_to = 'new' AND i.actor_kind = 'import' AND i.actor_id = @import_id
+  AND l.org_id = i.org_id AND l.id = i.lead_id;
