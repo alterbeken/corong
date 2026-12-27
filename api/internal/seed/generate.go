@@ -33,11 +33,19 @@ type Lead struct {
 	CreatedAt       time.Time
 	Steps           []domain.StageTime
 	State           domain.LeadState
+	Lost            domain.Lost
+	// FollowUpOn is the start of a day in UTC, nil without a date.
+	FollowUpOn *time.Time
+	Note       string
+	NotedAt    time.Time
 }
 
 type generator struct {
 	profile
-	rng      *rand.Rand
+	rng *rand.Rand
+	// For what was added later. With numbers of its own it cannot change who wins, and so
+	// not what stands out either.
+	extra    *rand.Rand
 	until    time.Time
 	loc      *time.Location
 	days     []float64
@@ -55,6 +63,7 @@ type contact struct{ name, phone string }
 // no leads yet.
 func newGenerator(p profile, seed uint64, until time.Time, loc *time.Location) *generator {
 	g := &generator{profile: p, rng: rand.New(rand.NewPCG(seed, uint64(len(p.slug)))), until: until, loc: loc} //nolint:gosec // made-up data, not secrets
+	g.extra = rand.New(rand.NewPCG(seed, uint64(len(p.name))))                                                 //nolint:gosec // made-up data, not secrets
 	for day := range historyDays {
 		date := g.day(day)
 		weight := p.weekday[date.Weekday()] * (1 + growth*float64(day)/historyDays)
@@ -122,7 +131,70 @@ func (g *generator) next() Lead {
 		}
 		lead.State = state
 	}
+	g.care(&lead)
 	return lead
+}
+
+// care adds what a business that looks after its leads writes down: why one was lost, when to
+// call again, and sometimes a note.
+func (g *generator) care(lead *Lead) {
+	last, contacted := lead.CreatedAt, lead.State.FirstContactedAt != nil
+	if n := len(lead.Steps); n > 0 {
+		last = lead.Steps[n-1].At
+	}
+	stage := lead.State.Stage
+	if stage == domain.StageLost {
+		lead.Lost = g.lostReason(lead.Steps)
+	}
+	if contacted && g.extra.Float64() < 0.12 {
+		// Within a day after the last move, so it says something about it.
+		noted := last.Add(time.Duration(g.extra.IntN(20*60)) * time.Minute)
+		if noted.Before(g.until) {
+			lead.Note, lead.NotedAt = g.notes[g.extra.IntN(len(g.notes))], noted
+		}
+	}
+	if stage == domain.StageWon || stage == domain.StageLost {
+		return
+	}
+	planned := 0.1
+	if contacted {
+		planned = 0.45
+		// Whoever has been quiet for a while has a date, or was forgotten.
+		if g.until.Sub(last) > 6*24*time.Hour {
+			planned = 0.85
+		}
+	}
+	if g.extra.Float64() >= planned {
+		return
+	}
+	days := 1 + g.extra.IntN(14)
+	if at := g.extra.Float64(); contacted && at < 0.05 {
+		days = -1 - g.extra.IntN(4)
+	} else if contacted && at < 0.12 {
+		days = 0
+	}
+	day := domain.Day(g.until, g.loc).AddDate(0, 0, days)
+	lead.FollowUpOn = &day
+}
+
+// lostReason depends on how far the lead got: nobody turns down a price they never heard.
+func (g *generator) lostReason(steps []domain.StageTime) domain.Lost {
+	weights := lostEarly
+	switch {
+	case len(steps) == 1:
+		weights = lostUncontacted
+	case steps[len(steps)-2].Stage == domain.StageProposal:
+		weights = lostAfterOffer
+	}
+	sums := make([]float64, len(weights))
+	for i, one := range weights {
+		sums[i] = one.share
+	}
+	lost := domain.Lost{Reason: weights[pick(g.extra, cumulative(sums))].reason}
+	if lost.Reason == domain.LostForOther && g.extra.Float64() < 0.8 {
+		lost.Text = g.otherReasons[g.extra.IntN(len(g.otherReasons))]
+	}
+	return lost
 }
 
 // steps decides how the lead goes on. Whatever would happen after the end of the
@@ -139,11 +211,20 @@ func (g *generator) steps(lead Lead) []domain.StageTime {
 		}
 	}
 	gap := func() time.Duration { return time.Duration(float64(g.stageGap) * g.rng.ExpFloat64()) }
+	between := func(from, to float64) time.Duration {
+		return time.Duration((from + (to-from)*g.extra.Float64()) * float64(24*time.Hour))
+	}
 
 	if g.rng.Float64() < 0.09 {
-		// Nobody called. Some of these are given up later.
+		// Nobody called in time, and somebody notices and gives up. A few are noticed late.
+		// Drawn as before, so that the leads after this one stay the same.
 		if g.rng.Float64() < 0.5 {
-			add(domain.StageLost, 4*g.stageGap+gap())
+			gap()
+		}
+		if g.extra.Float64() < 0.05 {
+			add(domain.StageLost, between(14, 40))
+		} else {
+			add(domain.StageLost, between(2, 13))
 		}
 		return steps
 	}
@@ -166,6 +247,9 @@ func (g *generator) steps(lead Lead) []domain.StageTime {
 	}
 	if g.rng.Float64() < 0.8 {
 		add(domain.StageLost, gap()+gap())
+	} else {
+		// It went quiet, and was given up at the end.
+		add(domain.StageLost, between(10, 40))
 	}
 	return steps
 }
@@ -204,8 +288,10 @@ func (g *generator) id(at time.Time) domain.LeadID {
 	return domain.LeadID(id)
 }
 
-func (g *generator) pick(cumulated []float64) int {
-	x := g.rng.Float64() * cumulated[len(cumulated)-1]
+func (g *generator) pick(cumulated []float64) int { return pick(g.rng, cumulated) }
+
+func pick(rng *rand.Rand, cumulated []float64) int {
+	x := rng.Float64() * cumulated[len(cumulated)-1]
 	return min(sort.Search(len(cumulated), func(i int) bool { return cumulated[i] > x }), len(cumulated)-1)
 }
 

@@ -197,3 +197,61 @@ func TestDemoQuarterHasSomethingThatStandsOut(t *testing.T) {
 		})
 	}
 }
+
+// A demo of a business where nobody looks after the leads would say more about the demo than
+// about the app.
+func TestTheDemoIsWellKept(t *testing.T) {
+	for i, p := range profiles {
+		t.Run(p.name, func(t *testing.T) {
+			leads := generate(p, 1, []int{20_000, 30_000}[i])
+			today := domain.Day(until, jakarta)
+			reasons := map[domain.LostReason]int{}
+			var waiting, waitingLong, open, planned, overdue, dueToday, notes int
+			var longest time.Duration
+			for _, lead := range leads {
+				age := until.Sub(lead.CreatedAt)
+				closed := lead.State.ClosedAt != nil
+				if !closed {
+					open++
+				}
+				if lead.State.Stage == domain.StageNew {
+					waiting++
+					longest = max(longest, age)
+					if age > 14*24*time.Hour {
+						waitingLong++
+					}
+				}
+				if lead.State.Stage == domain.StageLost {
+					reasons[lead.Lost.Reason]++
+				} else {
+					require.Zero(t, lead.Lost)
+				}
+				require.Empty(t, lead.Lost.Clean())
+				if day := lead.FollowUpOn; day != nil {
+					require.False(t, closed, "nobody has to call a lead that is over")
+					planned++
+					if day.Before(today) {
+						overdue++
+					} else if day.Equal(today) {
+						dueToday++
+					}
+				}
+				if lead.Note != "" {
+					notes++
+					require.False(t, lead.NotedAt.Before(lead.CreatedAt))
+					require.True(t, lead.NotedAt.Before(until))
+				}
+			}
+			t.Logf("open %d, new %d, of these older than 14 days %d, longest %.0f days", open, waiting, waitingLong, longest.Hours()/24)
+			t.Logf("follow-up dates %d, overdue %d, today %d, notes %d, reasons %v", planned, overdue, dueToday, notes, reasons)
+			assert.Less(t, waitingLong, 10)
+			assert.Less(t, longest, 41*24*time.Hour)
+			assert.Positive(t, waiting)
+			assert.Positive(t, overdue)
+			assert.Positive(t, dueToday)
+			assert.Greater(t, planned, overdue+dueToday)
+			assert.Zero(t, reasons[""], "every lost lead says why")
+			assert.Len(t, reasons, 6)
+		})
+	}
+}
