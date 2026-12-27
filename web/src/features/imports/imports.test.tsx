@@ -475,14 +475,19 @@ describe('import', () => {
       expect(screen.getByLabelText(t('import.file'))).toHaveFocus()
     })
 
-    it('still names them right after an import without them', async () => {
+    it.each([
+      ['still names them right after an import without them', preview.error_rows, 1],
+      ['does not name them if rows came in that the check left out', preview.error_rows - 1, 0],
+    ])('%s', async (_, error_rows, times) => {
       await check({
         notices: { ...noNotices, unknown_sources: { names: ['WhatsApp'], total: 1 } },
       })
-      server.use(http.post(importsUrl, () => HttpResponse.json(done, { status: 201 })))
+      server.use(
+        http.post(importsUrl, () => HttpResponse.json({ ...done, error_rows }, { status: 201 })),
+      )
       click('Impor 203 prospek')
       await screen.findByRole('heading', { level: 1, name: t('import.done') })
-      expect(screen.getByText('Sumber: “WhatsApp”.')).toBeInTheDocument()
+      expect(screen.queryAllByText('Sumber: “WhatsApp”.')).toHaveLength(times)
       expect(screen.getByText(t('problem.unknown_source_then'))).toBeInTheDocument()
       expect(screen.queryByText(t('import.missingAdvice'))).not.toBeInTheDocument()
     })
