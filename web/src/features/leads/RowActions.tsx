@@ -16,9 +16,15 @@ export const winHash = '#menang'
 
 // What to do with a lead without opening it: write to them, then say that it happened. After
 // that the row keeps its place, with the way back instead of the buttons.
-export function RowActions({ api, lead }: { api: Api; lead: Lead }) {
+interface RowActionsProps {
+  api: Api
+  lead: Lead
+  onMoved: () => void
+}
+
+export function RowActions({ api, lead, onMoved }: RowActionsProps) {
   const { organization, user } = useMe()
-  const { move, undo } = useStep(api, lead)
+  const { move, undo, press } = useStep(api, lead)
   const next = nextStep(lead.stage)
   // Not anymore once the list was loaded again and has the lead with its new stage.
   const moved =
@@ -46,7 +52,10 @@ export function RowActions({ api, lead }: { api: Api; lead: Lead }) {
     return (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:justify-end">
         <p ref={done} tabIndex={-1} role="status">
-          {movedText(lead, moved, todayIn(organization.timezone))}
+          {movedText(lead, moved, true, {
+            today: todayIn(organization.timezone),
+            timeZone: organization.timezone,
+          })}
         </p>
         {/* Not the button that was just pressed: a second press would take the move back. */}
         <Button
@@ -54,7 +63,9 @@ export function RowActions({ api, lead }: { api: Api; lead: Lead }) {
           variant="secondary"
           busy={undo.isPending}
           onClick={() => {
-            undo.mutate(moved)
+            press(() => {
+              undo.mutate(moved)
+            })
           }}
         >
           {t('lead.quickUndo')} <span className="sr-only">{lead.contact_name}</span>
@@ -87,13 +98,20 @@ export function RowActions({ api, lead }: { api: Api; lead: Lead }) {
             variant="secondary"
             busy={move.isPending}
             onClick={() => {
-              undo.reset()
-              move.mutate(next.to)
+              press(() => {
+                undo.reset()
+                move.mutate(next.to, { onSuccess: onMoved })
+              })
             }}
           >
             {move.isPending ? t('lead.moving') : next.label} {name}
           </Button>
         ))}
+      {undo.data !== undefined && (
+        <p role="status" className="w-full text-label text-sekunder md:text-right">
+          {t('lead.undone', { to: t(`stage.${undo.data.lead.stage}`) })}
+        </p>
+      )}
       {failure}
     </div>
   )

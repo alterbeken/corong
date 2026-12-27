@@ -277,12 +277,16 @@ Baru and a period is not the same: it also has leads with a later date.
   there either. If such a filter is in the address, it is ignored.
 - **The number of leads** is next to the name of each group. The three add up to the line on
   Ringkasan if no filter is on. A group without a lead has no heading. "Tampilkan berikutnya" goes on
-  through the groups.
+  through the groups. If there is more than one page, "Semuanya 200 prospek: 86 janji follow-up, 39
+  belum dihubungi, dan 75 didiamkan." is above the first group, because the new leads can be far below
+  the promises.
 - **A row on desktop:** Nama, Tahap, Waktunya, Mitra, Nilai, WhatsApp, button to the next stage.
 - **A card on phones:** name, stage, Waktunya, and below them WhatsApp and the button to the next
   stage. They are next to each other if both fit, otherwise below each other in full width.
-- **After the button** the row stays where it is, with "Dipindahkan ke Dihubungi." and "Batalkan"
-  instead of its buttons. Row and numbers go the next time the list is loaded.
+- **After the button** the row stays where it is, with "Dipindahkan ke Dihubungi, dicatat pukul 10.00."
+  and "Batalkan" instead of its buttons. Row and numbers go when the page is opened again. Coming back
+  from WhatsApp in another tab leaves the list as it is, or the next button would suddenly be that of
+  somebody else. Only a new day loads it again. The second half of a double click does nothing.
 - **Nobody to contact:** "Tidak ada yang perlu dihubungi hari ini." With a source or partner: "Tidak
   ada yang perlu dihubungi dengan filter ini." and "Kurangi filternya."
 - **No leads at all:** the same as in the list, "Belum ada prospek." and how to add some.
@@ -302,7 +306,9 @@ form as it was. In Penawaran the last one is not there, because the other two ar
 | Penawaran | "Tandai menang" | Opens the form with Menang picked. It asks for the value, as before |
 | Menang, Tidak jadi | None | |
 
-- After a move at once there is "Dipindahkan ke Dihubungi." with "Batalkan", which asks nothing.
+- After a move at once there is "Dipindahkan ke Dihubungi, dicatat pukul 10.00." with "Batalkan", which
+  asks nothing. The time is there because Respons is built on it: whoever called earlier takes the move
+  back and gives the time with "Tahap atau waktu lain". "Cara menghitung" on Respons says so too.
   "Batalkan perpindahan terakhir" in Riwayat stays for later, with its question.
 - In Perlu dihubungi "Tandai menang" opens the detail with this form, because a row has no room for a
   field. "Tidak jadi" is only in the detail: a third button per row would be pressed by mistake.
@@ -310,7 +316,8 @@ form as it was. In Penawaran the last one is not there, because the other two ar
   dihubungi?" first.
 - Then "Kenapa tidak jadi?", required on the web: "Harga", "Tidak membalas", "Pilih tempat lain", "Di
   luar layanan atau area", "Cuma tanya", "Lainnya". Only Lainnya has a field, "Tulis singkat
-  (opsional)", with up to 100 characters. In the API and in imports the reason is optional.
+  (opsional)", with up to 100 characters. "Tidak membalas" is not there after "Belum", because nobody
+  can leave a call unanswered that was never made. In the API and in imports the reason is optional.
 - Keterangan of a lost lead has "Alasan tidak jadi", or "belum diisi". It can be filled in or
   corrected later through "Ubah data". There it is optional, so a wrong name in an old lead can be
   corrected without knowing the reason. Aktivitas says that it was changed, not to what.

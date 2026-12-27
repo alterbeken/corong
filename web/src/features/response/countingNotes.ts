@@ -10,6 +10,7 @@ export const countingNotes = (
 ): CountingNote[] => [
   comparedWith(period, since),
   { term: t('metric.median_seconds_to_contact'), about: t('notes.median') },
+  { term: t('notes.clickTime'), about: t('notes.clickTimeAbout') },
   { term: t('speed.winRate'), about: t('notes.waitGroups') },
   {
     term: t('timing.busiestDay'),

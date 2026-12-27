@@ -53,7 +53,9 @@ const schemaFor = (from: Stage) =>
       context.addIssue({ code: 'custom', path: [path], message })
     }
     if (from === 'new' && !values.was_contacted) refuse('was_contacted', t('field.pickOne'))
-    if (!values.lost_reason) refuse('lost_reason', t('field.pickOne'))
+    const never = from === 'new' && values.was_contacted === 'no'
+    if (!values.lost_reason || (never && values.lost_reason === 'no_reply'))
+      refuse('lost_reason', t('field.pickOne'))
     if (
       values.lost_reason === 'other' &&
       countCharacters(values.lost_reason_text) > maxReasonText
@@ -123,7 +125,10 @@ export function MoveForm({ api, detail, preset, onMoved, onOutdated, onClose }: 
     setFocus('stage')
   }, [setFocus])
   const { errors } = formState
-  const [stage, reason] = useWatch({ control, name: ['stage', 'lost_reason'] })
+  const [stage, reason, contacted] = useWatch({
+    control,
+    name: ['stage', 'lost_reason', 'was_contacted'],
+  })
   const chosen = next.find((candidate) => candidate === stage)
   const winning = stage === 'won'
   const { field: value } = useController({ control, name: 'value_idr' })
@@ -235,7 +240,10 @@ export function MoveForm({ api, detail, preset, onMoved, onOutdated, onClose }: 
           {stage === 'lost' && (
             <ChoiceField
               label={t('lead.lostReason')}
-              options={reasonOptions()}
+              // Nobody can leave a call unanswered that was never made.
+              options={reasonOptions().filter(
+                (one) => one.value !== 'no_reply' || contacted !== 'no',
+              )}
               error={errors.lost_reason?.message}
               {...register('lost_reason')}
             />

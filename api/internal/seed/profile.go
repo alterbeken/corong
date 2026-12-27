@@ -132,7 +132,8 @@ type reasonShare struct {
 }
 
 var (
-	lostUncontacted = []reasonShare{{"elsewhere", 0.6}, {"no_reply", 0.25}, {"only_asking", 0.15}}
+	// Nobody can leave a call unanswered that was never made.
+	lostUncontacted = []reasonShare{{"elsewhere", 0.8}, {"only_asking", 0.2}}
 	lostEarly       = []reasonShare{{"no_reply", 0.36}, {"only_asking", 0.24}, {"price", 0.14}, {"not_served", 0.13}, {"elsewhere", 0.08}, {domain.LostForOther, 0.05}}
 	lostAfterOffer  = []reasonShare{{"price", 0.48}, {"elsewhere", 0.24}, {"no_reply", 0.2}, {domain.LostForOther, 0.08}}
 )

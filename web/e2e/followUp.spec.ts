@@ -16,13 +16,18 @@ test('whom to contact goes from the overview to a lead that is taken care of', a
   await expect(page.getByRole('heading', { name: 'Belum dihubungi (2)' })).toBeVisible()
   await expect(page.getByRole('heading', { name: /^Janji follow-up/ })).toHaveCount(0)
 
-  // By mistake, and again.
+  // A double click moves it once.
   const waiting = row(page, 'Pelanggan WhatsApp 6')
-  await waiting.getByRole('button', { name: /^Tandai dihubungi/ }).click()
-  await expect(waiting).toContainText('Dipindahkan ke Dihubungi.')
+  await waiting.getByRole('button', { name: /^Tandai dihubungi/ }).dblclick({ delay: 80 })
+  await expect(waiting).toContainText('Dipindahkan ke Dihubungi, dicatat pukul')
+  await page.waitForTimeout(700)
+  await expect(waiting).toContainText('Dipindahkan ke Dihubungi, dicatat pukul')
+  // By mistake, and again.
   await waiting.getByRole('button', { name: /^Batalkan/ }).click()
+  await expect(waiting).toContainText('Dikembalikan ke Baru.')
+  await page.waitForTimeout(700)
   await waiting.getByRole('button', { name: /^Tandai dihubungi/ }).click()
-  await expect(waiting).toContainText('Dipindahkan ke Dihubungi.')
+  await expect(waiting).toContainText('Dipindahkan ke Dihubungi, dicatat pukul')
 
   await page.getByRole('link', { name: 'Pelanggan WhatsApp 6', exact: true }).click()
   await page.getByLabel('Catatan').fill('Minta <b>dihitung</b> ulang.')
