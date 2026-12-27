@@ -70,7 +70,7 @@ export function ChartPanel<Report>({
       {controls}
       {/* As high as a chart while one is coming, so the page does not jump. */}
       <div
-        className={`flex flex-col items-start gap-3 *:w-full ${drawn || isComing ? (tall && isComing ? 'min-h-120' : 'min-h-72') : ''}`}
+        className={`flex flex-col items-start gap-3 *:w-full ${isComing ? (tall ? 'min-h-120' : 'min-h-64') : ''}`}
       >
         {content}
       </div>

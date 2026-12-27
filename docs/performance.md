@@ -236,7 +236,9 @@ laptop, which has a Pentium Gold 7505 and 8 GB of memory. The browser, the web s
 API and Postgres all ran on it.
 
 The pages were others then. The overview and the funnel are one page now, and so are speed and
-timing. Reports open with a quarter instead of 30 days. I have not measured the new ones.
+timing. Reports open with a quarter instead of 30 days. **The new ones are not measured.** I tried on 27
+December 2026, and the laptop ran out of memory before the first page was done. `make lighthouse`
+knows the new pages, also the list of leads.
 
 Each cell is before → after two changes: the code of the chart loads once the chart is
 almost on the screen, and the answer to a refresh says who is signed in, so the page does

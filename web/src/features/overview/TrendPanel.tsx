@@ -89,8 +89,15 @@ export function TrendPanel({ api }: { api: Api }) {
 
   const chart = (report: TimeseriesReport) => {
     // Nothing is loading yet, so nothing says so either.
-    if (!near) return null
-    if (code.data === undefined) return <QueryFallback query={code} loading={t('chart.loading')} />
+    // As high as the chart will be, so what is below it stays where it is.
+    if (!near) return <div className="min-h-72" />
+    if (code.data === undefined) {
+      return (
+        <div className="min-h-72">
+          <QueryFallback query={code} loading={t('chart.loading')} />
+        </div>
+      )
+    }
     const { LineChart } = code.data
     const { current, previous } = report
     const points = pointsOf(report, granularity)
