@@ -135,6 +135,7 @@ const row = (
   lost: number,
   revenue: number,
   median: number | null,
+  withoutValue = 0,
 ) => ({
   id,
   name,
@@ -146,15 +147,15 @@ const row = (
   win_rate: won / leads,
   closed_win_rate: won + lost === 0 ? null : won / (won + lost),
   revenue_idr: revenue,
-  won_without_value: 0,
+  won_without_value: withoutValue,
   median_seconds_to_contact: median,
 })
 
 const breakdown = {
   source: {
     current: [
-      row('a4', 'WhatsApp', 141, 31, 38, 84_275_000, 1_380),
-      row(adsId, 'Iklan Instagram', 118, 9, 61, 21_640_500, 9_720),
+      row('a4', 'WhatsApp', 141, 31, 38, 84_275_000, 1_380, 2),
+      row(adsId, 'Iklan Instagram', 118, 9, 61, 21_640_500, 9_720, 1),
       row('a3', 'Rekomendasi pelanggan', 57, 22, 11, 74_909_000, 2_460),
       row('a1', 'Formulir situs', 31, 2, 15, 5_588_000, 71_400),
     ],
@@ -166,7 +167,7 @@ const breakdown = {
   },
   partner: {
     current: [
-      row('b1', 'Tukang Pak Darma', 163, 37, 49, 98_120_000, 1_740),
+      row('b1', 'Tukang Pak Darma', 163, 37, 49, 98_120_000, 1_740, 3),
       row(null, null, 128, 13, 58, 33_792_500, 11_220),
       row('b2', 'Bangun Selaras Interior Nusantara', 56, 14, 18, 54_500_000, null),
     ],

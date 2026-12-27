@@ -115,6 +115,12 @@ function FigureCell(props: CellProps) {
           </p>
         )}
         <ChangeLine {...props} />
+        {/* Otherwise a source looks as if it brought in less than it did. */}
+        {figure.id === 'revenue_idr' && item.won_without_value > 0 && (
+          <p className="ml-auto max-w-40 whitespace-normal text-redup max-sm:max-w-none">
+            {t('comparison.withoutValue', { count: formatNumber(item.won_without_value) })}
+          </p>
+        )}
       </div>
     </div>
   )

@@ -248,6 +248,8 @@ menghitung" at the end of each report.
   place. Their revenue is there, but not compared: one lead that was won before and none now would
   be 100% less.
 - A row of which more than half of the leads are still open says so next to its win rate.
+- Won leads without a value are not in the revenue, so a row that has some says how many next to
+  it, with fewer than 50 leads too.
 - Only partners have the time to contact, because people answer and not a source.
 - The order of each table is in the address: `sort_source=-win_rate` is the highest win rate first.
   Rows without a value are last in both directions. A column that is gone gives the usual order, the
