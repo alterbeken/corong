@@ -83,7 +83,7 @@ function Added({ lead }: { lead: Lead }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
       <Notice>{t('lead.addedHidden')}</Notice>
-      <TextLink to="/prospek?period=all">{t('lead.allLeads')}</TextLink>
+      <TextLink to="/prospek">{t('lead.allLeads')}</TextLink>
     </div>
   )
 }

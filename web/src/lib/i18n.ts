@@ -618,6 +618,7 @@ const id = {
   'period.unusableTooLong':
     'Rentang tanggalnya lebih dari 2 tahun, jadi yang ditampilkan {quarter}.',
   'period.unusable': 'Tanggalnya tidak bisa dipakai, jadi yang ditampilkan {quarter}.',
+  'period.unusableAllTime': 'Tanggalnya tidak bisa dipakai, jadi yang ditampilkan semua waktu.',
   'metric.leads': 'Prospek masuk',
   'metric.win_rate': 'Menang',
   'metric.revenue_idr': 'Nilai menang',

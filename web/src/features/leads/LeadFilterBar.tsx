@@ -10,7 +10,6 @@ import type { Api } from '../../lib/api/client'
 import { todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
 import { focusPeriod } from '../period/focusPeriod'
-import { NewQuarterLink } from '../period/NewQuarterLink'
 import { PeriodPicker } from '../period/PeriodPicker'
 import { UnusableDates } from '../period/UnusableDates'
 import { MoreFilters } from '../reference/MoreFilters'
@@ -34,7 +33,6 @@ export function LeadFilterBar({ api }: { api: Api }) {
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params, today)
   const { q = '', from, to } = filters
-  const period = { from, to }
   const [searchError, setSearchError] = useState<string>()
 
   // The field keeps what is being typed, but follows the address when that
@@ -79,7 +77,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
       <div ref={bar} role="search" aria-label={t('filter.label')} className={filterBarClass}>
         <PeriodPicker
           api={api}
-          period={period}
+          period={{ from, to }}
           today={today}
           onPick={(picked) => {
             change((current) => withPeriod(current, picked))
@@ -88,9 +86,6 @@ export function LeadFilterBar({ api }: { api: Api }) {
             change(withAllTime)
           }}
         />
-        <div className="flex min-h-10 items-center empty:hidden">
-          <NewQuarterLink period={period} />
-        </div>
         <div className="flex w-full flex-wrap items-start gap-x-3 gap-y-3 md:gap-x-6">
           <div className="w-full md:w-44">
             <SelectField
@@ -145,7 +140,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
           />
         </div>
       </div>
-      {hasUnusableDates(params, today) && <UnusableDates reason="other" today={today} />}
+      {hasUnusableDates(params, today) && <UnusableDates reason="allTime" today={today} />}
       {isFiltered(params, today) && (
         <ActiveFilters
           ref={active}

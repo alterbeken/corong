@@ -76,9 +76,6 @@ const fillHalf = (label: string) => {
 const admin = { ...owner, role: 'admin' as const }
 const viewer = { ...owner, role: 'viewer' as const }
 
-// The one of the clock in these tests, so far.
-const quarter = 'from=2026-10-01&to=2026-12-26'
-
 // The list says how much is there, next to what other parts of the page say.
 const said = () => screen.getAllByRole('status').map((one) => one.textContent)
 
@@ -182,7 +179,7 @@ describe('list of leads', () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek?stage=won&q=rizal')
     await screen.findByRole('table')
-    expect(asked[0]?.toString()).toBe(`stage=won&q=rizal&${quarter}`)
+    expect(asked[0]?.toString()).toBe('stage=won&q=rizal')
 
     await screen.findByRole('option', { name: whatsapp.name })
     change(t('leads.source'), whatsapp.id)
@@ -199,7 +196,7 @@ describe('list of leads', () => {
       expect(screen.getByLabelText(t('filter.search'))).toHaveValue('')
     })
     // On wide screens the quarter before the button, on phones the button for the period.
-    expect(screen.getByRole('button', { name: 'Periode: Q4 2026' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Periode: Semua waktu' })).toHaveFocus()
   })
 
   it('says which filters are in use, and takes them off one by one', async () => {
@@ -235,10 +232,15 @@ describe('list of leads', () => {
     await waitFor(() => {
       expect(address()).toBe(`/prospek?${written}`)
     })
+    // The dates of the report this came from are left.
+    click(t('filter.clear'))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
     await waitFor(() => {
       expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
     })
-    expect(screen.getByRole('button', { name: 'Periode: Q4 2026' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Periode: Semua waktu' })).toHaveFocus()
   })
 
   it('has the filters used less often behind a button that counts them', async () => {
@@ -257,8 +259,8 @@ describe('list of leads', () => {
     expect(more).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it.each(['', `?${quarter}`, '?from=2026-10-01&to=2026-12-31', '?from=2026-10-01'])(
-    'has nothing to clear in the usual quarter: "%s"',
+  it.each(['', '?period=all', '?from=2026-02-31'])(
+    'has nothing to clear with all time: "%s"',
     async (search) => {
       fake.signedInBefore()
       renderApp(`/prospek${search}`)
@@ -268,8 +270,8 @@ describe('list of leads', () => {
     },
   )
 
-  it.each(['?period=all', '?from=2026-07-01&to=2026-09-30', '?from=2026-11-01'])(
-    'can go back from another period: %s',
+  it.each(['?from=2026-10-01&to=2026-12-31', '?from=2026-07-01&to=2026-09-30', '?from=2026-11-01'])(
+    'can go back from a period: %s',
     async (search) => {
       fake.signedInBefore()
       const { address } = renderApp(`/prospek${search}`)
@@ -348,17 +350,17 @@ describe('list of leads', () => {
   it('leads from an empty quarter and from a search without a match to all time', async () => {
     fake.signedInBefore()
     server.use(answerLeads({ items: [], next_cursor: null }))
-    const { address } = renderApp('/prospek')
+    const { address } = renderApp('/prospek?from=2026-10-01&to=2026-12-31')
     const all = await screen.findByRole('link', { name: t('leads.openAll') })
     expect(said()).toContain(t('report.empty'))
-    expect(all).toHaveAttribute('href', '/prospek?period=all')
+    expect(all).toHaveAttribute('href', '/prospek')
 
     change(t('filter.stage'), 'won')
     await screen.findByText(t('leads.noMatchAdvice'))
     expect(said()).toContain(t('leads.noMatch'))
     fireEvent.click(screen.getByRole('link', { name: t('leads.openAll') }))
     await screen.findByText(t('leads.noMatchAll'))
-    expect(address()).toBe('/prospek?stage=won&period=all')
+    expect(address()).toBe('/prospek?stage=won')
     expect(asked.at(-1)?.toString()).toBe('stage=won')
     expect(await heading(t('leads.title'))).toHaveFocus()
     expect(screen.queryByRole('link', { name: t('leads.openAll') })).not.toBeInTheDocument()
@@ -444,10 +446,10 @@ describe('adding a lead', () => {
     if (message === 'lead.added') return
     fireEvent.click(screen.getByRole('link', { name: t('lead.allLeads') }))
     await heading(t('leads.title'))
-    expect(address()).toBe('/prospek?period=all')
+    expect(address()).toBe('/prospek')
   })
 
-  it('says that the list still shows the quarter before', async () => {
+  it('says so when the list still shows the quarter of a report', async () => {
     stopClock('2027-01-03T03:00:00Z')
     fake.signedInBefore()
     const added = {
@@ -459,7 +461,7 @@ describe('adding a lead', () => {
       http.post(leadsUrl, () => HttpResponse.json(added, { status: 201 })),
       http.get(leadUrl, () => HttpResponse.json(added)),
     )
-    renderApp('/prospek')
+    renderApp('/prospek?from=2026-10-01&to=2026-12-31')
     fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
     await fill()
     click(t('newLead.submit'))

@@ -146,14 +146,15 @@ describe('the period nobody picked', () => {
     expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
   })
 
-  it.each(usual)('is $name on $day, on the list of leads', async (expected) => {
+  it.each(usual)('is all time on the list of leads, also on $day', async (expected) => {
     stopClock(expected.now)
     renderApp('/prospek')
     await waitFor(() => {
-      expect(asked.list).toEqual([expected.period])
+      expect(asked.list).toEqual([{}])
     })
-    expect(await quarters()).toEqual([...expected.buttons, t('period.all')])
-    expect(phoneButton()).toHaveAccessibleName(`Periode: ${expected.name}`)
+    const buttons = expected.buttons.map((one) => one.replace('*', ''))
+    expect(await quarters()).toEqual([...buttons, `${t('period.all')}*`])
+    expect(phoneButton()).toHaveAccessibleName('Periode: Semua waktu')
     expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
   })
 
@@ -319,7 +320,7 @@ describe('narrowing a quarter', () => {
   })
 
   it('may be a single day', async () => {
-    const { address } = renderApp('/prospek')
+    const { address } = renderApp('/prospek?from=2026-10-01&to=2026-12-31')
     await click(t('period.narrow'))
     await dates('2026-12-26', '2026-12-26')
     await arrivesAt(address, '/prospek?from=2026-12-26&to=2026-12-26')
@@ -358,23 +359,20 @@ describe('addresses from before there were quarters', () => {
     expect(phoneButton()).toHaveAccessibleName(/Masuk sampai 31 Jan 2026/)
   })
 
-  it('say which quarter is shown instead of dates that cannot be used', async () => {
-    stopClock('2027-01-14T03:00:00Z')
+  it('say that the list shows all time instead of dates that cannot be used', async () => {
     renderApp('/prospek?from=2026-02-30&to=2026-03-31')
-    expect(
-      await screen.findByText(t('period.unusable', { quarter: 'Q4 2026' })),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(t('period.unusableAllTime'))).toBeInTheDocument()
     await waitFor(() => {
-      expect(asked.list).toEqual([{ from: '2026-10-01', to: '2026-12-31' }])
+      expect(asked.list).toEqual([{}])
     })
   })
 })
 
 describe('all time', () => {
   it('is only on the list', async () => {
-    const { address } = renderApp('/prospek?stage=won')
+    const { address } = renderApp('/prospek?stage=won&from=2026-10-01&to=2026-12-31')
     await click(t('period.all'))
-    await arrivesAt(address, '/prospek?stage=won&period=all')
+    await arrivesAt(address, '/prospek?stage=won')
     await waitFor(() => {
       expect(asked.list.at(-1)).toEqual({ stage: 'won' })
     })
@@ -403,26 +401,18 @@ describe('the first two weeks of a quarter', () => {
     ['2027-01-01T03:00:00Z', 1],
     ['2027-01-14T03:00:00Z', 1],
     ['2027-01-15T03:00:00Z', 0],
-  ])('link from the list to the new one: %s', async (now, times) => {
+  ])('link from a report without a lead to the new one: %s', async (now, times) => {
     stopClock(now)
-    renderApp('/prospek')
-    await screen.findByRole('table')
+    const nothing = { ...responseTimeOf([], [], 0), median_seconds: null, p90_seconds: null }
+    server.use(
+      http.get(responseTimeUrl, () => HttpResponse.json({ ...reportOf, current: nothing })),
+    )
+    renderApp('/respons')
+    await screen.findByText(t('report.empty'))
     expect(screen.queryAllByRole('link', link)).toHaveLength(times)
   })
 
-  it('keep the other filters on the way, and do not lose the focus', async () => {
-    stopClock('2027-01-03T03:00:00Z')
-    const { address } = renderApp('/prospek?stage=new')
-    fireEvent.click(await screen.findByRole('link', link))
-    await arrivesAt(address, '/prospek?stage=new&from=2027-01-01&to=2027-03-31')
-    await waitFor(() => {
-      expect(asked.list.at(-1)).toEqual({ stage: 'new', from: '2027-01-01', to: '2027-01-03' })
-    })
-    expect(screen.queryByRole('link', link)).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
-  })
-
-  it('link from a report without a lead', async () => {
+  it('do not lose the focus on the way', async () => {
     stopClock('2027-01-03T03:00:00Z')
     const nothing = { ...responseTimeOf([], [], 0), median_seconds: null, p90_seconds: null }
     server.use(
@@ -434,6 +424,11 @@ describe('the first two weeks of a quarter', () => {
       'href',
       '/respons?from=2027-01-01&to=2027-03-31',
     )
+    fireEvent.click(screen.getByRole('link', link))
+    await waitFor(() => {
+      expect(screen.queryByRole('link', link)).not.toBeInTheDocument()
+    })
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
   })
 
   it('do not from a report that has leads', async () => {

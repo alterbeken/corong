@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { rizal } from '../../test/leads'
-import { readReportFilters } from '../reports/filters'
+import { leadsPath, readReportFilters } from '../reports/filters'
 import { parseAmount } from './amount'
 import {
   hasUnusableDates,
@@ -16,7 +16,6 @@ import { nextStages } from './stages'
 
 const id = '0197a1c0-0000-7000-8000-0000000000a1'
 const today = '2026-12-26'
-const usual = { from: '2026-10-01', to: today }
 const read = (address: string, day = today) => readFilters(new URLSearchParams(address), day)
 
 describe('filters in the address', () => {
@@ -39,19 +38,17 @@ describe('filters in the address', () => {
     'q=%20%20a%20%20',
     'halaman=2',
   ])('ignores %s', (address) => {
-    expect(read(address)).toEqual(usual)
+    expect(read(address)).toEqual({})
   })
 
   it.each([
-    ['2026-12-31', { from: '2026-10-01', to: '2026-12-31' }],
-    ['2027-01-01', { from: '2026-10-01', to: '2026-12-31' }],
-    ['2027-01-14', { from: '2026-10-01', to: '2026-12-31' }],
-    ['2027-01-15', { from: '2027-01-01', to: '2027-01-15' }],
-    ['2027-03-31', { from: '2027-01-01', to: '2027-03-31' }],
-    ['2028-02-29', { from: '2028-01-01', to: '2028-02-29' }],
-  ])('are about the same quarter as the reports on %s', (day, period) => {
-    expect(read('', day)).toEqual(period)
+    [{ from: '2026-10-01', to: today }, today],
+    [{ from: '2026-10-01', to: '2026-12-31' }, '2027-01-14'],
+    [{ from: '2027-01-01', to: '2027-01-15' }, '2027-01-15'],
+  ])('are about the days of the report that links to it: %s', (period, day) => {
+    const [, search] = leadsPath(period, 'new', day).split('?')
     expect(readReportFilters(new URLSearchParams(), day)).toEqual(period)
+    expect(read(search ?? '', day)).toEqual({ ...period, stage: 'new' })
   })
 
   it('go on until today at the latest', () => {
@@ -71,16 +68,17 @@ describe('filters in the address', () => {
     'from=2026-11-30&to=2026-11-01',
     'from=2027-01-01&to=2027-03-31',
   ])('say so when the dates cannot be used: %s', (address) => {
-    expect(read(address)).toEqual(usual)
+    expect(read(address)).toEqual({})
     expect(hasUnusableDates(new URLSearchParams(address), today)).toBe(true)
   })
 
-  it('can be about all time, unless there are dates', () => {
+  it('are about all time without dates, also in an older address', () => {
+    expect(read('')).toEqual({})
     expect(read('period=all&stage=won')).toEqual({ stage: 'won' })
     expect(read('period=all&from=2026-11-01')).toEqual({ from: '2026-11-01', to: today })
-    expect(read('period=semua')).toEqual(usual)
     const all = withAllTime(new URLSearchParams('from=2026-11-01&to=2026-11-30&stage=won'))
-    expect(all.toString()).toBe('stage=won&period=all')
+    expect(all.toString()).toBe('stage=won')
+    expect(withAllTime(new URLSearchParams('period=all')).toString()).toBe('')
   })
 
   it('may start and end on the same day', () => {
@@ -92,7 +90,7 @@ describe('filters in the address', () => {
 
   it('use the first of a repeated parameter, and replace all of them', () => {
     const params = new URLSearchParams('stage=won&q=rizal&stage=lost')
-    expect(readFilters(params, today)).toEqual({ ...usual, stage: 'won', q: 'rizal' })
+    expect(readFilters(params, today)).toEqual({ stage: 'won', q: 'rizal' })
     expect(withFilter(params, 'stage', 'new').toString()).toBe('stage=new&q=rizal')
     expect(withFilter(params, 'stage', '').toString()).toBe('q=rizal')
   })
@@ -107,12 +105,12 @@ describe('filters in the address', () => {
 describe('whether there is a filter to take away', () => {
   it.each([
     ['', false],
-    ['from=2026-10-01&to=2026-12-31', false],
-    ['from=2026-10-01&to=2026-12-26', false],
+    ['from=2026-10-01&to=2026-12-31', true],
+    ['from=2026-02-31', false],
     ['stage=menang', false],
     ['stage=won', true],
     ['q=rizal', true],
-    ['period=all', true],
+    ['period=all', false],
     ['to=2026-12-26', true],
     ['from=2026-11-01&to=2026-11-30', true],
   ])('%s', (address, filtered) => {

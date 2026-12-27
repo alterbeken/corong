@@ -100,7 +100,7 @@ for (const width of [1280, 375]) {
 
     test('no page about leads has a serious accessibility problem', async ({ page, request }) => {
       await signIn(page, await addOrganization(request))
-      await check(page, '/prospek?period=all&stage=new', 'Prospek')
+      await check(page, '/prospek?stage=new', 'Prospek')
       if (width < 768) await page.getByRole('button', { name: /^Periode/ }).click()
       await page.getByRole('button', { name: 'Filter lain' }).click()
       await expect(page.getByLabel('Mitra', { exact: true })).toBeVisible()

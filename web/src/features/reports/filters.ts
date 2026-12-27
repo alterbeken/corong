@@ -96,8 +96,7 @@ export function withoutFilters(params: URLSearchParams): URLSearchParams {
   return next
 }
 
-// From one report to the next, and to the list of leads, the filters come along. Other
-// parameters do not.
+// From one report to the next the filters come along. Other parameters do not.
 export function reportSearch(search: string): string {
   const current = new URLSearchParams(search)
   const kept = new URLSearchParams()
@@ -106,6 +105,27 @@ export function reportSearch(search: string): string {
     if (value !== null) kept.set(name, value)
   }
   return kept.size === 0 ? '' : `?${kept.toString()}`
+}
+
+// The menu leads to the list without the dates of the reports, so that it opens with every lead.
+export function withoutDates(search: string): string {
+  const params = new URLSearchParams(search)
+  params.delete('from')
+  params.delete('to')
+  return reportSearch(params.toString())
+}
+
+// What the list of leads leaves behind for the reports. Without dates of its own it does not
+// take away the ones they had.
+export function reportSearchFromList(search: string, before: string): string {
+  const [params, last] = [new URLSearchParams(search), new URLSearchParams(before)]
+  if (!params.has('from') && !params.has('to')) {
+    for (const name of ['from', 'to']) {
+      const value = last.get(name)
+      if (value !== null) params.set(name, value)
+    }
+  }
+  return reportSearch(params.toString())
 }
 
 // The leads of a report that are in one stage now. Always with its dates, because the usual
