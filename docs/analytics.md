@@ -215,6 +215,32 @@ last day, and does not repeat the words. If the period before has no leads, ther
 wait for and no sentence. The other pages have no comparison that depends on the age of the leads,
 except [the page of weeks](#on-the-pages), which has a rule of its own.
 
+**Lost reasons.** The lost leads of the report by why they were lost, together as many as `lost` of
+the overview. A reason belongs to the move to lost, so undoing that move takes it away. `none` is a
+lead without one: lost before there were reasons, or through the API or a file that did not say it.
+Each number opens the list of exactly those leads.
+
+## Whom to contact
+
+Not a report: it is about today, in the timezone of the organization, and not about a period. Every
+open lead is in at most one group, the first that fits:
+
+| Group | Which leads | First |
+| --- | --- | --- |
+| Janji follow-up | the follow-up day is today or was before | the most overdue |
+| Belum dihubungi | still new, came in during the last 30 days, no follow-up day ahead | the longest wait |
+| Didiamkan | contacted, no follow-up day, last move or note 7 to 30 days ago | the longest silence |
+
+- The days are calendar days. A lead whose last note is from Monday is "didiamkan 7 hari" on the next
+  Monday, whatever the hour. The 7 and the 30 are choices: a week is what a shop can remember, and
+  what waited longer than a month would fill the view every day without anybody calling.
+- What is older than 30 days is not hidden. The view says how many there are in each of the last two
+  groups and links to the list with them (`over_30`).
+- A follow-up day ahead means that somebody has a plan, so the lead waits in no group until then.
+- Moving a lead clears a day that is today or past, because the promise was kept, and any day when
+  the lead is won or lost. Undoing the move brings it back.
+- The line on Ringkasan is the sum of the three groups, without the filters of that page.
+
 ## On the pages
 
 Which page has which block is in [usecase.md](usecase.md). Notes about counting are behind "Cara

@@ -200,11 +200,34 @@ the same laptop, three times each. Execution time in ms, lowest and highest, for
 | The leads of an import of 50 | 377 to 484 |
 | The leads of an import of 20,000 | 65 to 98 |
 
-There is no index for since when a lead is in its stage, or for the import it came from. Both are
+Then there was no index for since when a lead is in its stage, or for the import it came from. Both are
 worked out from the history, so Postgres looks at every lead that the other filters leave. New
 leads have been in their stage since they came in, and there is an index for that. An index for
-the others would need a migration. With a few thousand leads nobody will notice, and with 300,000
-it is still about a second.
+the others needed a migration.
+
+Migration 10 has both indexes. An index cannot look into another table, so it holds the time of the
+stages that the columns of a lead know, and the few open leads in the other two are still worked out
+from the history. Nothing is stored that an older version of the API could forget to update.
+Measured again on 27 December 2026, on the same 300,000 leads and tables, from the request to the
+answer, 15 times each. In ms, first and median:
+
+| List | before | now |
+| --- | --- | --- |
+| Every stage, longest wait first | 5309 / 643 | 1959 / 149 |
+| Contacted, longest wait first | 175 / 47 | 16 / 6 |
+| Proposal, longest wait first | 141 / 141 | 71 / 42 |
+| Newest first | 21 / 8 | 10 / 8 |
+| Whom to contact, the three numbers | | 1142 / 590 |
+| Whom to contact, the first page | | 377 / 435 |
+| Older than 30 days, quiet | | 843 / 314 |
+| Lost reasons of a quarter | | 388 / 160 |
+
+The first request is slow because the pages of the table are not in memory yet. Whom to contact looks
+at the history of every open lead that was contacted, 32,000 here. With a few hundred open leads it
+takes a few ms. The new index is 30 MB for 500,000 leads.
+
+Deleting the leads of an import with 20,000 rows took 1.5 and 3.8 seconds, and importing the same
+file again 9.5.
 
 ## How long the largest import takes
 
