@@ -161,7 +161,8 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 - The check of a file names the sources and partners that do not exist yet. Its link to add them
   opens a new tab, so the chosen file is still there, and it is checked again when somebody comes
   back. Whoever may import may also add them, and viewers read who can do both. Nothing is ever
-  added by itself. After the import the names are only shown once, because they are not stored.
+  added by itself. After the import the names stay in this tab only, because the server does not
+  store them.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
 

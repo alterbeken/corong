@@ -28,6 +28,8 @@ const (
 	// name that one of them can have.
 	namedUnknown   = 20
 	maxUnknownName = 80
+	// How often an import looks again after another one took the file it was about to take.
+	claimTries = 3
 )
 
 type ImportsConfig struct {
@@ -200,7 +202,7 @@ func importOfFile(ctx context.Context, q *queries.Queries, org domain.OrgID, has
 // turns there, and the second one looks again at what the first one left. A preview
 // changes nothing.
 func claimFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash []byte, dryRun bool) error {
-	for {
+	for range claimTries {
 		earlier, err := importOfFile(ctx, q, org, hash)
 		if err != nil || earlier == nil {
 			return err
@@ -219,6 +221,7 @@ func claimFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash [
 			return nil
 		}
 	}
+	return domain.ErrTooManyImports
 }
 
 func notices(file ingest.File, in *intake) *ImportNotices {
@@ -240,7 +243,7 @@ func notices(file ingest.File, in *intake) *ImportNotices {
 }
 
 // unknownNames lists the names that are not known, each once and in the order of the file.
-func unknownNames[ID any](known directory[ID], names []string) UnknownNames {
+func unknownNames[ID comparable](known directory[ID], names []string) UnknownNames {
 	unknown := UnknownNames{Names: []string{}}
 	seen := map[string]bool{"": true}
 	for _, name := range names {
