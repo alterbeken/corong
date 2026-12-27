@@ -785,6 +785,25 @@ describe('how fast leads are contacted', () => {
     )
   })
 
+  it('is not compared with a period before that was only partly recorded', async () => {
+    server.use(
+      answer('response-time', {
+        ...reportOf,
+        first_lead_at: '2026-10-03T03:00:00Z',
+        current: responseTimeNow,
+        previous: responseTimeBefore,
+      }),
+    )
+    renderApp('/respons')
+    expect(await typical()).toBe(
+      'Biasanya dihubungi dalam47 menitdari 268 yang sudah dihubungiBelum dihubungi: 67 masih jalan, 12 tidak jadi',
+    )
+    // Only the notes say why. The sentence of the page is about something else here.
+    expect(screen.queryByText(t('report.begun', { day: '3 Okt 2026' }))).not.toBeInTheDocument()
+    click(t('notes.open'))
+    expect(screen.getByText(/^Belum ada\. Periode sebelumnya/)).toHaveTextContent('3 Okt 2026')
+  })
+
   it('has no line about missing leads when everybody was contacted', async () => {
     const all = responseTimeOf([31, 42, 71, 63, 44, 17], [12, 14, 19, 12, 6, 1], 0)
     server.use(answer('response-time', { ...reportOf, current: all }))
