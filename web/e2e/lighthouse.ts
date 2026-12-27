@@ -19,6 +19,7 @@ const port = 9333
 
 const pages = {
   Overview: '/',
+  Leads: '/prospek',
   Comparison: '/asal-prospek',
   Response: '/respons',
   Cohorts: '/kohort',
