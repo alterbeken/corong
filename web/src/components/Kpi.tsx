@@ -2,10 +2,18 @@ import type { ReactNode } from 'react'
 
 import { t } from '../lib/i18n'
 
+interface KpiStripProps {
+  // Always in one row from tablets on. On phones the last one should be wide.
+  three?: boolean
+  children: ReactNode
+}
+
 // Figures side by side, each in a card of its own.
-export function KpiStrip({ children }: { children: ReactNode }) {
+export function KpiStrip({ three = false, children }: KpiStripProps) {
   return (
-    <dl className="grid grid-cols-2 gap-3 md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] md:gap-3.5">
+    <dl
+      className={`grid grid-cols-2 gap-3 md:gap-3.5 ${three ? 'md:grid-cols-3' : 'md:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]'}`}
+    >
       {children}
     </dl>
   )
@@ -14,7 +22,7 @@ export function KpiStrip({ children }: { children: ReactNode }) {
 // About as high as the figures, so what is below hardly moves when they arrive.
 export function KpiLoading() {
   return (
-    <div className="min-h-50 rounded-kartu bg-kartu p-4 text-redup sm:px-6 sm:py-5 md:min-h-28.5">
+    <div className="min-h-60 rounded-kartu bg-kartu p-4 text-redup sm:px-6 sm:py-5 md:min-h-36">
       {t('overview.loading')}
     </div>
   )

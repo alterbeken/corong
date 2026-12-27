@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useParams } from 'react-router'
+import { useLocation, useParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
 import { Card } from '../../components/Card'
@@ -14,10 +14,12 @@ import { formatDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { ImportResult } from './ImportResult'
-import { importQuery } from './queries'
+import { importQuery, type Notices } from './queries'
 
 export function ImportPage({ api }: { api: Api }) {
   const { importId = '' } = useParams()
+  // Only right after the import, from the page that ran it.
+  const { state } = useLocation() as { state: { names?: Notices } | null }
   const { organization } = useMe()
   const canEdit = useCanEdit()
   const query = useQuery({ ...importQuery(api, importId), enabled: canEdit })
@@ -27,6 +29,8 @@ export function ImportPage({ api }: { api: Api }) {
   const done = query.data === undefined ? 'import.result' : 'import.done'
   const title = t(gone ? 'import.notFound' : done)
   usePageTitle(title)
+
+  const imported = query.data?.ok_rows ?? 0
 
   let content
   if (!canEdit) {
@@ -57,7 +61,7 @@ export function ImportPage({ api }: { api: Api }) {
                 time: formatDateTime(time, organization.timezone),
               })}
         </p>
-        <ImportResult job={query.data} />
+        <ImportResult job={query.data} names={state?.names} />
       </>
     )
   }
@@ -67,8 +71,12 @@ export function ImportPage({ api }: { api: Api }) {
       <PageHeader title={title} />
       {content}
       <p className="flex flex-wrap gap-x-6 gap-y-2">
-        <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
-        {canEdit && <TextLink to="/impor">{t('import.another')}</TextLink>}
+        {imported > 0 ? (
+          <TextLink to={`/prospek?import_id=${importId}`}>{t('import.openImported')}</TextLink>
+        ) : (
+          <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
+        )}
+        {canEdit && <TextLink to="/prospek/impor">{t('import.another')}</TextLink>}
       </p>
     </>
   )

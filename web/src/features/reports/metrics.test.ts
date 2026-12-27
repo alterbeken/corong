@@ -32,6 +32,16 @@ describe('what a figure says about the previous period', () => {
     expect(compare('count', 12, 0, alwaysComparable)).toBe('uncountable')
   })
 
+  it('is only the number before once a percentage has no meaning', () => {
+    expect(compare('count', 123, 5, alwaysComparable)).toBe('uncountable')
+    expect(compare('rupiah', 101_000_000, 10_000_000, alwaysComparable)).toBe('uncountable')
+    // Ten times as much is the last one.
+    expect(compare('count', 50, 5, alwaysComparable)).toMatchObject({ text: '+900,0%' })
+    expect(compare('count', 5, 123, alwaysComparable)).toMatchObject({ text: '\u221295,9%' })
+    expect(compare('wait', 36_000, 60, alwaysComparable)).toMatchObject({ direction: 'worse' })
+    expect(compare('rate', 0.5, 0.01, alwaysComparable)).toMatchObject({ text: '+49,0 poin' })
+  })
+
   it('is that both are alike, as a reader sees them', () => {
     expect(compare('count', 10, 10, alwaysComparable)).toBe('alike')
     expect(compare('rate', 0.18401, 0.184, alwaysComparable)).toBe('alike')
@@ -58,6 +68,7 @@ describe('difference with the previous period', () => {
     ['wait', 38 * 60, 47 * 60, '\u22129 menit', 'better'],
     ['wait', 5 * 3600, 3600, '+4 jam', 'worse'],
     ['wait', 3600, 73 * 3600, '\u22123 hari', 'better'],
+    ['wait', 3600, 76 * 3600, '\u22123 hari 3 jam', 'better'],
     ['count', 13, 1, '+1.200,0%', 'better'],
     ['rate', 1, 0, '+100,0 poin', 'better'],
   ] as const)('%s from %d to %d', (kind, current, previous, text, direction) => {
@@ -173,12 +184,19 @@ describe('difference with the previous period', () => {
   })
 
   it('sees no change between two waits that are written the same', () => {
-    expect([formatWait(7615), formatWait(7505)]).toEqual(['2,1 jam', '2,1 jam'])
-    expect(difference('wait', 7615, 7505, alwaysComparable)).toEqual({
+    const [current, previous] = [77 * 3600, 77 * 3600 - 1200]
+    expect([formatWait(current), formatWait(previous)]).toEqual(['3 hari 5 jam', '3 hari 5 jam'])
+    expect(difference('wait', current, previous, alwaysComparable)).toEqual({
       text: '0 menit',
       direction: 'same',
     })
-    expect(difference('wait', 8100, 7505, alwaysComparable)?.direction).toBe('worse')
+  })
+
+  it('writes the change a reader gets from the two waits', () => {
+    expect(difference('wait', 7615, 7505, alwaysComparable)?.text).toBe('+2 menit')
+    expect(difference('wait', 50 * 3600, 47 * 3600 + 600, alwaysComparable)?.text).toBe(
+      '+2 jam 50 menit',
+    )
   })
 
   it('needs two numbers, and no share of nothing', () => {
@@ -191,34 +209,16 @@ describe('difference with the previous period', () => {
 })
 
 describe('axes', () => {
-  it('give waits one unit', () => {
-    const hours = axisOf('wait', 7_800)
-    expect(hours.format(9_000 / hours.unit)).toBe('2,5 jam')
-    const minutes = axisOf('wait', 5_700)
-    expect(minutes.format(5_700 / minutes.unit)).toBe('95 menit')
-  })
-
-  it('change to hours at two hours and to days at two days', () => {
-    expect(axisOf('wait', 2 * 3600 - 1).unit).toBe(60)
-    expect(axisOf('wait', 2 * 3600).unit).toBe(3600)
-    expect(axisOf('wait', 48 * 3600 - 1).unit).toBe(3600)
-    expect(axisOf('wait', 48 * 3600).unit).toBe(86_400)
-  })
-
   // A label that is rounded stands next to a line that is somewhere else.
   it.each([
     ['rate', 1],
     ['rate', 0.09],
     ['rate', 0.01],
-    ['wait', 60],
-    ['wait', 9 * 60],
-    ['wait', 2 * 3600],
-    ['wait', 9 * 86_400],
     ['rupiah', 9_000_000],
   ] as const)('write the exact value at every line: %s up to %d', (kind, highest) => {
-    const axis = axisOf(kind, highest)
-    const scale = kind === 'rate' ? 100 : kind === 'rupiah' ? 1e-6 : 1
-    const ticks = axisTicks(highest / axis.unit, axis.whole)
+    const axis = axisOf(kind)
+    const scale = kind === 'rate' ? 100 : 1e-6
+    const ticks = axisTicks(highest, axis.whole)
     const written = ticks.map((tick) =>
       Number(
         axis
@@ -237,6 +237,7 @@ describe('the metric in the address', () => {
     ['metric=', 'leads'],
     ['metric=WIN_RATE', 'leads'],
     ['metric=constructor', 'leads'],
+    ['metric=median_seconds_to_contact', 'leads'],
     ['metric=revenue_idr', 'revenue_idr'],
     ['metric=win_rate&metric=leads', 'win_rate'],
   ])('"%s" is %s', (address, metric) => {

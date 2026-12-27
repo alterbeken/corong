@@ -29,6 +29,18 @@ is used by several people at once, as in a public demo, and checks that nothing 
 except the entry about an export. It does not cover what is shared in other ways: the places
 for downloads, and the traffic of the server.
 
+The WhatsApp button next to a lead follows `phones:read`: it opens a chat with the full number, so
+viewers never have it. The web app decides that by the role, because a masked number is not an empty
+one. It is not there either when the number was not stored. For the demo account the web app makes no
+such link whatever its role is.
+
+`has_phone` in the detail of a lead says to everyone, viewers too, that a number was given even if it
+was not stored. It holds no digits.
+
+Everyone who may read leads can narrow the list to those of one import with `import_id`. That says
+which leads came in together. The history of each of them names the file anyway, and its counts and
+errors stay below `/imports`.
+
 Viewers cannot search by phone number either. They could otherwise work out a
 masked number by trying. The exported file has the same masked numbers and the same
 search as the list, and every export is in the audit log.

@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { daily, november, october } from '../../test/reports'
+import { daily, november, october, reportOf } from '../../test/reports'
 import { pointsOf } from './series'
-
-const timezone = 'Asia/Jakarta'
 
 describe('points of the chart', () => {
   it('keeps the months of a longer previous period, also over the new year', () => {
     // 122 days: 1 March to 30 June, and before that 30 October to 28 February.
     const points = pointsOf(
       {
-        timezone,
+        ...reportOf,
         current: {
           from: '2026-03-01',
           to: '2026-06-30',
@@ -55,7 +53,7 @@ describe('points of the chart', () => {
   })
 
   it('has an empty side without a previous period', () => {
-    const [point] = pointsOf({ timezone, current: daily(november, [11]) }, 'day')
+    const [point] = pointsOf({ ...reportOf, current: daily(november, [11]) }, 'day')
     expect(point).toEqual({
       label: '1 Nov',
       title: '1 Nov 2026',
@@ -68,7 +66,7 @@ describe('points of the chart', () => {
 
   it('lays the first days on top of each other', () => {
     const points = pointsOf(
-      { timezone, current: daily(november, [1, 2]), previous: daily(october, [3, 4]) },
+      { ...reportOf, current: daily(november, [1, 2]), previous: daily(october, [3, 4]) },
       'day',
     )
     expect(points.map(({ label, previousLabel }) => [label, previousLabel])).toEqual([

@@ -582,10 +582,6 @@ describe('activity', () => {
     )
     renderApp('/pengaturan/aktivitas')
     expect(await screen.findByText(t('activity.empty'))).toBeInTheDocument()
-    // What is not written down is said as well.
-    const intro = screen.getByText(/^Di sini tercatat siapa/)
-    expect(intro).toHaveTextContent(/mengubah, menghapus, atau mengunduh data prospek/)
-    expect(intro).toHaveTextContent(/ditambah, diimpor, atau dipindahkan ada di riwayat/)
-    expect(intro).toHaveTextContent(/Sumber dan mitra tidak dicatat\./)
+    expect(screen.getByText(t('activity.intro'))).toBeInTheDocument()
   })
 })

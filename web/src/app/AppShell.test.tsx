@@ -3,13 +3,16 @@ import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { t } from '../lib/i18n'
+import { stopClock } from '../test/clock'
 import { biliar, FakeApi, owner, problem } from '../test/fakeApi'
+import { instagram } from '../test/leads'
 import { renderApp } from '../test/renderApp'
 import { apiUrl, server } from '../test/server'
 
 let fake: FakeApi
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
   fake = new FakeApi()
   server.use(...fake.handlers)
@@ -38,14 +41,9 @@ describe('app shell', () => {
     expect(header.getByText(t('role.owner'))).toBeInTheDocument()
     expect(linkNames()).toEqual([
       t('overview.title'),
-      t('funnel.title'),
-      t('speed.title'),
-      t('comparison.title'),
-      t('timing.title'),
-      t('cohorts.title'),
       t('leads.title'),
-      t('nav.import'),
-      t('reference.title'),
+      t('comparison.title'),
+      t('response.title'),
       t('settings.title'),
     ])
     expect(within(nav()).getByRole('link', { current: 'page' })).toHaveTextContent(
@@ -75,13 +73,9 @@ describe('app shell', () => {
 
     expect(linkNames()).toEqual([
       t('overview.title'),
-      t('funnel.title'),
-      t('speed.title'),
-      t('comparison.title'),
-      t('timing.title'),
-      t('cohorts.title'),
       t('leads.title'),
-      t('reference.title'),
+      t('comparison.title'),
+      t('response.title'),
     ])
   })
 
@@ -119,6 +113,22 @@ describe('app shell', () => {
       expect(title).toHaveFocus()
     })
   })
+
+  it.each(['/', '/sumber', '/corong'])(
+    'leaves the focus at the top on the first page of a visit: %s',
+    async (path) => {
+      fake.signedInBefore()
+      renderApp(path)
+      await screen.findByRole('heading', { level: 1 })
+      expect(document.body).toHaveFocus()
+      // The next one gets it, as always.
+      fireEvent.click(within(nav()).getByRole('link', { name: t('response.title') }))
+      const title = await screen.findByRole('heading', { level: 1, name: t('response.title') })
+      await waitFor(() => {
+        expect(title).toHaveFocus()
+      })
+    },
+  )
 
   it('moves focus to the title of a page opened from an address that does not exist', async () => {
     fake.signedInBefore()
@@ -162,48 +172,89 @@ describe('the menu', () => {
     await heading(title)
   }
 
-  it('is in three groups', async () => {
+  it.each([
+    ['/kohort', 'cohorts.title', 'overview.title'],
+    ['/prospek/baru', 'newLead.title', 'leads.title'],
+    ['/prospek/impor', 'import.title', 'leads.title'],
+    ['/pengaturan/sumber', 'reference.title', 'settings.title'],
+    ['/pengaturan/anggota', 'members.pageTitle', 'settings.title'],
+    ['/pengaturan/aktivitas', 'activity.title', 'settings.title'],
+  ] as const)('marks the item that %s belongs to', async (path, title, item) => {
     fake.signedInBefore()
-    renderApp('/')
-    await heading(t('overview.title'))
-    const group = (name: string) =>
-      within(within(nav()).getByRole('list', { name }))
-        .getAllByRole('link')
-        .map((one) => one.textContent)
-    expect(group(t('nav.reports'))).toHaveLength(6)
-    expect(group(t('nav.leads'))).toEqual([t('leads.title'), t('nav.import')])
-    expect(group(t('nav.manage'))).toEqual([t('reference.title'), t('settings.title')])
+    renderApp(path)
+    await heading(t(title))
+    const marked = within(nav())
+      .getAllByRole('link')
+      .filter((one) => one.hasAttribute('aria-current'))
+    expect(marked).toEqual([link(t(item))])
+    // The item itself leads to another page.
+    expect(marked[0]).toHaveAttribute('aria-current', 'true')
   })
 
   const period = 'from=2026-01-01&to=2026-03-31'
 
   it('keeps the period on the way through pages without one', async () => {
     fake.signedInBefore()
-    const { address } = renderApp(`/corong?${period}&metric=win_rate`)
-    await heading(t('funnel.title'))
-    await go(t('nav.import'), t('import.title'))
-    expect(address()).toBe('/impor')
-    await go(t('reference.title'))
+    const { address } = renderApp(`/kohort?${period}&metric=win_rate`)
+    await heading(t('cohorts.title'))
     await go(t('settings.title'), t('settings.organizationTitle'))
-    await go(t('cohorts.title'))
-    expect(address()).toBe(`/kohort?${period}`)
+    expect(address()).toBe('/pengaturan')
+    await go(t('comparison.title'))
+    expect(address()).toBe(`/asal-prospek?${period}`)
   })
 
-  it('takes the period to the list of leads and back, without its other filters', async () => {
+  it('opens the list of leads with all time, and the reports keep their period', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(`/?${period}&source_id=${instagram.id}`)
+    await heading(t('overview.title'))
+    await go(t('leads.title'))
+    expect(address()).toBe(`/prospek?source_id=${instagram.id}`)
+    // What is picked on the list counts for the reports too.
+    fireEvent.click(screen.getByRole('button', { name: t('filter.clear') }))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
+    await go(t('response.title'))
+    expect(address()).toBe(`/respons?${period}`)
+  })
+
+  it('goes back to the period of the reports once the list is about all time again', async () => {
     fake.signedInBefore()
     const { address } = renderApp(`/?${period}`)
     await heading(t('overview.title'))
     await go(t('leads.title'))
-    expect(address()).toBe(`/prospek?${period}`)
-    await go(t('timing.title'))
-    expect(address()).toBe(`/waktu?${period}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Q2' }))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek?from=2026-04-01&to=2026-06-30')
+    })
+    expect(link(t('response.title'))).toHaveAttribute(
+      'href',
+      '/respons?from=2026-04-01&to=2026-06-30',
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('period.all') }))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
+    await go(t('response.title'))
+    expect(address()).toBe(`/respons?${period}`)
+  })
+
+  it('leaves the period of a report behind on the list too', async () => {
+    fake.signedInBefore()
+    // As after a click on a number of a report.
+    const { address } = renderApp(`/prospek?${period}&stage=new`)
+    await heading(t('leads.title'))
+    fireEvent.click(link(t('leads.title')))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
   })
 
   it('starts from the list of leads as well', async () => {
     fake.signedInBefore()
     const { address } = renderApp(`/prospek?stage=won&${period}`)
     await heading(t('leads.title'))
-    await go(t('reference.title'))
+    await go(t('settings.title'), t('settings.organizationTitle'))
     await go(t('overview.title'))
     expect(address()).toBe(`/?${period}`)
   })
@@ -212,33 +263,35 @@ describe('the menu', () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek?to=2026-01-31')
     await heading(t('leads.title'))
-    await go(t('funnel.title'))
-    expect(screen.getByText(t('report.unusableNoStart', { days: 30 }))).toBeInTheDocument()
+    await go(t('overview.title'))
+    expect(
+      screen.getByText(t('period.unusableNoStart', { quarter: 'Q4 2026' })),
+    ).toBeInTheDocument()
     await go(t('leads.title'))
-    expect(address()).toBe('/prospek?to=2026-01-31')
+    expect(address()).toBe('/prospek')
   })
 
   it('writes no period down when nobody picked one', async () => {
     fake.signedInBefore()
-    const { address } = renderApp('/corong')
-    await heading(t('funnel.title'))
+    const { address } = renderApp('/')
+    await heading(t('overview.title'))
     await go(t('leads.title'))
     expect(address()).toBe('/prospek')
-    await go(t('cohorts.title'))
-    expect(address()).toBe('/kohort')
+    await go(t('response.title'))
+    expect(address()).toBe('/respons')
   })
 
   it('forgets a period that was cleared', async () => {
     fake.signedInBefore()
-    const { address } = renderApp(`/corong?${period}`)
-    await heading(t('funnel.title'))
+    const { address } = renderApp(`/kohort?${period}`)
+    await heading(t('cohorts.title'))
     fireEvent.click(screen.getByRole('button', { name: t('filter.clear') }))
     await waitFor(() => {
-      expect(address()).toBe('/corong')
+      expect(address()).toBe('/kohort')
     })
-    await go(t('reference.title'))
-    await go(t('speed.title'))
-    expect(address()).toBe('/kecepatan')
+    await go(t('settings.title'), t('settings.organizationTitle'))
+    await go(t('response.title'))
+    expect(address()).toBe('/respons')
   })
 })
 
@@ -294,15 +347,15 @@ describe('several organizations', () => {
   it('does not take the filters along to another organization', async () => {
     fake.signedInBefore()
     fake.others = [biliar]
-    const { address } = renderApp('/corong?from=2026-01-01&to=2026-03-31')
-    await heading(t('funnel.title'))
+    const { address } = renderApp('/asal-prospek?from=2026-01-01&to=2026-03-31')
+    await heading(t('comparison.title'))
     fireEvent.click(await picker())
     fireEvent.click(await screen.findByRole('button', { name: /Biliar 88/ }))
     await heading(t('overview.title'))
     expect(address()).toBe('/')
-    fireEvent.click(within(nav()).getByRole('link', { name: t('funnel.title') }))
-    await heading(t('funnel.title'))
-    expect(address()).toBe('/corong')
+    fireEvent.click(within(nav()).getByRole('link', { name: t('comparison.title') }))
+    await heading(t('comparison.title'))
+    expect(address()).toBe('/asal-prospek')
   })
 
   it('says so when the person was removed there meanwhile', async () => {

@@ -24,6 +24,12 @@ const (
 	// every row, and the first thousand show it.
 	reportedRows   = 1000
 	maxFilenameLen = 255
+	// How many unknown sources or partners a preview names. The length is the longest
+	// name that one of them can have.
+	namedUnknown   = 20
+	maxUnknownName = 80
+	// How often an import looks again after another one took the file it was about to take.
+	claimTries = 3
 )
 
 type ImportsConfig struct {
@@ -35,7 +41,7 @@ type ImportsConfig struct {
 	// this counts for all of them together.
 	MaxRunning int
 	// MaxUploads is how many files may be on their way at once, for all
-	// organizations together. Each can take up 10 MB of memory.
+	// organizations together. Each can take up 4 MB of memory.
 	MaxUploads int
 	// Timeout stops an import that takes longer. Without it, one that hangs would
 	// keep its place.
@@ -88,6 +94,14 @@ type ImportReport struct {
 type ImportNotices struct {
 	WithoutExternalID, WithoutClock int
 	IgnoredColumns                  []string
+	UnknownSources, UnknownPartners UnknownNames
+}
+
+// UnknownNames are names in a file that the organization does not have yet. Names has
+// the first ones, Total counts all.
+type UnknownNames struct {
+	Names []string
+	Total int
 }
 
 func (r ImportReport) Truncated() bool { return r.Failed > reportedRows }
@@ -113,12 +127,8 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 
 	var report ImportReport
 	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
-		repeated, err := q.FileWasImported(ctx, queries.FileWasImportedParams{OrgID: actor.OrgID, FileHash: hash[:]})
-		if err != nil {
-			return fmt.Errorf("look for an earlier import: %w", err)
-		}
-		if repeated {
-			return domain.ErrFileImported
+		if err := claimFile(ctx, q, actor.OrgID, hash[:], dryRun); err != nil {
+			return err
 		}
 		loc, err := locationOf(ctx, q, actor.OrgID)
 		if err != nil {
@@ -137,7 +147,7 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 		report.Filename = cleanFilename(filename)
 
 		if dryRun {
-			report.Notices = notices(file)
+			report.Notices = notices(file, in)
 			report.Duplicate, err = countKnown(ctx, q, actor.OrgID, leads)
 			report.OK = len(leads) - report.Duplicate
 			return err
@@ -157,7 +167,16 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	})
 	// Two uploads of one file at the same moment both pass the first check.
 	if repo.Violates(err, "import_jobs_file_once_idx") {
-		err = domain.ErrFileImported
+		earlier, lookupErr := importOfFile(ctx, s.Store.Queries, actor.OrgID, hash[:])
+		switch {
+		case lookupErr != nil:
+			err = lookupErr
+		case earlier != nil && earlier.LeadsLeft > 0:
+			err = earlier
+		default:
+			// The leads of the other one were deleted already, so the next try gets in.
+			err = domain.ErrTooManyImports
+		}
 	}
 	// Sending the same file again would most likely take as long.
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -166,8 +185,52 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	return report, err
 }
 
-func notices(file ingest.File) *ImportNotices {
+// importOfFile finds the import that keeps this file from being imported again, or nil.
+func importOfFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash []byte) (*domain.FileImportedError, error) {
+	earlier, err := q.GetImportOfFile(ctx, queries.GetImportOfFileParams{OrgID: org, FileHash: hash})
+	if repo.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look for an earlier import: %w", err)
+	}
+	return &domain.FileImportedError{ImportID: earlier.ID, LeadsLeft: int(earlier.LeadsLeft)}, nil
+}
+
+// claimFile refuses a file while a lead from an earlier import of it is left. Once they
+// are all deleted, that import gives the file up. Two uploads that both want it take
+// turns there, and the second one looks again at what the first one left. A preview
+// changes nothing.
+func claimFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash []byte, dryRun bool) error {
+	for range claimTries {
+		earlier, err := importOfFile(ctx, q, org, hash)
+		if err != nil || earlier == nil {
+			return err
+		}
+		if earlier.LeadsLeft > 0 {
+			return earlier
+		}
+		if dryRun {
+			return nil
+		}
+		released, err := q.ReleaseImportedFile(ctx, queries.ReleaseImportedFileParams{OrgID: org, ID: earlier.ImportID, FileHash: hash})
+		if err != nil {
+			return fmt.Errorf("release the file: %w", err)
+		}
+		if released > 0 {
+			return nil
+		}
+	}
+	return domain.ErrTooManyImports
+}
+
+func notices(file ingest.File, in *intake) *ImportNotices {
 	n := &ImportNotices{IgnoredColumns: file.Ignored}
+	sources, partners := make([]string, len(file.Rows)), make([]string, len(file.Rows))
+	for i, row := range file.Rows {
+		sources[i], partners[i] = row.Draft.Source, row.Draft.Partner
+	}
+	n.UnknownSources, n.UnknownPartners = unknownNames(in.sources, sources), unknownNames(in.partners, partners)
 	for _, row := range file.Rows {
 		if row.Draft.ExternalID == "" {
 			n.WithoutExternalID++
@@ -177,6 +240,25 @@ func notices(file ingest.File) *ImportNotices {
 		}
 	}
 	return n
+}
+
+// unknownNames lists the names that are not known, each once and in the order of the file.
+func unknownNames[ID comparable](known directory[ID], names []string) UnknownNames {
+	unknown := UnknownNames{Names: []string{}}
+	seen := map[string]bool{"": true}
+	for _, name := range names {
+		plain := ingest.PlainName(name)
+		key := strings.ToLower(plain)
+		if _, ok := known.find(name); ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		unknown.Total++
+		if len(unknown.Names) < namedUnknown {
+			unknown.Names = append(unknown.Names, ingest.Shown(plain, maxUnknownName))
+		}
+	}
+	return unknown
 }
 
 // check separates the rows that can be stored from the ones that cannot.

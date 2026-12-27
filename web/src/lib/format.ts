@@ -35,27 +35,52 @@ export const formatCompactRupiah = (value: number) => withMinus(compactRupiahFor
 export const formatPercent = (ratio: number) => withMinus(percentFormat.format(ratio))
 export const formatSignedPercent = (ratio: number) => withMinus(signedPercentFormat.format(ratio))
 
-const durationFormats = (['minute', 'hour', 'day'] as const).map(
-  (unit) =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'unit',
-      unit,
-      unitDisplay: 'long',
-      maximumFractionDigits: 0,
-    }),
-)
+// How exact a duration is written: to the minute below two days, to the hour below a week,
+// then to the day. Nobody needs the minutes of a wait of five days.
+const stepOf = (minutes: number) => (minutes < 2 * 1440 ? 1 : minutes < 7 * 1440 ? 60 : 1440)
 
-// How long someone waited: minutes up to an hour, hours up to two days, then
-// days. Rounded down, so a shown hour has really passed.
-export function formatDuration(fromIso: string, toIso: string): string {
-  const minutes = Math.max(0, (Date.parse(toIso) - Date.parse(fromIso)) / 60_000)
-  const [value, format] =
-    minutes < 60
-      ? [minutes, durationFormats[0]]
-      : minutes < 2 * 24 * 60
-        ? [minutes / 60, durationFormats[1]]
-        : [minutes / 60 / 24, durationFormats[2]]
-  return format?.format(Math.floor(value)) ?? ''
+const inSteps = (minutes: number, round: (value: number) => number) => {
+  const whole = round(minutes)
+  const step = stepOf(whole)
+  return round(whole / step) * step
+}
+
+// The one way durations are written, on every page: 1 jam 54 menit, 3 hari 4 jam.
+function formatMinutes(minutes: number): string {
+  const all = Math.abs(minutes)
+  const parts: [number, string][] =
+    all < 60
+      ? [[all, 'menit']]
+      : all < 2 * 1440
+        ? [
+            [Math.floor(all / 60), 'jam'],
+            [all % 60, 'menit'],
+          ]
+        : [
+            [Math.floor(all / 1440), 'hari'],
+            [Math.floor((all % 1440) / 60), 'jam'],
+          ]
+  const text = parts
+    .filter(([value], index) => index === 0 || value > 0)
+    .map(([value, unit]) => `${formatNumber(value)} ${unit}`)
+    .join(' ')
+  return minutes < 0 ? `\u2212${text}` : text
+}
+
+// How long someone waited. Rounded down, so what is written has really passed.
+export const formatDuration = (fromIso: string, toIso: string): string =>
+  formatMinutes(
+    inSteps(Math.max(0, (Date.parse(toIso) - Date.parse(fromIso)) / 60_000), Math.floor),
+  )
+
+// A typical wait. Rounded to the nearest, because it is no single wait.
+const shownWait = (seconds: number) => inSteps(seconds / 60, Math.round)
+export const formatWait = (seconds: number): string => formatMinutes(shownWait(seconds))
+// What a reader gets from two waits as they are written: 18 minutes after 17 is 1 minute
+// more, also when it was 40 seconds.
+export function formatWaitChange(current: number, previous: number): string {
+  const change = shownWait(current) - shownWait(previous)
+  return `${change > 0 ? '+' : ''}${formatMinutes(change)}`
 }
 
 // Takes the organization's timezone, so everyone in it reads the same date.
@@ -67,8 +92,6 @@ export const formatDateTime = (isoTime: string, timeZone: string) =>
 export const formatDate = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
 
-const oneDecimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
-const axisDecimal = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 3 })
 const axisPercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 3 })
 const readablePercent = new Intl.NumberFormat('en-US', {
   style: 'percent',
@@ -87,22 +110,10 @@ export const percentShown = (ratio: number) => parseFloat(readablePercent.format
 // Always with a decimal, for numbers that are compared with each other.
 export const formatAverage = (value: number) =>
   value.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-export const formatDecimal = (value: number) => withMinus(oneDecimal.format(value))
-// For axes: 20% reads better than 20,0%, and a line at 0,25 must not say 0,3.
-export const formatAxisDecimal = (value: number) => withMinus(axisDecimal.format(value))
+// For axes: 20% reads better than 20,0%, and a line at 0,25% must not say 0,3%.
 export const formatShortPercent = (ratio: number) => withMinus(axisPercent.format(ratio))
 // The difference between two percentages: from 16,2% to 18,4% is +2,2 poin.
 export const formatPoints = (ratio: number) => `${withMinus(signedPoints.format(ratio * 100))} poin`
-
-// A typical wait as one short figure. Unlike formatDuration it is rounded, and
-// changes unit late, because 95 minutes and 1 hour are far apart.
-export function formatWait(seconds: number): string {
-  const minutes = Math.round(seconds / 60)
-  if (Math.abs(minutes) < 120) return `${formatNumber(minutes)} menit`
-  const hours = seconds / 3600
-  if (Math.abs(hours) < 48) return `${formatDecimal(hours)} jam`
-  return `${formatDecimal(hours / 24)} hari`
-}
 
 // Calendar days have no timezone, so they are read and written in UTC.
 const calendar = (options: Intl.DateTimeFormatOptions) =>

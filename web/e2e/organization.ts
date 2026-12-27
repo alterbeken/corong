@@ -4,13 +4,17 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test'
 
 export const password = 'kopi tubruk pagi'
 
-// Days ago at 10:00 in Jakarta, which is the timezone of a new organization.
-function daysAgo(days: number): string {
-  const day = new Date(Date.now() - days * 86_400_000).toLocaleDateString('en-CA', {
+// In Jakarta, which is the timezone of a new organization.
+const dayBefore = (days: number) =>
+  new Date(Date.now() - days * 86_400_000).toLocaleDateString('en-CA', {
     timeZone: 'Asia/Jakarta',
   })
-  return `${day} 10:00`
-}
+
+const daysAgo = (days: number) => `${dayBefore(days)} 10:00`
+
+// For an address. Which quarter the pages open with, and which of the leads below are in it,
+// depends on the day the tests run.
+export const lastDays = (days: number) => `from=${dayBefore(days - 1)}&to=${dayBefore(0)}`
 
 // The stage each lead got to, and whether it was lost there.
 const whatsapp = ['won', 'won', 'proposal', 'qualified lost', 'contacted', 'new', 'new lost']

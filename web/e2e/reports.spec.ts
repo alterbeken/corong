@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 
-import { addOrganization, signIn } from './organization.ts'
+import { addOrganization, lastDays, signIn } from './organization.ts'
 import { test } from './test.ts'
 
 const cellsOf = (page: Page, stage: string) =>
@@ -14,16 +14,24 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   request,
 }) => {
   await signIn(page, await addOrganization(request))
+  await page.goto(`/?${lastDays(30)}`)
   const leads = page.locator('dt', { hasText: 'Prospek masuk' }).locator('xpath=..')
   await expect(leads).toContainText('11')
+  // The key of the chart is the picked period, in the same words.
+  const picked = await page
+    .getByRole('search')
+    .getByText(/^\d+ \S+( \d+)? \u2013 \d+ \S+ \d+$/)
+    .innerText()
+  const trend = page.getByRole('region', { name: 'Prospek masuk per hari' })
+  // It is only drawn once it is almost on the screen.
+  await trend.scrollIntoViewIfNeeded()
+  await expect(trend.getByRole('listitem').first()).toHaveText(picked)
 
+  await page.getByRole('button', { name: 'Filter lain' }).click()
   await page.getByRole('combobox', { name: 'Sumber', exact: true }).selectOption('WhatsApp')
   await expect(leads).toContainText('7')
-  await page.getByRole('link', { name: 'Buka corong lengkap' }).click()
-  // The overview stays until the code of the next page is there.
-  await expect(page.getByRole('heading', { level: 1, name: 'Corong prospek' })).toBeVisible()
-  await expect(page.getByRole('combobox', { name: 'Sumber', exact: true })).toHaveValue(/.+/)
-  await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
+  const funnel = page.locator('section', { hasText: 'Prospek tertahan di mana' })
+  await funnel.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
 
   // Reached, from the stage before, from all, lost here, still here.
   const table = {
@@ -38,17 +46,17 @@ test('a source filter gives the same numbers in the funnel and in the list of le
     expect((await cellsOf(page, stage).allTextContents()).slice(0, 5)).toEqual(numbers)
   }
 
-  await page.getByRole('link', { name: 'Lihat daftar prospeknya' }).click()
+  await page.getByRole('link', { name: 'Prospek', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Prospek' })).toBeVisible()
-  await expect(
-    page.getByRole('combobox', { name: 'Sumber', exact: true }).locator('option:checked'),
-  ).toHaveText('WhatsApp')
-  // The first one is always there, a second one comes and goes while loading.
-  const count = page.getByRole('status').first()
-  await expect(count).toHaveText('7 prospek, semuanya ditampilkan.')
+  await expect(page.getByRole('button', { name: 'Hapus filter Sumber: WhatsApp' })).toBeVisible()
+  // Others are about the period, and about loading.
+  const count = page.getByRole('status').filter({ hasText: /^\d+ prospek|^Tidak ada prospek/ })
+  // The menu leaves the period behind, so the one that was won 45 days ago is there too.
+  await expect(count).toHaveText('8 prospek, semuanya ditampilkan.')
+  expect(new URL(page.url()).searchParams.has('from')).toBe(false)
 
   // Every lead of the funnel is in one stage of the list: still there, won, or lost.
-  const inStage = { Baru: 1, Dihubungi: 1, Penawaran: 1, Menang: 2, 'Tidak jadi': 2 }
+  const inStage = { Baru: 1, Dihubungi: 1, Penawaran: 1, Menang: 3, 'Tidak jadi': 2 }
   for (const [stage, number] of Object.entries(inStage)) {
     await page.getByLabel('Tahap sekarang').selectOption(stage)
     await expect(count).toHaveText(`${String(number)} prospek, semuanya ditampilkan.`)
@@ -58,11 +66,10 @@ test('a source filter gives the same numbers in the funnel and in the list of le
   await expect(count).toHaveText('Tidak ada prospek yang cocok.')
 
   // A number in the funnel opens the list with exactly those leads.
-  await page.getByRole('link', { name: 'Corong prospek', exact: true }).click()
+  await page.getByRole('link', { name: 'Ringkasan', exact: true }).click()
   await page.getByRole('link', { name: /^1 masih jalan.+ sekarang Penawaran$/ }).click()
   await expect(page.getByLabel('Tahap sekarang').locator('option:checked')).toHaveText('Penawaran')
-  await expect(
-    page.getByRole('combobox', { name: 'Sumber', exact: true }).locator('option:checked'),
-  ).toHaveText('WhatsApp')
+  await expect(page.getByRole('button', { name: 'Hapus filter Sumber: WhatsApp' })).toBeVisible()
   await expect(count).toHaveText('1 prospek, semuanya ditampilkan.')
+  expect(new URL(page.url()).search).toContain(lastDays(30))
 })

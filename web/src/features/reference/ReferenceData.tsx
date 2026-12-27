@@ -6,12 +6,11 @@ import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
-import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
 import { Table, type Column } from '../../components/Table'
 import type { Api } from '../../lib/api/client'
 import { t } from '../../lib/i18n'
-import { usePageTitle } from '../../lib/usePageTitle'
+import { SettingsPage } from '../settings/SettingsPage'
 import { PartnerForm } from './PartnerForm'
 import { partnersQuery, sourcesQuery, type Partner, type Source } from './queries'
 import { sourceColors } from './sourceColors'
@@ -144,14 +143,12 @@ const partnerColumns: Column<Partner>[] = [
 ]
 
 export function ReferenceData({ api }: { api: Api }) {
-  usePageTitle(t('reference.title'))
   const sources = useQuery(sourcesQuery(api))
   const partners = useQuery(partnersQuery(api))
   const loading = t('reference.loading')
 
   return (
-    <>
-      <PageHeader title={t('reference.title')} about={t('reference.intro')} />
+    <SettingsPage title={t('reference.title')} about={t('reference.intro')} forViewers>
       {sources.data === undefined || partners.data === undefined ? (
         <Card as="div">
           <QueryFallback
@@ -181,6 +178,6 @@ export function ReferenceData({ api }: { api: Api }) {
           />
         </div>
       )}
-    </>
+    </SettingsPage>
   )
 }

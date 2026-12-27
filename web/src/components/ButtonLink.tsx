@@ -1,12 +1,16 @@
 import { Link, type LinkProps } from 'react-router'
 
-import { buttonClass } from './buttonClass'
+import { buttonClass, buttonVariants } from './buttonClass'
 
 // For the main thing to do on a page, when doing it starts on another page.
-export function ButtonLink(props: Omit<LinkProps, 'className'>) {
+interface ButtonLinkProps extends Omit<LinkProps, 'className'> {
+  variant?: 'primary' | 'secondary'
+}
+
+export function ButtonLink({ variant = 'primary', ...props }: ButtonLinkProps) {
   return (
     <Link
-      className={`${buttonClass} inline-flex items-center border-transparent bg-aksen text-kartu hover:bg-aksen/90`}
+      className={`${buttonClass} inline-flex items-center ${buttonVariants[variant]}`}
       {...props}
     />
   )

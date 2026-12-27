@@ -1,9 +1,11 @@
 // Saves full-page screenshots to web/.shots and fails if a page is wider than
 // the screen, throws, or falls back to a system font. The API is played by this
 // script, so no database is needed. With names after it, only pages whose name
-// starts with one of them: npm run shots -- ringkasan corong
+// starts with one of them: npm run shots -- ringkasan kohort
 import { chromium, type Page } from '@playwright/test'
 import { createServer } from 'vite'
+
+import { forPeriod } from './playedPeriod.ts'
 
 interface Shot {
   name: string
@@ -18,6 +20,10 @@ interface Shot {
   stretched?: boolean
   // Answers that differ from the usual ones.
   answers?: Record<string, unknown>
+  // The first lead came in during the period before, so that is not compared with.
+  begun?: boolean
+  // The moment it is looked at, instead of the usual one.
+  at?: string
   // Brings the page into the state to show.
   prepare?: (page: Page) => Promise<void>
 }
@@ -28,9 +34,15 @@ const table = (page: Page) => page.getByRole('table').first().waitFor()
 const failed = (page: Page) => page.getByRole('button', { name: 'Coba lagi' }).first().waitFor()
 
 // Folded away on phones only.
-const openFilters = async (page: Page) => {
-  const open = page.getByRole('button', { name: /^Filter/ })
+const openPeriod = async (page: Page) => {
+  const open = page.getByRole('button', { name: /^Periode/ })
   if (await open.isVisible()) await open.click()
+}
+
+const asTables = async (page: Page) => {
+  const open = page.getByRole('button', { name: 'Lihat sebagai tabel' })
+  await open.first().waitFor()
+  while ((await open.count()) > 0) await open.first().click()
 }
 
 // The code of the chart only loads once it is almost on the screen.
@@ -89,6 +101,9 @@ const overview = {
   median_seconds_to_contact: 47 * 60,
 }
 
+// What every report says besides its numbers.
+const reportOf = { timezone: 'Asia/Jakarta', first_lead_at: '2025-06-26T03:00:00Z' }
+
 const waits = [0, 300, 900, 3600, 14_400, 86_400]
 
 const responseTime = (
@@ -102,6 +117,8 @@ const responseTime = (
   ...period,
   leads: leads.reduce((sum, one) => sum + one, missing),
   not_contacted: missing,
+  // As many as in the funnel.
+  lost_without_contact: Math.min(missing, period === october ? 9 : 12),
   median_seconds: median,
   p90_seconds: p90,
   buckets: waits.map((from, index) => ({
@@ -122,6 +139,7 @@ const row = (
   lost: number,
   revenue: number,
   median: number | null,
+  withoutValue = 0,
 ) => ({
   id,
   name,
@@ -133,14 +151,15 @@ const row = (
   win_rate: won / leads,
   closed_win_rate: won + lost === 0 ? null : won / (won + lost),
   revenue_idr: revenue,
+  won_without_value: withoutValue,
   median_seconds_to_contact: median,
 })
 
 const breakdown = {
   source: {
     current: [
-      row('a4', 'WhatsApp', 141, 31, 38, 84_275_000, 1_380),
-      row(adsId, 'Iklan Instagram', 118, 9, 61, 21_640_500, 9_720),
+      row('a4', 'WhatsApp', 141, 31, 38, 84_275_000, 1_380, 2),
+      row(adsId, 'Iklan Instagram', 118, 9, 61, 21_640_500, 9_720, 1),
       row('a3', 'Rekomendasi pelanggan', 57, 22, 11, 74_909_000, 2_460),
       row('a1', 'Formulir situs', 31, 2, 15, 5_588_000, 71_400),
     ],
@@ -152,7 +171,7 @@ const breakdown = {
   },
   partner: {
     current: [
-      row('b1', 'Tukang Pak Darma', 163, 37, 49, 98_120_000, 1_740),
+      row('b1', 'Tukang Pak Darma', 163, 37, 49, 98_120_000, 1_740, 3),
       row(null, null, 128, 13, 58, 33_792_500, 11_220),
       row('b2', 'Bangun Selaras Interior Nusantara', 56, 14, 18, 54_500_000, null),
     ],
@@ -193,7 +212,7 @@ const cohorts = (
 })
 
 const breakdownReport = ({ current, previous }: typeof breakdown.source) => ({
-  timezone: 'Asia/Jakarta',
+  ...reportOf,
   current: { ...november, items: current },
   previous: { ...october, items: previous },
 })
@@ -206,9 +225,11 @@ const days = (first: string, values: (number | null)[]) =>
 
 const zeros = Array.from({ length: 30 }, () => 0)
 
+const noLeads = { items: [], next_cursor: null }
+
 const nothingYet = {
   '/api/v1/analytics/overview': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: {
       ...november,
       leads: 0,
@@ -227,29 +248,29 @@ const nothingYet = {
     previous: { ...overview, ...october },
   },
   '/api/v1/analytics/funnel': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: funnel(november, [0, 0, 0, 0, 0], []),
     previous: funnel(october, [0, 0, 0, 0, 0], []),
   },
   '/api/v1/analytics/response-time': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: responseTime(november, [], [], 0, null, null),
     previous: responseTime(october, [], [], 0, null, null),
   },
   '/api/v1/analytics/heatmap': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: heatmap(november, [0, 0, 0, 0, 0, 0, 0]),
     previous: heatmap(october, [0, 0, 0, 0, 0, 0, 0]),
   },
   '/api/v1/analytics/cohorts': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: cohorts(november, [['2026-11-01', '2026-11-30', 0, [], 3]]),
     previous: cohorts(october, [['2026-10-02', '2026-10-31', 0, [], 3]]),
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport({ current: [], previous: [] }),
   '/api/v1/analytics/timeseries': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: { ...november, buckets: days(november.from, zeros) },
     previous: { ...october, buckets: days(october.from, zeros) },
   },
@@ -259,7 +280,7 @@ const lead = {
   id: '0197a1c0-0000-7000-8000-0000000000c1',
   external_id: 'WEB-1047',
   contact_name: 'Rizal Hutagalung',
-  contact_phone: '+6281234567890',
+  contact_phone: '6281234567890',
   source: { id: adsId, name: 'Iklan Instagram' },
   partner: { id: 'b1', name: 'Tukang Pak Darma' },
   value_idr: 11_830_000,
@@ -267,6 +288,7 @@ const lead = {
   created_at: '2026-11-03T12:42:00Z',
   first_contacted_at: '2026-11-03T13:29:00Z',
   closed_at: null,
+  stage_since: '2026-11-03T13:29:00Z',
 }
 
 const arrival = [
@@ -297,8 +319,28 @@ const importJob = {
     rows_without_external_id: 41,
     rows_without_clock_time: 37,
     ignored_columns: ['Catatan', 'Alamat proyek'],
+    unknown_sources: { names: ['Brosur'], total: 1 },
+    unknown_partners: { names: [], total: 0 },
   },
   created_at: '2026-12-01T03:20:00Z',
+}
+
+// A new business: neither its sources nor its partners exist.
+const nothingKnown = {
+  ...importJob,
+  total_rows: 3,
+  ok_rows: 0,
+  duplicate_rows: 0,
+  error_rows: 3,
+  errors: [2, 3, 4].flatMap((row) => [
+    { row, field: 'source', code: 'unknown_source', message: '' },
+    { row, field: 'partner', code: 'unknown_partner', message: '' },
+  ]),
+  notices: {
+    ...importJob.notices,
+    unknown_sources: { names: ['WhatsApp', 'Iklan Instagram'], total: 2 },
+    unknown_partners: { names: ['Tukang Pak Darma'], total: 1 },
+  },
 }
 
 const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulandari' }
@@ -314,6 +356,11 @@ const me = {
     timezone: 'Asia/Jakarta',
     store_contact_phones: true,
   },
+}
+
+const ownerWithoutPhones = {
+  ...me,
+  organization: { ...me.organization, store_contact_phones: false },
 }
 
 const viewer = { ...me, role: 'viewer' }
@@ -441,21 +488,62 @@ const shots: Shot[] = [
     signedIn: true,
     prepare: async (page) => {
       await chart(page)
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await page.getByRole('table', { name: 'Nilai menang per hari' }).waitFor()
+      await asTables(page)
+      await page.getByRole('table', { name: 'Nilai menang per hari masuk' }).waitFor()
     },
   },
   {
-    name: 'ringkasan-tanggal',
-    path: '/?from=2026-09-14&to=2026-11-02',
+    name: 'ringkasan-hitung',
+    path: '/',
     signedIn: true,
     prepare: async (page) => {
       await chart(page)
-      await openFilters(page)
+      await page.getByRole('button', { name: 'Cara menghitung' }).click()
+      await page.getByText('Arti tiap tahap').waitFor()
+    },
+  },
+  {
+    // Old enough to be compared.
+    name: 'ringkasan-selesai',
+    path: '/?from=2026-07-01&to=2026-09-30',
+    signedIn: true,
+    prepare: chart,
+  },
+  {
+    name: 'ringkasan-periode',
+    path: '/',
+    signedIn: true,
+    prepare: async (page) => {
+      await chart(page)
+      await openPeriod(page)
+      await page.getByRole('button', { name: 'Persempit tanggal' }).click()
       await page.getByLabel('Sampai tanggal').fill('2026-09-01')
       await page.getByRole('button', { name: 'Terapkan' }).click()
-      await page.getByText('Lebih awal dari tanggal mulai.').waitFor()
+      await page.getByText('Pilih antara').waitFor()
     },
+  },
+  {
+    name: 'ringkasan-dipersempit',
+    path: `/?from=2026-10-05&to=2026-10-31&source_id=${adsId}`,
+    signedIn: true,
+    prepare: chart,
+  },
+  {
+    name: 'ringkasan-usaha-baru',
+    path: '/',
+    signedIn: true,
+    begun: true,
+    prepare: async (page) => {
+      await chart(page)
+      await page.getByRole('button', { name: 'Cara menghitung' }).click()
+    },
+  },
+  {
+    // From an address of before there were quarters.
+    name: 'ringkasan-dua-kuartal',
+    path: '/?from=2026-09-14&to=2026-11-02',
+    signedIn: true,
+    prepare: chart,
   },
   { name: 'ringkasan-memuat', path: '/', signedIn: true, pending: '/api/v1/analytics' },
   {
@@ -470,124 +558,68 @@ const shots: Shot[] = [
     path: '/',
     signedIn: true,
     broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').nth(4).waitFor(),
+    prepare: (page) => page.getByRole('alert').nth(3).waitFor(),
   },
   {
-    name: 'corong',
-    path: '/corong',
-    signedIn: true,
-    prepare: (page) => page.getByText('Kebocoran terbesar').waitFor(),
-  },
-  {
-    name: 'corong-tabel',
-    path: '/corong',
+    name: 'respons',
+    path: '/respons',
     signedIn: true,
     prepare: async (page) => {
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await table(page)
+      await page.getByText('Biasanya dihubungi dalam').waitFor()
+      await page.getByText('Hari paling ramai').waitFor()
     },
   },
+  { name: 'respons-tabel', path: '/respons', signedIn: true, prepare: asTables },
+  { name: 'respons-memuat', path: '/respons', signedIn: true, pending: '/api/v1/analytics' },
   {
-    name: 'corong-kosong',
-    path: '/corong',
+    // In the first days of a quarter the one before is shown.
+    name: 'respons-kosong',
+    path: '/respons',
     signedIn: true,
+    at: '2027-01-04T05:00:00Z',
     answers: nothingYet,
-    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
+    prepare: (page) => page.getByText('Lihat yang masuk di Q1 2027').waitFor(),
   },
   {
-    name: 'corong-gagal',
-    path: '/corong',
-    signedIn: true,
-    broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').waitFor(),
-  },
-  {
-    name: 'kecepatan',
-    path: '/kecepatan',
-    signedIn: true,
-    prepare: (page) => page.getByText('90% kontak').waitFor(),
-  },
-  {
-    name: 'kecepatan-tabel',
-    path: '/kecepatan',
-    signedIn: true,
-    prepare: async (page) => {
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await table(page)
-    },
-  },
-  { name: 'kecepatan-memuat', path: '/kecepatan', signedIn: true, pending: '/api/v1/analytics' },
-  {
-    name: 'kecepatan-kosong',
-    path: '/kecepatan',
-    signedIn: true,
-    answers: nothingYet,
-    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
-  },
-  {
-    name: 'kecepatan-gagal',
-    path: '/kecepatan',
-    signedIn: true,
-    broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').waitFor(),
-  },
-  { name: 'perbandingan', path: '/perbandingan', signedIn: true, prepare: table },
-  {
-    name: 'perbandingan-terpilih',
-    path: `/perbandingan?source_id=${adsId}&sort_source=-win_rate`,
-    signedIn: true,
-    prepare: table,
-  },
-  {
-    name: 'perbandingan-memuat',
-    path: '/perbandingan',
-    signedIn: true,
-    pending: '/api/v1/analytics',
-  },
-  {
-    name: 'perbandingan-kosong',
-    path: '/perbandingan',
-    signedIn: true,
-    answers: nothingYet,
-    prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
-  },
-  {
-    name: 'perbandingan-gagal',
-    path: '/perbandingan',
+    name: 'respons-gagal',
+    path: '/respons',
     signedIn: true,
     broken: '/api/v1/analytics',
     prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
   },
+  { name: 'asal', path: '/asal-prospek', signedIn: true, prepare: table },
   {
-    name: 'waktu',
-    path: '/waktu',
+    name: 'asal-terpilih',
+    path: `/asal-prospek?source_id=${adsId}&sort_source=-win_rate`,
     signedIn: true,
-    prepare: (page) => page.getByText('Hari paling ramai').waitFor(),
+    prepare: table,
   },
   {
-    name: 'waktu-tabel',
-    path: '/waktu',
+    name: 'asal-usaha-baru',
+    path: '/asal-prospek',
     signedIn: true,
-    prepare: async (page) => {
-      await page.getByText('Hari paling ramai').waitFor()
-      await page.getByRole('button', { name: 'Lihat sebagai tabel' }).click()
-      await page.getByRole('button', { name: 'Lihat sebagai grafik' }).waitFor()
-    },
+    begun: true,
+    prepare: table,
   },
-  { name: 'waktu-memuat', path: '/waktu', signedIn: true, pending: '/api/v1/analytics' },
   {
-    name: 'waktu-kosong',
-    path: '/waktu',
+    name: 'asal-memuat',
+    path: '/asal-prospek',
+    signedIn: true,
+    pending: '/api/v1/analytics',
+  },
+  {
+    name: 'asal-kosong',
+    path: '/asal-prospek',
     signedIn: true,
     answers: nothingYet,
     prepare: (page) => page.getByText('Tidak ada prospek yang masuk').waitFor(),
   },
   {
-    name: 'waktu-gagal',
-    path: '/waktu',
+    name: 'asal-gagal',
+    path: '/asal-prospek',
     signedIn: true,
     broken: '/api/v1/analytics',
-    prepare: (page) => page.getByRole('alert').waitFor(),
+    prepare: (page) => page.getByRole('alert').nth(1).waitFor(),
   },
   {
     name: 'kohort',
@@ -741,7 +773,10 @@ const shots: Shot[] = [
     path: '/pengaturan/api',
     signedIn: true,
     answers: { '/api/v1/org/api-keys': { items: [] }, '/api/v1/sources': { items: [] } },
-    prepare: (page) => page.getByText('Belum ada sumber').waitFor(),
+    prepare: async (page) => {
+      await page.getByText('Contoh mengirim prospek').click()
+      await page.getByText('Belum ada sumber').waitFor()
+    },
   },
   { name: 'aktivitas', path: '/pengaturan/aktivitas', signedIn: true, prepare: table },
   {
@@ -799,11 +834,12 @@ const shots: Shot[] = [
   },
   {
     name: 'prospek-filter-terbuka',
-    path: '/prospek?stage=won&from=2026-10-01',
+    path: '/prospek?stage=won&from=2026-10-01&to=2026-12-31',
     signedIn: true,
     prepare: async (page) => {
       await table(page)
-      await openFilters(page)
+      await openPeriod(page)
+      await page.getByRole('button', { name: 'Filter lain' }).click()
     },
   },
   {
@@ -812,7 +848,6 @@ const shots: Shot[] = [
     signedIn: true,
     prepare: async (page) => {
       await table(page)
-      await openFilters(page)
       await page.getByRole('searchbox').fill('renovasi '.repeat(20))
       await page.getByRole('button', { name: 'Cari' }).click()
       await page.getByText('Paling banyak 120 karakter.').waitFor()
@@ -856,7 +891,7 @@ const shots: Shot[] = [
     name: 'prospek-kosong',
     path: '/prospek',
     signedIn: true,
-    answers: { '/api/v1/leads': { items: [], next_cursor: null } },
+    answers: { '/api/v1/leads': noLeads, '/api/v1/leads?limit=1': noLeads },
     prepare: (page) => page.getByText('Impor berkas CSV, atau').waitFor(),
   },
   { name: 'prospek-memuat', path: '/prospek', signedIn: true, pending: '/api/v1/leads' },
@@ -879,13 +914,18 @@ const shots: Shot[] = [
     name: 'prospek-tersimpan',
     path: '/prospek?from=2026-10-01&to=2026-10-31',
     signedIn: true,
-    answers: { [`/api/v1/leads/${lead.id}`]: { lead, events: arrival, same_phone_leads: 0 } },
+    answers: {
+      [`/api/v1/leads/${lead.id}`]: { lead, events: arrival, has_phone: true, same_phone_leads: 0 },
+    },
     prepare: async (page) => {
       await page.getByRole('link', { name: 'Tambah prospek' }).click()
       await page.getByLabel('Nama kontak').fill('Rizal Hutagalung')
       await page.getByLabel('Sumber', { exact: true }).selectOption('Iklan Instagram')
       await page.route('**/api/v1/leads', (route) =>
-        route.fulfill({ status: 201, json: { lead, events: arrival, same_phone_leads: 0 } }),
+        route.fulfill({
+          status: 201,
+          json: { lead, events: arrival, has_phone: true, same_phone_leads: 0 },
+        }),
       )
       await page.getByRole('button', { name: 'Simpan prospek' }).click()
       await page.getByText('Prospek tersimpan').waitFor()
@@ -895,7 +935,7 @@ const shots: Shot[] = [
     name: 'prospek-tanpa-hasil',
     path: '/prospek?stage=won&from=2026-11-30&to=2026-11-01',
     signedIn: true,
-    answers: { '/api/v1/leads': { items: [], next_cursor: null } },
+    answers: { '/api/v1/leads': noLeads },
     prepare: (page) => page.getByText('Kurangi filternya').waitFor(),
   },
   {
@@ -926,6 +966,7 @@ const shots: Shot[] = [
       [`/api/v1/leads/${lead.id}`]: {
         lead: { ...lead, stage: 'new', first_contacted_at: null },
         events: arrival,
+        has_phone: true,
         same_phone_leads: 0,
       },
     },
@@ -966,24 +1007,59 @@ const shots: Shot[] = [
       await page.getByRole('group', { name: 'Batalkan perpindahan dari' }).waitFor()
     },
   },
-  { name: 'sumber', path: '/sumber', signedIn: true, prepare: table },
-  { name: 'sumber-memuat', path: '/sumber', signedIn: true, pending: '/api/v1/sources' },
+  {
+    // Why there is no button for a chat, with the way to the setting.
+    name: 'prospek-tanpa-nomor',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    answers: {
+      '/api/v1/auth/refresh': refreshed(ownerWithoutPhones),
+      '/api/v1/me': ownerWithoutPhones,
+      [`/api/v1/leads/${lead.id}`]: {
+        lead: { ...lead, contact_phone: null },
+        events: arrival,
+        has_phone: true,
+        same_phone_leads: 0,
+      },
+    },
+    prepare: (page) => page.getByText('Buka pengaturannya').waitFor(),
+  },
+  {
+    name: 'prospek-detail-demo',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    demo: true,
+    answers: {
+      '/api/v1/auth/refresh': refreshed(demoViewer),
+      '/api/v1/me': demoViewer,
+      // As the API gives it to viewers.
+      [`/api/v1/leads/${lead.id}`]: {
+        lead: { ...lead, contact_phone: '+62 8•• ••• 7890' },
+        events: arrival,
+        has_phone: true,
+        same_phone_leads: 0,
+      },
+    },
+    prepare: (page) => page.getByText('Tombol WhatsApp dimatikan').waitFor(),
+  },
+  { name: 'sumber', path: '/pengaturan/sumber', signedIn: true, prepare: table },
+  { name: 'sumber-memuat', path: '/pengaturan/sumber', signedIn: true, pending: '/api/v1/sources' },
   {
     name: 'sumber-gagal',
-    path: '/sumber',
+    path: '/pengaturan/sumber',
     signedIn: true,
     broken: '/api/v1/sources',
     prepare: failed,
   },
   {
     name: 'sumber-kosong',
-    path: '/sumber',
+    path: '/pengaturan/sumber',
     signedIn: true,
     answers: { '/api/v1/sources': { items: [] }, '/api/v1/partners': { items: [] } },
   },
   {
     name: 'impor',
-    path: '/impor',
+    path: '/prospek/impor',
     signedIn: true,
     prepare: async (page) => {
       await page
@@ -994,8 +1070,40 @@ const shots: Shot[] = [
     },
   },
   {
+    name: 'impor-belum-ada',
+    path: '/prospek/impor',
+    signedIn: true,
+    answers: { '/api/v1/imports': nothingKnown },
+    prepare: async (page) => {
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.getByText('Belum ada yang disimpan.').waitFor()
+    },
+  },
+  {
+    name: 'impor-berulang',
+    path: '/prospek/impor',
+    signedIn: true,
+    prepare: async (page) => {
+      await refuse(
+        page,
+        '/api/v1/imports',
+        409,
+        {},
+        { imported_file: { import_id: lead.id, leads_left: 203 } },
+      )
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.getByRole('alert').waitFor()
+    },
+  },
+  {
     name: 'impor-terlalu-lama',
-    path: '/impor',
+    path: '/prospek/impor',
     signedIn: true,
     prepare: async (page) => {
       const errors = [{ field: 'file', code: 'took_too_long', message: '' }]
@@ -1007,21 +1115,32 @@ const shots: Shot[] = [
       await page.locator('[aria-invalid=true]').waitFor()
     },
   },
-  { name: 'impor-selesai', path: '/impor/1', signedIn: true, prepare: table },
-  { name: 'impor-ditolak', path: '/impor', signedIn: true, answers: asViewer },
-  { name: 'impor-memuat', path: '/impor/1', signedIn: true, pending: '/api/v1/imports' },
+  {
+    name: 'impor-terlalu-besar',
+    path: '/prospek/impor',
+    signedIn: true,
+    prepare: async (page) => {
+      const buffer = Buffer.alloc(4 * 1024 * 1024 + 1)
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'setahun.csv', mimeType: 'text/csv', buffer })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.locator('[aria-invalid=true]').waitFor()
+    },
+  },
+  { name: 'impor-selesai', path: '/prospek/impor/1', signedIn: true, prepare: table },
+  { name: 'impor-ditolak', path: '/prospek/impor', signedIn: true, answers: asViewer },
+  { name: 'impor-memuat', path: '/prospek/impor/1', signedIn: true, pending: '/api/v1/imports' },
   {
     name: 'impor-gagal',
-    path: '/impor/1',
+    path: '/prospek/impor/1',
     signedIn: true,
     broken: '/api/v1/imports',
     prepare: failed,
   },
   { name: 'panjang-ringkasan', path: '/', signedIn: true, stretched: true, prepare: chart },
-  { name: 'panjang-corong', path: '/corong', signedIn: true, stretched: true },
-  { name: 'panjang-kecepatan', path: '/kecepatan', signedIn: true, stretched: true },
-  { name: 'panjang-perbandingan', path: '/perbandingan', signedIn: true, stretched: true },
-  { name: 'panjang-waktu', path: '/waktu', signedIn: true, stretched: true },
+  { name: 'panjang-respons', path: '/respons', signedIn: true, stretched: true },
+  { name: 'panjang-asal', path: '/asal-prospek', signedIn: true, stretched: true },
   { name: 'panjang-kohort', path: '/kohort', signedIn: true, stretched: true },
   {
     name: 'panjang-prospek',
@@ -1039,8 +1158,20 @@ const shots: Shot[] = [
       await page.getByRole('button', { name: 'Hapus prospek' }).click()
     },
   },
-  { name: 'panjang-sumber', path: '/sumber', signedIn: true, stretched: true, prepare: table },
-  { name: 'panjang-impor', path: '/impor/1', signedIn: true, stretched: true, prepare: table },
+  {
+    name: 'panjang-sumber',
+    path: '/pengaturan/sumber',
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
+  {
+    name: 'panjang-impor',
+    path: '/prospek/impor/1',
+    signedIn: true,
+    stretched: true,
+    prepare: table,
+  },
   {
     name: 'panjang-anggota',
     path: '/pengaturan/anggota',
@@ -1070,7 +1201,7 @@ const widths =
 
 const answers: Record<string, unknown> = {
   '/api/v1/analytics/overview': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: { ...november, ...overview },
     previous: {
       ...october,
@@ -1085,12 +1216,12 @@ const answers: Record<string, unknown> = {
     },
   },
   '/api/v1/analytics/funnel': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: funnel(november, [347, 268, 151, 102, 64], [12, 71, 23, 19]),
     previous: funnel(october, [312, 251, 149, 108, 71], [9, 80, 31, 28]),
   },
   '/api/v1/analytics/response-time': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: responseTime(
       november,
       [31, 42, 71, 63, 44, 17],
@@ -1109,14 +1240,14 @@ const answers: Record<string, unknown> = {
     ),
   },
   '/api/v1/analytics/timeseries': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: {
       ...november,
       buckets: days(
         november.from,
         [
-          11, 17, 13, 8, 14, 23, 19, 9, 12, 7, 10, 15, 21, 18, 6, 9, 13, 11, 8, 12, 20, 16, 7, 10,
-          9, 11, 14, 17, 12, 5,
+          14, 14, 12, 8, 12, 19, 16, 9, 11, 7, 10, 13, 17, 15, 6, 9, 12, 11, 8, 12, 17, 13, 7, 10,
+          9, 11, 14, 14, 12, 5,
         ],
       ),
     },
@@ -1125,19 +1256,19 @@ const answers: Record<string, unknown> = {
       buckets: days(
         october.from,
         [
-          9, 12, 14, 11, 10, 16, 18, 8, 7, 9, 12, 10, 15, 17, 11, 6, 8, 9, 13, 10, 14, 12, 9, 7, 8,
+          9, 12, 12, 11, 10, 14, 16, 8, 7, 9, 12, 10, 13, 15, 11, 6, 8, 9, 13, 10, 13, 12, 9, 7, 8,
           10, 11, 9, 8, 10,
         ],
       ),
     },
   },
   '/api/v1/analytics/heatmap': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     current: heatmap(november, [2.5, 1.8, 1.6, 1.7, 1.5, 1.4, 2.1]),
     previous: heatmap(october, [1.6, 1.5, 1.4, 1.9, 1.9, 1.3, 1.2]),
   },
   '/api/v1/analytics/cohorts': {
-    timezone: 'Asia/Jakarta',
+    ...reportOf,
     // From early October, so that every column has weeks that are old enough.
     current: cohorts({ from: '2026-10-08', to: '2026-11-30' }, [
       ['2026-10-08', '2026-10-11', 41, [3, 6, 9], 3],
@@ -1156,6 +1287,10 @@ const answers: Record<string, unknown> = {
   },
   '/api/v1/analytics/breakdown?by=source': breakdownReport(breakdown.source),
   '/api/v1/analytics/breakdown?by=partner': breakdownReport(breakdown.partner),
+  '/api/v1/leads?limit=1': {
+    items: [{ ...lead, created_at: '2025-06-26T03:00:00Z' }],
+    next_cursor: 'lanjut',
+  },
   '/api/v1/leads': {
     items: [
       lead,
@@ -1169,6 +1304,7 @@ const answers: Record<string, unknown> = {
         stage: 'new',
         created_at: '2026-11-03T09:17:00Z',
         first_contacted_at: null,
+        stage_since: '2026-11-03T09:17:00Z',
       },
       {
         ...lead,
@@ -1180,15 +1316,21 @@ const answers: Record<string, unknown> = {
         stage: 'won',
         created_at: '2026-10-28T02:05:00Z',
         first_contacted_at: '2026-10-31T07:40:00Z',
+        closed_at: '2026-11-19T04:12:00Z',
+        stage_since: '2026-11-19T04:12:00Z',
       },
       {
         ...lead,
         id: '4',
         contact_name: 'Fitri Siregar',
+        // From before numbers were stored.
+        contact_phone: null,
         value_idr: 4_350_000,
         stage: 'lost',
         created_at: '2026-10-27T14:31:00Z',
         first_contacted_at: null,
+        closed_at: '2026-11-02T08:00:00Z',
+        stage_since: '2026-11-02T08:00:00Z',
       },
     ],
     next_cursor: 'lanjut',
@@ -1207,6 +1349,7 @@ const answers: Record<string, unknown> = {
         value_idr: 11_830_000,
       },
     ],
+    has_phone: true,
     same_phone_leads: 2,
   },
   '/api/v1/sources': {
@@ -1347,19 +1490,60 @@ const stretch = (answer: unknown): unknown =>
     return value
   })
 
+const began = '2026-09-10T03:00:00Z'
+
+interface Trend {
+  current: { buckets: { value: number }[] }
+  previous: { buckets: { value: number }[] }
+}
+
+// The value of the won leads instead of how many came in, with the sums above the chart.
+function inRupiah({ current, previous, ...report }: Trend) {
+  const spread = (part: Trend['current'], total: number) => {
+    const leads = part.buckets.reduce((sum, { value }) => sum + value, 0)
+    let before = 0
+    const upTo = (count: number) => (leads === 0 ? 0 : Math.round((count * total) / leads))
+    const buckets = part.buckets.map((bucket) => {
+      const value = upTo(before + bucket.value) - upTo(before)
+      before += bucket.value
+      return { ...bucket, value }
+    })
+    return { ...part, buckets }
+  }
+  return {
+    ...report,
+    current: spread(current, overview.revenue_idr),
+    previous: spread(previous, 171_938_000),
+  }
+}
+
 async function playApi(
   page: Page,
-  { signedIn = false, stretched = false, broken, pending, answers: own }: Shot,
+  { signedIn = false, stretched = false, begun = false, broken, pending, answers: own }: Shot,
 ) {
   await page.route('**/api/v1/**', (route) => {
     const { pathname, searchParams } = new URL(route.request().url())
-    const by = searchParams.get('by')
-    const operation = by === null ? pathname : `${pathname}?by=${by}`
+    // The answers that depend on more than the path.
+    const kind = ['by', 'limit'].find((name) => searchParams.has(name))
+    const operation =
+      kind === undefined ? pathname : `${pathname}?${kind}=${searchParams.get(kind) ?? ''}`
     if (pending !== undefined && pathname.startsWith(pending)) return undefined
     if (broken !== undefined && pathname.startsWith(broken)) {
       return route.fulfill({ status: 500, body: '' })
     }
-    const answer = own?.[operation] ?? answers[operation]
+    let answer = own?.[operation] ?? answers[operation]
+    if (answer !== undefined && searchParams.get('metric') === 'revenue_idr')
+      answer = inRupiah(answer as Trend)
+    if (begun && operation === '/api/v1/leads?limit=1') {
+      answer = { items: [{ ...lead, created_at: began }], next_cursor: null }
+    }
+    if (answer !== undefined && pathname.startsWith('/api/v1/analytics/')) {
+      // The weeks of the cohorts are written out for the period of their pictures.
+      if (!pathname.endsWith('/cohorts')) {
+        answer = forPeriod(answer as Parameters<typeof forPeriod>[0], searchParams)
+      }
+      if (begun) answer = { ...(answer as object), first_lead_at: began }
+    }
     return signedIn && answer !== undefined
       ? route.fulfill({ json: stretched ? stretch(answer) : answer })
       : route.fulfill({
@@ -1396,7 +1580,7 @@ async function take(shot: Shot, width: number, origin: string) {
     reducedMotion: 'reduce',
   })
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`))
-  await page.clock.setFixedTime(now)
+  await page.clock.setFixedTime(shot.at ?? now)
   await playApi(page, shot)
 
   await page.goto(new URL(shot.path, origin).href)

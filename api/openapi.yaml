@@ -739,13 +739,14 @@ paths:
       operationId: listLeads
       summary: One page of leads
       description: |
-        Ordered by when the lead came in. An ID of a source or partner that does not
-        exist gives an empty page.
+        Ordered by when the lead came in, or by how long it has been in its stage. An ID of
+        a source, partner or import that does not exist gives an empty page.
       tags: [leads]
       parameters:
         - $ref: "#/components/parameters/Stage"
         - $ref: "#/components/parameters/FilterSourceId"
         - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FilterImportId"
         - $ref: "#/components/parameters/FromDate"
         - $ref: "#/components/parameters/ToDate"
         - $ref: "#/components/parameters/Search"
@@ -819,6 +820,7 @@ paths:
         - $ref: "#/components/parameters/Stage"
         - $ref: "#/components/parameters/FilterSourceId"
         - $ref: "#/components/parameters/FilterPartnerId"
+        - $ref: "#/components/parameters/FilterImportId"
         - $ref: "#/components/parameters/FromDate"
         - $ref: "#/components/parameters/ToDate"
         - $ref: "#/components/parameters/Search"
@@ -1054,10 +1056,15 @@ paths:
         Needs the admin or owner role. Rows that are fine are added, the others are
         reported. A file from /leads/export.csv can be imported too, with the same stages
         and times. The columns are those of /imports/template.csv, separated by commas
-        or semicolons, up to 10 MB and 20,000 rows. A server can be set to another
+        or semicolons, up to 4 MB and 20,000 rows. A server can be set to another
         number of rows. Times without an offset are in the organization's timezone.
         
-        A file that added leads before gives a 409.
+        A file that added leads before gives a 409 as long as one of them is left. The
+        problem then has imported_file. Once all of them are deleted, the file can be
+        imported again.
+        
+        A source or partner that does not exist is an error of its row and is never
+        created. The notices of a preview name all of them.
         
         Two imports can run at a time, previews included, and eight files can be on
         their way, for all organizations together. One more gives a 503 with
@@ -1514,6 +1521,13 @@ components:
       schema:
         type: string
         format: uuid
+    FilterImportId:
+      name: import_id
+      in: query
+      description: Only the leads this import added.
+      schema:
+        type: string
+        format: uuid
     Stage:
       name: stage
       in: query
@@ -1548,10 +1562,13 @@ components:
     LeadSort:
       name: sort
       in: query
-      description: By created_at. A minus sign means newest first, which is the default.
+      description: |
+        By created_at. A minus sign means newest first, which is the default. waiting puts the
+        open leads that have been in their stage the longest first, and the leads that were
+        won or lost after all of them.
       schema:
         type: string
-        enum: ["-created_at", created_at]
+        enum: ["-created_at", created_at, waiting]
     Limit:
       name: limit
       in: query
@@ -2032,7 +2049,7 @@ components:
           type: string
     Lead:
       type: object
-      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, created_at, first_contacted_at, closed_at]
+      required: [id, external_id, contact_name, contact_phone, source, value_idr, stage, stage_since, created_at, first_contacted_at, closed_at]
       properties:
         id:
           type: string
@@ -2061,6 +2078,10 @@ components:
           example: 1275000
         stage:
           $ref: "#/components/schemas/Stage"
+        stage_since:
+          type: string
+          format: date-time
+          description: When the lead reached the stage it is in. For a new lead that is created_at.
         created_at:
           type: string
           format: date-time
@@ -2111,7 +2132,7 @@ components:
           description: The value set with this move, if any.
     LeadDetail:
       type: object
-      required: [lead, events, same_phone_leads]
+      required: [lead, events, has_phone, same_phone_leads]
       properties:
         lead:
           $ref: "#/components/schemas/Lead"
@@ -2119,6 +2140,11 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/LeadEvent"
+        has_phone:
+          type: boolean
+          description: |
+            Whether a phone number was given. If so and contact_phone is null, the
+            organization did not keep numbers at the time.
         same_phone_leads:
           type: integer
           description: Other leads in the organization with the same phone number.
@@ -2283,11 +2309,11 @@ components:
           example: 0812-3456-7890
         source:
           type: string
-          description: Name of an existing source, ignoring case.
+          description: Name of an existing source, ignoring case, extra spaces and invisible characters.
           example: Website
         partner:
           type: string
-          description: Name of an existing partner, ignoring case.
+          description: Name of an existing partner, ignoring case, extra spaces and invisible characters.
           example: Tukang Pak Darma
         value_idr:
           type: integer
@@ -2435,7 +2461,7 @@ components:
       type: object
       description: |
         What is allowed but may not be what was meant. Only in a preview.
-      required: [rows_without_external_id, rows_without_clock_time, ignored_columns]
+      required: [rows_without_external_id, rows_without_clock_time, ignored_columns, unknown_sources, unknown_partners]
       properties:
         rows_without_external_id:
           type: integer
@@ -2450,6 +2476,25 @@ components:
             stage is only named if it disagrees with the times in the other columns.
           items:
             type: string
+        unknown_sources:
+          $ref: "#/components/schemas/UnknownNames"
+        unknown_partners:
+          $ref: "#/components/schemas/UnknownNames"
+    UnknownNames:
+      type: object
+      description: |
+        Names in a file that the organization does not have yet. Upper and lower case are
+        the same, and so are names that only differ in spaces or invisible characters.
+      required: [names, total]
+      properties:
+        names:
+          type: array
+          description: Each once, in the order of the file, 20 at most.
+          items:
+            type: string
+        total:
+          type: integer
+          description: How many there are, also those that are not in names.
     ImportError:
       type: object
       required: [row, field, code, message]
@@ -2468,14 +2513,24 @@ components:
     Comparison:
       type: string
       enum: [previous]
+    FirstLeadAt:
+      type: string
+      format: date-time
+      nullable: true
+      description: |
+        When the first lead of the organization came in, whatever the filters. Null without
+        a lead. A previous period that starts on an earlier day is not all there, so its
+        numbers are no base for a change in percent.
     OverviewReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Overview"
         previous:
@@ -2555,12 +2610,14 @@ components:
           example: 4500
     FunnelReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Funnel"
         previous:
@@ -2623,12 +2680,14 @@ components:
           example: 1
     TimeseriesReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Timeseries"
         previous:
@@ -2667,12 +2726,14 @@ components:
           example: 5
     BreakdownReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Breakdown"
         previous:
@@ -2695,7 +2756,7 @@ components:
             $ref: "#/components/schemas/BreakdownItem"
     BreakdownItem:
       type: object
-      required: [id, name, leads, share, contacted, won, lost, win_rate, closed_win_rate, revenue_idr, median_seconds_to_contact]
+      required: [id, name, leads, share, contacted, won, lost, win_rate, closed_win_rate, revenue_idr, won_without_value, median_seconds_to_contact]
       properties:
         id:
           type: string
@@ -2743,6 +2804,11 @@ components:
           type: integer
           format: int64
           example: 1000000
+        won_without_value:
+          type: integer
+          format: int64
+          description: Won leads whose value is not known. They add nothing to revenue_idr.
+          example: 1
         median_seconds_to_contact:
           type: number
           format: double
@@ -2750,19 +2816,21 @@ components:
           example: 1500
     ResponseTimeReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/ResponseTime"
         previous:
           $ref: "#/components/schemas/ResponseTime"
     ResponseTime:
       type: object
-      required: [from, to, leads, not_contacted, median_seconds, p90_seconds, buckets]
+      required: [from, to, leads, not_contacted, lost_without_contact, median_seconds, p90_seconds, buckets]
       properties:
         from:
           type: string
@@ -2779,7 +2847,13 @@ components:
         not_contacted:
           type: integer
           format: int64
+          description: Leads without a first contact, also if they were lost.
           example: 2
+        lost_without_contact:
+          type: integer
+          format: int64
+          description: Those of not_contacted that were lost. The others are still waiting.
+          example: 1
         median_seconds:
           type: number
           format: double
@@ -2830,12 +2904,14 @@ components:
           example: 0.5
     HeatmapReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Heatmap"
         previous:
@@ -2878,12 +2954,14 @@ components:
           format: int64
     CohortsReport:
       type: object
-      required: [timezone, current]
+      required: [timezone, first_lead_at, current]
       properties:
         timezone:
           type: string
           description: The timezone of all days and hours in the report.
           example: Asia/Jakarta
+        first_lead_at:
+          $ref: "#/components/schemas/FirstLeadAt"
         current:
           $ref: "#/components/schemas/Cohorts"
         previous:
@@ -2971,6 +3049,21 @@ components:
           description: One entry per rejected field, on a 422.
           items:
             $ref: "#/components/schemas/FieldError"
+        imported_file:
+          $ref: "#/components/schemas/ImportedFile"
+    ImportedFile:
+      type: object
+      description: |
+        Only on the 409 of a file that was imported before, and only for those who may
+        import.
+      required: [import_id, leads_left]
+      properties:
+        import_id:
+          type: string
+          format: uuid
+        leads_left:
+          type: integer
+          description: How many leads of that import are still there.
     FieldError:
       type: object
       required: [field, code, message]

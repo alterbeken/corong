@@ -1,28 +1,8 @@
 import { formatAverage, formatNumber, formatWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
-import { levelOf, levels, parts, rangeOf, weekdays, type Arrivals } from './arrivals'
+import { levelOf, parts, weekdays, type Arrivals } from './arrivals'
 import { partHours } from './partHours'
 import { shades } from './shades'
-
-function Key({ highest }: { highest: number }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-label">
-      <span id="arrivals-key">{t('timing.key')}</span>
-      <ul aria-labelledby="arrivals-key" className="flex flex-wrap gap-0.5 tabular-nums">
-        {([0, ...levels] as const).map((level) => {
-          const range = rangeOf(level, highest)
-          if (range === undefined) return null
-          const [from, to] = range.map(formatNumber)
-          return (
-            <li key={level} className={`rounded-titik px-2 py-0.5 ${shades[level]}`}>
-              {from === to ? from : `${from ?? ''}\u2013${to ?? ''}`}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
 
 const cell = 'h-6 rounded-titik px-0.5 text-center'
 
@@ -30,7 +10,7 @@ const cell = 'h-6 rounded-titik px-0.5 text-center'
 // cell has its number, the shade only makes the full ones easy to find. The hours are in
 // the table.
 export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
-  const { inPart, onDay, perDay, times, total, uneven } = arrivals
+  const { inPart, onDay, perDay, times, total } = arrivals
   const highest = Math.max(
     ...parts.flatMap((part) => weekdays.map((weekday) => inPart(part, weekday))),
   )
@@ -115,23 +95,18 @@ export function ArrivalGrid({ arrivals }: { arrivals: Arrivals }) {
     </table>
   )
   return (
-    <div className="flex max-w-4xl flex-col gap-3">
-      <Key highest={highest} />
-      {uneven && <p className="max-w-prose text-label text-redup">{t('timing.uneven')}</p>}
+    <div className="flex flex-col gap-3">
       {wide ? (
-        <>
-          <p className="text-label text-redup sm:hidden">{t('timing.scrollDays')}</p>
-          <div
-            role="region"
-            aria-label={t('timing.partCaption')}
-            // Otherwise only a finger or a mouse can scroll it.
-            // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
-            tabIndex={0}
-            className="relative overflow-x-auto"
-          >
-            {table}
-          </div>
-        </>
+        <div
+          role="region"
+          aria-label={t('timing.partCaption')}
+          // Otherwise only a finger or a mouse can scroll it.
+          // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+          tabIndex={0}
+          className="relative overflow-x-auto"
+        >
+          {table}
+        </div>
       ) : (
         table
       )}

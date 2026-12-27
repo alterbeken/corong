@@ -1,4 +1,4 @@
-import { QueryClient, queryOptions } from '@tanstack/react-query'
+import { QueryClient, queryOptions, type QueryKey } from '@tanstack/react-query'
 
 import type { Api } from '../lib/api/client'
 import { ApiError, unwrap } from '../lib/api/errors'
@@ -18,6 +18,8 @@ export function createQueryClient(): QueryClient {
 }
 
 const meKey = ['me']
+
+export const isMe = (queryKey: QueryKey) => queryKey[0] === meKey[0]
 
 // A page that just opened gets the profile together with its access token, and does
 // not have to ask for it before it can show anything.

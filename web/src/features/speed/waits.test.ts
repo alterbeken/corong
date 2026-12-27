@@ -18,15 +18,10 @@ describe('groups of waiting times', () => {
     expect(label(from, to)).toBe(expected)
   })
 
-  it('hold every lead once, with those nobody contacted at the end', () => {
+  it('hold every lead that was contacted once', () => {
     const groups = waitGroups(responseTimeNow)
-    expect(groups.reduce((sum, { leads }) => sum + leads, 0)).toBe(responseTimeNow.leads)
-    expect(groups.reduce((sum, { share }) => sum + (share ?? 0), 0)).toBeCloseTo(1)
-    expect(groups.at(-1)).toMatchObject({ leads: 79, winRate: null, contacted: false })
-  })
-
-  it('have no share of nothing', () => {
-    const none = waitGroups({ ...responseTimeNow, leads: 0, not_contacted: 0, buckets: [] })
-    expect(none).toEqual([expect.objectContaining({ leads: 0, share: null })])
+    const { leads, not_contacted: missing } = responseTimeNow
+    expect(groups.reduce((sum, group) => sum + group.leads, 0)).toBe(leads - missing)
+    expect(groups).toHaveLength(6)
   })
 })

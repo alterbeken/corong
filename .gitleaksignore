@@ -2,3 +2,5 @@
 64cbca8fdf7a507740add0d88437cdfbd402ac41:web/src/features/settings/curl.test.ts:generic-api-key:6
 64cbca8fdf7a507740add0d88437cdfbd402ac41:web/src/features/settings/settings.test.tsx:generic-api-key:290
 64cbca8fdf7a507740add0d88437cdfbd402ac41:web/e2e/shots.ts:generic-api-key:297
+# The OpenAPI document, compressed, in generated code. Not a key.
+d028dc878094026c686aacb25e0ec38fe618619e:api/internal/http/oapi/oapi.gen.go:generic-api-key:10540

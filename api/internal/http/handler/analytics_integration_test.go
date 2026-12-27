@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -115,12 +116,16 @@ func TestPostgresReportPeriods(t *testing.T) {
 		t.Run(strings.TrimRight(path, "?&"), func(t *testing.T) {
 			both := a.must(http.StatusOK, a.get(analyticsPath+path+comparison, a.access))
 			assert.Equal(t, "Asia/Jakarta", both["timezone"])
+			assert.Equal(t, "2026-02-22T16:59:59Z", both["first_lead_at"], "X1, although it is in neither period")
 			current, previous := both["current"].(fields), both["previous"].(fields)
 			assert.Equal(t, []any{"2026-03-09", "2026-03-22"}, []any{current["from"], current["to"]})
 			assert.Equal(t, []any{"2026-02-23", "2026-03-08"}, []any{previous["from"], previous["to"]})
 
 			alone := a.report(path + march)
 			assert.NotContains(t, alone, "previous")
+			assert.Equal(t, both["first_lead_at"], alone["first_lead_at"])
+			assert.Equal(t, both["first_lead_at"], a.report(path + march + "&source_id=" + a.sources["Iklan"])["first_lead_at"],
+				"of the organization, also when the first lead of the source came later")
 			assert.Equal(t, current, alone["current"], "comparing changes nothing about the period itself")
 			assert.Equal(t, previous, a.report(path + "from=2026-02-23&to=2026-03-08")["current"],
 				"the previous period is what it would be on its own")
@@ -136,6 +141,18 @@ func TestPostgresReportPeriods(t *testing.T) {
 			assert.Equal(t, http.StatusOK, a.get(analyticsPath+path+"from=2024-01-01&to=2025-12-31", a.access).Code, "731 days")
 			assert.Equal(t, http.StatusBadRequest, a.get(analyticsPath+path+"from=2026-03-09", a.access).Code)
 		})
+	}
+}
+
+func TestPostgresReportsWithoutALead(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	// Not even the leads of the others count.
+	access := a.register("wati@tokowati.id", "Toko Wati").access
+	for _, path := range reports {
+		report := a.must(http.StatusOK, a.get(analyticsPath+path+comparison, access))
+		assert.Contains(t, report, "first_lead_at", path)
+		assert.Nil(t, report["first_lead_at"], path)
 	}
 }
 
@@ -320,10 +337,12 @@ func TestPostgresTimeseries(t *testing.T) {
 func TestPostgresBreakdown(t *testing.T) {
 	t.Parallel()
 	a := newReportAPI(t)
-	item := func(id, name any, leads, share, contacted, won, lost, revenue float64, winRate, closedWinRate, median any) any {
+	// L6 is the only won lead without a value, from WhatsApp and Dago.
+	item := func(id, name any, leads, share, contacted, won, lost, revenue, withoutValue float64, winRate, closedWinRate, median any) any {
 		return fields{
 			"id": id, "name": name, "leads": leads, "share": share, "contacted": contacted, "won": won, "lost": lost, "revenue_idr": revenue,
-			"win_rate": winRate, "closed_win_rate": closedWinRate, "median_seconds_to_contact": median,
+			"won_without_value": withoutValue,
+			"win_rate":          winRate, "closed_win_rate": closedWinRate, "median_seconds_to_contact": median,
 		}
 	}
 	items := func(section any) any { return section.(fields)["items"] }
@@ -331,24 +350,24 @@ func TestPostgresBreakdown(t *testing.T) {
 	report := a.report("breakdown?by=source&" + comparison)
 	assert.Equal(t, []any{
 		// L1 L2 L5 L6 L8. Won L1 L6, lost L2 L5. Minutes 10, 20, 30, 1800: 25.
-		item(a.sources["WhatsApp"], "WhatsApp", 5, 5.0/8, 4, 2, 2, 1_000_000, 2.0/5, 2.0/4, 1500.0),
+		item(a.sources["WhatsApp"], "WhatsApp", 5, 5.0/8, 4, 2, 2, 1_000_000, 1, 2.0/5, 2.0/4, 1500.0),
 		// L3 L4 L7. Won L3, none lost. Minutes 120 and 240: 180.
-		item(a.sources["Iklan"], "Iklan", 3, 3.0/8, 2, 1, 0, 2_000_000, 1.0/3, 1.0/1, 10800.0),
+		item(a.sources["Iklan"], "Iklan", 3, 3.0/8, 2, 1, 0, 2_000_000, 0, 1.0/3, 1.0/1, 10800.0),
 	}, items(report["current"]))
 	assert.Equal(t, []any{
 		// As many leads each, so by name. P3 P4 are open: nothing to divide by.
-		item(a.sources["Iklan"], "Iklan", 2, 2.0/4, 1, 0, 0, 0, 0.0/2, nil, 10800.0),
+		item(a.sources["Iklan"], "Iklan", 2, 2.0/4, 1, 0, 0, 0, 0, 0.0/2, nil, 10800.0),
 		// P1 won, P2 lost. Minutes 5 and 60: 32.5.
-		item(a.sources["WhatsApp"], "WhatsApp", 2, 2.0/4, 2, 1, 1, 500_000, 1.0/2, 1.0/2, 1950.0),
+		item(a.sources["WhatsApp"], "WhatsApp", 2, 2.0/4, 2, 1, 1, 500_000, 0, 1.0/2, 1.0/2, 1950.0),
 	}, items(report["previous"]))
 
 	assert.Equal(t, []any{
 		// L2 L4 L8, lost L2. Minutes 30, 240, 1800.
-		item(a.partner["Cimahi"], "Cimahi", 3, 3.0/8, 3, 0, 1, 0, 0.0/3, 0.0/1, 14400.0),
+		item(a.partner["Cimahi"], "Cimahi", 3, 3.0/8, 3, 0, 1, 0, 0, 0.0/3, 0.0/1, 14400.0),
 		// L1 L3 L6, all won. Minutes 10, 20, 120.
-		item(a.partner["Dago"], "Dago", 3, 3.0/8, 3, 3, 0, 3_000_000, 3.0/3, 3.0/3, 1200.0),
+		item(a.partner["Dago"], "Dago", 3, 3.0/8, 3, 3, 0, 3_000_000, 1, 3.0/3, 3.0/3, 1200.0),
 		// L5 L7, lost L5. Nobody was contacted.
-		item(nil, nil, 2, 2.0/8, 0, 0, 1, 0, 0.0/2, 0.0/1, nil),
+		item(nil, nil, 2, 2.0/8, 0, 0, 1, 0, 0, 0.0/2, 0.0/1, nil),
 	}, items(a.report("breakdown?by=partner&" + march)["current"]))
 
 	// Shares are of the leads that pass the filter: L3 with Dago, L4 with Cimahi
@@ -370,9 +389,10 @@ func TestPostgresResponseTime(t *testing.T) {
 	report := a.report("response-time?" + comparison)
 	// Minutes 10, 20, 30, 120, 240, 1800. The p90 is at position 0.9 x 5 = 4.5,
 	// halfway between 240 and 1800: 1020 minutes, 61200 seconds. L4 waited exactly
-	// 4 hours, which starts the next bucket. L5 and L7 were never contacted.
+	// 4 hours, which starts the next bucket. L5 and L7 were never contacted, and L5 was
+	// lost.
 	assert.Equal(t, fields{
-		"from": "2026-03-09", "to": "2026-03-22", "leads": 8.0, "not_contacted": 2.0,
+		"from": "2026-03-09", "to": "2026-03-22", "leads": 8.0, "not_contacted": 2.0, "lost_without_contact": 1.0,
 		"median_seconds": 4500.0, "p90_seconds": 61200.0,
 		"buckets": []any{
 			bucket(0, 300.0, 0, 0, 0, nil),
@@ -387,12 +407,14 @@ func TestPostgresResponseTime(t *testing.T) {
 	// Minutes 5, 60, 180. The p90 is at position 0.9 x 2 = 1.8: 60 + 0.8 x 120 =
 	// 156 minutes, 9360 seconds.
 	previous := report["previous"].(fields)
-	assert.Equal(t, []any{4.0, 1.0, 3600.0}, []any{previous["leads"], previous["not_contacted"], previous["median_seconds"]})
+	assert.Equal(t, []any{4.0, 1.0, 0.0, 3600.0},
+		[]any{previous["leads"], previous["not_contacted"], previous["lost_without_contact"], previous["median_seconds"]}, "P3 is still new")
 	assert.InDelta(t, 9360, previous["p90_seconds"], 1e-6)
 	assert.Equal(t, []any{0.0, 1.0, 0.0, 2.0, 0.0, 0.0}, column(previous["buckets"], "leads"))
 
 	empty := a.report("response-time?from=2026-03-13&to=2026-03-13")["current"].(fields)
-	assert.Equal(t, []any{0.0, 0.0, nil, nil}, []any{empty["leads"], empty["not_contacted"], empty["median_seconds"], empty["p90_seconds"]})
+	assert.Equal(t, []any{0.0, 0.0, 0.0, nil, nil},
+		[]any{empty["leads"], empty["not_contacted"], empty["lost_without_contact"], empty["median_seconds"], empty["p90_seconds"]})
 	assert.Len(t, empty["buckets"], 6)
 }
 
@@ -633,8 +655,8 @@ func TestPostgresReportsOfALeadLostAtOnce(t *testing.T) {
 			}
 
 			waits := current("response-time?")
-			assert.Equal(t, []any{1.0, 1 - tt.count, tt.median, tt.median},
-				[]any{waits["leads"], waits["not_contacted"], waits["median_seconds"], waits["p90_seconds"]})
+			assert.Equal(t, []any{1.0, 1 - tt.count, 1 - tt.count, tt.median, tt.median},
+				[]any{waits["leads"], waits["not_contacted"], waits["lost_without_contact"], waits["median_seconds"], waits["p90_seconds"]})
 			assert.Equal(t, []any{tt.count, 0.0, 0.0, 0.0, 0.0, 0.0}, column(waits["buckets"], "leads"))
 			assert.Equal(t, []any{tt.count, 0.0, 0.0, 0.0, 0.0, 0.0}, column(waits["buckets"], "lost"))
 			assert.Equal(t, []any{tt.winRate, nil, nil, nil, nil, nil}, column(waits["buckets"], "win_rate"))
@@ -673,7 +695,7 @@ func TestPostgresReportsWithIDsOfAnotherOrganization(t *testing.T) {
 				assert.Empty(t, report("breakdown?by=source&")["items"], section)
 				assert.Empty(t, report("breakdown?by=partner&")["items"], section)
 				waits := report("response-time?")
-				assert.Equal(t, []any{0.0, 0.0, nil}, []any{waits["leads"], waits["not_contacted"], waits["p90_seconds"]}, section)
+				assert.Equal(t, []any{0.0, 0.0, 0.0, nil}, []any{waits["leads"], waits["not_contacted"], waits["lost_without_contact"], waits["p90_seconds"]}, section)
 				assert.Equal(t, []any{0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, column(waits["buckets"], "lost"), section)
 				assert.Equal(t, []any{0.0, 0.0, 0.0, 0.0, 0.0}, column(report("funnel?")["stages"], "open_here"), section)
 			}
@@ -754,4 +776,204 @@ func TestPostgresOpenLeadsAreThoseOfTheList(t *testing.T) {
 			assert.Equal(t, one, column(both["previous"].(fields)["stages"], "open_here")[:4], "the period before")
 		})
 	}
+}
+
+// Leads come and go, and the first one decides which periods can be compared with.
+func TestPostgresFirstLead(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	a.now = time.Date(2026, 3, 20, 5, 0, 0, 0, time.UTC)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	website, ads := a.newSource(s.access, "Website"), a.newSource(s.access, "Iklan")
+	dago, cimahi := a.newPartner(s.access, "Dago"), a.newPartner(s.access, "Cimahi")
+	// Older than all others, but of another organization.
+	budi := a.register("budi@biliar88.id", "Biliar 88")
+	a.newLead(budi.access, a.newSource(budi.access, "Website"), fields{"created_at": "2025-01-01T09:00"})
+
+	// Leads came in during this period, and none during the one before.
+	const period = "from=2026-03-01&to=2026-03-15&compare=previous"
+	first := func(t *testing.T, want any, filters ...string) {
+		t.Helper()
+		for _, path := range reports {
+			for _, filter := range append(filters, "") {
+				report := a.must(http.StatusOK, a.get(analyticsPath+path+period+filter, s.access))
+				assert.Contains(t, report, "first_lead_at", path)
+				assert.Equal(t, want, report["first_lead_at"], path+filter)
+			}
+		}
+	}
+	remove := func(lead string) {
+		a.must(http.StatusNoContent, a.do(http.MethodDelete, leadsPath+"/"+lead, nil, withAccess(s.access)))
+	}
+
+	first(t, nil)
+	late := a.newLead(s.access, ads, fields{"created_at": "2026-03-10T12:00", "partner_id": dago})
+	first(t, "2026-03-10T05:00:00Z")
+	// Midnight in Jakarta, and still the day before in New York.
+	early := a.newLead(s.access, website, fields{"created_at": "2026-03-09T00:00"})
+	first(t, "2026-03-08T17:00:00Z", "&source_id="+ads, "&partner_id="+dago, "&source_id="+ads+"&partner_id="+cimahi, "&source_id="+uuid.NewString())
+
+	t.Run("the moment is the same in every timezone, the day is not", func(t *testing.T) {
+		leads := func(day string) any {
+			return a.must(http.StatusOK, a.get(analyticsPath+"overview?from="+day+"&to="+day, s.access))["current"].(fields)["leads"]
+		}
+		assert.Equal(t, []any{0.0, 1.0}, []any{leads("2026-03-08"), leads("2026-03-09")})
+		a.setOrg(s.access, fields{"timezone": "America/New_York"})
+		assert.Equal(t, []any{1.0, 0.0}, []any{leads("2026-03-08"), leads("2026-03-09")})
+		first(t, "2026-03-08T17:00:00Z")
+		a.setOrg(s.access, fields{"timezone": "Asia/Jakarta"})
+	})
+
+	a.move(s.access, early, fields{"stage": "lost", "was_contacted": false})
+	first(t, "2026-03-08T17:00:00Z")
+	a.edit(s.access, late, fields{"created_at": "2026-03-01T09:00"})
+	first(t, "2026-03-01T02:00:00Z")
+	remove(late)
+	first(t, "2026-03-08T17:00:00Z")
+	remove(early)
+	first(t, nil)
+}
+
+// Five more leads. W1, W2, W3 and W5 are in the current period, W4 in the one before.
+//
+//	W1  Thu 12/3  WhatsApp  Cimahi  won, value unknown
+//	W2  Thu 12/3  Iklan     -       won, value unknown
+//	W3  Thu 12/3  Iklan     Dago    won, value 0, which is known
+//	W4  Mon 2/3   Iklan     Dago    won, value unknown
+//	W5  Thu 12/3  WhatsApp  -       lost, value unknown
+func TestPostgresWonWithoutValueAddsUp(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	lead := func(day, source, partner string, end fields) string {
+		body := fields{"created_at": day + "T10:00"}
+		if partner != "" {
+			body["partner_id"] = a.partner[partner]
+		}
+		id := a.newLead(a.access, a.sources[source], body)
+		a.move(a.access, id, end)
+		return id
+	}
+	unknown := fields{"stage": "won", "value_idr": nil}
+	w1 := lead("2026-03-12", "WhatsApp", "Cimahi", unknown)
+	w2 := lead("2026-03-12", "Iklan", "", unknown)
+	lead("2026-03-12", "Iklan", "Dago", fields{"stage": "won", "value_idr": 0})
+	lead("2026-03-02", "Iklan", "Dago", unknown)
+	lead("2026-03-12", "WhatsApp", "", fields{"stage": "lost", "was_contacted": true})
+
+	type counts struct {
+		all float64
+		// Those without leads are not there, nil is no partner.
+		sources, partners map[any]float64
+	}
+	perItem := func(section any) map[any]float64 {
+		found := map[any]float64{}
+		for _, item := range section.(fields)["items"].([]any) {
+			found[item.(fields)["name"]] = item.(fields)["won_without_value"].(float64)
+		}
+		return found
+	}
+	for _, tt := range []struct {
+		name, filter      string
+		current, previous counts
+	}{
+		{
+			// L6 W1 W2, then W4.
+			"everything", "",
+			counts{3, map[any]float64{"WhatsApp": 2, "Iklan": 1}, map[any]float64{"Dago": 1, "Cimahi": 1, nil: 1}},
+			counts{1, map[any]float64{"WhatsApp": 0, "Iklan": 1}, map[any]float64{"Dago": 1, "Cimahi": 0, nil: 0}},
+		},
+		{
+			// L6 W1. Before it only P1 and P2, one of them won with a value.
+			"a source", "&source_id=" + a.sources["WhatsApp"],
+			counts{2, map[any]float64{"WhatsApp": 2}, map[any]float64{"Dago": 1, "Cimahi": 1, nil: 0}},
+			counts{0, map[any]float64{"WhatsApp": 0}, map[any]float64{"Dago": 0, "Cimahi": 0}},
+		},
+		{
+			// L6, then W4.
+			"a partner", "&partner_id=" + a.partner["Dago"],
+			counts{1, map[any]float64{"WhatsApp": 1, "Iklan": 0}, map[any]float64{"Dago": 1}},
+			counts{1, map[any]float64{"WhatsApp": 0, "Iklan": 1}, map[any]float64{"Dago": 1}},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			overview := a.report("overview?" + comparison + tt.filter)
+			bySource, byPartner := a.report("breakdown?by=source&"+comparison+tt.filter), a.report("breakdown?by=partner&"+comparison+tt.filter)
+			for section, want := range map[string]counts{"current": tt.current, "previous": tt.previous} {
+				assert.Equal(t, want, counts{
+					overview[section].(fields)["won_without_value"].(float64), perItem(bySource[section]), perItem(byPartner[section]),
+				}, section)
+			}
+		})
+	}
+
+	t.Run("until the value is known or the lead is not won any more", func(t *testing.T) {
+		is := func(missing, revenue float64) {
+			t.Helper()
+			current := a.report("overview?" + march)["current"].(fields)
+			assert.Equal(t, []any{missing, revenue}, []any{current["won_without_value"], current["revenue_idr"]})
+		}
+		is(3, 3_000_000)
+		a.edit(a.access, w1, fields{"value_idr": 2_000_000})
+		is(2, 5_000_000)
+		a.undo(a.access, w2, lastEvent(a.lead(a.access, w2)))
+		is(1, 5_000_000)
+	})
+}
+
+// Respons, Ringkasan and the list of leads tell those who still wait from those lost
+// without a contact, each from a report or a list of its own.
+func TestPostgresLostWithoutContactIsTheSameEverywhere(t *testing.T) {
+	t.Parallel()
+	a := newReportAPI(t)
+	a.loseMore()
+
+	check := func(t *testing.T, query, filter string, current, previous [2]float64) {
+		t.Helper()
+		waits, funnel := a.report("response-time?"+query+"&compare=previous"+filter), a.report("funnel?"+query+"&compare=previous"+filter)
+		for section, want := range map[string][2]float64{"current": current, "previous": previous} {
+			wait := waits[section].(fields)
+			lost, missing := wait["lost_without_contact"].(float64), wait["not_contacted"].(float64)
+			assert.Equal(t, want, [2]float64{missing - lost, lost}, "%s: still waiting, and lost", section)
+
+			bar := funnel[section].(fields)["stages"].([]any)[0].(fields)
+			assert.Equal(t, want, [2]float64{bar["open_here"].(float64), bar["lost_here"].(float64)}, "%s: the first bar", section)
+
+			list := func(stage string) []any {
+				path := fmt.Sprintf("%s?limit=100&stage=%s&from=%s&to=%s%s", leadsPath, stage, wait["from"], wait["to"], filter)
+				return a.must(http.StatusOK, a.get(path, a.access))["items"].([]any)
+			}
+			var ignored float64
+			for _, contact := range column(list("lost"), "first_contacted_at") {
+				if contact == nil {
+					ignored++
+				}
+			}
+			assert.Equal(t, want, [2]float64{float64(len(list("new"))), ignored}, "%s: the lists", section)
+		}
+	}
+	whatsApp, ads := "&source_id="+a.sources["WhatsApp"], "&source_id="+a.sources["Iklan"]
+	for _, tt := range []struct {
+		name, query, filter string
+		// Still waiting, and lost without a contact.
+		current, previous [2]float64
+	}{
+		{"everything", march, "", [2]float64{1, 2}, [2]float64{1, 1}},                          // L7, L5 N2. P3, N4.
+		{"a source", march, whatsApp, [2]float64{0, 2}, [2]float64{0, 1}},                      // L5 N2. N4.
+		{"the other source", march, ads, [2]float64{1, 0}, [2]float64{1, 0}},                   // L7. P3.
+		{"a partner", march, "&partner_id=" + a.partner["Cimahi"], [2]float64{}, [2]float64{}}, // Everybody was contacted.
+		{"a source and a partner", march, ads + "&partner_id=" + a.partner["Dago"], [2]float64{}, [2]float64{}},
+		{"a day with a lost one", "from=2026-03-15&to=2026-03-15", "", [2]float64{0, 1}, [2]float64{}},         // L5.
+		{"a day with an open one", "from=2026-03-17&to=2026-03-17", "", [2]float64{1, 0}, [2]float64{}},        // L7, and L6 the day before.
+		{"an empty day after a lost one", "from=2026-03-13&to=2026-03-13", "", [2]float64{}, [2]float64{0, 1}}, // N2.
+	} {
+		t.Run(tt.name, func(t *testing.T) { check(t, tt.query, tt.filter, tt.current, tt.previous) })
+	}
+
+	t.Run("after the one who waits was lost, and after that was undone", func(t *testing.T) {
+		l7 := a.must(http.StatusOK, a.get(leadsPath+"?from=2026-03-17&to=2026-03-17", a.access))["items"].([]any)[0].(fields)["id"].(string)
+		lost := a.move(a.access, l7, fields{"stage": "lost", "was_contacted": false})
+		check(t, march, "", [2]float64{0, 3}, [2]float64{1, 1})
+		a.undo(a.access, l7, lastEvent(lost))
+		check(t, march, "", [2]float64{1, 2}, [2]float64{1, 1})
+	})
 }

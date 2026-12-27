@@ -39,10 +39,6 @@ export interface Arrivals {
   times: (weekday: Weekday, hour?: number) => number
   // Of a whole day. Null while there are hours of it that have not been in the period.
   perDay: (weekday: Weekday) => number | null
-  // Some weekdays had more chances than others.
-  uneven: boolean
-  // The period ends today.
-  unfinished: boolean
 }
 
 const sum = (values: number[]) => values.reduce((total, one) => total + one, 0)
@@ -87,8 +83,6 @@ export function arrivalsOf({ cells, ...period }: Heatmap, now?: Moment): Arrival
         ? onDay(weekday) / often
         : sum(hours.map((hour) => at(weekday, hour) / times(weekday, hour)))
     },
-    uneven: new Set(days.values()).size > 1,
-    unfinished,
   }
 }
 
@@ -117,22 +111,9 @@ export const busiestDays = (arrivals: Arrivals) => busiest(arrivals, weekdays, a
 
 export const busiestHours = (arrivals: Arrivals) => busiest(arrivals, hours, arrivals.inHour)
 
-// The one with the most leads. They are not equally long, so it can have quieter hours
-// than another.
-export const fullestParts = (arrivals: Arrivals) =>
-  busiest(arrivals, parts, (part) => arrivals.inPart(part))
-
 export const levels = [1, 2, 3, 4] as const
 export type Level = 0 | (typeof levels)[number]
 
 // Quarters of the busiest cell. 0 is only for no leads at all.
 export const levelOf = (leads: number, highest: number) =>
   (highest === 0 ? 0 : Math.ceil((leads / highest) * levels.length)) as Level
-
-// Which numbers have a level. With a busiest cell below 4 some have none.
-export function rangeOf(level: Level, highest: number): [number, number] | undefined {
-  if (level === 0) return [0, 0]
-  const from = Math.floor((highest * (level - 1)) / levels.length) + 1
-  const to = Math.floor((highest * level) / levels.length)
-  return from > to ? undefined : [from, to]
-}

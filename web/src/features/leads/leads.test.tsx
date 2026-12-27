@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { sessionHeader } from '../../lib/api/session'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { darma, instagram, rizal, rizalDetail, selaras, whatsapp } from '../../test/leads'
 import { renderApp } from '../../test/renderApp'
@@ -11,6 +12,8 @@ import { apiUrl, server } from '../../test/server'
 
 let fake: FakeApi
 let asked: URLSearchParams[]
+// The answer for the years that can be picked, which is asked for apart from the list.
+let oldest: typeof rizal | undefined
 let sent: { page: string | null; body: unknown }[]
 
 const leadsUrl = apiUrl('/api/v1/leads')
@@ -19,7 +22,11 @@ const eventsUrl = `${leadUrl}/events`
 
 const answerLeads = (...pages: { items: unknown[]; next_cursor: string | null }[]) =>
   http.get(leadsUrl, ({ request }) => {
-    asked.push(new URL(request.url).searchParams)
+    const query = new URL(request.url).searchParams
+    if (query.get('sort') === 'created_at') {
+      return HttpResponse.json({ items: [oldest].filter(Boolean), next_cursor: null })
+    }
+    asked.push(query)
     return HttpResponse.json(pages[Math.min(asked.length, pages.length) - 1])
   })
 
@@ -32,7 +39,9 @@ const record = async (request: Request) => {
 }
 
 beforeEach(() => {
+  stopClock()
   localStorage.clear()
+  oldest = rizal
   asked = []
   sent = []
   fake = new FakeApi()
@@ -64,6 +73,12 @@ const fillHalf = (label: string) => {
   }
 }
 
+const admin = { ...owner, role: 'admin' as const }
+const viewer = { ...owner, role: 'viewer' as const }
+
+// The list says how much is there, next to what other parts of the page say.
+const said = () => screen.getAllByRole('status').map((one) => one.textContent)
+
 describe('list of leads', () => {
   it('shows a lead in the timezone of the organization', async () => {
     fake.signedInBefore()
@@ -73,20 +88,183 @@ describe('list of leads', () => {
     expect(row).not.toBeNull()
     const cells = within(row as HTMLElement).getAllByRole('cell')
     expect(cells.map((cell) => cell.textContent)).toEqual([
-      '3 Nov 2026, 19.42',
+      'Dihubungi',
+      'sejak 52 hari lalumasuk 3 Nov',
       'Iklan Instagram',
       'Tukang Pak Darma',
-      'Dihubungi',
-      'setelah 47 menit',
       '11.830.000',
     ])
+    // No lead has a number, so there is no column that stays empty.
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6)
+  })
+
+  describe('opens a chat', () => {
+    const phone = '6281234567890'
+    const name = `WhatsApp ${rizal.contact_name}, buka di tab baru`
+    const show = async (me: typeof owner, contact_phone: string | null) => {
+      fake.signedInBefore(me)
+      const lead = { ...rizal, contact_phone }
+      server.use(
+        answerLeads({
+          items: [lead, { ...rizal, id: 'c2', contact_name: 'Ayu Lubis' }],
+          next_cursor: null,
+        }),
+        http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead })),
+      )
+      renderApp('/prospek')
+      await screen.findByRole('table')
+    }
+    const openDetail = async () => {
+      fireEvent.click(screen.getByRole('link', { name: rizal.contact_name }))
+      await heading(rizal.contact_name)
+    }
+
+    it.each([
+      ['an owner', owner],
+      ['an admin', admin],
+    ])('for %s, in the list and in the detail', async (_, me) => {
+      await show(me, phone)
+      const check = () => {
+        const link = screen.getByRole('link', { name })
+        expect(link).toHaveTextContent(/^WhatsApp /)
+        // Nothing is added to the address, such as a message.
+        expect(link).toHaveAttribute('href', `https://wa.me/${phone}`)
+        expect(link).toHaveAttribute('target', '_blank')
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+      }
+      expect(screen.getByRole('columnheader', { name: 'WhatsApp' })).toBeInTheDocument()
+      check()
+      // The other one has no number, so nothing at all.
+      expect(screen.getAllByRole('row').at(-1)?.lastElementChild).toBeEmptyDOMElement()
+      await openDetail()
+      check()
+    })
+
+    it.each([
+      ['a viewer, who gets a masked number', viewer, '+62 8•• ••• 7890'],
+      ['a viewer, also if a full one would arrive', viewer, phone],
+      ['an owner when the number is not stored', owner, null],
+    ])('not for %s', async (_, me, stored) => {
+      await show(me, stored)
+      expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('columnheader', { name: 'WhatsApp' })).not.toBeInTheDocument()
+      await openDetail()
+      expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+    })
+
+    describe('or says why there is none', () => {
+      const storing = {
+        ...owner,
+        organization: { ...owner.organization, store_contact_phones: true },
+      }
+      const why = async (me: typeof owner, contact_phone: string | null, has_phone: boolean) => {
+        fake.signedInBefore(me)
+        const lead = { ...rizal, contact_phone }
+        const detail = { ...rizalDetail, lead, has_phone, same_phone_leads: 0 }
+        server.use(http.get(leadUrl, () => HttpResponse.json(detail)))
+        renderApp(`/prospek/${rizal.id}`)
+        await heading(rizal.contact_name)
+        return screen.getByText(t('lead.phone')).nextElementSibling?.textContent
+      }
+      const setting = () => screen.queryByRole('link', { name: t('lead.openPhoneSetting') })
+
+      it.each([
+        ['an owner', owner],
+        ['an admin', admin],
+      ])('to %s, with a way to the setting', async (_, me) => {
+        expect(await why(me, null, true)).toContain(t('lead.noChatNotStored'))
+        expect(setting()).toHaveAttribute('href', '/pengaturan')
+      })
+
+      it('when there is no number, and none would be kept', async () => {
+        const text = await why(owner, null, false)
+        expect(text).toContain(t('lead.phoneMissing'))
+        expect(text).toContain(t('lead.noChatStoresNone'))
+        expect(setting()).toBeInTheDocument()
+      })
+
+      it('when the number came in before numbers were kept', async () => {
+        expect(await why(storing, null, true)).toContain(t('lead.noChatOlder'))
+        expect(setting()).not.toBeInTheDocument()
+      })
+
+      it('when nobody has filled in a number', async () => {
+        expect(await why(storing, null, false)).toBe(
+          `${t('lead.phoneMissing')}${t('lead.noChatNoPhone')}`,
+        )
+        expect(setting()).not.toBeInTheDocument()
+      })
+
+      it('to nobody who has the button', async () => {
+        expect(await why(storing, phone, true)).toBe(phone)
+      })
+
+      it.each([
+        ['a masked number', '+62 8•• ••• 7890'],
+        ['a number that was not kept', null],
+      ])('to viewers, who have none, without the setting: %s', async (_, stored) => {
+        expect(await why(viewer, stored, true)).toContain(t('lead.noChatViewer'))
+        expect(setting()).not.toBeInTheDocument()
+      })
+    })
+
+    describe('not in the demo', () => {
+      beforeEach(() => {
+        vi.stubEnv('VITE_DEMO_EMAIL', owner.user.email)
+        vi.stubEnv('VITE_DEMO_PASSWORD', password)
+      })
+      afterEach(() => {
+        vi.unstubAllEnvs()
+      })
+
+      // Also for a role that would have it, and with a whole number.
+      it.each([
+        ['a viewer', viewer, null],
+        ['an owner', owner, phone],
+      ])('where %s sees a button that is off, and why', async (_, me, stored) => {
+        await show(me, stored)
+        const check = () => {
+          const button = screen.getByRole('button', { name: `WhatsApp ${rizal.contact_name}` })
+          expect(button).toBeDisabled()
+          expect(screen.getByText(t('leads.whatsappDemo'))).toBeInTheDocument()
+          expect(document.body.innerHTML).not.toContain('wa.me')
+        }
+        check()
+        expect(screen.getAllByRole('button', { name: /^WhatsApp / })).toHaveLength(2)
+        await openDetail()
+        check()
+        expect(screen.queryByText(t('lead.noChatViewer'))).not.toBeInTheDocument()
+      })
+    })
+
+    it('not any more once the role has changed, and the number is gone too', async () => {
+      const masked = '+62 8•• ••• 7890'
+      await show(owner, phone)
+      await openDetail()
+      expect(await screen.findByText(phone, { exact: false })).toBeInTheDocument()
+
+      fake.changeRole('viewer')
+      const lead = { ...rizal, contact_phone: masked }
+      server.use(
+        answerLeads({ items: [lead], next_cursor: null }),
+        http.get(leadUrl, () => HttpResponse.json({ ...rizalDetail, lead })),
+      )
+      // Back to a tab that was left open. What it has loaded is not old enough to be asked for again.
+      fireEvent(window, new Event('visibilitychange'))
+      expect(await screen.findByText(masked, { exact: false })).toBeInTheDocument()
+      expect(screen.queryByText(phone, { exact: false })).not.toBeInTheDocument()
+
+      fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Prospek' }))
+      await screen.findByRole('table')
+      expect(document.body.innerHTML).not.toContain(phone)
+    })
   })
 
   it('asks for what the address says and keeps the address up to date', async () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek?stage=won&q=rizal')
     await screen.findByRole('table')
-    expect(asked[0]?.toString()).toBe('stage=won&q=rizal')
+    expect(asked[0]?.toString()).toBe('stage=won&q=rizal&sort=-created_at')
 
     await screen.findByRole('option', { name: whatsapp.name })
     change(t('leads.source'), whatsapp.id)
@@ -99,82 +277,180 @@ describe('list of leads', () => {
     await waitFor(() => {
       expect(address()).toBe('/prospek')
     })
-    expect(screen.getByLabelText(t('filter.search'))).toHaveValue('')
-    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
+    await waitFor(() => {
+      expect(screen.getByLabelText(t('filter.search'))).toHaveValue('')
+    })
+    // On wide screens the quarter before the button, on phones the button for the period.
+    expect(screen.getByRole('button', { name: 'Periode: Semua waktu' })).toHaveFocus()
   })
 
   it('says which filters are in use, and takes them off one by one', async () => {
+    const written = 'from=2026-10-01&to=2026-12-31'
     fake.signedInBefore()
     const { address } = renderApp(
-      `/prospek?stage=contacted&source_id=${whatsapp.id}&from=2026-08-28&to=2026-11-25`,
+      `/prospek?stage=contacted&source_id=${whatsapp.id}&q=rizal&${written}`,
     )
     const active = await screen.findByRole('group', { name: t('filter.active') })
     await within(active).findByText(`Sumber: ${whatsapp.name}`)
     expect(within(active).getByText('Tahap sekarang: Dihubungi')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /^Hapus filter Masuk: 28 Agu/ }))
+    // The control for the period shows it already.
+    expect(
+      within(active)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual([
+      'Hapus filter Tahap sekarang: Dihubungi',
+      `Hapus filter Sumber: ${whatsapp.name}`,
+      `Hapus filter ${t('filter.isSearch', { text: 'rizal' })}`,
+      t('filter.clear'),
+    ])
+
+    click(`Hapus filter ${t('filter.isSearch', { text: 'rizal' })}`)
     await waitFor(() => {
-      expect(address()).toBe(`/prospek?stage=contacted&source_id=${whatsapp.id}`)
+      expect(address()).toBe(`/prospek?stage=contacted&source_id=${whatsapp.id}&${written}`)
     })
     expect(active).toHaveFocus()
     // Faster than the page follows the address.
     click('Hapus filter Tahap sekarang: Dihubungi')
     click(`Hapus filter Sumber: ${whatsapp.name}`)
     await waitFor(() => {
+      expect(address()).toBe(`/prospek?${written}`)
+    })
+    // The dates of the report this came from are left.
+    click(t('filter.clear'))
+    await waitFor(() => {
       expect(address()).toBe('/prospek')
     })
     await waitFor(() => {
       expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
     })
-    expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Periode: Semua waktu' })).toHaveFocus()
   })
 
-  // On wide screens the button is not there and the filters always are, which is up to the
-  // style sheet: e2e/leads.spec.ts.
-  it('says on the button for phones how many filters are in use', async () => {
+  it('keeps both of a filter and an order that change at the same moment', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/prospek')
+    await screen.findByRole('table')
+    const stage = screen.getByLabelText(t('filter.stage'))
+    const order = screen.getByLabelText(t('leads.order'))
+    act(() => {
+      fireEvent.change(stage, { target: { value: 'contacted' } })
+      fireEvent.change(order, { target: { value: 'waiting' } })
+    })
+    await waitFor(() => {
+      expect(address()).toBe('/prospek?stage=contacted&sort=waiting')
+    })
+  })
+
+  describe('of one import', () => {
+    const importId = '0197a1c0-0000-7000-8000-0000000000d1'
+    const importUrl = apiUrl(`/api/v1/imports/${importId}`)
+    let imports = 0
+    const show = (me: typeof owner, answer: () => Response) => {
+      imports = 0
+      fake.signedInBefore(me)
+      server.use(
+        http.get(importUrl, () => {
+          imports += 1
+          return answer()
+        }),
+      )
+      return renderApp(`/prospek?import_id=${importId}`)
+    }
+
+    it('names the file, and the filter can be taken off', async () => {
+      const { address } = show(owner, () => HttpResponse.json({ filename: 'november.csv' }))
+      const off = await screen.findByRole('button', { name: 'Hapus filter Impor: november.csv' })
+      expect(asked.at(-1)?.get('import_id')).toBe(importId)
+      fireEvent.click(off)
+      await waitFor(() => {
+        expect(address()).toBe('/prospek')
+      })
+      await waitFor(() => {
+        expect(asked.at(-1)?.has('import_id')).toBe(false)
+      })
+    })
+
+    it.each([
+      [owner, 1],
+      [viewer, 0],
+    ])('says when none of its leads are left, and to $role what can be done', async (me, times) => {
+      server.use(answerLeads({ items: [], next_cursor: null }))
+      show(me, () => HttpResponse.json({ filename: 'november.csv' }))
+      await waitFor(() => {
+        expect(said()).toContain(t('leads.importGone'))
+      })
+      expect(screen.queryAllByText(t('leads.importGoneAdvice'))).toHaveLength(times)
+      expect(screen.queryByText(t('leads.noMatchAll'))).not.toBeInTheDocument()
+
+      change(t('filter.stage'), 'won')
+      expect(await screen.findByText(t('leads.noMatchAll'))).toBeInTheDocument()
+    })
+
+    it('does not ask for the file as a viewer, who may not see it', async () => {
+      show(viewer, () => problem(403))
+      await screen.findByRole('table')
+      const chip = `Hapus filter ${t('filter.isSomeImport')}`
+      expect(screen.getByRole('button', { name: chip })).toBeInTheDocument()
+      expect(imports).toBe(0)
+    })
+
+    it('still is a filter when the file cannot be loaded', async () => {
+      show(owner, () => problem(404))
+      const chip = `Hapus filter ${t('filter.isSomeImport')}`
+      expect(await screen.findByRole('button', { name: chip })).toBeInTheDocument()
+    })
+  })
+
+  it('has the filters used less often behind a button that counts them', async () => {
     fake.signedInBefore()
     renderApp('/prospek')
     await screen.findByRole('table')
-    const toggle = screen.getByRole('button', { name: t('filter.open') })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(toggle).toHaveTextContent(t('filter.close'))
-    change(t('filter.stage'), 'won')
+    const more = screen.getByRole('button', { name: t('filter.more') })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+    await screen.findByRole('option', { name: whatsapp.name })
+    change(t('leads.source'), whatsapp.id)
     await waitFor(() => {
-      expect(asked.at(-1)?.toString()).toBe('stage=won')
+      expect(more).toHaveAccessibleName('Filter lain, 1 aktif')
     })
-    change(t('filter.from'), '2026-11-01')
-    await waitFor(() => {
-      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01')
-    })
-    change(t('filter.to'), '2026-11-30')
-    await waitFor(() => {
-      expect(asked.at(-1)?.toString()).toBe('stage=won&from=2026-11-01&to=2026-11-30')
-    })
-
-    fireEvent.click(toggle)
-    expect(toggle).toHaveTextContent('Filter, 2 aktif')
+    expect(more).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('does not fold away what is wrong with a filter', async () => {
-    fake.signedInBefore()
-    renderApp('/prospek?from=2026-11-30&to=2026-11-01')
-    await screen.findByRole('table')
-    expect(screen.getByRole('button', { name: t('filter.close') })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    )
-    expect(screen.getByText(t('filter.toBeforeFrom'))).toBeInTheDocument()
-  })
+  it.each(['', '?period=all', '?from=2026-02-31'])(
+    'has nothing to clear with all time: "%s"',
+    async (search) => {
+      fake.signedInBefore()
+      renderApp(`/prospek${search}`)
+      await screen.findByRole('table')
+      expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
+    },
+  )
+
+  it.each(['?from=2026-10-01&to=2026-12-31', '?from=2026-07-01&to=2026-09-30', '?from=2026-11-01'])(
+    'can go back from a period: %s',
+    async (search) => {
+      fake.signedInBefore()
+      const { address } = renderApp(`/prospek${search}`)
+      fireEvent.click(await screen.findByRole('button', { name: t('filter.clear') }))
+      await waitFor(() => {
+        expect(address()).toBe('/prospek')
+      })
+      await waitFor(() => {
+        expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+      })
+    },
+  )
 
   it('does not search for two letters', async () => {
     fake.signedInBefore()
     const { address } = renderApp('/prospek')
     await screen.findByRole('table')
     change(t('filter.search'), 'ri')
-    fireEvent.submit(screen.getByRole('search'))
+    click(t('filter.apply'))
 
     expect(await screen.findByText(t('filter.searchShort'))).toBeInTheDocument()
     expect(screen.getByLabelText(t('filter.search'))).toHaveFocus()
@@ -187,13 +463,13 @@ describe('list of leads', () => {
     const { address } = renderApp('/prospek')
     await screen.findByRole('table')
     change(t('filter.search'), 'a'.repeat(121))
-    fireEvent.submit(screen.getByRole('search'))
+    click(t('filter.apply'))
 
     expect(await screen.findByText(t('filter.searchLong'))).toBeInTheDocument()
     expect(address()).toBe('/prospek')
 
     change(t('filter.search'), 'a'.repeat(120))
-    fireEvent.submit(screen.getByRole('search'))
+    click(t('filter.apply'))
     await waitFor(() => {
       expect(address()).toBe(`/prospek?q=${'a'.repeat(120)}`)
     })
@@ -215,27 +491,108 @@ describe('list of leads', () => {
     expect(screen.getByRole('rowheader', { name: rizal.contact_name })).toBeInTheDocument()
     expect(asked[1]?.get('cursor')).toBe('lanjut')
     expect(screen.queryByRole('button', { name: t('leads.more') })).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('2 prospek, semuanya ditampilkan.')
+    expect(said()).toContain('2 prospek, semuanya ditampilkan.')
     await waitFor(() => {
       expect(document.activeElement).toHaveTextContent('2 prospek, semuanya ditampilkan.')
     })
   })
 
-  it('tells an empty organization from filters that match nothing', async () => {
+  describe('has an order', () => {
+    const select = () => screen.getByLabelText(t('leads.order'))
+    const caption = async (key: 'leads.captionNewest' | 'leads.captionWaiting') =>
+      screen.findByRole('table', { name: t(key) })
+
+    it('that starts with the longest wait once the new leads are picked', async () => {
+      fake.signedInBefore()
+      const { address } = renderApp('/prospek')
+      await caption('leads.captionNewest')
+      expect(select()).toHaveValue('-created_at')
+
+      change(t('filter.stage'), 'new')
+      await caption('leads.captionWaiting')
+      expect(select()).toHaveValue('waiting')
+      expect(asked.at(-1)?.toString()).toBe('stage=new&sort=waiting')
+      expect(address()).toBe('/prospek?stage=new')
+
+      // Another stage has its own again.
+      change(t('filter.stage'), 'contacted')
+      await caption('leads.captionNewest')
+      expect(asked.at(-1)?.toString()).toBe('stage=contacted&sort=-created_at')
+    })
+
+    it('that can be picked, is in the address and goes on with the next page', async () => {
+      fake.signedInBefore()
+      server.use(
+        answerLeads(
+          { items: [rizal], next_cursor: null },
+          { items: [rizal], next_cursor: 'lanjut' },
+          { items: [{ ...rizal, id: 'c2', contact_name: 'Ayu Lubis' }], next_cursor: null },
+        ),
+      )
+      const { address } = renderApp('/prospek')
+      await caption('leads.captionNewest')
+      select().focus()
+      change(t('leads.order'), 'waiting')
+      await caption('leads.captionWaiting')
+      expect(address()).toBe('/prospek?sort=waiting')
+      expect(select()).toHaveFocus()
+
+      fireEvent.click(screen.getByRole('button', { name: t('leads.more') }))
+      await screen.findByRole('rowheader', { name: 'Ayu Lubis' })
+      expect(asked.at(-1)?.toString()).toBe('sort=waiting&cursor=lanjut')
+
+      // It is no filter, so there is nothing to clear.
+      expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
+    })
+
+    it.each(['won', 'lost'])('without a wait for leads that are over: %s', async (stage) => {
+      fake.signedInBefore()
+      renderApp(`/prospek?stage=${stage}&sort=waiting`)
+      await caption('leads.captionNewest')
+      expect(asked.at(-1)?.get('sort')).toBe('-created_at')
+      expect(screen.queryByLabelText(t('leads.order'))).not.toBeInTheDocument()
+    })
+  })
+
+  it('says what to do before there is any lead', async () => {
     fake.signedInBefore()
+    oldest = undefined
     server.use(answerLeads({ items: [], next_cursor: null }))
     renderApp('/prospek')
     await screen.findByText(t('leads.emptyAdvice'))
-    expect(screen.getByRole('status')).toHaveTextContent(t('leads.empty'))
+    expect(said()).toContain(t('leads.empty'))
+    expect(screen.queryByRole('link', { name: t('leads.openAll') })).not.toBeInTheDocument()
+  })
+
+  it('leads from an empty quarter and from a search without a match to all time', async () => {
+    fake.signedInBefore()
+    server.use(answerLeads({ items: [], next_cursor: null }))
+    const { address } = renderApp('/prospek?from=2026-10-01&to=2026-12-31')
+    const all = await screen.findByRole('link', { name: t('leads.openAll') })
+    expect(said()).toContain(t('report.empty'))
+    expect(all).toHaveAttribute('href', '/prospek')
 
     change(t('filter.stage'), 'won')
     await screen.findByText(t('leads.noMatchAdvice'))
-    expect(screen.getByRole('status')).toHaveTextContent(t('leads.noMatch'))
+    expect(said()).toContain(t('leads.noMatch'))
+    fireEvent.click(screen.getByRole('link', { name: t('leads.openAll') }))
+    await screen.findByText(t('leads.noMatchAll'))
+    expect(address()).toBe('/prospek?stage=won')
+    expect(asked.at(-1)?.toString()).toBe('stage=won&sort=-created_at')
+    expect(await heading(t('leads.title'))).toHaveFocus()
+    expect(screen.queryByRole('link', { name: t('leads.openAll') })).not.toBeInTheDocument()
   })
 
   it('can be asked for again after a failure', async () => {
     fake.signedInBefore()
-    server.use(http.get(leadsUrl, () => problem(429), { once: true }))
+    let refused = false
+    server.use(
+      http.get(leadsUrl, ({ request }) => {
+        if (refused || new URL(request.url).searchParams.has('limit')) return undefined
+        refused = true
+        return problem(429)
+      }),
+    )
     renderApp('/prospek')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.tooManySoon'))
     click(t('action.retry'))
@@ -307,6 +664,25 @@ describe('adding a lead', () => {
     fireEvent.click(screen.getByRole('link', { name: t('lead.allLeads') }))
     await heading(t('leads.title'))
     expect(address()).toBe('/prospek')
+  })
+
+  it('says so when the list still shows the quarter of a report', async () => {
+    stopClock('2027-01-03T03:00:00Z')
+    fake.signedInBefore()
+    const added = {
+      ...rizalDetail,
+      lead: { ...rizal, created_at: '2027-01-03T02:59:00Z' },
+      events: rizalDetail.events.slice(0, 1),
+    }
+    server.use(
+      http.post(leadsUrl, () => HttpResponse.json(added, { status: 201 })),
+      http.get(leadUrl, () => HttpResponse.json(added)),
+    )
+    renderApp('/prospek?from=2026-10-01&to=2026-12-31')
+    fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
+    await fill()
+    click(t('newLead.submit'))
+    expect(await screen.findByText(t('lead.addedHidden'))).toBeInTheDocument()
   })
 
   it('sends the time as it was typed, on the clock of the organization', async () => {

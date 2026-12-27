@@ -3,6 +3,47 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: fewer pages, and quarters
+
+- The menu has five items: Ringkasan, Prospek, Asal prospek, Respons and Pengaturan. The funnel is
+  on the overview, the speed and the hours are on Respons, an import starts from the list of leads,
+  and sources and partners are a section of the settings. Old addresses lead to the new ones.
+- Changed: a period is a quarter, or some days of one, instead of the last 7, 30 or 90 days or 12
+  months. In the first 14 days of a quarter the pages open with the one before.
+- The list of leads opens with all of them, and a quarter is a filter. A number in a report that
+  links to its leads takes the period along.
+- A page has at most one sentence that explains something. The rest is behind "Cara menghitung" at
+  its end. The p90, the shares per waiting time and the numbers of the period before next to the
+  hours are gone.
+- Every row of the sources and partners has a button that filters all reports by it. What is picked
+  is shown on every page and can be taken off there.
+- What stands out on the overview links to the sentence with the numbers.
+- The page of an import links to the leads it added. Before an import the page says if phone numbers
+  will not be kept. Its link to the setting opens a new tab, so the chosen file stays.
+- Fixed: a file can be imported again once every lead it added was deleted. Until then the message
+  says how many are left and links to them.
+- The check of a file names the sources and partners that do not exist yet, and links to where they
+  are added.
+- Tables turn into cards below 768px, not 640px, so nothing has to be scrolled sideways there. What
+  stands out on the overview is a row of its own, and the page of a lead fills both columns.
+- A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It
+  sends nothing by itself. Without it the page of the lead says why. In the demo it is switched off.
+- The list says since when a lead is in its stage, and can be sorted by who waits the longest. For
+  new leads that is the usual order. On phones a lead takes two lines.
+- A period is no longer compared with one before that the business was not there for in full, and
+  what grew more than tenfold has the number before instead of a percentage.
+- Respons tells leads that still wait for an answer from those that were lost without one.
+- The revenue of a source or partner says how many of its won leads have no value yet.
+- Changed: the revenue of a source or partner with fewer than 50 leads is not compared, like its win
+  rate.
+- Changed: an import takes files up to 4 MB, no longer 10, on every server. Vercel does not let more
+  through.
+- The limit of a CSV download is named when a file is too large, no longer before the click.
+- The revenue on the overview says that it is about leads that came in during the period, and the
+  chart of won leads that its days are those they came in on.
+- Fixed: a page that was open while an owner or admin became a viewer kept whole phone numbers until
+  it was loaded again.
+
 ## Unreleased: a new look, and labels that say what is counted
 
 - The pages have a new look: white cards on a pale green, Plus Jakarta Sans, and one color for

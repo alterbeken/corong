@@ -7,24 +7,24 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from '@playwright/test'
 
 const [origin = 'http://localhost:5173', password = 'kopi tubruk pagi'] = process.argv.slice(2)
-// They end more than 30 days before the data does, so most leads have an outcome and every
+// Both end more than 30 days before the data does, so most leads have an outcome and every
 // change is judged. The half year before is in the data too.
-const quarter = 'from=2026-08-28&to=2026-11-25'
+const quarter = 'from=2026-07-01&to=2026-09-30'
 const halfYear = 'from=2026-05-30&to=2026-11-25'
 
 // Without a heading it is the whole window, otherwise only the part below it.
 const pictures = [
   { name: 'overview', path: `/?${quarter}` },
-  { name: 'sources', path: `/perbandingan?${halfYear}`, heading: 'Sumber' },
-  { name: 'partners', path: `/perbandingan?${halfYear}`, heading: 'Mitra' },
+  { name: 'sources', path: `/asal-prospek?${halfYear}`, heading: 'Sumber' },
+  { name: 'partners', path: `/asal-prospek?${halfYear}`, heading: 'Mitra' },
   {
     name: 'speed',
-    path: `/kecepatan?${halfYear}`,
+    path: `/respons?${halfYear}`,
     heading: 'Berapa lama prospek menunggu dihubungi',
   },
   {
     name: 'campaign',
-    path: '/perbandingan?from=2026-08-17&to=2026-09-09',
+    path: '/asal-prospek?from=2026-08-17&to=2026-09-09',
     heading: 'Sumber',
   },
 ]
@@ -47,8 +47,8 @@ try {
     await page.evaluate('document.fonts.ready')
     const file = { path: fileURLToPath(new URL(`${name}.png`, folder)) }
     if (heading === undefined) {
-      // Wide enough for the main figures next to the funnel, and just as tall as they are.
-      await page.setViewportSize({ width: 1440, height: 1200 })
+      // Wide enough for the menu, and as high as what stands out below the funnel.
+      await page.setViewportSize({ width: 1440, height: 1090 })
       await page.screenshot(file)
       await page.setViewportSize({ width: 1280, height: 1000 })
     } else {

@@ -1,89 +1,81 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
 
-import { useCanEdit } from '../../app/useMe'
+import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
-import { DateField } from '../../components/DateField'
-import { FilterPanel } from '../../components/FilterPanel'
+import { filterBarClass } from '../../components/filterBarClass'
 import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
+import { todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
-import { ReferenceFilters } from '../reference/ReferenceFilters'
+import { focusPeriod } from '../period/focusPeriod'
+import { PeriodPicker } from '../period/PeriodPicker'
+import { UnusableDates } from '../period/UnusableDates'
+import { MoreFilters } from '../reference/MoreFilters'
+import { withPeriod } from '../reports/filters'
 import { ActiveFilters } from './ActiveFilters'
 import {
-  countFilters,
-  filterNames,
+  hasUnusableDates,
+  isFiltered,
   maxSearch,
   minSearch,
   readFilters,
+  withAllTime,
   withFilter,
-  type LeadFilters,
+  withoutFilters,
 } from './filters'
 import { stages } from './stages'
+import type { ChangeParams } from './useListParams'
 
-export function LeadFilterBar({ api }: { api: Api }) {
+interface LeadFilterBarProps {
+  api: Api
+  params: URLSearchParams
+  change: ChangeParams
+}
+
+export function LeadFilterBar({ api, params, change }: LeadFilterBarProps) {
   const canEdit = useCanEdit()
-  const [params, setParams] = useSearchParams()
-  const filters = readFilters(params)
+  const today = todayIn(useMe().organization.timezone)
+  const filters = readFilters(params, today)
+  const { q = '', from, to } = filters
   const [searchError, setSearchError] = useState<string>()
 
   // The field keeps what is being typed, but follows the address when that
   // changes, for example with the back button.
   const search = useRef<HTMLInputElement>(null)
-  const form = useRef<HTMLFormElement>(null)
-  const { q = '' } = filters
   useEffect(() => {
     if (search.current !== null) search.current.value = q
   }, [q])
 
-  // The address is a moment ahead of the page. A second click in that moment must not
-  // bring back what the first one took away.
-  const latest = useRef(params)
-  useEffect(() => {
-    latest.current = params
-  }, [params])
-  const change = (names: readonly (keyof LeadFilters)[], value: string) => {
-    latest.current = names.reduce((next, name) => withFilter(next, name, value), latest.current)
-    setParams(latest.current, { replace: true })
+  const set = (name: string, value: string) => {
+    change((current) => withFilter(current, name, value))
   }
 
-  const set = (name: keyof LeadFilters, value: string) => {
-    change([name], value)
+  // The button that was clicked is about to disappear, and with the last filter its group.
+  const active = useRef<HTMLDivElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  const drop = (next: (current: URLSearchParams) => URLSearchParams) => {
+    setSearchError(undefined)
+    if (isFiltered(change(next), today)) active.current?.focus()
+    else focusPeriod(bar.current)
   }
-  const active = countFilters(filters)
-  const backwards = filters.from !== undefined && (params.get('to') ?? filters.from) < filters.from
-
-  // What is wrong with one of them has to be seen.
-  const [open, setOpen] = useState(backwards)
 
   return (
     <div className="flex flex-col gap-3">
-      <form
-        ref={form}
-        role="search"
-        aria-label={t('filter.label')}
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          const entry = new FormData(event.currentTarget).get('q')
-          const text = typeof entry === 'string' ? entry.trim() : ''
-          let problem: string | undefined
-          if (text !== '' && text.length < minSearch) problem = t('filter.searchShort')
-          if (text.length > maxSearch) problem = t('filter.searchLong')
-          setSearchError(problem)
-          if (problem !== undefined) search.current?.focus()
-          else set('q', text)
-        }}
-      >
-        <FilterPanel
-          active={active}
-          open={open}
-          onToggle={() => {
-            setOpen(!open)
+      <div ref={bar} role="search" aria-label={t('filter.label')} className={filterBarClass}>
+        <PeriodPicker
+          api={api}
+          period={{ from, to }}
+          today={today}
+          onPick={(picked) => {
+            change((current) => withPeriod(current, picked))
           }}
-        >
-          <div className="grid grid-cols-2 items-start gap-x-4 gap-y-3 md:grid-cols-3 xl:grid-cols-5">
+          onAllTime={() => {
+            change(withAllTime)
+          }}
+        />
+        <div className="flex w-full flex-wrap items-start gap-x-3 gap-y-3 md:gap-x-6">
+          <div className="w-full sm:w-44">
             <SelectField
               label={t('filter.stage')}
               placeholder={t('filter.allStages')}
@@ -93,30 +85,23 @@ export function LeadFilterBar({ api }: { api: Api }) {
                 set('stage', event.target.value)
               }}
             />
-            <ReferenceFilters
-              api={api}
-              sourceId={filters.source_id}
-              partnerId={filters.partner_id}
-              onChange={set}
-            />
-            <DateField
-              label={t('filter.from')}
-              value={filters.from ?? ''}
-              onChange={(day) => {
-                set('from', day)
-              }}
-            />
-            <DateField
-              label={t('filter.to')}
-              value={filters.to ?? (backwards ? (params.get('to') ?? '') : '')}
-              error={backwards ? t('filter.toBeforeFrom') : undefined}
-              onChange={(day) => {
-                set('to', day)
-              }}
-            />
           </div>
-          <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-            <div className="w-full max-w-sm">
+          <form
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault()
+              const entry = new FormData(event.currentTarget).get('q')
+              const text = typeof entry === 'string' ? entry.trim() : ''
+              let problem: string | undefined
+              if (text !== '' && text.length < minSearch) problem = t('filter.searchShort')
+              if (text.length > maxSearch) problem = t('filter.searchLong')
+              setSearchError(problem)
+              if (problem !== undefined) search.current?.focus()
+              else set('q', text)
+            }}
+            className="flex w-full max-w-sm items-start gap-x-3 sm:w-auto sm:max-md:min-w-0 sm:max-md:flex-1"
+          >
+            <div className="min-w-0 grow">
               <TextField
                 ref={search}
                 label={t('filter.search')}
@@ -128,29 +113,35 @@ export function LeadFilterBar({ api }: { api: Api }) {
                 defaultValue={q}
               />
             </div>
-            <div className="sm:pt-6.5">
+            <div className="pt-6.75">
               <Button type="submit" variant="secondary">
                 {t('filter.apply')}
               </Button>
             </div>
-          </div>
-        </FilterPanel>
-      </form>
-      <ActiveFilters
-        api={api}
-        filters={filters}
-        onRemove={(names) => {
-          setSearchError(undefined)
-          // The last one takes its button with it. On phones the field may be folded away,
-          // and then the button that opens it takes the focus.
-          if (filterNames.every((name) => names.includes(name) || !latest.current.has(name))) {
-            if (search.current !== null) search.current.value = ''
-            form.current?.querySelector<HTMLElement>('button[aria-expanded]')?.focus()
-            search.current?.focus()
-          }
-          change(names, '')
-        }}
-      />
+          </form>
+          <MoreFilters
+            api={api}
+            sourceId={filters.source_id}
+            partnerId={filters.partner_id}
+            besideFields
+            onChange={set}
+          />
+        </div>
+      </div>
+      {hasUnusableDates(params, today) && <UnusableDates reason="allTime" today={today} />}
+      {isFiltered(params, today) && (
+        <ActiveFilters
+          ref={active}
+          api={api}
+          filters={filters}
+          onRemove={(name) => {
+            drop((current) => withFilter(current, name, ''))
+          }}
+          onClear={() => {
+            drop(withoutFilters)
+          }}
+        />
+      )}
     </div>
   )
 }

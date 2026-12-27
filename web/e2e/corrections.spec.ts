@@ -105,7 +105,7 @@ test('an exported file brings every stage back in another organization', async (
   const context = await browser.newContext()
   const other = await context.newPage()
   await signIn(other, await addOrganization(request, false))
-  await other.goto('/impor')
+  await other.goto('/prospek/impor')
   await other
     .getByLabel('Berkas CSV')
     .setInputFiles({ name: 'unduhan.csv', mimeType: 'text/csv', buffer: Buffer.from(exported) })

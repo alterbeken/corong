@@ -18,7 +18,8 @@ import (
 )
 
 const (
-	MaxFileBytes = 10 << 20
+	// Vercel refuses requests over 4.5 MB before the API sees them, see docs/deploy.md.
+	MaxFileBytes = 4 << 20
 	// More than any real file has. The CSV reader keeps a whole row in memory,
 	// and every separator costs it many times its own size.
 	maxSeparators = 1000
@@ -126,7 +127,7 @@ func ignored(header []string, stageDiffers bool) []string {
 	names := []string{}
 	for _, name := range header {
 		// Shortened first, because a header can be as long as the file.
-		name = columnName(shorten(strings.TrimSpace(name), maxIgnoredName))
+		name = Shown(name, maxIgnoredName)
 		if name == "" || slices.Contains(Columns, strings.ToLower(name)) || (isStage(name) && !stageDiffers) {
 			continue
 		}
@@ -138,6 +139,14 @@ func ignored(header []string, stageDiffers bool) []string {
 		}
 	}
 	return names
+}
+
+// PlainName is a name as it looks: without invisible characters, and with single spaces.
+func PlainName(name string) string { return strings.Join(strings.Fields(columnName(name)), " ") }
+
+// Shown is a cell that can stand in a sentence, with at most as many characters.
+func Shown(cell string, most int) string {
+	return columnName(shorten(strings.TrimSpace(cell), most))
 }
 
 func columnName(cell string) string { return strings.TrimSpace(strings.Map(visible, cell)) }
@@ -228,6 +237,9 @@ func columnIndex(header []string) (map[string]int, error) {
 	return index, nil
 }
 
+// A line break in a cell looks like a space.
+var oneLine = strings.NewReplacer("\r\n", " ", "\n", " ", "\t", " ")
+
 func parseRow(number int, record []string, index map[string]int, loc *time.Location) Row {
 	row := Row{Number: number}
 	cell := func(name string) string {
@@ -257,8 +269,8 @@ func parseRow(number int, record []string, index map[string]int, loc *time.Locat
 		ExternalID:  cell("external_id"),
 		ContactName: cell("contact_name"),
 		Phone:       cell("contact_phone"),
-		Source:      cell("source"),
-		Partner:     cell("partner"),
+		Source:      oneLine.Replace(cell("source")),
+		Partner:     oneLine.Replace(cell("partner")),
 	}
 	if cell("created_at") == "" {
 		row.Errors = append(row.Errors, domain.FieldError{Field: "created_at", Code: "required", Message: "is required"})

@@ -2,8 +2,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { http } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { addDays, todayIn } from '../../lib/calendar'
 import { t } from '../../lib/i18n'
+import { stopClock } from '../../test/clock'
 import { FakeApi, owner, password, problem } from '../../test/fakeApi'
 import { renderApp } from '../../test/renderApp'
 import { apiUrl, server } from '../../test/server'
@@ -35,13 +35,13 @@ describe('while registration is closed', () => {
   })
 
   it('its page says so and leads to the sign-in', async () => {
-    const { address } = renderApp('/daftar?ke=%2Fcorong')
+    const { address } = renderApp('/daftar?ke=%2Fkohort')
     await heading(t('register.closed'))
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('link', { name: t('register.signIn') }))
     await heading(t('signIn.title'))
-    expect(address()).toBe('/masuk?ke=%2Fcorong')
+    expect(address()).toBe('/masuk?ke=%2Fkohort')
   })
 })
 
@@ -70,27 +70,24 @@ describe('the demo', () => {
 
   it('is one click away', async () => {
     offer(owner.user.email, password)
-    const { address } = renderApp('/corong')
+    const { address } = renderApp('/kohort')
     await heading(t('signIn.title'))
     fireEvent.click(screen.getByRole('button', { name: t('signIn.demo') }))
 
     await screen.findByText(owner.organization.name)
-    expect(address()).toBe('/corong')
+    expect(address()).toBe('/kohort')
   })
 
-  it('opens the overview of the last 90 days', async () => {
+  it('opens the newest quarter whose win rate can be compared', async () => {
+    stopClock()
     offer(owner.user.email, password)
     const { address } = renderApp('/masuk')
     await heading(t('signIn.title'))
     fireEvent.click(screen.getByRole('button', { name: t('signIn.demo') }))
 
     await heading(t('overview.title'))
-    const today = todayIn(owner.organization.timezone)
-    expect(address()).toBe(`/?from=${addDays(today, -89)}&to=${today}`)
-    expect(screen.getByRole('button', { name: t('period.days', { count: 90 }) })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
+    expect(address()).toBe('/?from=2026-07-01&to=2026-09-30')
+    expect(screen.getByRole('button', { name: 'Q3' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('leaves the usual period to everyone else', async () => {
