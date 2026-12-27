@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
@@ -26,11 +25,17 @@ import {
   withoutFilters,
 } from './filters'
 import { stages } from './stages'
+import type { ChangeParams } from './useListParams'
 
-export function LeadFilterBar({ api }: { api: Api }) {
+interface LeadFilterBarProps {
+  api: Api
+  params: URLSearchParams
+  change: ChangeParams
+}
+
+export function LeadFilterBar({ api, params, change }: LeadFilterBarProps) {
   const canEdit = useCanEdit()
   const today = todayIn(useMe().organization.timezone)
-  const [params, setParams] = useSearchParams()
   const filters = readFilters(params, today)
   const { q = '', from, to } = filters
   const [searchError, setSearchError] = useState<string>()
@@ -42,22 +47,6 @@ export function LeadFilterBar({ api }: { api: Api }) {
     if (search.current !== null) search.current.value = q
   }, [q])
 
-  // The address is a moment ahead of the page. A second click in that moment must not
-  // bring back what the first one took away, also when the page catches up between the two:
-  // what it then shows is older than what was asked for last.
-  const latest = useRef(params)
-  const ahead = useRef<string[]>([])
-  useEffect(() => {
-    const seen = ahead.current.indexOf(params.toString())
-    // Not from here, such as the back button, so nothing asked for before still counts.
-    ahead.current = seen === -1 ? [] : ahead.current.slice(seen + 1)
-    if (ahead.current.length === 0) latest.current = params
-  }, [params])
-  const change = (next: (current: URLSearchParams) => URLSearchParams) => {
-    latest.current = next(latest.current)
-    ahead.current.push(latest.current.toString())
-    setParams(latest.current, { replace: true, preventScrollReset: true })
-  }
   const set = (name: string, value: string) => {
     change((current) => withFilter(current, name, value))
   }
@@ -67,8 +56,7 @@ export function LeadFilterBar({ api }: { api: Api }) {
   const bar = useRef<HTMLDivElement>(null)
   const drop = (next: (current: URLSearchParams) => URLSearchParams) => {
     setSearchError(undefined)
-    change(next)
-    if (isFiltered(latest.current, today)) active.current?.focus()
+    if (isFiltered(change(next), today)) active.current?.focus()
     else focusPeriod(bar.current)
   }
 

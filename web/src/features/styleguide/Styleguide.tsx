@@ -781,7 +781,7 @@ export default function Styleguide() {
 
       <Section title="Tabel dan baris hasil">
         <p className="max-w-prose">
-          Garis tipis memisahkan baris. Di bawah 640 px baris ditumpuk, dengan nama kolom di depan
+          Garis tipis memisahkan baris. Di bawah 768 px baris ditumpuk, dengan nama kolom di depan
           setiap isinya.
         </p>
         <div className="grid items-start gap-x-12 gap-y-8 pb-4 lg:grid-cols-2">

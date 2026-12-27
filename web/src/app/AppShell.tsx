@@ -61,11 +61,15 @@ const isWithin = ({ path, also = [] }: Destination, pathname: string) =>
 function useLastSeen() {
   const { pathname, search } = useLocation()
   const [filters, setFilters] = useState('')
+  // Of a report only. Dates that were picked on the list count while the list has them, and
+  // afterwards the reports go on where they were.
+  const [report, setReport] = useState('')
   const [leads, setLeads] = useState('')
   const isList = pathname === leadsPath
   if (sharing.includes(pathname)) {
-    const next = isList ? reportSearchFromList(search, filters) : reportSearch(search)
+    const next = isList ? reportSearchFromList(search, report) : reportSearch(search)
     if (filters !== next) setFilters(next)
+    if (!isList && report !== next) setReport(next)
   }
   if (isList && leads !== search) setLeads(search)
   return { filters, leadsPath: leadsPath + leads }
