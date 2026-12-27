@@ -35,7 +35,7 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
   )
   const [moved, setMoved] = useState<Moved>()
   const [problem, setProblem] = useState<string>()
-  const { move, undo } = useStep(api, lead)
+  const { move, undo, press } = useStep(api, lead)
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
     if (linked) title.current?.focus()
@@ -47,7 +47,10 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
     undo.reset()
   }
   const done = (after: LeadDetail, quick: boolean) => {
-    const text = movedText(lead, after, todayIn(organization.timezone))
+    const text = movedText(lead, after, quick, {
+      today: todayIn(organization.timezone),
+      timeZone: organization.timezone,
+    })
     setMoved({ text, detail: after, quick })
     setForm(undefined)
     // The button or the form that had the focus is gone.
@@ -87,9 +90,11 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
               variant="secondary"
               busy={undo.isPending}
               onClick={() => {
-                undo.mutate(shown.detail, {
-                  onSuccess: () => title.current?.focus(),
-                  onError: failed,
+                press(() => {
+                  undo.mutate(shown.detail, {
+                    onSuccess: () => title.current?.focus(),
+                    onError: failed,
+                  })
                 })
               }}
             >
@@ -108,16 +113,18 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
           <Button
             busy={move.isPending}
             onClick={() => {
-              start()
-              if (next.to === 'won') setForm({ preset: 'won' })
-              else {
-                move.mutate(next.to, {
-                  onSuccess: (after) => {
-                    done(after, true)
-                  },
-                  onError: failed,
-                })
-              }
+              press(() => {
+                start()
+                if (next.to === 'won') setForm({ preset: 'won' })
+                else {
+                  move.mutate(next.to, {
+                    onSuccess: (after) => {
+                      done(after, true)
+                    },
+                    onError: failed,
+                  })
+                }
+              })
             }}
           >
             {move.isPending ? t('lead.moving') : next.label}

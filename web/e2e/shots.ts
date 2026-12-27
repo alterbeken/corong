@@ -934,6 +934,23 @@ const shots: Shot[] = [
   },
   { name: 'perlu-dihubungi', path: '/prospek?contact=due', signedIn: true, prepare: table },
   {
+    name: 'perlu-dihubungi-banyak',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    answers: {
+      '/api/v1/leads/to-contact': { ...toContact, next_cursor: 'lanjut' },
+      '/api/v1/leads/to-contact/counts': {
+        due: 1086,
+        new: 139,
+        quiet: 275,
+        new_over_30: 26,
+        quiet_over_30: 41,
+        any_leads: true,
+      },
+    },
+    prepare: table,
+  },
+  {
     name: 'perlu-dihubungi-dipindah',
     path: '/prospek?contact=due',
     signedIn: true,
@@ -957,7 +974,7 @@ const shots: Shot[] = [
         .getByRole('button', { name: /^Tandai dihubungi/ })
         .first()
         .click()
-      await page.getByText('Dipindahkan ke Dihubungi.').waitFor()
+      await page.getByText('Dipindahkan ke Dihubungi, dicatat pukul').waitFor()
     },
   },
   {

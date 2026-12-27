@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
@@ -16,7 +16,7 @@ import { failureMessage } from '../../lib/api/failureMessage'
 import type { components } from '../../lib/api/schema.gen'
 import { todayIn } from '../../lib/calendar'
 import { isDemoAccount } from '../../lib/deployment'
-import { formatNumber } from '../../lib/format'
+import { formatList, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { MoreFilters } from '../reference/MoreFilters'
 import { ActiveFilters } from './ActiveFilters'
@@ -53,7 +53,8 @@ const columnsFor = (
   api: Api,
   now: Date,
   zone: string,
-  withActions: boolean,
+  // Undefined without buttons.
+  onMoved: (() => void) | undefined,
 ): Column<ContactItem>[] => [
   {
     header: t('leads.name'),
@@ -90,17 +91,33 @@ const columnsFor = (
     cell: ({ lead }) =>
       lead.value_idr === null ? missing(t('leads.unknown')) : formatNumber(lead.value_idr),
   },
-  ...(withActions
+  ...(onMoved !== undefined
     ? [
         {
           header: t('contact.actions'),
           action: true,
           width: 'md:w-[27%] xl:w-[34%]',
-          cell: ({ lead }: ContactItem) => <RowActions api={api} lead={lead} />,
+          cell: ({ lead }: ContactItem) => <RowActions api={api} lead={lead} onMoved={onMoved} />,
         },
       ]
     : []),
 ]
+
+// Says how many there are in each group before the first of many pages. The new ones can be far
+// below the promises.
+function AllGroups({ counts }: { counts: components['schemas']['ContactCounts'] }) {
+  const some = groups.filter((group) => counts[group] > 0)
+  return (
+    <p className="text-sekunder">
+      {t('contact.all', {
+        count: formatNumber(counts.due + counts.new + counts.quiet),
+        groups: formatList(
+          some.map((group) => t(`contact.some.${group}`, { count: formatNumber(counts[group]) })),
+        ),
+      })}
+    </p>
+  )
+}
 
 interface OlderProps {
   counts: components['schemas']['ContactCounts'] | undefined
@@ -141,16 +158,24 @@ export function ToContact({ api, params, change }: ToContactProps) {
   const { organization, user } = useMe()
   const canEdit = useCanEdit()
   const zone = organization.timezone
-  const now = new Date()
   // Stage, period and search are of the other view. Here the groups decide them.
-  const { source_id, partner_id } = readFilters(params, todayIn(zone, now))
+  const { source_id, partner_id } = readFilters(params, todayIn(zone))
   const filters: ContactFilters = {
     ...(source_id !== undefined && { source_id }),
     ...(partner_id !== undefined && { partner_id }),
   }
   const isFiltered = Object.keys(filters).length > 0
-  const query = useInfiniteQuery(toContactQuery(api, filters))
-  const counts = useQuery(contactCountsQuery(api, filters))
+  // Somebody writes to a lead in another tab and comes back. Once a row was moved the list stays as
+  // it is, or the next button would be that of somebody else. A new day has another list anyway.
+  const [touched, setTouched] = useState(false)
+  const onReturn = ({ state }: { state: { dataUpdatedAt: number } }) =>
+    !touched || todayIn(zone, new Date(state.dataUpdatedAt)) !== todayIn(zone)
+  const reloads = { refetchOnWindowFocus: onReturn, refetchOnReconnect: onReturn }
+  const query = useInfiniteQuery({ ...toContactQuery(api, filters), ...reloads })
+  const counts = useQuery({ ...contactCountsQuery(api, filters), ...reloads })
+  // When the groups were made, so the words in the rows are about the same day. It also draws the
+  // page again after midnight if the leads are the same.
+  const now = new Date(query.dataUpdatedAt)
   const items = query.data?.pages.flatMap((page) => page.items)
 
   const bar = useRef<HTMLDivElement>(null)
@@ -167,7 +192,16 @@ export function ToContact({ api, params, change }: ToContactProps) {
     if (!hasNextPage && !isError) end.current?.focus()
   }
 
-  const columns = columnsFor(api, now, zone, canEdit || isDemoAccount(user.email))
+  const columns = columnsFor(
+    api,
+    now,
+    zone,
+    canEdit || isDemoAccount(user.email)
+      ? () => {
+          setTouched(true)
+        }
+      : undefined,
+  )
   let content
   let summary = ''
   if (items === undefined || (items.length === 0 && counts.isPending)) {
@@ -195,6 +229,9 @@ export function ToContact({ api, params, change }: ToContactProps) {
     content = (
       <>
         <DemoNote />
+        {counts.data !== undefined && query.data?.pages[0]?.next_cursor != null && (
+          <AllGroups counts={counts.data} />
+        )}
         {groups.map((group) => {
           const rows = items.filter((item) => item.group === group)
           if (rows.length === 0) return null

@@ -541,7 +541,7 @@ describe('a moved lead', () => {
     fireEvent.click(screen.getByRole('link', { name: t('leads.title') }))
     fireEvent.click(await screen.findByRole('link', { name: rizal.contact_name }))
     fireEvent.click(await screen.findByRole('button', { name: t('lead.next.contacted') }))
-    await screen.findByText('Dipindahkan ke Memenuhi syarat.')
+    await screen.findByText(/^Dipindahkan ke Memenuhi syarat, dicatat pukul/)
 
     const times = () => asked.filter(({ name }) => name === 'response-time').length
     expect(times()).toBe(1)

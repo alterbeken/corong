@@ -227,6 +227,9 @@ func TestTheDemoIsWellKept(t *testing.T) {
 					require.Zero(t, lead.Lost)
 				}
 				require.Empty(t, lead.Lost.Clean())
+				if len(lead.Steps) == 1 {
+					require.NotEqual(t, domain.LostReason("no_reply"), lead.Lost.Reason, "nobody called")
+				}
 				if day := lead.FollowUpOn; day != nil {
 					require.False(t, closed, "nobody has to call a lead that is over")
 					planned++

@@ -73,6 +73,8 @@ export const formatDuration = (fromIso: string, toIso: string): string =>
     inSteps(Math.max(0, (Date.parse(toIso) - Date.parse(fromIso)) / 60_000), Math.floor),
   )
 
+export const formatWholeDays = (days: number): string => formatMinutes(days * 1440)
+
 // A typical wait. Rounded to the nearest, because it is no single wait.
 const shownWait = (seconds: number) => inSteps(seconds / 60, Math.round)
 export const formatWait = (seconds: number): string => formatMinutes(shownWait(seconds))
@@ -88,6 +90,9 @@ export const formatDateTime = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
     new Date(isoTime),
   )
+
+export const formatClock = (isoTime: string, timeZone: string) =>
+  new Intl.DateTimeFormat('id-ID', { timeStyle: 'short', timeZone }).format(new Date(isoTime))
 
 export const formatDate = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))

@@ -1,10 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 
 import { useChangeHeaders } from '../../app/useMe'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
-import { formatShortDay } from '../../lib/format'
+import { formatClock, formatShortDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadChanged, type Lead, type LeadDetail } from './queries'
 import type { Stage } from './stages'
@@ -26,10 +27,23 @@ export function nextStep(stage: Stage) {
 export const isOutdated = (error: unknown) =>
   error instanceof ApiError && (error.status === 409 || error.status === 404)
 
+// The button for the way back can appear right under the finger, and the second half of a
+// double click would take the move back without a word.
+const doubleClick = 600
+
 // A move with the time of now and without a question, and the way back from it.
 export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
   const headers = useChangeHeaders()
   const queryClient = useQueryClient()
+  const changed = useRef(-doubleClick)
+  // For everything that can be pressed after a change.
+  const press = (action: () => void) => {
+    if (performance.now() - changed.current >= doubleClick) action()
+  }
+  const onSuccess = (detail: LeadDetail) => {
+    changed.current = performance.now()
+    return leadChanged(queryClient, api, detail)
+  }
   const onError = async (error: Error) => {
     if (isOutdated(error)) await queryClient.invalidateQueries({ queryKey: ['leads'] })
   }
@@ -43,7 +57,7 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
           body: { stage },
         }),
       ),
-    onSuccess: (detail) => leadChanged(queryClient, api, detail),
+    onSuccess,
   })
   const undo = useMutation({
     onError,
@@ -54,9 +68,9 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
           params: { path: { lead_id: lead.id, event_id: moved.events.at(-1)?.id ?? 0 } },
         }),
       ),
-    onSuccess: (detail) => leadChanged(queryClient, api, detail),
+    onSuccess,
   })
-  return { move, undo }
+  return { move, undo, press }
 }
 
 export function stepFailure(error: Error): string {
@@ -66,10 +80,26 @@ export function stepFailure(error: Error): string {
   )
 }
 
-// What a move did, in words. A follow-up day that had come goes with it.
-export function movedText(before: Pick<Lead, 'follow_up_on'>, after: LeadDetail, today: string) {
+interface Clock {
+  today: string
+  timeZone: string
+}
+
+// What a move did, in words. A follow-up day that had come goes with it. A move without a
+// question says which time it wrote down: whoever called this morning may want another one.
+export function movedText(
+  before: Pick<Lead, 'follow_up_on'>,
+  after: LeadDetail,
+  quick: boolean,
+  { today, timeZone }: Clock,
+) {
   const day = before.follow_up_on
-  const text = t('lead.moved', { to: t(`stage.${after.lead.stage}`) })
+  const to = t(`stage.${after.lead.stage}`)
+  const at = quick ? after.events.at(-1)?.occurred_at : undefined
+  const text =
+    at === undefined
+      ? t('lead.moved', { to })
+      : t('lead.movedAt', { to, time: formatClock(at, timeZone) })
   if (day === null || day > today || after.lead.follow_up_on !== null) return text
   return `${text} ${t('lead.followUpDone', { day: formatShortDay(day) })}`
 }

@@ -105,6 +105,10 @@ const id = {
   'contact.quiet': 'Didiamkan',
   'contact.quiet.about': 'tidak ada perpindahan atau catatan 7 sampai 30 hari',
   'contact.when': 'Waktunya',
+  'contact.all': 'Semuanya {count} prospek: {groups}.',
+  'contact.some.due': '{count} janji follow-up',
+  'contact.some.new': '{count} belum dihubungi',
+  'contact.some.quiet': '{count} didiamkan',
   'contact.today': 'hari ini',
   'contact.late': 'terlambat {days} hari',
   'contact.quietFor': 'didiamkan {days} hari',
@@ -264,6 +268,7 @@ const id = {
   'lead.moveConfirm': 'Pindahkan ke {to}',
   'lead.moving': 'Memindahkan…',
   'lead.moved': 'Dipindahkan ke {to}.',
+  'lead.movedAt': 'Dipindahkan ke {to}, dicatat pukul {time}.',
   'lead.moveConflict': 'Tahapnya baru saja diubah orang lain. Periksa riwayatnya, lalu pilih lagi.',
   'lead.final':
     'Prospek ini sudah selesai. Kalau tahapnya keliru, batalkan perpindahan terakhirnya.',
@@ -730,6 +735,9 @@ const id = {
     'Dibandingkan dengan semua yang lainnya, dan hanya ditulis kalau bedanya cukup besar. Kenapa bedanya, tidak kelihatan dari angka ini.',
   'notes.median':
     'Separuh prospek dihubungi lebih cepat dari ini, separuhnya lebih lama. Yang belum dihubungi tidak ikut dihitung.',
+  'notes.clickTime': 'Waktu dihubungi',
+  'notes.clickTimeAbout':
+    'Tombol Tandai dihubungi mencatat waktu saat ditekan. Kalau menghubunginya lebih awal, isi waktunya lewat Tahap atau waktu lain.',
   'notes.waitGroups':
     'Dari semua prospek yang menunggu selama itu, termasuk yang masih jalan. Yang belum dihubungi tidak ada di grafik ini.',
   'notes.busiestDay':

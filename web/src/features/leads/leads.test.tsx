@@ -97,7 +97,7 @@ describe('list of leads', () => {
     const cells = within(row as HTMLElement).getAllByRole('cell')
     expect(cells.map((cell) => cell.textContent)).toEqual([
       'Dihubungi',
-      'sejak 52 hari lalumasuk 3 Nov',
+      'sejak 53 hari lalumasuk 3 Nov',
       'Iklan Instagram',
       'Tukang Pak Darma',
       '11.830.000',
@@ -967,6 +967,26 @@ describe('one lead', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Pindahkan ke Penawaran' }))
     await screen.findByText('Dipindahkan ke Penawaran.')
     expect(sent[0]?.body).toEqual({ stage: 'proposal' })
+  })
+
+  it('has no unanswered call as the reason if nobody called', async () => {
+    fake.signedInBefore()
+    server.use(http.get(leadUrl, () => HttpResponse.json(fresh)))
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    openForm()
+    change(t('lead.moveTo'), 'lost')
+    fireEvent.click(screen.getByRole('radio', { name: t('lead.wasContactedYes') }))
+    pickReason('lost.no_reply')
+    fireEvent.click(screen.getByRole('radio', { name: t('lead.wasContactedNo') }))
+    expect(screen.queryByRole('radio', { name: t('lost.no_reply') })).not.toBeInTheDocument()
+    click(t('lead.moveSubmit'))
+    await waitFor(() => {
+      expect(
+        screen.getByRole('radiogroup', { name: t('lead.lostReason') }),
+      ).toHaveAccessibleDescription(t('field.pickOne'))
+    })
+    expect(sent).toEqual([])
   })
 
   it.each([

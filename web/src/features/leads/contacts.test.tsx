@@ -45,6 +45,9 @@ const page: Schemas['ContactPage'] = {
 }
 const some = { due: 1, new: 1, quiet: 1, new_over_30: 26, quiet_over_30: 41, any_leads: true }
 
+// A second press right after the first counts as half of a double click.
+const afterDoubleClick = () => new Promise((resolve) => setTimeout(resolve, 650))
+
 const answerContacts = (items: Schemas['ContactPage'], counts: Schemas['ContactCounts']) => [
   http.get(contactUrl, ({ request }) => {
     asked.push(new URL(request.url).search)
@@ -65,7 +68,7 @@ const eventTo = (id: number, stage: Schemas['Stage']): Schemas['LeadEvent'] => (
   id,
   stage_from: 'new',
   stage_to: stage,
-  occurred_at: '2026-12-25T05:00:00Z',
+  occurred_at: '2026-12-26T03:00:00Z',
   actor_kind: 'user',
   actor_name: 'Sari Wulandari',
   value_idr: null,
@@ -172,18 +175,71 @@ describe('whom to contact', () => {
     next.focus()
     fireEvent.click(next)
 
-    const done = await row('Agus Halim').findByText('Dipindahkan ke Dihubungi.')
+    const done = await row('Agus Halim').findByText(
+      'Dipindahkan ke Dihubungi, dicatat pukul 10.00.',
+    )
     expect(done).toHaveFocus()
     expect(asked).toHaveLength(1)
+    await afterDoubleClick()
     fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Batalkan/ }))
     const back = await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ })
     await waitFor(() => {
       expect(back).toHaveFocus()
     })
+    expect(row('Agus Halim').getByText('Dikembalikan ke Baru.')).toBeInTheDocument()
     expect(sent.map(({ method, path, body }) => [method, path, body])).toEqual([
       ['POST', `${fresh.id}/events`, { stage: 'contacted' }],
       ['DELETE', `${fresh.id}/events/9`, undefined],
     ])
+  })
+
+  it('does not take a move back with the second half of a double click', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted')), detailOf(fresh)))
+    await open()
+    fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
+    const undo = await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    fireEvent.click(undo)
+    await afterDoubleClick()
+    expect(undo).toBeInTheDocument()
+    expect(sent.map(({ method }) => method)).toEqual(['POST'])
+  })
+
+  it('stays as it is when somebody comes back from the chat, until the next day', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))))
+    await open()
+    fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    const comeBack = () => window.dispatchEvent(new Event('visibilitychange'))
+    comeBack()
+    await afterDoubleClick()
+    expect(asked).toHaveLength(1)
+
+    // The same leads, but now the words are about another day.
+    expect(row('Dewi Lubis').getByText('terlambat 4 hari')).toBeInTheDocument()
+    vi.setSystemTime(new Date('2026-12-26T17:05:00Z'))
+    comeBack()
+    expect(await row('Dewi Lubis').findByText('terlambat 5 hari')).toBeInTheDocument()
+    expect(asked).toHaveLength(2)
+  })
+
+  it('says how many there are in each group if they do not fit on one page', async () => {
+    fake.signedInBefore()
+    server.use(
+      ...answerContacts(
+        { ...page, next_cursor: 'more' },
+        { ...some, due: 1086, new: 39, quiet: 0 },
+      ),
+    )
+    renderApp('/prospek?contact=due')
+    expect(
+      await screen.findByText(
+        'Semuanya 1.125 prospek: 1.086 janji follow-up dan 39 belum dihubungi.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('says that a promise was kept', async () => {
@@ -193,7 +249,9 @@ describe('whom to contact', () => {
     await open()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai penawaran/ }))
     expect(
-      await screen.findByText('Dipindahkan ke Penawaran. Janji follow-up 22 Des dianggap selesai.'),
+      await screen.findByText(
+        'Dipindahkan ke Penawaran, dicatat pukul 10.00. Janji follow-up 22 Des dianggap selesai.',
+      ),
     ).toBeInTheDocument()
   })
 
@@ -248,8 +306,11 @@ describe('whom to contact', () => {
     await open()
     for (const round of [1, 2]) {
       fireEvent.click(await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ }))
-      fireEvent.click(await row('Agus Halim').findByRole('button', { name: /^Batalkan/ }))
+      const undo = await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+      await afterDoubleClick()
+      fireEvent.click(undo)
       await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ })
+      await afterDoubleClick()
       expect(sent).toHaveLength(2 * round)
     }
     expect(sent.filter(({ method }) => method === 'DELETE').map(({ path }) => path)).toEqual([
@@ -386,7 +447,8 @@ describe('one lead, afterwards', () => {
     server.use(answerChanges(rizal, detailOf(moved, eventTo(3, 'qualified')), rizalDetail))
     await show()
     fireEvent.click(button(t('lead.next.contacted')))
-    await screen.findByText('Dipindahkan ke Memenuhi syarat.')
+    await screen.findByText('Dipindahkan ke Memenuhi syarat, dicatat pukul 10.00.')
+    await afterDoubleClick()
     fireEvent.click(button(t('lead.quickUndo')))
     await screen.findByText('Dikembalikan ke Dihubungi.')
     expect(sent.map(({ method }) => method)).toEqual(['POST', 'DELETE'])
