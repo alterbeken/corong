@@ -42,14 +42,14 @@ test('a page of another site cannot use up sign-ins', async ({ browser, baseURL 
 })
 
 // Without care the browser is still sending when the answer comes, and then
-// reports a lost connection.
+// reports a lost connection. Just below the limit of an import: of more, the API reads no more.
 test('a large file that is refused still gets its answer', async ({ page }) => {
   await page.goto('/masuk')
   const statuses = await page.evaluate(async () => {
     const answers: number[] = []
     for (let i = 0; i < 8; i++) {
       const form = new FormData()
-      form.append('file', new Blob([new Uint8Array(9_000_000)]), 'besar.csv')
+      form.append('file', new Blob([new Uint8Array(4_000_000)]), 'besar.csv')
       const headers = { Authorization: 'Bearer kedaluwarsa' }
       const response = await fetch('/api/v1/imports', { method: 'POST', headers, body: form })
       answers.push(response.status)
