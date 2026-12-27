@@ -146,7 +146,12 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   names the file, for viewers only "Dari satu impor", because they may not open imports.
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
-  lead in the list has one, there is no column. The demo stores none, so it never shows the button.
+  lead in the list has one, there is no column.
+- Without the button the detail says why, at the number: it was never given, it was not kept because
+  the setting is off, or it came in before the setting was on. Owners and admins get a link to the
+  setting. Viewers only read that the button is for owners and admins.
+- The demo account sees the button switched off, with one sentence about why. It never opens a chat:
+  the leads are made up, but a made-up number can belong to somebody.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
 

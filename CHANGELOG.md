@@ -20,7 +20,7 @@ first.
 - What stands out on the overview links to the sentence with the numbers.
 - The page of an import links to the leads it added.
 - A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It
-  sends nothing by itself.
+  sends nothing by itself. Without it the page of the lead says why. In the demo it is switched off.
 - The list says since when a lead is in its stage, and can be sorted by who waits the longest. For
   new leads that is the usual order. On phones a lead takes two lines.
 - A period is no longer compared with one before that the business was not there for in full, and

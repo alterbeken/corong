@@ -336,6 +336,11 @@ const me = {
   },
 }
 
+const ownerWithoutPhones = {
+  ...me,
+  organization: { ...me.organization, store_contact_phones: false },
+}
+
 const viewer = { ...me, role: 'viewer' }
 
 const demoEmail = 'akuntan@renovasi.example'
@@ -986,6 +991,31 @@ const shots: Shot[] = [
       await page.getByRole('button', { name: 'Batalkan perpindahan terakhir' }).click()
       await page.getByRole('group', { name: 'Batalkan perpindahan dari' }).waitFor()
     },
+  },
+  {
+    // Why there is no button for a chat, with the way to the setting.
+    name: 'prospek-tanpa-nomor',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    answers: {
+      '/api/v1/auth/refresh': refreshed(ownerWithoutPhones),
+      '/api/v1/me': ownerWithoutPhones,
+      [`/api/v1/leads/${lead.id}`]: {
+        lead: { ...lead, contact_phone: null },
+        events: arrival,
+        has_phone: true,
+        same_phone_leads: 0,
+      },
+    },
+    prepare: (page) => page.getByText('Buka pengaturannya').waitFor(),
+  },
+  {
+    name: 'prospek-detail-demo',
+    path: `/prospek/${lead.id}`,
+    signedIn: true,
+    demo: true,
+    answers: { '/api/v1/auth/refresh': refreshed(demoViewer), '/api/v1/me': demoViewer },
+    prepare: (page) => page.getByText('Tombol WhatsApp dimatikan').waitFor(),
   },
   { name: 'sumber', path: '/pengaturan/sumber', signedIn: true, prepare: table },
   { name: 'sumber-memuat', path: '/pengaturan/sumber', signedIn: true, pending: '/api/v1/sources' },

@@ -25,9 +25,10 @@ import { matches, readFilters } from './filters'
 import { firstContact } from './firstContact'
 import { isJustAdded } from './justAdded'
 import { MoveLead } from './MoveLead'
+import { PhoneFact } from './PhoneFact'
 import { leadQuery, type Lead, type LeadDetail } from './queries'
 import { UndoMove } from './UndoMove'
-import { WhatsappLink } from './WhatsappLink'
+import { DemoNote, WhatsappLink } from './WhatsappLink'
 
 type Event = LeadDetail['events'][number]
 
@@ -41,10 +42,11 @@ function eventNote(event: Event): string {
 }
 
 function facts(
-  { lead, same_phone_leads: samePhone }: LeadDetail,
+  detail: LeadDetail,
   timeZone: string,
   colorOf: (id: string) => string | undefined,
 ): Fact[] {
+  const { lead } = detail
   const list: Fact[] = [
     { label: t('leads.stage'), value: t(`stage.${lead.stage}`) },
     {
@@ -58,15 +60,7 @@ function facts(
     { label: t('leads.partner'), value: lead.partner?.name ?? t('leads.noPartner') },
     { label: t('leads.created'), value: formatDateTime(lead.created_at, timeZone) },
     { label: t('leads.firstContact'), value: firstContact(lead) },
-    {
-      label: t('lead.phone'),
-      value: (
-        <>
-          {lead.contact_phone ?? t('lead.phoneNotStored')}
-          {samePhone > 0 && <>, {t('lead.samePhone', { count: samePhone })}</>}
-        </>
-      ),
-    },
+    { label: t('lead.phone'), value: <PhoneFact detail={detail} /> },
   ]
   if (lead.external_id !== null) list.push({ label: t('lead.code'), value: lead.external_id })
   return list
@@ -110,6 +104,7 @@ export function LeadPage({ api }: { api: Api }) {
       <PageHeader title={title} action={detail && <WhatsappLink lead={detail.lead} />}>
         <TextLink to={leadsPath}>{t('lead.back')}</TextLink>
       </PageHeader>
+      {detail !== undefined && <DemoNote />}
       {/* Over once it moved. */}
       {isJustAdded(state) && detail?.events.length === 1 && <Added lead={detail.lead} />}
       {gone && (

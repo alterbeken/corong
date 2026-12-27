@@ -17,6 +17,7 @@ import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { todayIn } from '../../lib/calendar'
+import { isDemoAccount } from '../../lib/deployment'
 import { formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -29,7 +30,7 @@ import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
 import { cameIn, waiting } from './waiting'
 import { whatsappUrl } from './whatsapp'
-import { WhatsappLink } from './WhatsappLink'
+import { DemoNote, WhatsappLink } from './WhatsappLink'
 
 const orderNames = { '-created_at': 'leads.orderNewest', waiting: 'leads.orderWaiting' } as const
 const captions = { '-created_at': 'leads.captionNewest', waiting: 'leads.captionWaiting' } as const
@@ -40,7 +41,7 @@ interface Shown {
   now: Date
   timeZone: string
   colorOf: (id: string) => string | undefined
-  // Whether any lead has a chat to open. Without one the column would be empty.
+  // Whether any lead has a button for a chat. Without one the column would be empty.
   chats: boolean
 }
 
@@ -118,7 +119,8 @@ function AllTimeLink() {
 
 export function Leads({ api }: { api: Api }) {
   usePageTitle(t('leads.title'))
-  const { organization, role } = useMe()
+  const me = useMe()
+  const { organization } = me
   const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
   const [params, setParams] = useSearchParams()
@@ -173,13 +175,16 @@ export function Leads({ api }: { api: Api }) {
   } else {
     content = (
       <>
+        <DemoNote />
         <Table
           caption={t(captions[order])}
           columns={columns({
             now: new Date(),
             timeZone: organization.timezone,
             colorOf,
-            chats: leads.some((lead) => whatsappUrl(lead, role) !== undefined),
+            chats:
+              isDemoAccount(me.user.email) ||
+              leads.some((lead) => whatsappUrl(lead, me) !== undefined),
           })}
           rows={leads}
           rowKey={(lead) => lead.id}

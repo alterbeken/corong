@@ -31,7 +31,8 @@ for downloads, and the traffic of the server.
 
 The WhatsApp button next to a lead follows `phones:read`: it opens a chat with the full number, so
 viewers never have it. The web app decides that by the role, because a masked number is not an empty
-one. It is not there either when the number was not stored.
+one. It is not there either when the number was not stored. For the demo account the web app makes no
+such link whatever its role is.
 
 Everyone who may read leads can narrow the list to those of one import with `import_id`. That says
 which leads came in together. The history of each of them names the file anyway, and its counts and
