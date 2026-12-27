@@ -47,8 +47,20 @@ RETURNING *;
 -- name: GetImportJob :one
 SELECT * FROM import_jobs WHERE org_id = $1 AND id = $2;
 
--- name: FileWasImported :one
-SELECT EXISTS (SELECT 1 FROM import_jobs WHERE org_id = $1 AND file_hash = $2 AND ok_rows > 0);
+-- name: GetImportOfFile :one
+-- The import this file cannot be imported again for, and how many of its leads are left.
+SELECT j.id, (SELECT count(*) FROM lead_events e
+              WHERE e.org_id = j.org_id AND e.stage_to = 'new'
+                AND e.actor_kind = 'import' AND e.actor_id = j.id) AS leads_left
+FROM import_jobs j
+WHERE j.org_id = @org_id AND j.file_hash = @file_hash AND j.ok_rows > 0;
+
+-- name: ReleaseImportedFile :execrows
+-- Lets a file be imported again. import_jobs_file_once_idx allows a hash once, so the
+-- earlier import gets another one, made of the file and its own id. No row means that
+-- someone else was faster.
+UPDATE import_jobs SET file_hash = sha256(file_hash || uuid_send(id))
+WHERE org_id = @org_id AND id = @id AND file_hash = @file_hash;
 
 -- name: ListExistingExternalIDs :many
 SELECT external_id::text FROM leads WHERE org_id = @org_id AND external_id = ANY(@external_ids::text[]);

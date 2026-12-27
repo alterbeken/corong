@@ -1,6 +1,7 @@
 import type { components } from './schema.gen'
 
 type FieldError = components['schemas']['FieldError']
+type ImportedFile = components['schemas']['ImportedFile']
 
 // A response the API refused. A request that never got an answer rejects with
 // the browser's own error instead.
@@ -9,13 +10,21 @@ export class ApiError extends Error {
   readonly fields: FieldError[]
   // Seconds, if the API said how long to wait.
   readonly retryAfter: number | undefined
+  // The import whose leads keep a file from being imported again.
+  readonly importedFile: ImportedFile | undefined
 
-  constructor(status: number, fields: FieldError[] = [], retryAfter?: number) {
+  constructor(
+    status: number,
+    fields: FieldError[] = [],
+    retryAfter?: number,
+    importedFile?: ImportedFile,
+  ) {
     super(`the API answered ${String(status)}`)
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
     this.retryAfter = retryAfter
+    this.importedFile = importedFile
   }
 }
 
@@ -26,6 +35,11 @@ function fieldErrors(body: unknown): FieldError[] {
   return Array.isArray(body.errors) ? (body.errors as FieldError[]) : []
 }
 
+function importedFile(body: unknown): ImportedFile | undefined {
+  if (typeof body !== 'object' || body === null || !('imported_file' in body)) return undefined
+  return body.imported_file as ImportedFile
+}
+
 export function refusal(response: Response, body?: unknown): ApiError {
   // A proxy may send a date here, which is not worth reading.
   const seconds = Number.parseInt(response.headers.get('Retry-After') ?? '', 10)
@@ -33,6 +47,7 @@ export function refusal(response: Response, body?: unknown): ApiError {
     response.status,
     fieldErrors(body),
     Number.isNaN(seconds) ? undefined : seconds,
+    importedFile(body),
   )
 }
 

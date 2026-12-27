@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -28,6 +28,11 @@ const preview: ImportJob = {
     { row: 88, field: 'won_at', code: 'out_of_order', message: '' },
   ],
   errors_truncated: false,
+}
+const noNotices = {
+  rows_without_external_id: 0,
+  rows_without_clock_time: 0,
+  ignored_columns: [],
 }
 const done: ImportJob = { ...preview, id, status: 'completed', created_at: '2026-12-01T03:20:00Z' }
 
@@ -142,7 +147,7 @@ describe('import', () => {
       http.post(importsUrl, () =>
         HttpResponse.json({
           ...preview,
-          notices: { rows_without_external_id: 0, rows_without_clock_time: 0, ignored_columns: [] },
+          notices: noNotices,
         } satisfies ImportJob),
       ),
     )
@@ -212,13 +217,29 @@ describe('import', () => {
     })
   })
 
-  it('refuses the same file twice', async () => {
+  it('says why a file cannot be imported again, and links to the leads in the way', async () => {
+    const again = () =>
+      HttpResponse.json(
+        { title: 'Conflict', status: 409, imported_file: { import_id: id, leads_left: 1203 } },
+        { status: 409, headers: { 'Content-Type': 'application/problem+json' } },
+      )
     fake.signedInBefore()
-    server.use(http.post(importsUrl, () => problem(409)))
     renderApp('/prospek/impor')
     await choose()
     click(t('import.check'))
-    expect(await screen.findByRole('alert')).toHaveTextContent(t('import.repeated'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+
+    // Someone else was faster, and then the same file is checked once more.
+    server.use(http.post(importsUrl, again))
+    for (const button of [run, screen.getByRole('button', { name: t('import.check') })]) {
+      fireEvent.click(button)
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent(t('import.repeated', { count: '1.203' }))
+      expect(within(alert).getByRole('link', { name: t('import.repeatedLeads') })).toHaveAttribute(
+        'href',
+        `/prospek?import_id=${id}`,
+      )
+    }
   })
 
   it('does not blame a file whose leads are all known', async () => {

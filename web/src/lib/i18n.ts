@@ -307,9 +307,11 @@ const id = {
   'import.openLeads': 'Buka daftar prospek',
   'import.openImported': 'Lihat prospek dari impor ini',
   'import.phonesNotStored':
-    'Nomor telepon di berkas tidak akan disimpan, jadi prospeknya tidak punya tombol WhatsApp. Kalau perlu, nyalakan dulu sebelum mengimpor: berkas yang sama tidak bisa diimpor dua kali.',
+    'Nomor telepon di berkas tidak akan disimpan, jadi prospeknya tidak punya tombol WhatsApp. Kalau perlu, nyalakan dulu sebelum mengimpor: berkas yang sama baru bisa diimpor lagi kalau semua prospeknya sudah dihapus.',
   'import.another': 'Impor berkas lain',
-  'import.repeated': 'Berkas ini sudah pernah diimpor, jadi tidak diimpor lagi.',
+  'import.repeated':
+    'Berkas ini sudah pernah diimpor, dan {count} prospek dari impor itu masih ada. Berkasnya baru bisa diimpor lagi kalau semuanya sudah dihapus. Kalau hanya ada baris yang belum masuk, impor baris itu saja di berkas baru.',
+  'import.repeatedLeads': 'Lihat prospek dari impor itu',
   'import.when': '{file}, {time}',
   'column.external_id': 'Kode prospek di catatan Anda. Mencegah prospek yang sama masuk dua kali.',
   'column.created_at': 'Kapan prospek masuk. Tanggal dulu baru bulan.',

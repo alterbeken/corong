@@ -150,22 +150,6 @@ func (q *Queries) CreateImportJob(ctx context.Context, arg CreateImportJobParams
 	return i, err
 }
 
-const fileWasImported = `-- name: FileWasImported :one
-SELECT EXISTS (SELECT 1 FROM import_jobs WHERE org_id = $1 AND file_hash = $2 AND ok_rows > 0)
-`
-
-type FileWasImportedParams struct {
-	OrgID    domain.OrgID
-	FileHash []byte
-}
-
-func (q *Queries) FileWasImported(ctx context.Context, arg FileWasImportedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, fileWasImported, arg.OrgID, arg.FileHash)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
-}
-
 const getAPIKeyByPrefix = `-- name: GetAPIKeyByPrefix :one
 SELECT org_id, id, name, key_prefix, key_hash, require_signature, created_by, created_at, last_used_at, revoked_at FROM api_keys WHERE key_prefix = $1
 `
@@ -241,6 +225,32 @@ func (q *Queries) GetImportJob(ctx context.Context, arg GetImportJobParams) (Imp
 	return i, err
 }
 
+const getImportOfFile = `-- name: GetImportOfFile :one
+SELECT j.id, (SELECT count(*) FROM lead_events e
+              WHERE e.org_id = j.org_id AND e.stage_to = 'new'
+                AND e.actor_kind = 'import' AND e.actor_id = j.id) AS leads_left
+FROM import_jobs j
+WHERE j.org_id = $1 AND j.file_hash = $2 AND j.ok_rows > 0
+`
+
+type GetImportOfFileParams struct {
+	OrgID    domain.OrgID
+	FileHash []byte
+}
+
+type GetImportOfFileRow struct {
+	ID        domain.ImportID
+	LeadsLeft int64
+}
+
+// The import this file cannot be imported again for, and how many of its leads are left.
+func (q *Queries) GetImportOfFile(ctx context.Context, arg GetImportOfFileParams) (GetImportOfFileRow, error) {
+	row := q.db.QueryRow(ctx, getImportOfFile, arg.OrgID, arg.FileHash)
+	var i GetImportOfFileRow
+	err := row.Scan(&i.ID, &i.LeadsLeft)
+	return i, err
+}
+
 const listAPIKeys = `-- name: ListAPIKeys :many
 SELECT org_id, id, name, key_prefix, key_hash, require_signature, created_by, created_at, last_used_at, revoked_at FROM api_keys WHERE org_id = $1 ORDER BY created_at DESC, id DESC
 `
@@ -303,6 +313,28 @@ func (q *Queries) ListExistingExternalIDs(ctx context.Context, arg ListExistingE
 		return nil, err
 	}
 	return items, nil
+}
+
+const releaseImportedFile = `-- name: ReleaseImportedFile :execrows
+UPDATE import_jobs SET file_hash = sha256(file_hash || uuid_send(id))
+WHERE org_id = $1 AND id = $2 AND file_hash = $3
+`
+
+type ReleaseImportedFileParams struct {
+	OrgID    domain.OrgID
+	ID       domain.ImportID
+	FileHash []byte
+}
+
+// Lets a file be imported again. import_jobs_file_once_idx allows a hash once, so the
+// earlier import gets another one, made of the file and its own id. No row means that
+// someone else was faster.
+func (q *Queries) ReleaseImportedFile(ctx context.Context, arg ReleaseImportedFileParams) (int64, error) {
+	result, err := q.db.Exec(ctx, releaseImportedFile, arg.OrgID, arg.ID, arg.FileHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeAPIKey = `-- name: RevokeAPIKey :execrows

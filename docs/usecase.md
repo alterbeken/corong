@@ -154,7 +154,9 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 - The demo account sees the button switched off, with one sentence about why. It never opens a chat:
   the leads are made up, but a made-up number can belong to somebody.
 - Impor says above its button that numbers are not kept while the setting is off, because the same
-  file cannot be imported again later.
+  file can only be imported again after all of its leads were deleted.
+- A file that was imported before is refused as long as one of its leads is left. The message says
+  how many there are and links to them.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
 

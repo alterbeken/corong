@@ -1050,6 +1050,25 @@ const shots: Shot[] = [
     },
   },
   {
+    name: 'impor-berulang',
+    path: '/prospek/impor',
+    signedIn: true,
+    prepare: async (page) => {
+      await refuse(
+        page,
+        '/api/v1/imports',
+        409,
+        {},
+        { imported_file: { import_id: lead.id, leads_left: 203 } },
+      )
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.getByRole('alert').waitFor()
+    },
+  },
+  {
     name: 'impor-terlalu-lama',
     path: '/prospek/impor',
     signedIn: true,
