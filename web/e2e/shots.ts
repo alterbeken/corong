@@ -834,13 +834,6 @@ const shots: Shot[] = [
     },
   },
   {
-    name: 'prospek-awal-kuartal',
-    path: '/prospek',
-    signedIn: true,
-    at: '2027-01-04T05:00:00Z',
-    prepare: table,
-  },
-  {
     // As someone who tries the demo.
     name: 'prospek-demo',
     path: '/prospek',
@@ -1016,7 +1009,17 @@ const shots: Shot[] = [
     path: `/prospek/${lead.id}`,
     signedIn: true,
     demo: true,
-    answers: { '/api/v1/auth/refresh': refreshed(demoViewer), '/api/v1/me': demoViewer },
+    answers: {
+      '/api/v1/auth/refresh': refreshed(demoViewer),
+      '/api/v1/me': demoViewer,
+      // As the API gives it to viewers.
+      [`/api/v1/leads/${lead.id}`]: {
+        lead: { ...lead, contact_phone: '+62 8•• ••• 7890' },
+        events: arrival,
+        has_phone: true,
+        same_phone_leads: 0,
+      },
+    },
     prepare: (page) => page.getByText('Tombol WhatsApp dimatikan').waitFor(),
   },
   { name: 'sumber', path: '/pengaturan/sumber', signedIn: true, prepare: table },
@@ -1191,8 +1194,8 @@ const answers: Record<string, unknown> = {
       buckets: days(
         november.from,
         [
-          11, 17, 13, 8, 14, 23, 19, 9, 12, 7, 10, 15, 21, 18, 6, 9, 13, 11, 8, 12, 20, 16, 7, 10,
-          9, 11, 14, 17, 12, 5,
+          14, 14, 12, 8, 12, 19, 16, 9, 11, 7, 10, 13, 17, 15, 6, 9, 12, 11, 8, 12, 17, 13, 7, 10,
+          9, 11, 14, 14, 12, 5,
         ],
       ),
     },
@@ -1201,7 +1204,7 @@ const answers: Record<string, unknown> = {
       buckets: days(
         october.from,
         [
-          9, 12, 14, 11, 10, 16, 18, 8, 7, 9, 12, 10, 15, 17, 11, 6, 8, 9, 13, 10, 14, 12, 9, 7, 8,
+          9, 12, 12, 11, 10, 14, 16, 8, 7, 9, 12, 10, 13, 15, 11, 6, 8, 9, 13, 10, 13, 12, 9, 7, 8,
           10, 11, 9, 8, 10,
         ],
       ),
@@ -1435,6 +1438,33 @@ const stretch = (answer: unknown): unknown =>
     return value
   })
 
+const began = '2026-09-10T03:00:00Z'
+
+interface Trend {
+  current: { buckets: { value: number }[] }
+  previous: { buckets: { value: number }[] }
+}
+
+// The value of the won leads instead of how many came in, with the sums above the chart.
+function inRupiah({ current, previous, ...report }: Trend) {
+  const spread = (part: Trend['current'], total: number) => {
+    const leads = part.buckets.reduce((sum, { value }) => sum + value, 0)
+    let before = 0
+    const upTo = (count: number) => (leads === 0 ? 0 : Math.round((count * total) / leads))
+    const buckets = part.buckets.map((bucket) => {
+      const value = upTo(before + bucket.value) - upTo(before)
+      before += bucket.value
+      return { ...bucket, value }
+    })
+    return { ...part, buckets }
+  }
+  return {
+    ...report,
+    current: spread(current, overview.revenue_idr),
+    previous: spread(previous, 171_938_000),
+  }
+}
+
 async function playApi(
   page: Page,
   { signedIn = false, stretched = false, begun = false, broken, pending, answers: own }: Shot,
@@ -1450,12 +1480,17 @@ async function playApi(
       return route.fulfill({ status: 500, body: '' })
     }
     let answer = own?.[operation] ?? answers[operation]
+    if (answer !== undefined && searchParams.get('metric') === 'revenue_idr')
+      answer = inRupiah(answer as Trend)
+    if (begun && operation === '/api/v1/leads?limit=1') {
+      answer = { items: [{ ...lead, created_at: began }], next_cursor: null }
+    }
     if (answer !== undefined && pathname.startsWith('/api/v1/analytics/')) {
       // The weeks of the cohorts are written out for the period of their pictures.
       if (!pathname.endsWith('/cohorts')) {
         answer = forPeriod(answer as Parameters<typeof forPeriod>[0], searchParams)
       }
-      if (begun) answer = { ...(answer as object), first_lead_at: '2026-09-10T03:00:00Z' }
+      if (begun) answer = { ...(answer as object), first_lead_at: began }
     }
     return signedIn && answer !== undefined
       ? route.fulfill({ json: stretched ? stretch(answer) : answer })

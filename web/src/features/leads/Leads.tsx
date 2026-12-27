@@ -28,6 +28,7 @@ import { isFiltered, readFilters, withAllTime } from './filters'
 import { LeadFilterBar } from './LeadFilterBar'
 import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
+import { useListParams } from './useListParams'
 import { cameIn, waiting } from './waiting'
 import { whatsappUrl } from './whatsapp'
 import { DemoNote, WhatsappLink } from './WhatsappLink'
@@ -123,7 +124,7 @@ export function Leads({ api }: { api: Api }) {
   const { organization } = me
   const colorOf = useSourceColor(api)
   const canEdit = useCanEdit()
-  const [params, setParams] = useSearchParams()
+  const { params, change } = useListParams()
   const today = todayIn(organization.timezone)
   const filters = readFilters(params, today)
   const orders = ordersFor(filters.stage)
@@ -217,7 +218,7 @@ export function Leads({ api }: { api: Api }) {
           )
         }
       />
-      <LeadFilterBar api={api} />
+      <LeadFilterBar api={api} params={params} change={change} />
       <Card as="div">
         {/* Stays on the page, so screen readers notice when the text changes. */}
         <p role="status" className="sr-only">
@@ -231,10 +232,9 @@ export function Leads({ api }: { api: Api }) {
               options={orders.map((one) => ({ value: one, label: t(orderNames[one]) }))}
               value={order}
               onChange={({ target }) => {
-                setParams((current) => withOrder(current, filters, target.value as LeadOrder), {
-                  replace: true,
-                  preventScrollReset: true,
-                })
+                change((current) =>
+                  withOrder(current, readFilters(current, today), target.value as LeadOrder),
+                )
               }}
             />
           </div>

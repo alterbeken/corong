@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -326,6 +326,21 @@ describe('list of leads', () => {
       expect(screen.queryByRole('group', { name: t('filter.active') })).not.toBeInTheDocument()
     })
     expect(screen.getByRole('button', { name: 'Periode: Semua waktu' })).toHaveFocus()
+  })
+
+  it('keeps both of a filter and an order that change at the same moment', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp('/prospek')
+    await screen.findByRole('table')
+    const stage = screen.getByLabelText(t('filter.stage'))
+    const order = screen.getByLabelText(t('leads.order'))
+    act(() => {
+      fireEvent.change(stage, { target: { value: 'contacted' } })
+      fireEvent.change(order, { target: { value: 'waiting' } })
+    })
+    await waitFor(() => {
+      expect(address()).toBe('/prospek?stage=contacted&sort=waiting')
+    })
   })
 
   describe('of one import', () => {

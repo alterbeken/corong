@@ -42,17 +42,18 @@ function stretchOver(buckets: Bucket[], from: string, length: number, counts: bo
   })
 }
 
-// Months that are cut off by the period keep their dates, as in the API.
-function perMonth(days: Bucket[]): Bucket[] {
-  const months: Bucket[] = []
-  for (const { start, value } of days) {
-    const last = months.at(-1)
-    if (last?.start.slice(0, 7) === start.slice(0, 7)) {
-      last.end = start
-      last.value = (last.value ?? 0) + (value ?? 0)
-    } else months.push({ start, end: start, value })
-  }
-  return months
+// Months that are cut off by the period keep their dates, as in the API. A rate is about the
+// middle of its days, everything else adds up.
+function perMonth(days: Bucket[], counts: boolean): Bucket[] {
+  return [...new Set(days.map(({ start }) => start.slice(0, 7)))].map((month) => {
+    const within = days.filter(({ start }) => start.startsWith(month))
+    const known = within.flatMap(({ value }) => (value === null ? [] : [value]))
+    return {
+      start: within[0]?.start ?? '',
+      end: within.at(-1)?.end ?? '',
+      value: known.length === 0 ? null : sumOf(known) / (counts ? 1 : known.length),
+    }
+  })
 }
 
 export function forPeriod(report: Report, asked: URLSearchParams): Report {
@@ -68,7 +69,7 @@ export function forPeriod(report: Report, asked: URLSearchParams): Report {
     const granularity = asked.get('granularity')
     if (part.buckets === undefined || granularity === null) return moved
     const days = stretchOver(part.buckets, moved.from, length, counts)
-    return { ...moved, buckets: granularity === 'month' ? perMonth(days) : days }
+    return { ...moved, buckets: granularity === 'month' ? perMonth(days, counts) : days }
   }
   const { current, previous } = report
   const begins = Date.parse(from)

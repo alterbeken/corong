@@ -218,6 +218,27 @@ describe('the menu', () => {
     expect(address()).toBe(`/respons?${period}`)
   })
 
+  it('goes back to the period of the reports once the list is about all time again', async () => {
+    fake.signedInBefore()
+    const { address } = renderApp(`/?${period}`)
+    await heading(t('overview.title'))
+    await go(t('leads.title'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Q2' }))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek?from=2026-04-01&to=2026-06-30')
+    })
+    expect(link(t('response.title'))).toHaveAttribute(
+      'href',
+      '/respons?from=2026-04-01&to=2026-06-30',
+    )
+    fireEvent.click(screen.getByRole('button', { name: t('period.all') }))
+    await waitFor(() => {
+      expect(address()).toBe('/prospek')
+    })
+    await go(t('response.title'))
+    expect(address()).toBe(`/respons?${period}`)
+  })
+
   it('leaves the period of a report behind on the list too', async () => {
     fake.signedInBefore()
     // As after a click on a number of a report.
