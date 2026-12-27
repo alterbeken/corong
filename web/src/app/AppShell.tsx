@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import {
   Link,
@@ -23,7 +23,7 @@ import { t, type MessageKey } from '../lib/i18n'
 import { reportSearch } from '../features/reports/filters'
 import { contentId, focusTitle } from './focusTitle'
 import { OrganizationPicker } from './OrganizationPicker'
-import { meQuery } from './queries'
+import { isMe, meQuery } from './queries'
 import { pageLayout } from './pageLayout'
 import { Loading } from './StatusPages'
 import type { Me, ShellContext, ShellData } from './useMe'
@@ -94,6 +94,18 @@ function SignOut({ session }: { session: Session }) {
   )
 }
 
+// What was loaded for one role may hold more than the next one may see, such as whole phone
+// numbers. So nothing of it is left when somebody changes the role of a person with an open page.
+function useForgetOnNewRole(role: Me['role']) {
+  const queryClient = useQueryClient()
+  const loadedFor = useRef(role)
+  useEffect(() => {
+    if (loadedFor.current === role) return
+    loadedFor.current = role
+    void queryClient.resetQueries({ predicate: ({ queryKey }) => !isMe(queryKey) })
+  }, [queryClient, role])
+}
+
 interface ShellProps {
   api: Api
   session: Session
@@ -129,6 +141,7 @@ function Shell({
   // Always asked again when the window gets focus, so a tab left open notices
   // a new role or a sign-out elsewhere.
   const { data: me = loaded } = useQuery({ ...meQuery(api), refetchOnWindowFocus: 'always' })
+  useForgetOnNewRole(me.role)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const menuId = useId()
