@@ -1,5 +1,5 @@
 import { t, type MessageKey } from '../../lib/i18n'
-import type { RowError } from './queries'
+import type { ImportJob, RowError } from './queries'
 
 const messages: Partial<Record<string, MessageKey>> = {
   required: 'problem.required',
@@ -20,6 +20,13 @@ const messages: Partial<Record<string, MessageKey>> = {
 
 export const problemText = ({ code }: Pick<RowError, 'code'>) =>
   t(messages[code] ?? 'problem.other')
+
+// Which names of a preview do not exist yet, each kind only if there are any.
+export function missingNames({ notices }: Pick<ImportJob, 'notices'>) {
+  const some = (names = notices?.unknown_sources) =>
+    names !== undefined && names.total > 0 ? names : undefined
+  return { sources: some(), partners: some(notices?.unknown_partners) }
+}
 
 // Semicolons and a byte order mark, which is what a spreadsheet set to
 // Indonesian opens without asking. The texts are our own, never the file's.

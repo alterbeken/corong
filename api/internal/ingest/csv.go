@@ -127,7 +127,7 @@ func ignored(header []string, stageDiffers bool) []string {
 	names := []string{}
 	for _, name := range header {
 		// Shortened first, because a header can be as long as the file.
-		name = columnName(shorten(strings.TrimSpace(name), maxIgnoredName))
+		name = Shown(name, maxIgnoredName)
 		if name == "" || slices.Contains(Columns, strings.ToLower(name)) || (isStage(name) && !stageDiffers) {
 			continue
 		}
@@ -139,6 +139,11 @@ func ignored(header []string, stageDiffers bool) []string {
 		}
 	}
 	return names
+}
+
+// Shown is a cell that can stand in a sentence, with at most as many characters.
+func Shown(cell string, most int) string {
+	return columnName(shorten(strings.TrimSpace(cell), most))
 }
 
 func columnName(cell string) string { return strings.TrimSpace(strings.Map(visible, cell)) }

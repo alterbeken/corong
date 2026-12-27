@@ -687,6 +687,9 @@ export interface paths {
          *     problem then has imported_file. Once all of them are deleted, the file can be
          *     imported again.
          *
+         *     A source or partner that does not exist is an error of its row and is never
+         *     created. The notices of a preview name all of them.
+         *
          *     Two imports can run at a time, previews included, and eight files can be on
          *     their way, for all organizations together. One more gives a 503 with
          *     Retry-After. An import that takes longer than 50 seconds is stopped and gives
@@ -1380,6 +1383,18 @@ export interface components {
              *     stage is only named if it disagrees with the times in the other columns.
              */
             ignored_columns: string[];
+            unknown_sources: components["schemas"]["UnknownNames"];
+            unknown_partners: components["schemas"]["UnknownNames"];
+        };
+        /**
+         * @description Names in a file that the organization does not have yet. Upper and lower case are
+         *     the same.
+         */
+        UnknownNames: {
+            /** @description Each once, in the order of the file, 20 at most. */
+            names: string[];
+            /** @description How many there are, also those that are not in names. */
+            total: number;
         };
         ImportError: {
             /** @description Line in the file, as a spreadsheet counts them. The header is 1. */

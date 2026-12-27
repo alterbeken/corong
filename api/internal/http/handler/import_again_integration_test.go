@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -186,4 +187,52 @@ func TestPostgresImportAgainThatFails(t *testing.T) {
 	assert.Equal(t, hash, a.texts("SELECT file_hash::text FROM import_jobs"), "nothing was saved")
 	a.must(http.StatusCreated, a.post(importsPath, s.access, file))
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM leads"))
+}
+
+func TestPostgresImportNamesWhatIsMissing(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
+	const header = "created_at,contact_name,source,partner\n"
+	file := csvFile{"prospek.csv", header + strings.Join([]string{
+		"2026-01-05,Agus,WhatsApp,Tukang Pak Darma",
+		"2026-01-06,Bambang, whatsapp ,",
+		"kemarin,Citra,Iklan Instagram,TUKANG PAK DARMA",
+		"2026-01-07,Dewi,,",
+	}, "\n")}
+	missing := func(file csvFile) (sources, partners any) {
+		t.Helper()
+		notices := a.must(http.StatusOK, a.post(importsPath+"?dry_run=true", s.access, file))["notices"].(map[string]any)
+		return notices["unknown_sources"], notices["unknown_partners"]
+	}
+	names := func(total int, names ...any) map[string]any {
+		return map[string]any{"names": append([]any{}, names...), "total": float64(total)}
+	}
+
+	sources, partners := missing(file)
+	assert.Equal(t, names(2, "WhatsApp", "Iklan Instagram"), sources)
+	assert.Equal(t, names(1, "Tukang Pak Darma"), partners)
+	assert.Zero(t, a.count("SELECT count(*) FROM sources")+a.count("SELECT count(*) FROM partners"), "a preview adds none")
+	a.must(http.StatusCreated, a.post(importsPath, s.access, file))
+	assert.Zero(t, a.count("SELECT count(*) FROM sources")+a.count("SELECT count(*) FROM partners"), "nor does an import")
+
+	a.newSource(s.access, "WhatsApp")
+	sources, _ = missing(file)
+	assert.Equal(t, names(1, "Iklan Instagram"), sources)
+	a.newSource(s.access, "Iklan Instagram")
+	a.newPartner(s.access, "tukang pak darma")
+	sources, partners = missing(file)
+	assert.Equal(t, names(0), sources)
+	assert.Equal(t, names(0), partners)
+	assert.EqualValues(t, 2, a.must(http.StatusCreated, a.post(importsPath, s.access, file))["ok_rows"])
+
+	var rows strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&rows, "2026-01-05,Agus,%s,\n", strings.Repeat("x", 90)+uuid.NewString()[:8]+fmt.Sprint(i))
+	}
+	sources, _ = missing(csvFile{"banyak.csv", header + rows.String()})
+	many := sources.(map[string]any)
+	assert.EqualValues(t, 30, many["total"])
+	require.Len(t, many["names"], 20)
+	assert.Equal(t, strings.Repeat("x", 80)+"…", many["names"].([]any)[0])
 }

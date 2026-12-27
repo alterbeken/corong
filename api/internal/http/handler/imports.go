@@ -117,6 +117,7 @@ func importBody(r service.ImportReport) oapi.ImportJob {
 	if n := r.Notices; n != nil {
 		body.Notices = &oapi.ImportNotices{
 			RowsWithoutExternalId: n.WithoutExternalID, RowsWithoutClockTime: n.WithoutClock, IgnoredColumns: n.IgnoredColumns,
+			UnknownSources: oapi.UnknownNames(n.UnknownSources), UnknownPartners: oapi.UnknownNames(n.UnknownPartners),
 		}
 	}
 	for i, e := range r.Errors {

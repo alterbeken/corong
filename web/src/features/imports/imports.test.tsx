@@ -33,6 +33,8 @@ const noNotices = {
   rows_without_external_id: 0,
   rows_without_clock_time: 0,
   ignored_columns: [],
+  unknown_sources: { names: [], total: 0 },
+  unknown_partners: { names: [], total: 0 },
 }
 const done: ImportJob = { ...preview, id, status: 'completed', created_at: '2026-12-01T03:20:00Z' }
 
@@ -103,6 +105,8 @@ describe('import', () => {
               rows_without_external_id: 1204,
               rows_without_clock_time: 40,
               ignored_columns: ['Catatan, lama', 'Kota'],
+              unknown_sources: { names: [], total: 0 },
+              unknown_partners: { names: [], total: 0 },
             },
           } satisfies ImportJob),
         { once: true },
@@ -240,6 +244,87 @@ describe('import', () => {
         `/prospek?import_id=${id}`,
       )
     }
+  })
+
+  describe('with names that do not exist yet', () => {
+    const check = async (answer: Partial<ImportJob>) => {
+      fake.signedInBefore()
+      server.use(http.post(importsUrl, () => HttpResponse.json({ ...preview, ...answer })))
+      renderApp('/prospek/impor')
+      await choose()
+      click(t('import.check'))
+      await screen.findByText(t('import.previewNote'))
+    }
+    const link = () => screen.queryByRole('link', { name: /^Buka Sumber dan mitra/ })
+
+    it('names them and leads to where they are added, without losing the file', async () => {
+      await check({
+        ok_rows: 0,
+        notices: { ...noNotices, unknown_sources: { names: ['WhatsApp', 'Iklan, IG'], total: 2 } },
+      })
+      expect(screen.getByRole('heading', { name: t('import.missingSources') })).toBeInTheDocument()
+      expect(screen.getByText('Sumber: “WhatsApp” dan “Iklan, IG”.')).toBeInTheDocument()
+      expect(screen.getByText(t('import.missingAdvice'))).toBeInTheDocument()
+      expect(link()).toHaveAttribute('href', '/pengaturan/sumber')
+      expect(link()).toHaveAttribute('target', '_blank')
+      expect(screen.getByText(t('import.nothingYet'))).toBeInTheDocument()
+      expect(screen.queryByText(t('import.missingFirst'))).not.toBeInTheDocument()
+
+      server.use(http.post(importsUrl, () => HttpResponse.json(preview)))
+      click(t('import.check'))
+      expect(await screen.findByRole('button', { name: 'Impor 203 prospek' })).toBeInTheDocument()
+      expect(link()).not.toBeInTheDocument()
+    })
+
+    it('warns before only a part of the file is imported', async () => {
+      await check({
+        notices: {
+          ...noNotices,
+          unknown_sources: { names: ['WhatsApp'], total: 31 },
+          unknown_partners: { names: ['Pak Darma'], total: 1 },
+        },
+      })
+      expect(screen.getByRole('heading', { name: t('import.missingBoth') })).toBeInTheDocument()
+      expect(screen.getByText('Sumber: “WhatsApp” dan 30 nama lain.')).toBeInTheDocument()
+      expect(screen.getByText('Mitra: “Pak Darma”.')).toBeInTheDocument()
+      expect(screen.getByText(t('import.missingFirst'))).toBeInTheDocument()
+    })
+
+    it('says nothing about them when there are none', async () => {
+      await check({ notices: noNotices })
+      expect(link()).not.toBeInTheDocument()
+    })
+
+    it.each([
+      ['unknown_partner', 1],
+      ['out_of_order', 0],
+    ])('says what to do with rows left out because of %s', async (code, times) => {
+      fake.signedInBefore()
+      server.use(
+        http.get(`${importsUrl}/${id}`, () =>
+          HttpResponse.json({ ...done, errors: [{ row: 2, field: 'partner', code, message: '' }] }),
+        ),
+      )
+      renderApp(`/prospek/impor/${id}`)
+      await screen.findByRole('heading', { level: 1, name: t('import.done') })
+      expect(screen.queryAllByText(t('import.missingAfter'))).toHaveLength(times)
+    })
+  })
+
+  it('notices that the chosen file was changed on the computer', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek/impor')
+    const file = new File(['a,b'], 'november.csv')
+    const unreadable = new Blob()
+    vi.spyOn(unreadable, 'arrayBuffer').mockRejectedValue(new DOMException('', 'NotReadableError'))
+    vi.spyOn(file, 'slice').mockReturnValue(unreadable)
+    const input = await screen.findByLabelText(t('import.file'))
+    fireEvent.change(input, { target: { files: [file] } })
+    click(t('import.check'))
+    await waitFor(() => {
+      expect(input).toHaveAccessibleDescription(t('file.changed'))
+    })
+    expect(sent).toEqual([])
   })
 
   it('does not blame a file whose leads are all known', async () => {

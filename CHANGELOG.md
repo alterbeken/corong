@@ -22,6 +22,8 @@ first.
   will not be kept.
 - Fixed: a file can be imported again once every lead it added was deleted. Until then the message
   says how many are left and links to them.
+- The check of a file names the sources and partners that do not exist yet, and links to where they
+  are added.
 - Tables turn into cards below 768px, not 640px, so nothing has to be scrolled sideways there. What
   stands out on the overview is a row of its own, and the page of a lead fills both columns.
 - A WhatsApp button opens a chat with a lead, for owners and admins, if the number was stored. It

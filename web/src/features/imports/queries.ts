@@ -25,7 +25,19 @@ interface Upload {
   headers: Record<string, string>
 }
 
+// The file on the computer is no longer the one that was chosen.
+export class FileChangedError extends Error {
+  override name = 'FileChangedError'
+}
+
 export async function sendFile(api: Api, { file, dryRun, headers }: Upload): Promise<ImportJob> {
+  // A browser that cannot read it any more would only say that the request failed.
+  await file
+    .slice(0, 1)
+    .arrayBuffer()
+    .catch(() => {
+      throw new FileChangedError()
+    })
   return unwrap(
     await api.POST('/api/v1/imports', {
       headers,

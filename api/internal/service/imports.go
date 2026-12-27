@@ -24,6 +24,10 @@ const (
 	// every row, and the first thousand show it.
 	reportedRows   = 1000
 	maxFilenameLen = 255
+	// How many unknown sources or partners a preview names. The length is the longest
+	// name that one of them can have.
+	namedUnknown   = 20
+	maxUnknownName = 80
 )
 
 type ImportsConfig struct {
@@ -88,6 +92,14 @@ type ImportReport struct {
 type ImportNotices struct {
 	WithoutExternalID, WithoutClock int
 	IgnoredColumns                  []string
+	UnknownSources, UnknownPartners UnknownNames
+}
+
+// UnknownNames are names in a file that the organization does not have yet. Names has
+// the first ones, Total counts all.
+type UnknownNames struct {
+	Names []string
+	Total int
 }
 
 func (r ImportReport) Truncated() bool { return r.Failed > reportedRows }
@@ -133,7 +145,7 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 		report.Filename = cleanFilename(filename)
 
 		if dryRun {
-			report.Notices = notices(file)
+			report.Notices = notices(file, in)
 			report.Duplicate, err = countKnown(ctx, q, actor.OrgID, leads)
 			report.OK = len(leads) - report.Duplicate
 			return err
@@ -204,8 +216,13 @@ func claimFile(ctx context.Context, q *queries.Queries, org domain.OrgID, hash [
 	}
 }
 
-func notices(file ingest.File) *ImportNotices {
+func notices(file ingest.File, in *intake) *ImportNotices {
 	n := &ImportNotices{IgnoredColumns: file.Ignored}
+	sources, partners := make([]string, len(file.Rows)), make([]string, len(file.Rows))
+	for i, row := range file.Rows {
+		sources[i], partners[i] = row.Draft.Source, row.Draft.Partner
+	}
+	n.UnknownSources, n.UnknownPartners = unknownNames(in.sources, sources), unknownNames(in.partners, partners)
 	for _, row := range file.Rows {
 		if row.Draft.ExternalID == "" {
 			n.WithoutExternalID++
@@ -215,6 +232,24 @@ func notices(file ingest.File) *ImportNotices {
 		}
 	}
 	return n
+}
+
+// unknownNames lists the names that are not known, each once and in the order of the file.
+func unknownNames[ID any](known map[string]ID, names []string) UnknownNames {
+	unknown := UnknownNames{Names: []string{}}
+	seen := map[string]bool{"": true}
+	for _, name := range names {
+		key := strings.ToLower(name)
+		if _, ok := known[key]; ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		unknown.Total++
+		if len(unknown.Names) < namedUnknown {
+			unknown.Names = append(unknown.Names, ingest.Shown(name, maxUnknownName))
+		}
+	}
+	return unknown
 }
 
 // check separates the rows that can be stored from the ones that cannot.

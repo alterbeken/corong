@@ -259,7 +259,8 @@ const id = {
   'partners.emptyAdvice': 'Lewati saja kalau semua prospek Anda tangani sendiri.',
   'reference.onlyAdmins': 'Pemilik atau admin bisa menambahkannya.',
   'import.title': 'Impor prospek',
-  'import.forbidden': 'Hanya pemilik dan admin yang bisa mengimpor prospek.',
+  'import.forbidden':
+    'Hanya pemilik dan admin yang bisa mengimpor prospek dan menambah sumber atau mitra.',
   'import.intro': 'Satu prospek per baris, simpan sebagai CSV UTF-8.',
   'import.template': 'Unduh templat CSV',
   'import.templateBusy': 'Mengunduh…',
@@ -282,6 +283,20 @@ const id = {
   'import.run': 'Impor {count} prospek',
   'import.running': 'Mengimpor…',
   'import.nothing': 'Tidak ada baris yang bisa diimpor. Perbaiki berkasnya, lalu periksa lagi.',
+  'import.nothingYet': 'Belum ada baris yang bisa diimpor.',
+  'import.missingSources': 'Sumber yang belum ada',
+  'import.missingPartners': 'Mitra yang belum ada',
+  'import.missingBoth': 'Sumber dan mitra yang belum ada',
+  'import.missingNames': '{kind}: {names}.',
+  'import.missingMore': '{count} nama lain',
+  'import.missingAdvice':
+    'Kalau namanya benar, tambahkan dengan nama yang sama. Kalau salah ketik, betulkan di berkasnya. Sesudah itu tekan “Periksa berkas” lagi.',
+  'import.missingFirst':
+    'Lakukan ini sebelum mengimpor. Begitu sebagian baris masuk, berkas yang sama tidak bisa diimpor lagi selama prospeknya masih ada.',
+  'import.missingAfter':
+    'Baris yang sumber atau mitranya belum ada tidak ikut masuk. Tambahkan namanya, lalu impor baris itu saja di berkas baru.',
+  'import.openReference': 'Buka Sumber dan mitra',
+  'import.newTab': '(tab baru)',
   'import.notices': 'Perlu diperhatikan',
   'import.withoutCode':
     '{count} baris tanpa kode (external_id), jadi tidak bisa dicocokkan dengan prospek yang sudah ada. Yang pernah dimasukkan akan tercatat dua kali.',
@@ -340,6 +355,7 @@ const id = {
   'problem.unknown_partner': 'Mitra dengan nama ini belum ada.',
   'problem.other': 'Tidak bisa dipakai.',
   'file.required': 'Pilih berkasnya dulu.',
+  'file.changed': 'Berkas ini berubah atau pindah sejak dipilih. Pilih lagi berkasnya.',
   'file.empty_file': 'Berkas ini kosong.',
   'file.not_utf8': 'Simpan ulang berkasnya sebagai CSV UTF-8.',
   'file.invalid_csv': 'Ini bukan berkas CSV yang utuh. Simpan ulang sebagai CSV, lalu coba lagi.',

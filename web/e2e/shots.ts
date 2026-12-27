@@ -319,8 +319,28 @@ const importJob = {
     rows_without_external_id: 41,
     rows_without_clock_time: 37,
     ignored_columns: ['Catatan', 'Alamat proyek'],
+    unknown_sources: { names: ['Brosur'], total: 1 },
+    unknown_partners: { names: [], total: 0 },
   },
   created_at: '2026-12-01T03:20:00Z',
+}
+
+// A new business: neither its sources nor its partners exist.
+const nothingKnown = {
+  ...importJob,
+  total_rows: 3,
+  ok_rows: 0,
+  duplicate_rows: 0,
+  error_rows: 3,
+  errors: [2, 3, 4].flatMap((row) => [
+    { row, field: 'source', code: 'unknown_source', message: '' },
+    { row, field: 'partner', code: 'unknown_partner', message: '' },
+  ]),
+  notices: {
+    ...importJob.notices,
+    unknown_sources: { names: ['WhatsApp', 'Iklan Instagram'], total: 2 },
+    unknown_partners: { names: ['Tukang Pak Darma'], total: 1 },
+  },
 }
 
 const sari = { id: '1', email: 'sari@renovasirapi.id', display_name: 'Sari Wulandari' }
@@ -1041,6 +1061,19 @@ const shots: Shot[] = [
     name: 'impor',
     path: '/prospek/impor',
     signedIn: true,
+    prepare: async (page) => {
+      await page
+        .getByLabel('Berkas CSV')
+        .setInputFiles({ name: 'november.csv', mimeType: 'text/csv', buffer: Buffer.from('x') })
+      await page.getByRole('button', { name: 'Periksa berkas' }).click()
+      await page.getByText('Belum ada yang disimpan.').waitFor()
+    },
+  },
+  {
+    name: 'impor-belum-ada',
+    path: '/prospek/impor',
+    signedIn: true,
+    answers: { '/api/v1/imports': nothingKnown },
     prepare: async (page) => {
       await page
         .getByLabel('Berkas CSV')
