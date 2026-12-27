@@ -73,6 +73,8 @@ const click = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name }))
 }
 
+const phoneSetting = `${t('lead.openPhoneSetting')} ${t('import.newTab')}`
+
 function hold() {
   let release: () => void = () => undefined
   const held = new Promise<void>((resolve) => {
@@ -233,7 +235,34 @@ describe('import', () => {
     renderApp('/prospek/impor')
     await screen.findByLabelText(t('import.file'))
     expect(screen.queryAllByText(t('import.phonesNotStored'), { exact: false })).toHaveLength(times)
-    expect(screen.queryAllByRole('link', { name: t('lead.openPhoneSetting') })).toHaveLength(times)
+    expect(screen.queryAllByRole('link', { name: phoneSetting })).toHaveLength(times)
+  })
+
+  it.each([
+    ['another tab', () => fireEvent(document, new Event('visibilitychange', { bubbles: true }))],
+    ['another window', () => fireEvent.focus(window)],
+  ])('notices numbers are kept after a visit to %s, with the file', async (_, comeBack) => {
+    const me = { ...owner }
+    fake.signedInBefore(me)
+    renderApp('/prospek/impor')
+    await choose()
+    const input = screen.getByLabelText<HTMLInputElement>(t('import.file'))
+    const link = screen.getByRole('link', { name: phoneSetting })
+    expect(link).toHaveAttribute('href', '/pengaturan')
+    expect(link).toHaveAttribute('target', '_blank')
+    click(t('import.check'))
+    await screen.findByText(t('import.previewNote'))
+
+    link.focus()
+    me.organization = { ...owner.organization, store_contact_phones: true }
+    comeBack()
+    await waitFor(() => {
+      expect(link).not.toBeInTheDocument()
+    })
+    expect(screen.queryByText(t('import.phonesNotStored'), { exact: false })).toBeNull()
+    expect(input).toHaveFocus()
+    expect(input.files?.[0]?.name).toBe('november.csv')
+    expect(screen.getByRole('button', { name: 'Impor 203 prospek' })).toBeEnabled()
   })
 
   it('has no remarks on a file without anything odd', async () => {

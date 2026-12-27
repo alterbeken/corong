@@ -168,3 +168,40 @@ test('a file waits for its sources, and can be imported again once its leads are
       .filter({ hasText: 'Tidak ada lagi prospek dari impor ini yang tersimpan.' }),
   ).toBeAttached()
 })
+
+test('the phone setting can be switched on while a file is chosen', async ({ page, request }) => {
+  await signIn(page, await addOrganization(request, false))
+  await page.goto('/prospek/impor')
+  const file = [
+    'created_at,contact_name,source,contact_phone',
+    '2026-11-02 09:00,Agus Salim,WhatsApp,0812-3456-7890',
+  ].join('\n')
+  await page
+    .getByLabel('Berkas CSV')
+    .setInputFiles({ name: 'prospek.csv', mimeType: 'text/csv', buffer: Buffer.from(file) })
+  const remark = page.getByText(/^Nomor telepon di berkas tidak akan disimpan/)
+  await expect(remark).toBeVisible()
+
+  const opened = page.waitForEvent('popup')
+  await page.getByRole('link', { name: 'Buka pengaturannya (tab baru)' }).click()
+  const settings = await opened
+  await settings.getByLabel('Simpan nomor telepon prospek').check()
+  await settings.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(settings.getByText('Pengaturan tersimpan.')).toBeVisible()
+  await settings.close()
+
+  // Without a window there is nothing that tells the page about the way back.
+  await page.evaluate(() =>
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true })),
+  )
+  await expect(remark).toBeHidden()
+
+  // The file is still chosen, and its numbers are kept now.
+  await page.getByRole('button', { name: 'Periksa berkas' }).click()
+  await page.getByRole('button', { name: 'Impor 1 prospek' }).click()
+  await page.getByRole('link', { name: 'Lihat prospek dari impor ini' }).click()
+  await expect(page.getByRole('link', { name: /^WhatsApp/ })).toHaveAttribute(
+    'href',
+    /^https:\/\/wa\.me\/6281234567890/,
+  )
+})
