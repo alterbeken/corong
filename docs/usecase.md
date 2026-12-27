@@ -237,7 +237,7 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   not of the rows that once came in. Afterwards: "512 prospek dihapus. Berkas yang sama bisa diimpor
   lagi." Without a lead left the page says "Tidak ada lagi prospek dari impor ini yang tersimpan.",
   and the button and the link to the leads are gone. Aktivitas has "Menghapus 512 prospek dari impor
-  prospek.csv", without names of leads.
+  prospek.csv", and ", 12 di antaranya sudah menang" if some were, without names of leads.
 
 **Perlu dihubungi** is `/prospek?contact=due`. "Today" is the day on the clock of the business, also
 for the count on Ringkasan. Only open leads are in it, each exactly once:

@@ -226,6 +226,51 @@ describe('whom to contact', () => {
     expect(asked).toHaveLength(2)
   })
 
+  it('does not lose a moved row to an answer that was on its way', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))))
+    await open()
+    let answer: () => void = vi.fn()
+    const late = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let reloads = 0
+    server.use(
+      http.get(contactUrl, async () => {
+        reloads++
+        await late
+        return HttpResponse.json({ ...page, items: page.items.filter((one) => one.lead !== fresh) })
+      }),
+    )
+    vi.setSystemTime(new Date('2026-12-26T03:01:00Z'))
+    window.dispatchEvent(new Event('visibilitychange'))
+    await waitFor(() => {
+      expect(reloads).toBe(1)
+    })
+    fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    answer()
+    await afterDoubleClick()
+    expect(row('Agus Halim').getByRole('button', { name: /^Batalkan/ })).toBeInTheDocument()
+  })
+
+  it('keeps the way back of one row when another lead was moved by somebody else', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(
+      http.post(`${leadsUrl}/${late.id}/events`, () => problem(409)),
+      answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))),
+    )
+    await open()
+    fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai penawaran/ }))
+    expect(await row('Dewi Lubis').findByText(t('lead.moveConflict'))).toBeInTheDocument()
+    expect(row('Agus Halim').getByRole('button', { name: /^Batalkan/ })).toBeInTheDocument()
+    expect(asked).toHaveLength(1)
+  })
+
   it('says how many there are in each group if they do not fit on one page', async () => {
     fake.signedInBefore()
     server.use(
@@ -613,8 +658,14 @@ describe('one lead, afterwards', () => {
   })
 
   // Right after an update the server can still be the one from before there were notes.
-  it('is shown without notes when the server does not know them', async () => {
-    await show({ ...rizalDetail, notes: undefined } as unknown as Schemas['LeadDetail'])
+  it('is shown when the server knows neither notes nor follow-up days', async () => {
+    const earlier = {
+      ...rizalDetail,
+      notes: undefined,
+      lead: { ...rizal, follow_up_on: undefined },
+    }
+    await show(earlier as unknown as Schemas['LeadDetail'])
+    expect(screen.getByText(t('followUp.none'))).toBeInTheDocument()
     expect(screen.getByRole('list', { name: t('lead.history') })).toBeInTheDocument()
   })
 })
