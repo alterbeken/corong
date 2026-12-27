@@ -330,6 +330,33 @@ describe('comparison page', () => {
     expect(enough.children[3]).toHaveTextContent('50,0% memburuk')
   })
 
+  it('says which revenue leaves out won leads without a value', async () => {
+    const note = (count: number) => t('comparison.withoutValue', { count })
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json({
+          ...reportOf,
+          current: {
+            ...november,
+            items: [
+              breakdownItem(whatsapp, 141, 31, 38, { won_without_value: 4 }),
+              // Also below 50 leads, where nothing else is said about the revenue.
+              breakdownItem(instagram, 7, 2, 1, { won_without_value: 2, revenue_idr: 0 }),
+              breakdownItem(website, 60, 5, 30),
+            ],
+          },
+        }),
+      ),
+    )
+    renderApp('/asal-prospek')
+    const table = within(await section('source'))
+    const row = (name: string) =>
+      table.getByRole('rowheader', { name }).closest('tr') as HTMLElement
+    expect(row(whatsapp.name)).toHaveTextContent(note(4))
+    expect(row(instagram.name)).toHaveTextContent(note(2))
+    expect(row(website.name)).not.toHaveTextContent('belum diisi')
+  })
+
   it('says first what stands out, with both percentages', async () => {
     const { source } = current
     current.source = [breakdownItem(whatsapp, 141, 45, 30), breakdownItem(instagram, 118, 9, 61)]

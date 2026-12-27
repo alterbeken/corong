@@ -22,6 +22,7 @@ first.
   sends nothing by itself.
 - The list says since when a lead is in its stage, and can be sorted by who waits the longest. For
   new leads that is the usual order. On phones a lead takes two lines.
+- The revenue of a source or partner says how many of its won leads have no value yet.
 - Changed: the revenue of a source or partner with fewer than 50 leads is not compared, like its win
   rate.
 - Changed: an import takes files up to 4 MB, no longer 10, on every server. Vercel does not let more

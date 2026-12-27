@@ -155,7 +155,7 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 3. Mitra: the same, with "Biasanya dihubungi dalam". "Tanpa mitra" has no button.
 
 Menang is "12,5%" with a bar and "12 dari 96". Below 50 leads it is only "2 dari 7", last when
-sorted, and the revenue is not compared. Phone: cards with "Urutkan" above and the button at the
+sorted, and the revenue is not compared. If a won lead has no value yet, Nilai menang says how many. Phone: cards with "Urutkan" above and the button at the
 bottom.
 
 **Respons**

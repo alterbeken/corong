@@ -573,7 +573,8 @@ const id = {
     'Baru ditulis kalau minimal separuh prospeknya sudah selesai. Sekarang masih banyak yang bisa menang.',
   'notes.winRate':
     'Persentase dari semua prospek yang masuk di periode ini. Yang masih jalan dihitung belum menang, jadi angkanya masih bisa naik.',
-  'notes.revenue': 'Dari prospek yang masuk di periode ini, walaupun menangnya baru belakangan.',
+  'notes.revenue':
+    'Dari prospek yang masuk di periode ini, walaupun menangnya baru belakangan. Yang menang tapi belum diisi nilainya tidak ikut dijumlahkan.',
   'notes.notContacted': 'Termasuk yang tidak jadi sebelum sempat dihubungi.',
   'notes.leak': 'Kebocoran terbesar',
   'notes.leakAbout':
@@ -753,6 +754,7 @@ const id = {
   'comparison.loadingSources': 'Memuat perbandingan sumber…',
   'comparison.loadingPartners': 'Memuat perbandingan mitra…',
   'comparison.revenue': 'Nilai menang (Rp)',
+  'comparison.withoutValue': '{count} yang menang belum diisi nilainya',
   'comparison.contacted': '{contacted} dari {leads} dihubungi',
   'comparison.sort': 'Urutkan',
   'comparison.filter': 'Filter',
