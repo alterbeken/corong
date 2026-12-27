@@ -168,7 +168,7 @@ func TestPostgresImportSameFileAtOnce(t *testing.T) {
 // If the import that took the file over fails, the file is still free.
 func TestPostgresImportAgainThatFails(t *testing.T) {
 	t.Parallel()
-	a := newTestAPI(t, func(s *testSettings) { s.imports.Timeout = time.Second })
+	a := newTestAPI(t, func(s *testSettings) { s.imports.Timeout = 5 * time.Second })
 	s := a.register("sari@renovasirapi.id", "Renovasi Rapi")
 	a.newSource(s.access, "Website")
 	file := csvFile{"prospek.csv", againHeader + "WEB-1,2026-01-05,Agus,Website,,,\n"}

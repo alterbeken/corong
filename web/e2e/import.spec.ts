@@ -129,7 +129,11 @@ test('a file waits for its sources, and can be imported again once its leads are
   await settings.close()
 
   const importAll = page.getByRole('button', { name: 'Impor 3 prospek' })
-  await check.click()
+  // Without a window there is nothing that tells the page about the way back.
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event('blur'))
+    window.dispatchEvent(new Event('focus'))
+  })
   await importAll.click()
   await expect(page.getByRole('heading', { level: 1, name: 'Impor selesai' })).toBeVisible()
   const firstImport = page.url()

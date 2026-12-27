@@ -129,23 +129,29 @@ function ImportForm({ api }: { api: Api }) {
   const storesPhones = useMe().organization.store_contact_phones
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const [file, setFile] = useState<File>()
   const [fileError, setFileError] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
   const result = useRef<HTMLHeadingElement>(null)
-  // What the last check said. It stays while the same file is checked again by itself.
-  const [preview, setPreview] = useState<ImportJob>()
+  // An answer about any other file comes too late.
+  const chosen = useRef<File>(undefined)
+  // What the last check said, and about which file. It stays while that file is checked
+  // again by itself.
+  const [checked, setChecked] = useState<{ file: File; job: ImportJob }>()
+  const preview = checked?.job
 
   const check = useMutation({
-    mutationFn: (chosen: File) => sendFile(api, { file: chosen, dryRun: true, headers }),
-    onSuccess: setPreview,
-    onError: (error) => {
-      setPreview(undefined)
+    mutationFn: (file: File) => sendFile(api, { file, dryRun: true, headers }),
+    onSuccess: (job, file) => {
+      if (file === chosen.current) setChecked({ file, job })
+    },
+    onError: (error, file) => {
+      if (file !== chosen.current) return
+      setChecked(undefined)
       if (refusedFile(error) !== undefined) input.current?.focus()
     },
   })
   const run = useMutation({
-    mutationFn: (chosen: File) => sendFile(api, { file: chosen, dryRun: false, headers }),
+    mutationFn: (file: File) => sendFile(api, { file, dryRun: false, headers }),
     onSuccess: async (job) => {
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
       if (job.id === undefined) return
@@ -157,9 +163,7 @@ function ImportForm({ api }: { api: Api }) {
     },
     onError: (error) => {
       // Somebody else was faster, so what the check said is no longer true.
-      if (!(error instanceof ApiError) || error.importedFile === undefined) return
-      setPreview(undefined)
-      input.current?.focus()
+      if (error instanceof ApiError && error.importedFile !== undefined) setChecked(undefined)
     },
   })
 
@@ -172,25 +176,57 @@ function ImportForm({ api }: { api: Api }) {
 
   // Whoever comes back has probably added the names. Then the numbers here and on the
   // button would be those from before.
+  const returned = useRef(false)
+  const busy = check.isPending || run.isPending
   const checkAgain = useEffectEvent(() => {
-    if (document.visibilityState !== 'visible' || file === undefined) return
-    if (check.isPending || run.isPending) return
+    if (!returned.current || busy || checked === undefined) return
+    returned.current = false
     run.reset()
-    check.mutate(file)
+    check.mutate(checked.file)
   })
   useEffect(() => {
     if (!waiting) return
     const heading = result.current
-    const again = () => {
+    // Two windows next to each other are both visible, and a phone may not say anything
+    // about the focus. Coming back can be two events, and is one return.
+    let away = false
+    const leave = () => {
+      away = true
+    }
+    const comeBack = () => {
+      if (!away) return
+      away = false
+      returned.current = true
       checkAgain()
     }
-    document.addEventListener('visibilitychange', again)
+    const show = () => {
+      if (document.visibilityState === 'visible') comeBack()
+      else leave()
+    }
+    document.addEventListener('visibilitychange', show)
+    window.addEventListener('blur', leave)
+    window.addEventListener('focus', comeBack)
     return () => {
-      document.removeEventListener('visibilitychange', again)
+      document.removeEventListener('visibilitychange', show)
+      window.removeEventListener('blur', leave)
+      window.removeEventListener('focus', comeBack)
+      returned.current = false
       // The link that was used to leave is gone together with the names.
       if (document.activeElement === document.body) heading?.focus()
     }
   }, [waiting])
+
+  // Somebody can come back during a check that has not seen the last name yet.
+  useEffect(() => {
+    if (!busy) checkAgain()
+  }, [busy])
+
+  // What had the focus may be gone together with the result.
+  useEffect(() => {
+    if (failure !== null && !busy && document.activeElement === document.body) {
+      input.current?.focus()
+    }
+  }, [failure, busy])
 
   return (
     <>
@@ -202,13 +238,15 @@ function ImportForm({ api }: { api: Api }) {
             event.preventDefault()
             // Choosing the same file again after it was changed is no change event.
             const file = input.current?.files?.[0]
-            setFile(file)
+            chosen.current = file
+            check.reset()
+            run.reset()
+            setChecked(undefined)
+            setFileError(undefined)
             if (file === undefined || file.size > maxFileBytes) {
               setFileError(t(file === undefined ? 'file.required' : 'file.too_large'))
               input.current?.focus()
             } else {
-              run.reset()
-              setPreview(undefined)
               check.mutate(file)
             }
           }}
@@ -226,9 +264,9 @@ function ImportForm({ api }: { api: Api }) {
               // What was checked is no longer what would be sent.
               check.reset()
               run.reset()
-              setPreview(undefined)
+              setChecked(undefined)
               setFileError(undefined)
-              setFile(event.target.files?.[0])
+              chosen.current = event.target.files?.[0]
             }}
           />
           {!storesPhones && (
@@ -259,13 +297,13 @@ function ImportForm({ api }: { api: Api }) {
           />
         </Card>
       )}
-      {preview !== undefined && file !== undefined && (
+      {checked !== undefined && preview !== undefined && (
         <section className="flex flex-col gap-4.5">
           <div role="status">
             <h2 ref={result} tabIndex={-1} className="text-title">
               {t('import.preview')}
             </h2>
-            <p>{t('import.previewNote')}</p>
+            <p>{t(check.isPending ? 'import.checking' : 'import.previewNote')}</p>
           </div>
           <ImportResult job={preview} />
           {preview.ok_rows === 0 ? (
@@ -279,10 +317,9 @@ function ImportForm({ api }: { api: Api }) {
                   <Notice tone="error">{refusedFile(run.error)}</Notice>
                 ))}
               <Button
-                busy={run.isPending}
-                disabled={check.isPending}
+                busy={busy}
                 onClick={() => {
-                  run.mutate(file)
+                  run.mutate(checked.file)
                 }}
               >
                 {run.isPending
