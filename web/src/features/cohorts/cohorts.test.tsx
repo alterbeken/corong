@@ -71,11 +71,11 @@ describe('cohort page', () => {
     renderApp('/kohort')
     // Only the first week. The 4 of 40 of the second one had 7 days, but not 30.
     expect(await figure('Menang dalam 7 hari')).toBe(
-      'Menang dalam 7 hari0,0%0 menang\u221220,0 poin memburuk dari 20,0%',
+      'Menang dalam 7 hari0,0%0 dari 10\u221220,0 poin memburuk dari 20,0%',
     )
-    expect(await figure('Menang dalam 14 hari')).toContain('14 hari10,0%1 menang')
+    expect(await figure('Menang dalam 14 hari')).toContain('14 hari10,0%1 dari 10')
     expect(await figure('Menang dalam 30 hari')).toBe(
-      'Menang dalam 30 hari20,0%2 menangsama seperti sebelumnya',
+      'Menang dalam 30 hari20,0%2 dari 10sama seperti sebelumnya',
     )
     fireEvent.click(screen.getByRole('button', { name: t('notes.open') }))
     expect(
@@ -106,8 +106,8 @@ describe('cohort page', () => {
     const before = [cohort('2026-10-26', '2026-10-31', 50, [10, 10, 10], 2)]
     server.use(answer({ timezone, current, previous: { ...october, cohorts: before } }))
     renderApp('/kohort')
-    expect(await figure('Menang dalam 7 hari')).toBe('Menang dalam 7 hari0,0%0 menang')
-    expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari20,0%2 menang')
+    expect(await figure('Menang dalam 7 hari')).toBe('Menang dalam 7 hari0,0%0 dari 10')
+    expect(await figure('Menang dalam 30 hari')).toBe('Menang dalam 30 hari20,0%2 dari 10')
     fireEvent.click(screen.getByRole('button', { name: t('notes.open') }))
     expect(screen.queryByText(t('notes.before'))).not.toBeInTheDocument()
   })
@@ -187,6 +187,6 @@ describe('cohort page', () => {
     renderApp('/kohort')
     expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     fireEvent.click(screen.getByRole('button', { name: t('action.retry') }))
-    expect(await figure('Menang dalam 7 hari')).toContain('0 menang')
+    expect(await figure('Menang dalam 7 hari')).toContain('0 dari')
   })
 })

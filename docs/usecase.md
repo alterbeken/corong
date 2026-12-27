@@ -44,7 +44,7 @@ any business. The first real users should correct this page.
 | | Selects for source and partner | Keep | Behind "Filter lain". Not on Asal prospek, where the rows do this |
 | | Notice about unusable dates | Keep | Only when true. It names the quarter that is shown instead |
 | | Notes about counting, hints to scroll | Remove | Notes to Cara menghitung. A page keeps one sentence, see section 4 |
-| Ringkasan | Nilai menang, with how many have no value yet | Keep | Lives here. "dari prospek yang masuk di periode ini" goes to Cara menghitung |
+| Ringkasan | Nilai menang, with how many have no value yet | Keep | Lives here, with "dari prospek yang masuk di periode ini": without it the figure reads as all sales of the quarter |
 | | Menang dari semua prospek | Keep | Lives here as "Menang": "8,0%", "41 dari 512", "Dari yang sudah selesai: 42,3%" |
 | | Prospek masuk | Keep | Lives here. Removed from the speed, arrival and weeks pages |
 | | Median kontak pertama | Move | Respons, question 7 |
@@ -70,7 +70,7 @@ any business. The first real users should correct this page.
 | | "Klik satu baris …" and the click | Replace | A button in every row |
 | Menang per minggu masuk | Menang dalam 7, 14, 30 hari; grid, table | Keep | Not in the menu, linked from Ringkasan. "Pilih 90 hari" goes with that choice |
 | Prospek | Tambah prospek | Keep | Impor beside it |
-| | Seven columns | Replace | Nama, Tahap, Menunggu, Sumber, Mitra, Nilai, WhatsApp. Exact times are in the detail |
+| | Seven columns | Replace | Nama, Tahap, Waktu, Sumber, Mitra, Nilai, WhatsApp. Exact times are in the detail |
 | | Cards on phones | Replace | Name, stage, waiting, WhatsApp button. Nothing else |
 | | Six filters | Trim | Period, Tahap and Cari in sight, Sumber and Mitra behind "Filter lain" |
 | | Chips, "Hapus semua filter" | Keep | No chip for the period, the control shows it |
@@ -121,7 +121,7 @@ if any. Hints of fields, questions before a change, errors and empty states do n
    loss, "Lihat sebagai tabel".
 4. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the
    sentence with the numbers. Not there if nothing stands out. Desktop: right of 3. Phone: below it.
-5. Trend, link "Menang per minggu masuk".
+5. Trend, link "Menang per minggu masuk". Won leads and their value are "per hari masuk".
 
 **Menang per minggu masuk:** link back, period, "Filter lain", three figures, grid or table.
 Sentence: "Yang masih kosong, minggunya belum cukup lama."
@@ -133,7 +133,7 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
 3. The list, newest first. Desktop: table. Phone: short cards.
 4. How many are shown, "Tampilkan berikutnya", Unduh CSV.
 
-- "Menunggu" is "menunggu 3 jam" for a new lead. Other open stages have "masuk 12 hari lalu", because
+- "Waktu" is "menunggu 3 jam" for a new lead. Other open stages have "masuk 12 hari lalu", because
   the list does not know when a lead reached its stage. Won and lost ones have "selesai 3 Nov",
   with the year if it is another one. The time is written as everywhere, such as
   "1 jam 54 menit".

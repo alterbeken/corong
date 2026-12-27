@@ -75,7 +75,7 @@ const click = (name: string) => {
 }
 // The chart over time, once its numbers are there.
 const trend = async () => {
-  const panel = within(await screen.findByRole('region', { name: / per (hari|bulan)$/ }))
+  const panel = within(await screen.findByRole('region', { name: / per (hari|bulan)( masuk)?$/ }))
   await waitFor(() => {
     expect(panel.getByRole('button')).not.toHaveAttribute('aria-disabled')
   })
@@ -115,7 +115,7 @@ describe('overview', () => {
       'Menang18,4%64 dari 347Dari yang sudah selesai: 33,9%',
     )
     expect(await figure(t('metric.revenue_idr'))).toMatch(
-      /^Nilai menangRp\s186,4\sjt3 yang menang belum diisi nilainya$/,
+      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainya$/,
     )
     const figures = screen.getByRole('region', { name: t('overview.figures') })
     expect([...figures.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
@@ -286,7 +286,7 @@ describe('overview', () => {
     fireEvent.change(await screen.findByLabelText(t('trend.metric')), {
       target: { value: 'win_rate' },
     })
-    await screen.findByRole('heading', { name: 'Menang per hari' })
+    await screen.findByRole('heading', { name: 'Menang per hari masuk' })
     await waitFor(() => {
       expect(queryOf('timeseries')?.metric).toBe('win_rate')
     })

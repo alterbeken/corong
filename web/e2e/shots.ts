@@ -452,7 +452,7 @@ const shots: Shot[] = [
     prepare: async (page) => {
       await chart(page)
       await asTables(page)
-      await page.getByRole('table', { name: 'Nilai menang per hari' }).waitFor()
+      await page.getByRole('table', { name: 'Nilai menang per hari masuk' }).waitFor()
     },
   },
   {

@@ -22,7 +22,9 @@ export function CohortFigures({ report }: { report: CohortsReport }) {
           >
             {won !== null && (
               <>
-                <p className="text-redup">{t('cohorts.won', { count: formatNumber(won.won) })}</p>
+                <p className="text-redup">
+                  {t('kpi.of', { part: formatNumber(won.won), whole: formatNumber(now.leads) })}
+                </p>
                 {before !== undefined && (
                   <Comparison
                     kind="rate"

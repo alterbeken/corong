@@ -46,6 +46,8 @@ export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
         label={t('metric.revenue_idr')}
         value={formats.rupiah(current.revenue_idr)}
       >
+        {/* Otherwise it reads as everything that was sold in this period. */}
+        <p>{t('kpi.cameIn')}</p>
         {previous !== undefined && (
           <Comparison
             kind="rupiah"
