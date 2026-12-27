@@ -181,7 +181,7 @@ func TestIgnoredColumnAsLongAsTheFile(t *testing.T) {
 	header := []string{"Kota\u202e" + strings.Repeat("a", MaxFileBytes)}
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
-	names := ignored(header, false)
+	names := ignored(header, false, false)
 	runtime.ReadMemStats(&after)
 	// Sixty characters, and one of them is not shown.
 	assert.Equal(t, []string{"Kota" + strings.Repeat("a", 55) + "…"}, names)

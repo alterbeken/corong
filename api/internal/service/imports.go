@@ -86,9 +86,15 @@ type ImportReport struct {
 	Total, OK, Duplicate, Failed int
 	Errors                       []ImportError
 	CreatedAt                    *time.Time
+	// Left is only there for an import that is looked up.
+	Left *ImportedLeads
 	// Notices are only in a preview.
 	Notices *ImportNotices
 }
+
+// ImportedLeads counts the leads of an import that are still there. WorkedOn are those that
+// somebody moved since, wrote a note about or picked a follow-up day for.
+type ImportedLeads struct{ Leads, WorkedOn int }
 
 // ImportNotices is what an import allows, but the sender may not have meant.
 type ImportNotices struct {
@@ -359,7 +365,50 @@ func (s *Imports) Get(ctx context.Context, actor domain.Actor, id domain.ImportI
 	if err := json.Unmarshal(job.Errors, &report.Errors); err != nil {
 		return ImportReport{}, fmt.Errorf("read import errors: %w", err)
 	}
+	left, err := importedLeads(ctx, s.Store.Queries, actor.OrgID, id)
+	if err != nil {
+		return ImportReport{}, err
+	}
+	report.Left = &left
 	return report, nil
+}
+
+func importedLeads(ctx context.Context, q *queries.Queries, org domain.OrgID, id domain.ImportID) (ImportedLeads, error) {
+	left, err := q.CountImportedLeads(ctx, queries.CountImportedLeadsParams{OrgID: org, ImportID: uuid.UUID(id)})
+	if err != nil {
+		return ImportedLeads{}, fmt.Errorf("count imported leads: %w", err)
+	}
+	return ImportedLeads{Leads: int(left.Leads), WorkedOn: int(left.WorkedOn)}, nil
+}
+
+// DeleteLeads deletes whatever is left of the leads of an import and says how many that
+// were. The import itself stays, and its file can be imported again.
+func (s *Imports) DeleteLeads(ctx context.Context, actor domain.Actor, id domain.ImportID) (int, error) {
+	if err := errors.Join(actor.Require(domain.PermImport), actor.Require(domain.PermLeadsDelete)); err != nil {
+		return 0, err
+	}
+	deleted := 0
+	err := s.Store.InTx(ctx, func(q *queries.Queries) error {
+		if _, err := q.LockImportJob(ctx, queries.LockImportJobParams{OrgID: actor.OrgID, ID: id}); repo.IsNotFound(err) {
+			return domain.ErrNotFound
+		} else if err != nil {
+			return fmt.Errorf("lock import job: %w", err)
+		}
+		left, err := importedLeads(ctx, q, actor.OrgID, id)
+		if err != nil {
+			return err
+		}
+		rows, err := q.DeleteImportedLeads(ctx, queries.DeleteImportedLeadsParams{OrgID: actor.OrgID, ImportID: uuid.UUID(id)})
+		if err != nil {
+			return fmt.Errorf("delete imported leads: %w", err)
+		}
+		if deleted = int(rows); deleted == 0 {
+			return nil
+		}
+		return audit(ctx, q, actor, s.NewID(), s.Now(), "import.leads_deleted", "import", uuid.UUID(id),
+			map[string]any{"leads": deleted, "worked_on": left.WorkedOn})
+	})
+	return deleted, err
 }
 
 // Template returns the empty CSV file.

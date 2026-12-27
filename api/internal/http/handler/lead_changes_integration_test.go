@@ -673,7 +673,7 @@ func TestPostgresImportNotices(t *testing.T) {
 	assert.Equal(t, 3.0, job["ok_rows"])
 	assert.Equal(t, wrong, problems(job))
 	assert.NotContains(t, job, "notices")
-	stored := a.must(http.StatusOK, a.get(importsPath+"/"+job["id"].(string), s.access))
+	stored := a.importReport(s.access, job["id"].(string))
 	assert.Equal(t, job, stored)
 
 	clean := csvFile{"rapi.csv", "external_id,created_at,contact_name,source\nWEB-9,2026-01-05 00:00,Fitri,Website\n"}

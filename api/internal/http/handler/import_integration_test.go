@@ -62,7 +62,7 @@ func TestPostgresImport(t *testing.T) {
 		"5 value_idr invalid_amount", "5 contact_name required", "5 contact_phone invalid_phone", "5 source unknown_source",
 		"6 created_at invalid_time",
 	}, problems(job))
-	assert.Equal(t, job, a.must(http.StatusOK, a.get(importsPath+"/"+job["id"].(string), s.access)))
+	assert.Equal(t, job, a.importReport(s.access, job["id"].(string)))
 
 	// 10.00 in Jakarta is 03.00 UTC.
 	assert.Equal(t, 1, a.count(`SELECT count(*) FROM leads WHERE external_id = 'WEB-2' AND contact_name = 'Wahyu Prasetyo'

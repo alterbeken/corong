@@ -33,6 +33,8 @@ type LeadDraft struct {
 	CreatedAt   time.Time
 	// Stages the lead has reached since, in order.
 	Later []StageTime
+	// Lost is why the lead was lost, if somebody said so.
+	Lost Lost
 }
 
 // Clean trims the text, normalizes the phone number and reports everything that
@@ -91,7 +93,10 @@ func (d *LeadDraft) Clean(now time.Time) []FieldError {
 		}
 		stage, last = step.Stage, step.At
 	}
-	return wrong
+	if d.Lost.Reason != "" && stage != StageLost {
+		reject("lost_reason", "not_lost", "is only possible with lost_at")
+	}
+	return append(wrong, d.Lost.Clean()...)
 }
 
 // ParseMoment reads a time someone typed. Without an offset it is what the clocks

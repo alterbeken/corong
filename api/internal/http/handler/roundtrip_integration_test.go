@@ -20,7 +20,8 @@ import (
 const leadStories = `
 	SELECT concat_ws(' | ', l.contact_name, COALESCE(l.external_id, '-'), s.name, COALESCE(p.name::text, '-'),
 		COALESCE(l.contact_phone, '-'), COALESCE(l.value_idr::text, '-'), l.current_stage,
-		(SELECT string_agg(COALESCE(e.stage_from, '') || '>' || e.stage_to || ' ' || date_trunc('second', e.occurred_at AT TIME ZONE 'UTC'),
+		(SELECT string_agg(COALESCE(e.stage_from, '') || '>' || e.stage_to || ' ' || date_trunc('second', e.occurred_at AT TIME ZONE 'UTC')
+				|| COALESCE(' ' || e.lost_reason, '') || COALESCE(' ' || e.lost_reason_text, ''),
 			', ' ORDER BY e.occurred_at, e.id) FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id))
 	FROM leads l
 	JOIN organizations o ON o.id = l.org_id
@@ -32,12 +33,12 @@ const leadStories = `
 // still open, won and lost: 8 x 3 leads. No two came in at the same second.
 func everyPath() string {
 	var file strings.Builder
-	file.WriteString("external_id,created_at,contact_name,contact_phone,source,partner,value_idr,contacted_at,qualified_at,proposal_at,won_at,lost_at\n")
+	file.WriteString("external_id,created_at,contact_name,contact_phone,source,partner,value_idr,contacted_at,qualified_at,proposal_at,won_at,lost_at,lost_reason\n")
 	for n := range 24 {
 		at := time.Date(2026, 1, 5, 1, 0, 0, 0, time.UTC).Add(time.Duration(n) * (25*time.Hour + 7*time.Second))
 		cells := []string{
 			"", at.Format(time.RFC3339), fmt.Sprintf("Prospek %02d", n), fmt.Sprintf("0812-3456-%04d", n),
-			[]string{"Website", "Iklan"}[n%2], []string{"", "Darma", "Dago"}[n%3], fmt.Sprint(n * 1_275_000), "", "", "", "", "",
+			[]string{"Website", "Iklan"}[n%2], []string{"", "Darma", "Dago"}[n%3], fmt.Sprint(n * 1_275_000), "", "", "", "", "", "",
 		}
 		if n%4 == 0 {
 			cells[0], cells[3], cells[6] = fmt.Sprintf("WEB-%d", n), "", ""
@@ -53,6 +54,9 @@ func everyPath() string {
 		}
 		if end := n % 3; end > 0 {
 			reached(10 + end - 1)
+			if end == 2 {
+				cells[12] = []string{"", "Harga", "di luar  layanan atau area", "Lainnya: pindah; ke Bandung", "Lainnya"}[n/3%5]
+			}
 		}
 		file.WriteString(strings.Join(cells, ",") + "\n")
 	}
@@ -185,7 +189,7 @@ func TestPostgresExportIsOfOneMoment(t *testing.T) {
 	require.NoError(t, other.Commit(t.Context()))
 
 	row := csvRows(t, <-answer)[1]
-	assert.Equal(t, []string{"2026-03-02 10:00:00", "won"}, []string{row[10], row[12]}, "as it was before")
+	assert.Equal(t, []string{"2026-03-02 10:00:00", "won"}, []string{row[10], row[14]}, "as it was before")
 	row = csvRows(t, a.get(exportPath, s.access))[1]
-	assert.Equal(t, []string{"", "new"}, []string{row[10], row[12]})
+	assert.Equal(t, []string{"", "new"}, []string{row[10], row[14]})
 }

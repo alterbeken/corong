@@ -95,6 +95,14 @@ func (h Imports) GetImport(ctx context.Context, req oapi.GetImportRequestObject)
 	return oapi.GetImport200JSONResponse(importBody(report)), nil
 }
 
+func (h Imports) DeleteImportedLeads(ctx context.Context, req oapi.DeleteImportedLeadsRequestObject) (oapi.DeleteImportedLeadsResponseObject, error) {
+	deleted, err := h.imports.DeleteLeads(ctx, middleware.ActorFrom(ctx), domain.ImportID(req.ImportId))
+	if err != nil {
+		return nil, err
+	}
+	return oapi.DeleteImportedLeads200JSONResponse{Deleted: deleted}, nil
+}
+
 func (h Imports) GetImportTemplate(ctx context.Context, _ oapi.GetImportTemplateRequestObject) (oapi.GetImportTemplateResponseObject, error) {
 	template, err := h.imports.Template(middleware.ActorFrom(ctx))
 	if err != nil {
@@ -113,6 +121,9 @@ func importBody(r service.ImportReport) oapi.ImportJob {
 	}
 	if r.ID != nil {
 		body.Status = oapi.Completed
+	}
+	if r.Left != nil {
+		body.LeadsLeft, body.LeadsWorkedOn = &r.Left.Leads, &r.Left.WorkedOn
 	}
 	if n := r.Notices; n != nil {
 		body.Notices = &oapi.ImportNotices{

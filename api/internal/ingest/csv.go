@@ -31,10 +31,13 @@ const (
 // Columns of the CSV file, in the order of the template. The stage of a lead is
 // the last one that has a time.
 var (
-	Columns      = []string{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "contacted_at", "qualified_at", "proposal_at", "won_at", "lost_at"}
+	Columns      = []string{"external_id", "created_at", "contact_name", "contact_phone", "source", "partner", "value_idr", "contacted_at", "qualified_at", "proposal_at", "won_at", "lost_at", "lost_reason"}
 	required     = []string{"created_at", "contact_name", "source"}
 	stageColumns = []domain.Stage{domain.StageContacted, domain.StageQualified, domain.StageProposal, domain.StageWon, domain.StageLost}
 )
+
+// FollowUpColumn is only in exported files. An import does not read it.
+const FollowUpColumn = "follow_up_on"
 
 // Row is one line of the file. Number counts like a spreadsheet does, so the
 // first line below the header is 2.
@@ -83,6 +86,7 @@ func ParseCSV(content []byte, loc *time.Location, maxRows int) (File, error) {
 
 	var rows []Row
 	stage, stageDiffers := slices.IndexFunc(header, isStage), false
+	followUp, hasFollowUps := slices.IndexFunc(header, isFollowUp), false
 	for number := 2; ; number++ {
 		record, err := r.Read()
 		if errors.Is(err, io.EOF) {
@@ -102,16 +106,19 @@ func ParseCSV(content []byte, loc *time.Location, maxRows int) (File, error) {
 			said := strings.TrimSpace(record[stage])
 			stageDiffers = stageDiffers || (said != "" && !strings.EqualFold(said, string(row.stage())))
 		}
+		hasFollowUps = hasFollowUps || (followUp >= 0 && followUp < len(record) && strings.TrimSpace(record[followUp]) != "")
 		rows = append(rows, row)
 	}
 	if len(rows) == 0 {
 		return File{}, domain.Invalid("file", "no_rows", "has no rows below the header")
 	}
-	return File{Rows: rows, Ignored: ignored(header, stageDiffers)}, nil
+	return File{Rows: rows, Ignored: ignored(header, stageDiffers, hasFollowUps)}, nil
 }
 
 // isStage finds the column of an exported file that repeats what the times say.
 func isStage(name string) bool { return strings.EqualFold(columnName(name), "stage") }
+
+func isFollowUp(name string) bool { return strings.EqualFold(columnName(name), FollowUpColumn) }
 
 // stage is where the times leave the lead.
 func (r Row) stage() domain.Stage {
@@ -122,13 +129,13 @@ func (r Row) stage() domain.Stage {
 }
 
 // ignored lists the columns an import does not read. One called stage is only
-// worth a word if the times say something else.
-func ignored(header []string, stageDiffers bool) []string {
+// worth a word if the times say something else, and the one for follow-up days if it has any.
+func ignored(header []string, stageDiffers, hasFollowUps bool) []string {
 	names := []string{}
 	for _, name := range header {
 		// Shortened first, because a header can be as long as the file.
 		name = Shown(name, maxIgnoredName)
-		if name == "" || slices.Contains(Columns, strings.ToLower(name)) || (isStage(name) && !stageDiffers) {
+		if name == "" || slices.Contains(Columns, strings.ToLower(name)) || (isStage(name) && !stageDiffers) || (isFollowUp(name) && !hasFollowUps) {
 			continue
 		}
 		if !slices.Contains(names, name) {
@@ -281,6 +288,15 @@ func parseRow(number int, record []string, index map[string]int, loc *time.Locat
 		if name := string(stage) + "_at"; cell(name) != "" {
 			row.Draft.Later = append(row.Draft.Later, domain.StageTime{Stage: stage, At: instant(name)})
 		}
+	}
+	if text := oneLine.Replace(cell("lost_reason")); text != "" {
+		lost, ok := domain.ParseLost(text)
+		if !ok {
+			row.Errors = append(row.Errors, domain.FieldError{
+				Field: "lost_reason", Code: "unknown_reason", Message: "must be one of the reasons of the web app, a text is only possible after Lainnya:",
+			})
+		}
+		row.Draft.Lost = lost
 	}
 	if text := cell("value_idr"); text != "" {
 		value, ok := parseRupiah(text)
