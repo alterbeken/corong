@@ -45,24 +45,32 @@ type intake struct {
 
 // directory finds sources or partners by name. Upper and lower case are the same, and so
 // are names that only differ in what nobody can see: spaces, and characters without a
-// width. A name that is written exactly like this one goes first.
-type directory[ID any] map[string]ID
-
-func (d directory[ID]) add(name string, id ID) {
-	d[strings.ToLower(name)] = id
-	if key := strings.ToLower(ingest.PlainName(name)); key != "" {
-		if _, taken := d[key]; !taken {
-			d[key] = id
-		}
-	}
+// width. A name that is written exactly like this one goes first. If several look like
+// it and none is written like it, there is no telling which one is meant.
+type directory[ID comparable] struct {
+	exact map[string]ID
+	alike map[string][]ID
 }
 
-func (d directory[ID]) find(name string) (ID, bool) {
-	if id, ok := d[strings.ToLower(name)]; ok {
+func newDirectory[ID comparable]() directory[ID] {
+	return directory[ID]{exact: map[string]ID{}, alike: map[string][]ID{}}
+}
+
+func (d directory[ID]) add(name string, id ID) {
+	d.exact[strings.ToLower(name)] = id
+	key := strings.ToLower(ingest.PlainName(name))
+	d.alike[key] = append(d.alike[key], id)
+}
+
+func (d directory[ID]) find(name string) (id ID, ok bool) {
+	if id, ok = d.exact[strings.ToLower(name)]; ok {
 		return id, true
 	}
-	id, ok := d[strings.ToLower(ingest.PlainName(name))]
-	return id, ok
+	key := strings.ToLower(ingest.PlainName(name))
+	if alike := d.alike[key]; key != "" && len(alike) == 1 {
+		return alike[0], true
+	}
+	return id, false
 }
 
 type newLead struct {
@@ -73,7 +81,7 @@ type newLead struct {
 func openIntake(ctx context.Context, q *queries.Queries, org domain.OrgID, from origin, secret auth.DataSecret, newID func() uuid.UUID) (*intake, error) {
 	in := &intake{
 		org: org, from: from, secret: secret, newID: newID,
-		sources: directory[domain.SourceID]{}, partners: directory[domain.PartnerID]{},
+		sources: newDirectory[domain.SourceID](), partners: newDirectory[domain.PartnerID](),
 	}
 	settings, err := q.GetOrganization(ctx, org)
 	if err != nil {
