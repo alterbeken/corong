@@ -2309,11 +2309,11 @@ components:
           example: 0812-3456-7890
         source:
           type: string
-          description: Name of an existing source, ignoring case.
+          description: Name of an existing source, ignoring case, extra spaces and invisible characters.
           example: Website
         partner:
           type: string
-          description: Name of an existing partner, ignoring case.
+          description: Name of an existing partner, ignoring case, extra spaces and invisible characters.
           example: Tukang Pak Darma
         value_idr:
           type: integer
@@ -2484,7 +2484,7 @@ components:
       type: object
       description: |
         Names in a file that the organization does not have yet. Upper and lower case are
-        the same.
+        the same, and so are names that only differ in spaces or invisible characters.
       required: [names, total]
       properties:
         names:

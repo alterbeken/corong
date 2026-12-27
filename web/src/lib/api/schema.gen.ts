@@ -1273,12 +1273,12 @@ export interface components {
              */
             contact_phone?: string;
             /**
-             * @description Name of an existing source, ignoring case.
+             * @description Name of an existing source, ignoring case, extra spaces and invisible characters.
              * @example Website
              */
             source: string;
             /**
-             * @description Name of an existing partner, ignoring case.
+             * @description Name of an existing partner, ignoring case, extra spaces and invisible characters.
              * @example Tukang Pak Darma
              */
             partner?: string;
@@ -1388,7 +1388,7 @@ export interface components {
         };
         /**
          * @description Names in a file that the organization does not have yet. Upper and lower case are
-         *     the same.
+         *     the same, and so are names that only differ in spaces or invisible characters.
          */
         UnknownNames: {
             /** @description Each once, in the order of the file, 20 at most. */

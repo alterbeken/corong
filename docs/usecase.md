@@ -157,7 +157,8 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   file can only be imported again after all of its leads were deleted.
 - A file that was imported before is refused as long as one of its leads is left. The message says
   how many there are and links to them, and to the result of that import with the rows that did not
-  come in. An import without a lead left says so in the list, instead of "Kurangi filternya.".
+  come in. An import without a lead left says so in the list, instead of "Kurangi filternya.",
+  unless the business has no leads at all.
 - The check of a file names the sources and partners that do not exist yet. Its link to add them
   opens a new tab, so the chosen file is still there, and it is checked again when somebody comes
   back. Whoever may import may also add them, and viewers read who can do both. Nothing is ever

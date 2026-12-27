@@ -45,7 +45,10 @@ export function MissingNames({ job, names }: { job: ImportJob; names?: Notices |
     const some = job.errors.some(
       ({ code }) => code === 'unknown_source' || code === 'unknown_partner',
     )
-    return some ? (
+    // Beyond the reported rows only the check before it can tell.
+    const { sources, partners } = missingNames({ notices: names })
+    const later = job.errors_truncated && (sources !== undefined || partners !== undefined)
+    return some || later ? (
       <Card as="div" tone="info">
         <p className="max-w-prose">{t('import.missingAfter')}</p>
         <NameLists notices={names} />

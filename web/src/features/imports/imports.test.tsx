@@ -72,7 +72,96 @@ const click = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name }))
 }
 
+function hold() {
+  let release: () => void = () => undefined
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return { held, release }
+}
+
 describe('import', () => {
+  it('ignores what a check says about a file that is no longer chosen', async () => {
+    fake.signedInBefore()
+    const { held, release } = hold()
+    let asked = 0
+    let answered = 0
+    server.use(
+      http.post(importsUrl, async () => {
+        asked += 1
+        await held
+        answered += 1
+        return HttpResponse.json(preview)
+      }),
+    )
+    renderApp('/prospek/impor')
+    await choose()
+    click(t('import.check'))
+    await waitFor(() => {
+      expect(asked).toBe(1)
+    })
+    await choose()
+    release()
+    await waitFor(() => {
+      expect(answered).toBe(1)
+    })
+
+    // The answer about the second file comes after the one that must not show.
+    server.use(http.post(importsUrl, () => HttpResponse.json({ ...preview, ok_rows: 7 })))
+    click(t('import.check'))
+    expect(await screen.findByRole('button', { name: 'Impor 7 prospek' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Impor 203 prospek' })).not.toBeInTheDocument()
+  })
+
+  it('puts the focus on the file when the import is refused after a while', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek/impor')
+    await choose()
+    click(t('import.check'))
+    const run = await screen.findByRole('button', { name: 'Impor 203 prospek' })
+    const { held, release } = hold()
+    server.use(
+      http.post(importsUrl, async () => {
+        await held
+        return HttpResponse.json(
+          { title: 'Conflict', status: 409, imported_file: { import_id: id, leads_left: 2 } },
+          { status: 409 },
+        )
+      }),
+    )
+    run.focus()
+    fireEvent.click(run)
+    const input = screen.getByLabelText(t('import.file'))
+    await waitFor(() => {
+      expect(input).toBeDisabled()
+    })
+    release()
+    await screen.findByRole('alert')
+    await waitFor(() => {
+      expect(input).toHaveFocus()
+    })
+  })
+
+  it('forgets what it said about a file that was changed without a change event', async () => {
+    fake.signedInBefore()
+    renderApp('/prospek/impor')
+    const input = await screen.findByLabelText(t('import.file'))
+    const pick = (bytes: number) => {
+      const files = [new File([new Uint8Array(bytes)], 'besar.csv')]
+      Object.defineProperty(input, 'files', { configurable: true, value: files })
+      click(t('import.check'))
+    }
+    const tooLarge = 4 * 1024 * 1024 + 1
+    pick(tooLarge)
+    expect(await screen.findByText(t('file.too_large'))).toBeInTheDocument()
+    pick(1)
+    expect(await screen.findByText(t('import.previewNote'))).toBeInTheDocument()
+    expect(screen.queryByText(t('file.too_large'))).not.toBeInTheDocument()
+    pick(tooLarge)
+    expect(await screen.findByText(t('file.too_large'))).toBeInTheDocument()
+    expect(screen.queryByText(t('import.previewNote'))).not.toBeInTheDocument()
+  })
+
   it('shows what would happen before it saves anything', async () => {
     fake.signedInBefore()
     const { address, session } = renderApp('/prospek/impor')
@@ -262,6 +351,12 @@ describe('import', () => {
       await screen.findByText(t('import.previewNote'))
     }
     const link = () => screen.queryByRole('link', { name: /^Buka Sumber dan mitra/ })
+    // As a browser tells it: both the window and the document say so.
+    const leaveAndComeBack = () => {
+      fireEvent.blur(window)
+      fireEvent.focus(window)
+      fireEvent(document, new Event('visibilitychange'))
+    }
 
     it('names them and leads to where they are added, without losing the file', async () => {
       await check({
@@ -324,20 +419,60 @@ describe('import', () => {
         notices: { ...noNotices, unknown_sources: { names: ['WhatsApp'], total: 1 } },
       })
       link()?.focus()
+      const { held, release } = hold()
       let answers = 0
       server.use(
-        http.post(importsUrl, () => {
+        http.post(importsUrl, async () => {
           answers += 1
+          await held
           return HttpResponse.json({ ...preview, ok_rows: 3, notices: noNotices })
         }),
       )
-      fireEvent(document, new Event('visibilitychange'))
-      expect(screen.getByText(t('import.previewNote'))).toBeInTheDocument()
+      leaveAndComeBack()
+      // The result stays meanwhile, and its button waits.
+      const run = screen.getByRole('button', { name: 'Impor 1 prospek' })
+      await waitFor(() => {
+        expect(run).toHaveAttribute('aria-disabled', 'true')
+      })
+      release()
       expect(await screen.findByRole('button', { name: 'Impor 3 prospek' })).toBeEnabled()
       expect(screen.getByRole('heading', { name: t('import.preview') })).toHaveFocus()
-
-      fireEvent(document, new Event('visibilitychange'))
       expect(answers).toBe(1)
+    })
+
+    it('checks once more for somebody who comes back during a check', async () => {
+      const notices = { ...noNotices, unknown_sources: { names: ['WhatsApp', 'Brosur'], total: 2 } }
+      await check({ notices })
+      const { held, release } = hold()
+      let answers = 0
+      server.use(
+        http.post(importsUrl, async () => {
+          answers += 1
+          if (answers === 1) await held
+          return HttpResponse.json({ ...preview, notices: answers === 1 ? notices : noNotices })
+        }),
+      )
+      leaveAndComeBack()
+      await waitFor(() => {
+        expect(answers).toBe(1)
+      })
+      leaveAndComeBack()
+      release()
+      await waitFor(() => {
+        expect(link()).not.toBeInTheDocument()
+      })
+      expect(answers).toBe(2)
+    })
+
+    it('puts the focus on the file when the check after coming back fails', async () => {
+      await check({
+        notices: { ...noNotices, unknown_sources: { names: ['WhatsApp'], total: 1 } },
+      })
+      link()?.focus()
+      server.use(http.post(importsUrl, () => problem(503, undefined, { 'Retry-After': '10' })))
+      leaveAndComeBack()
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.busy'))
+      expect(screen.getByLabelText(t('import.file'))).toHaveFocus()
     })
 
     it('still names them right after an import without them', async () => {
