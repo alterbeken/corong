@@ -128,7 +128,7 @@ export function TrendPanel({ api }: { api: Api }) {
         empty={(report) =>
           nothing(report, metric) ? (
             <EmptyState title={t('trend.empty')}>
-              <p>{t('trend.emptyAdvice')}</p>
+              {report.first_lead_at !== null && <p>{t('trend.emptyAdvice')}</p>}
             </EmptyState>
           ) : undefined
         }

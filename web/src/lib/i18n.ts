@@ -305,7 +305,9 @@ const id = {
   'import.notFound': 'Impor tidak ditemukan',
   'import.notFoundAdvice': 'Alamatnya mungkin salah.',
   'import.openLeads': 'Buka daftar prospek',
-  'import.openImported': 'Lihat {count} prospek dari impor ini',
+  'import.openImported': 'Lihat prospek dari impor ini',
+  'import.phonesNotStored':
+    'Nomor telepon di berkas tidak akan disimpan, jadi prospeknya tidak punya tombol WhatsApp. Kalau perlu, nyalakan dulu sebelum mengimpor: berkas yang sama tidak bisa diimpor dua kali.',
   'import.another': 'Impor berkas lain',
   'import.repeated': 'Berkas ini sudah pernah diimpor, jadi tidak diimpor lagi.',
   'import.when': '{file}, {time}',
@@ -501,7 +503,8 @@ const id = {
   'activity.caption': 'Aktivitas, yang terbaru di atas',
   'activity.loading': 'Memuat catatan aktivitas…',
   'activity.empty': 'Belum ada catatan.',
-  'activity.emptyAdvice': 'Catatannya muncul begitu salah satu dari itu terjadi.',
+  'activity.emptyAdvice':
+    'Perubahan pengaturan, anggota, sumber, dan API key akan tercatat di sini.',
   'activity.when': 'Waktu',
   'activity.who': 'Oleh',
   'activity.what': 'Yang dilakukan',
@@ -576,7 +579,8 @@ const id = {
   'report.empty': 'Tidak ada prospek yang masuk pada periode ini.',
   'report.emptyAdvice': 'Pilih periode lain, kurangi filternya, atau impor berkas CSV.',
   'report.emptyViewer': 'Pilih periode lain, atau kurangi filternya.',
-  'report.early': 'Persentase dan nilai menang belum bisa dibandingkan, masih terlalu dini.',
+  'report.early':
+    'Persentase dan nilai menang belum bisa dibandingkan dengan periode sebelumnya, masih terlalu dini.',
   'report.begun':
     'Belum dibandingkan dengan periode sebelumnya, karena prospek pertama baru masuk {day}.',
   'notes.open': 'Cara menghitung',

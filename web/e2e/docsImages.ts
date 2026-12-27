@@ -47,8 +47,8 @@ try {
     await page.evaluate('document.fonts.ready')
     const file = { path: fileURLToPath(new URL(`${name}.png`, folder)) }
     if (heading === undefined) {
-      // Wide enough for what stands out next to the funnel.
-      await page.setViewportSize({ width: 1440, height: 1200 })
+      // Wide enough for the menu, and as high as what stands out below the funnel.
+      await page.setViewportSize({ width: 1440, height: 1090 })
       await page.screenshot(file)
       await page.setViewportSize({ width: 1280, height: 1000 })
     } else {

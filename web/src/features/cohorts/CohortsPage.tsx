@@ -80,7 +80,9 @@ export function CohortsPage({ api }: { api: Api }) {
         title={t('cohorts.caption')}
         query={query}
         loading={t('cohorts.loading')}
-        empty={({ current }) => (leadsIn(current.cohorts) === 0 ? <NoLeads /> : undefined)}
+        empty={(report) =>
+          leadsIn(report.current.cohorts) === 0 ? <NoLeads report={report} /> : undefined
+        }
         chart={({ current }) => <CohortGrid weeks={current.cohorts} weekLabel={labelIn(current)} />}
         table={({ current }) => (
           <Table

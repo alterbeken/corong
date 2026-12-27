@@ -284,7 +284,7 @@ export function BreakdownSection({
         {data === undefined ? (
           <QueryFallback query={query} loading={loading} />
         ) : items.length === 0 ? (
-          <NoLeads />
+          <NoLeads report={data} />
         ) : (
           <>
             {furthest(about, items).map((insight) => (

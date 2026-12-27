@@ -371,6 +371,19 @@ describe('overview', () => {
     expect(await screen.findByText(t('funnel.leak'))).toBeInTheDocument()
   })
 
+  it('does not send a business without any lead to another period', async () => {
+    const nothing = { ...reportOf, first_lead_at: null, current: funnelOf([0, 0, 0, 0, 0], []) }
+    server.use(
+      answer('funnel', nothing),
+      answer('timeseries', { ...nothing, current: daily(november, [0, 0]) }),
+    )
+    renderApp('/')
+    expect(await screen.findByText(t('leads.empty'))).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: t('newLead.title') })).toBeInTheDocument()
+    await screen.findByText(t('trend.empty'))
+    expect(document.body).not.toHaveTextContent(/periode lain/)
+  })
+
   it('says what to do when no leads came in', async () => {
     const nothing = funnelOf([0, 0, 0, 0, 0], [])
     server.use(

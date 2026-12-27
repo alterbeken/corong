@@ -53,7 +53,7 @@ test('someone who registers can import their leads and see them in the overview'
   await title('Impor selesai')
 
   // Exactly the leads of this file, before and after another one was added.
-  await open('Lihat 12 prospek dari impor ini')
+  await open('Lihat prospek dari impor ini')
   await title('Prospek')
   await expect(page.getByRole('button', { name: 'Hapus filter Impor: prospek.csv' })).toBeVisible()
   await expect(page.getByRole('rowheader')).toHaveCount(12)

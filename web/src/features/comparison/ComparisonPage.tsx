@@ -54,7 +54,7 @@ export function ComparisonPage({ api }: { api: Api }) {
       </ReportFilterBar>
       {nothing ? (
         <Card as="div">
-          <NoLeads />
+          <NoLeads report={sources.data} />
         </Card>
       ) : (
         <>
