@@ -54,7 +54,8 @@ interface HistoryProps {
   onDeleted: () => void
 }
 
-// Moves and notes by time. A note of the same minute comes after the move it is about.
+// Moves and notes, the newest on top: that is what somebody needs who picks up the phone. A note
+// of the same moment is above the move it is about.
 function History({ api, detail, timeZone, canEdit, onDeleted }: HistoryProps) {
   const moves = detail.events.map((event) => ({
     at: Date.parse(event.occurred_at),
@@ -85,7 +86,7 @@ function History({ api, detail, timeZone, canEdit, onDeleted }: HistoryProps) {
       aside: true,
     } satisfies TimelineEntry,
   }))
-  const entries = [...moves, ...notes].sort((a, b) => a.at - b.at)
+  const entries = [...moves, ...notes].sort((a, b) => a.at - b.at).reverse()
   return <Timeline label={t('lead.history')} entries={entries.map(({ entry }) => entry)} />
 }
 
@@ -212,6 +213,9 @@ export function LeadPage({ api }: { api: Api }) {
                 />
               )}
               {noteGone && <Notice>{t('note.deleted')}</Notice>}
+              {canEdit && (
+                <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
+              )}
               <History
                 api={api}
                 detail={detail}
@@ -222,9 +226,6 @@ export function LeadPage({ api }: { api: Api }) {
                   history.current?.focus()
                 }}
               />
-              {canEdit && (
-                <UndoMove api={api} detail={detail} focusAbove={() => history.current?.focus()} />
-              )}
             </Card>
           </div>
           {canEdit && (

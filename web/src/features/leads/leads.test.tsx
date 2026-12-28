@@ -1010,9 +1010,9 @@ describe('one lead', () => {
     const items = within(screen.getByRole('list', { name: t('lead.history') })).getAllByRole(
       'listitem',
     )
-    expect(items[0]).toHaveTextContent('dari berkas november.csv')
-    expect(items[1]).toHaveTextContent('Pindah ke Dihubungi')
-    expect(items[1]).toHaveTextContent('oleh Bagus Hidayat')
+    expect(items[0]).toHaveTextContent('Pindah ke Dihubungi')
+    expect(items[0]).toHaveTextContent('oleh Bagus Hidayat')
+    expect(items[1]).toHaveTextContent('dari berkas november.csv')
     expect(screen.getByText(/2 prospek lain memakai nomor yang sama/)).toBeInTheDocument()
   })
 

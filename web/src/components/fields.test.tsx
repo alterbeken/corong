@@ -144,15 +144,20 @@ describe('Timeline', () => {
       <Timeline
         label="Riwayat"
         entries={[
-          { id: 1, time: '09.00', title: 'Masuk' },
+          { id: 3, time: '10.05', title: 'Minta contoh', aside: true },
           { id: 2, time: '09.47', title: 'Dihubungi', note: 'Bagus Hidayat' },
+          { id: 1, time: '09.00', title: 'Masuk' },
         ]}
       />,
     )
     expect(screen.getByRole('list', { name: 'Riwayat' })).toBeInTheDocument()
     expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      '09.00Masuk',
+      '10.05Minta contoh',
       '09.47DihubungiBagus Hidayat',
+      '09.00Masuk',
     ])
+    // Where things stand now, and not what was written since.
+    expect(screen.getByText('Dihubungi')).toHaveClass('font-semibold')
+    expect(screen.getByText('Minta contoh')).not.toHaveClass('font-semibold')
   })
 })
