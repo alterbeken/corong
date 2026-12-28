@@ -116,7 +116,7 @@ describe('overview', () => {
       'Menang18,4%64 dari 347Dari yang sudah selesai: 33,9%',
     )
     expect(await figure(t('metric.revenue_idr'))).toMatch(
-      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainyaYang menang di periode ini, kapan pun masuknya: Rp\s214,5\sjt dari 71 prospek\.2 di antaranya belum diisi nilainya\.Sebelumnya Rp\s171,3\sjt dari 58\.$/,
+      /^Nilai menangRp\s186,41\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainyaYang menang di periode ini, kapan pun masuknya: Rp\s214,5\sjt dari 71 prospek, 2 di antaranya belum diisi nilainya\.Sebelumnya Rp\s171,25\sjt dari 58, 4 di antaranya belum diisi nilainya\.$/,
     )
     const figures = screen.getByRole('region', { name: t('overview.figures') })
     expect([...figures.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
@@ -127,13 +127,21 @@ describe('overview', () => {
   })
 
   it.each([
-    ['nothing was won', emptyOverview, 1, 0],
-    ['the API does not know it yet', { ...overviewNow, won_in_period: undefined }, 0, 0],
-  ])('says what was won in the period, if %s', async (_, current, nothing, something) => {
+    ['nothing was won', emptyOverview, 1, 0, 0],
+    [
+      'all were won after it',
+      { ...overviewNow, won_in_period: emptyOverview.won_in_period },
+      0,
+      1,
+      0,
+    ],
+    ['the API does not know it yet', { ...overviewNow, won_in_period: undefined }, 0, 0, 0],
+  ])('says what was won in the period, if %s', async (_, current, nothing, later, something) => {
     server.use(answer('overview', { ...reportOf, current }))
     renderApp('/')
     await figure(t('metric.revenue_idr'))
-    expect(screen.queryAllByText('Belum ada yang menang di periode ini.')).toHaveLength(nothing)
+    expect(screen.queryAllByText('Tidak ada yang menang di periode ini.')).toHaveLength(nothing)
+    expect(screen.queryAllByText('Semuanya menang sesudah periode ini.')).toHaveLength(later)
     expect(screen.queryAllByText(/kapan pun masuknya/)).toHaveLength(something)
   })
 

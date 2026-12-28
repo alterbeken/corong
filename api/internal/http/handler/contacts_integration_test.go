@@ -464,6 +464,19 @@ func TestPostgresDeleteTheLeadsOfAnImport(t *testing.T) {
 	assert.Equal(t, 5.0, again["ok_rows"], "the file can be imported again")
 }
 
+// Nothing is left on the lead that tells: it only has fewer events than the file gave it.
+func TestPostgresAnUndoneMoveOfAFileIsWork(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	id := a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "created_at,contact_name,source,won_at\n" +
+		"2026-02-01 09:00,Agus,Website,2026-02-01 10:00\n2026-02-01 09:00,Bambang,Website,2026-02-01 10:00\n"}))["id"].(string)
+	lead := a.leadIDs(s.access, id)[0]
+	a.undo(s.access, lead, lastEvent(a.lead(s.access, lead)))
+	assert.Equal(t, 1.0, a.must(http.StatusOK, a.get(importsPath+"/"+id, s.access))["leads_worked_on"])
+}
+
 // Without it the page of a first large import took half a minute, and deleting its leads failed.
 func TestPostgresPlansWithTheRowsOfALargeImport(t *testing.T) {
 	t.Parallel()

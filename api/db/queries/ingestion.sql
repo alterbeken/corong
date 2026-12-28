@@ -78,8 +78,8 @@ SELECT count(*) AS leads,
        count(*) FILTER (WHERE (l.follow_up_on IS NOT NULL AND l.closed_at IS NULL)
            OR EXISTS (SELECT 1 FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.actor_kind <> 'import')
            OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)
-           -- Only the log knows that somebody corrected a lead.
-           OR l.id IN (SELECT a.entity_id FROM audit_log a WHERE a.org_id = @org_id AND a.action = 'lead.updated')) AS worked_on,
+           -- Only the log knows that somebody corrected a lead or took back a move of the file.
+           OR l.id IN (SELECT a.entity_id FROM audit_log a WHERE a.org_id = @org_id AND a.action IN ('lead.updated', 'lead.move_undone'))) AS worked_on,
        count(*) FILTER (WHERE l.current_stage = 'won') AS won
 FROM leads l
 WHERE l.org_id = @org_id AND l.id = ANY(ARRAY(

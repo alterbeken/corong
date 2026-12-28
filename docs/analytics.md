@@ -194,8 +194,8 @@ in after the first day of the period before, that period has the numbers of a fe
 them everything seems to have grown by 2,360%. Then no figure, table or chart has the period before,
 its key included. Ringkasan and Asal prospek say so in their sentence, "Belum dibandingkan dengan
 periode sebelumnya, karena prospek pertama baru masuk 14 Okt 2026.", and "Cara menghitung" gives the
-dates. The rule is in `web/src/features/reports/recorded.ts`. Every report of the API has the time
-of the first lead for it, `first_lead_at`, whatever the filters are.
+dates. The rule is in `web/src/features/reports/recorded.ts`. Every report of the API that can be
+compared has the time of the first lead for it, `first_lead_at`, whatever the filters are.
 
 What it cannot see: one old lead that somebody writes down later makes the period before look
 recorded, and a source can be new in a business that is not. So a number of leads or a revenue of
@@ -264,11 +264,14 @@ menghitung" at the end of each report.
   those leads.
 - Counts and revenue change by percent, rates by percentage points, and the time to contact by
   minutes, hours or days.
+- Rupiah on Ringkasan are short, with at most two decimals: "Rp 1,35 jt", "Rp 9,24 M". Asal prospek
+  and the tables have them in full.
 - "Nilai menang" is not the revenue of the quarter but that of the leads that came in then.
 - What was won in the period is a line below it: "Yang menang di periode ini, kapan pun masuknya: Rp
   184,5 jt dari 11 prospek. Sebelumnya Rp 150 jt dari 9." The number before is there also while
   the rates cannot be compared yet, because it does not get better with the age of the leads. It has
-  no percentage: the two are only next to each other. It is left out if the period before was not
+  no percentage: the two are only next to each other. How many have no value yet is said
+  for both. It is left out if the period before was not
   recorded from its start, or nothing was won then.
 
 **Ringkasan**
