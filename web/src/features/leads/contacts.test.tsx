@@ -180,6 +180,9 @@ describe('whom to contact', () => {
     )
     expect(done).toHaveFocus()
     expect(asked).toHaveLength(1)
+    const cells = () => row('Agus Halim').getAllByRole('cell')
+    expect(cells()[0]).toHaveTextContent(/^Dihubungi$/)
+    expect(cells()[1]).toHaveTextContent(/^baru saja$/)
     await afterDoubleClick()
     fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Batalkan/ }))
     const back = await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ })
@@ -187,6 +190,8 @@ describe('whom to contact', () => {
       expect(back).toHaveFocus()
     })
     expect(row('Agus Halim').getByText('Dikembalikan ke Baru.')).toBeInTheDocument()
+    expect(cells()[0]).toHaveTextContent(/^Baru$/)
+    expect(cells()[1]).toHaveTextContent(/^menunggu/)
     expect(sent.map(({ method, path, body }) => [method, path, body])).toEqual([
       ['POST', `${fresh.id}/events`, { stage: 'contacted' }],
       ['DELETE', `${fresh.id}/events/9`, undefined],
@@ -364,9 +369,77 @@ describe('whom to contact', () => {
     ])
   })
 
+  it('puts a lead off to another day without opening it', async () => {
+    fake.signedInBefore()
+    const later = (day: string) => detailOf({ ...late, follow_up_on: day })
+    server.use(answerChanges(late, later('2026-12-29'), later('2026-12-27')))
+    await open()
+    const cells = () => row('Dewi Lubis').getAllByRole('cell')
+    expect(cells()[1]).toHaveTextContent('terlambat 4 hari')
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    // Nothing else can be pressed by mistake meanwhile.
+    expect(
+      row('Dewi Lubis')
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent),
+    ).toEqual(['Besok', '3 hari lagi', 'Seminggu lagi', 'Batal'])
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toHaveFocus()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: '3 hari lagi' }))
+
+    const done = await row('Dewi Lubis').findByText('Dihubungi lagi Sel, 29 Des 2026.')
+    await waitFor(() => {
+      expect(done).toHaveFocus()
+    })
+    expect(cells()[1]).toHaveTextContent(/^29 Des$/)
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Ubah/ }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    await row('Dewi Lubis').findByText('Dihubungi lagi Min, 27 Des 2026.')
+    expect(sent.map(({ method, body }) => [method, body])).toEqual([
+      ['PUT', { follow_up_on: '2026-12-29' }],
+      ['PUT', { follow_up_on: '2026-12-27' }],
+    ])
+    // The row stays, also when somebody comes back from the chat.
+    fireEvent(window, new Event('visibilitychange'))
+    expect(asked).toHaveLength(1)
+  })
+
+  it('offers no later day for a lead nobody has talked to', async () => {
+    fake.signedInBefore()
+    await open()
+    expect(screen.getAllByRole('button', { name: /^Hubungi lagi nanti/ })).toHaveLength(2)
+    expect(row('Agus Halim').queryByRole('button', { name: /^Hubungi lagi/ })).toBeNull()
+  })
+
+  it('says why a day could not be saved, and keeps the choice', async () => {
+    fake.signedInBefore()
+    server.use(http.put(`${leadsUrl}/${late.id}/follow-up`, () => problem(409)))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('followUp.closed'))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi/ })).toBeInTheDocument()
+  })
+
+  it('shows the last note as plain text, also to viewers', async () => {
+    fake.signedInBefore(viewer)
+    const [first, ...others] = page.items
+    if (first === undefined) throw new Error('no items')
+    const note = { text: '<b>Minta</b> contoh warna', created_at: '2026-12-23T17:30:00Z' }
+    // The second one is from an API that does not know notes in this list yet.
+    server.use(
+      ...answerContacts({ ...page, items: [{ ...first, last_note: note }, ...others] }, some),
+    )
+    await open()
+    // Already the 24th in Jakarta.
+    expect(screen.getByText(/contoh warna/)).toHaveTextContent('24 Des: <b>Minta</b> contoh warna')
+  })
+
   it('has nothing to press for viewers', async () => {
     fake.signedInBefore(viewer)
     await open()
+    expect(screen.queryByRole('button', { name: /^Hubungi lagi/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Tandai/ })).not.toBeInTheDocument()
     expect(screen.queryByText(t('demo.buttonsOff'))).not.toBeInTheDocument()
   })
@@ -376,8 +449,8 @@ describe('whom to contact', () => {
     vi.stubEnv('VITE_DEMO_PASSWORD', password)
     fake.signedInBefore(viewer)
     await open()
-    const buttons = screen.getAllByRole('button', { name: /^(Tandai|WhatsApp)/ })
-    expect(buttons).toHaveLength(6)
+    const buttons = screen.getAllByRole('button', { name: /^(Tandai|WhatsApp|Hubungi)/ })
+    expect(buttons).toHaveLength(8)
     for (const one of buttons) expect(one).toBeDisabled()
     expect(screen.getAllByText(t('demo.buttonsOff'))).toHaveLength(1)
   })

@@ -2379,8 +2379,24 @@ components:
           description: |
             The last move or note, or when the lead came in. Only for quiet, null for the
             other groups.
+        last_note:
+          allOf:
+            - $ref: "#/components/schemas/LastNote"
+          nullable: true
+          description: The last note, null without one. An API from before it does not send it.
         lead:
           $ref: "#/components/schemas/Lead"
+    LastNote:
+      type: object
+      required: [text, created_at]
+      properties:
+        text:
+          type: string
+          maxLength: 200
+          description: The first 200 characters.
+        created_at:
+          type: string
+          format: date-time
     ContactCounts:
       type: object
       required: [due, new, quiet, new_over_30, quiet_over_30, any_leads]

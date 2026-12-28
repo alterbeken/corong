@@ -59,7 +59,9 @@ const countImportedLeads = `-- name: CountImportedLeads :one
 SELECT count(*) AS leads,
        count(*) FILTER (WHERE (l.follow_up_on IS NOT NULL AND l.closed_at IS NULL)
            OR EXISTS (SELECT 1 FROM lead_events e WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.actor_kind <> 'import')
-           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)) AS worked_on,
+           OR EXISTS (SELECT 1 FROM lead_notes n WHERE n.org_id = l.org_id AND n.lead_id = l.id)
+           -- Only the log knows that somebody corrected a lead.
+           OR l.id IN (SELECT a.entity_id FROM audit_log a WHERE a.org_id = $1 AND a.action = 'lead.updated')) AS worked_on,
        count(*) FILTER (WHERE l.current_stage = 'won') AS won
 FROM leads l
 WHERE l.org_id = $1 AND l.id = ANY(ARRAY(
@@ -86,6 +88,18 @@ func (q *Queries) CountImportedLeads(ctx context.Context, arg CountImportedLeads
 	var i CountImportedLeadsRow
 	err := row.Scan(&i.Leads, &i.WorkedOn, &i.Won)
 	return i, err
+}
+
+const countNewRows = `-- name: CountNewRows :exec
+ANALYZE leads, lead_events
+`
+
+// Postgres plans by what it last counted, and it only counts by itself a minute or so after a
+// lot has changed. In a business that has just begun, the page of its first import and the
+// deletion of its leads would read every event for every lead until then.
+func (q *Queries) CountNewRows(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, countNewRows)
+	return err
 }
 
 const createAPIKey = `-- name: CreateAPIKey :one

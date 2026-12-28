@@ -30,6 +30,9 @@ const (
 	maxUnknownName = 80
 	// How often an import looks again after another one took the file it was about to take.
 	claimTries = 3
+	// From this many new leads on, Postgres counts them right after the import.
+	manyLeads    = 1000
+	countTimeout = 5 * time.Second
 )
 
 type ImportsConfig struct {
@@ -196,7 +199,18 @@ func (s *Imports) Run(ctx context.Context, actor domain.Actor, filename string, 
 	if errors.Is(err, context.DeadlineExceeded) {
 		err = domain.Invalid("file", "took_too_long", "took too long to import, split it into smaller files")
 	}
+	if err == nil && !dryRun && report.OK >= manyLeads {
+		s.countNewRows(ctx)
+	}
 	return report, err
+}
+
+// countNewRows keeps the next requests quick after many leads came in at once. The import is
+// done by then, so it does not matter if this fails: Postgres does the same a little later.
+func (s *Imports) countNewRows(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, countTimeout)
+	defer cancel()
+	_ = s.Store.CountNewRows(ctx)
 }
 
 // importOfFile finds the import that keeps this file from being imported again, or nil.

@@ -324,6 +324,10 @@ const toContact = {
     {
       group: 'due',
       last_activity_at: null,
+      last_note: {
+        text: 'Minta dikirimi contoh warna cat dulu, suaminya mau lihat. Setelah itu baru bicara harga dan kapan tukangnya bisa datang ke rumah.',
+        created_at: '2026-11-20T04:00:00Z',
+      },
       lead: waiting('11', 'Dewi Lubis', { stage: 'qualified', follow_up_on: '2026-11-27' }),
     },
     {
@@ -345,6 +349,7 @@ const toContact = {
     {
       group: 'quiet',
       last_activity_at: '2026-11-18T04:00:00Z',
+      last_note: { text: 'Sedang membandingkan harga.', created_at: '2026-11-18T04:00:00Z' },
       lead: waiting('15', 'Maya Siregar', { stage: 'proposal', follow_up_on: null }),
     },
   ],
@@ -975,6 +980,29 @@ const shots: Shot[] = [
         .first()
         .click()
       await page.getByText('Dipindahkan ke Dihubungi, dicatat pukul').waitFor()
+    },
+  },
+  {
+    name: 'perlu-dihubungi-nanti',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.route('**/api/v1/leads/11/follow-up', (route) =>
+        route.fulfill({
+          json: {
+            lead: { ...toContact.items[0]?.lead, follow_up_on: '2026-12-04' },
+            events: arrival,
+            notes: [],
+            has_phone: true,
+            same_phone_leads: 0,
+          },
+        }),
+      )
+      const later = page.getByRole('button', { name: /^Hubungi lagi nanti/ })
+      await later.first().click()
+      await page.getByRole('button', { name: '3 hari lagi' }).click()
+      await page.getByText('Dihubungi lagi Jum').waitFor()
+      await later.first().click()
     },
   },
   {

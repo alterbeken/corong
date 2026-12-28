@@ -1335,7 +1335,15 @@ export interface components {
              *     other groups.
              */
             last_activity_at: string | null;
+            /** @description The last note, null without one. An API from before it does not send it. */
+            last_note?: components["schemas"]["LastNote"] | null;
             lead: components["schemas"]["Lead"];
+        };
+        LastNote: {
+            /** @description The first 200 characters. */
+            text: string;
+            /** Format: date-time */
+            created_at: string;
         };
         ContactCounts: {
             /**

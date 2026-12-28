@@ -1,30 +1,89 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { ButtonLink } from '../../components/ButtonLink'
 import type { Api } from '../../lib/api/client'
-import { todayIn } from '../../lib/calendar'
+import { addDays, todayIn } from '../../lib/calendar'
 import { isDemoAccount } from '../../lib/deployment'
+import { formatDayWithWeekday } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import type { Lead } from './queries'
-import { movedText, nextStep, stepFailure, useStep } from './steps'
+import {
+  followUpFailure,
+  movedText,
+  nextStep,
+  quickDays,
+  stepFailure,
+  useFollowUp,
+  useStep,
+} from './steps'
 import { WhatsappLink } from './WhatsappLink'
 
 // Where the form that moves a lead opens with won picked.
 export const winHash = '#menang'
+
+interface PostponeProps {
+  name: string
+  busy: boolean
+  failure: string | undefined
+  onPick: (days: number) => void
+  onCancel: () => void
+}
+
+// Takes the place of the buttons of a row, so that none of them is pressed by mistake.
+function Postpone({ name, busy, failure, onPick, onCancel }: PostponeProps) {
+  const first = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    first.current?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <div
+      role="group"
+      aria-label={t('contact.postponeAbout', { name })}
+      className="flex flex-wrap gap-2 md:justify-end"
+    >
+      {quickDays.map(({ label, days }, index) => (
+        <Button
+          key={label}
+          ref={index === 0 ? first : undefined}
+          variant="secondary"
+          busy={busy}
+          onClick={() => {
+            onPick(days)
+          }}
+        >
+          {t(label)}
+        </Button>
+      ))}
+      <Button variant="text" busy={busy} onClick={onCancel}>
+        {t('action.cancel')}
+      </Button>
+      {failure !== undefined && (
+        <p role="alert" className="w-full text-label text-buruk">
+          {failure}
+        </p>
+      )}
+    </div>
+  )
+}
 
 // What to do with a lead without opening it: write to them, then say that it happened. After
 // that the row keeps its place, with the way back instead of the buttons.
 interface RowActionsProps {
   api: Api
   lead: Lead
-  onMoved: () => void
+  // Whether to offer another day to get in touch.
+  canPostpone: boolean
+  // The lead as it is now, also after a change was taken back.
+  onChanged: (after: Lead) => void
 }
 
-export function RowActions({ api, lead, onMoved }: RowActionsProps) {
+export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProps) {
   const { organization, user } = useMe()
   const { move, undo, press } = useStep(api, lead)
+  const later = useFollowUp(api, lead)
+  const [choosing, setChoosing] = useState(false)
   const next = nextStep(lead.stage)
   // Not anymore once the list was loaded again and has the lead with its new stage.
   const moved =
@@ -36,11 +95,12 @@ export function RowActions({ api, lead, onMoved }: RowActionsProps) {
   const done = useRef<HTMLParagraphElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const isMoved = moved !== undefined
+  const day = choosing ? undefined : later.data?.lead.follow_up_on
   useEffect(() => {
     if (document.activeElement !== document.body) return
-    if (isMoved) done.current?.focus({ preventScroll: true })
+    if (isMoved || day != null) done.current?.focus({ preventScroll: true })
     else if (undo.isSuccess) button.current?.focus({ preventScroll: true })
-  }, [isMoved, undo.isSuccess])
+  }, [isMoved, day, undo.isSuccess])
 
   const error = undo.error ?? move.error
   const failure = error !== null && (
@@ -64,7 +124,11 @@ export function RowActions({ api, lead, onMoved }: RowActionsProps) {
           busy={undo.isPending}
           onClick={() => {
             press(() => {
-              undo.mutate(moved)
+              undo.mutate(moved, {
+                onSuccess: ({ lead: after }) => {
+                  onChanged(after)
+                },
+              })
             })
           }}
         >
@@ -76,6 +140,46 @@ export function RowActions({ api, lead, onMoved }: RowActionsProps) {
   }
 
   const name = <span className="sr-only">{lead.contact_name}</span>
+  if (choosing) {
+    return (
+      <Postpone
+        name={lead.contact_name}
+        busy={later.isPending}
+        failure={later.error === null ? undefined : followUpFailure(later.error)}
+        onPick={(days) => {
+          later.mutate(addDays(todayIn(organization.timezone), days), {
+            onSuccess: ({ lead: after }) => {
+              setChoosing(false)
+              onChanged(after)
+            },
+          })
+        }}
+        onCancel={() => {
+          later.reset()
+          setChoosing(false)
+        }}
+      />
+    )
+  }
+  // The day that was there before may be over, and nobody can pick that again. So there is no
+  // way back, only another day.
+  if (day != null) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 md:justify-end">
+        <p ref={done} tabIndex={-1} role="status">
+          {t('contact.postponed', { day: formatDayWithWeekday(day) })}
+        </p>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            setChoosing(true)
+          }}
+        >
+          {t('action.edit')} {name}
+        </Button>
+      </div>
+    )
+  }
   return (
     // Next to each other if both fit, otherwise each in a row of its own.
     <div className="flex flex-wrap gap-2 *:max-md:grow *:max-md:justify-center md:justify-end">
@@ -100,13 +204,29 @@ export function RowActions({ api, lead, onMoved }: RowActionsProps) {
             onClick={() => {
               press(() => {
                 undo.reset()
-                move.mutate(next.to, { onSuccess: onMoved })
+                move.mutate(next.to, {
+                  onSuccess: ({ lead: after }) => {
+                    onChanged(after)
+                  },
+                })
               })
             }}
           >
             {move.isPending ? t('lead.moving') : next.label} {name}
           </Button>
         ))}
+      {canPostpone && (
+        <Button
+          variant="text"
+          disabled={isDemoAccount(user.email)}
+          onClick={() => {
+            undo.reset()
+            setChoosing(true)
+          }}
+        >
+          {t('contact.postpone')} {name}
+        </Button>
+      )}
       {undo.data !== undefined && (
         <p role="status" className="w-full text-label text-sekunder md:text-right">
           {t('lead.undone', { to: t(`stage.${undo.data.lead.stage}`) })}
