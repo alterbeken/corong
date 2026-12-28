@@ -2379,8 +2379,24 @@ components:
           description: |
             The last move or note, or when the lead came in. Only for quiet, null for the
             other groups.
+        last_note:
+          allOf:
+            - $ref: "#/components/schemas/LastNote"
+          nullable: true
+          description: The last note, null without one. An API from before it does not send it.
         lead:
           $ref: "#/components/schemas/Lead"
+    LastNote:
+      type: object
+      required: [text, created_at]
+      properties:
+        text:
+          type: string
+          maxLength: 200
+          description: The first 200 characters.
+        created_at:
+          type: string
+          format: date-time
     ContactCounts:
       type: object
       required: [due, new, quiet, new_over_30, quiet_over_30, any_leads]
@@ -2839,8 +2855,8 @@ components:
         leads_worked_on:
           type: integer
           description: |
-            How many of leads_left were moved since, have a note or have a follow-up day. Only
-            from getImport.
+            How many of leads_left were moved or corrected since, had a move taken back, have a
+            note or have a follow-up day. Only from getImport.
         notices:
           $ref: "#/components/schemas/ImportNotices"
         created_at:
@@ -3030,6 +3046,29 @@ components:
           nullable: true
           description: Of the leads that were contacted, null if none was.
           example: 4500
+        won_in_period:
+          $ref: "#/components/schemas/WonInPeriod"
+    WonInPeriod:
+      type: object
+      description: >-
+        The leads that were won during the period, whenever they came in. All other numbers of the
+        report are about the leads that came in during the period.
+      required: [leads, revenue_idr, without_value]
+      properties:
+        leads:
+          type: integer
+          format: int64
+          example: 4
+        revenue_idr:
+          type: integer
+          format: int64
+          description: Their value, whole rupiah.
+          example: 3500000
+        without_value:
+          type: integer
+          format: int64
+          description: How many of them have no known value. They add nothing to revenue_idr.
+          example: 1
     FunnelReport:
       type: object
       required: [timezone, first_lead_at, current]

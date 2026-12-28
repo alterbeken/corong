@@ -114,6 +114,26 @@ No new menu item. Section 4 has the details.
 - **Before all leads of an import are deleted**, those with a follow-up date count as worked on too,
   not only those that were moved or have a note. A date is work that would be lost as well.
 
+### Before the release
+
+No new page and no new menu item. What was missing was found by asking where somebody gets stuck.
+
+| Feature | Question | Where |
+| --- | --- | --- |
+| The first sources, and keeping phone numbers | 3 | Tambah prospek |
+| "Hubungi lagi nanti" | 1 | In the rows of Perlu dihubungi, for leads somebody has talked to |
+| The last note | 1, 2 | Below the name in Perlu dihubungi |
+| The newest on top | 2 | Riwayat in the detail |
+| What was won in the period, whenever it came in | 4 | A line in Nilai menang on Ringkasan |
+
+- **Keeping numbers stays off for a new business.** They are other people's numbers, so it takes a
+  click. But the click is now where the first number is typed, because a number that was not kept
+  does not come back.
+- **A row of Perlu dihubungi has a third choice after all.** Phase 7b kept "Tidak jadi" out of the rows,
+  because a wrong press ends a lead. Another day ends nothing and can be picked again.
+- **What was won in the period is a line, not a card.** All other figures of the page are about the
+  leads that came in, so a second large figure next to them would look like a contradiction.
+
 ## 4. The pages
 
 The menu is **Ringkasan, Prospek, Asal prospek, Respons, Pengaturan**, on phones behind "Buka menu".
@@ -140,6 +160,11 @@ begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama 
 - The list opens with "Semua waktu", for questions 1 and 2: whoever still waits may have come in
   last quarter. A quarter is a filter there. The period of a report does not come along through the
   menu, only with a number that links to its leads. An empty list with dates offers all time.
+- If an answer takes more than four seconds, one line at the bottom of the window says that the server is
+  slow. The page asks on by itself, for as long as at the beginning of a visit. After that,
+  or without a connection, it says so and has the button "Coba lagi".
+- A lead that was just added says so if the list it came from does not show it. In Perlu dihubungi
+  that is one that came in more than 30 days ago.
 - The usual period always ends today or less than 30 days ago, so it never compares win rates or
   revenue. An older quarter does.
 - Coba demo opens the newest quarter that ended more than 30 days ago. Most of its leads should have
@@ -147,9 +172,13 @@ begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama 
 
 **Ringkasan**
 
+A business without any lead sees none of this, only how to add the first ones: "Tambah prospek" and
+"Impor prospek".
+
 1. Right below the title, above the period: "Perlu dihubungi: 12 prospek", a link to that view.
 2. Period, "Filter lain", sentence.
 3. Prospek masuk, Menang, Nilai menang. Desktop: one row. Phone: two side by side, the value below.
+   Nilai menang ends with what was won in the period, whenever it came in.
 4. Prospek tertahan di mana: key with totals, four bars whose open leads link to the list, the largest
    loss, "Lihat sebagai tabel". Below it, also below the table: "Kenapa tidak jadi".
 5. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the
@@ -194,7 +223,7 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   hari lalu" for the other open stages, "selesai 3 Nov" for won and lost ones, with the year if it
   is another one. Below it is when the lead came in, "masuk 28 Okt", except for new leads and on
   phones. The time is written as everywhere, such as "1 jam 54 menit".
-- The page of an import links to the leads it added, "Lihat prospek dari impor ini". The chip then
+- The first button on the page of an import opens the leads it added, "Lihat prospek dari impor ini". The chip then
   names the file, for viewers only "Dari satu impor", because they may not open imports.
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
@@ -220,6 +249,11 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   store them.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
+- Tambah prospek in a business without a source asks "Prospek Anda datang dari mana?" and adds what is
+  picked of WhatsApp, Iklan, Rekomendasi and Situs web. The form follows on the same page. A link
+  leads to Pengaturan for other names. If there is only one source, it is picked already.
+- While numbers are not kept, the field for one has the button "Simpan nomor mulai sekarang" below
+  it. It changes the setting for the whole business and leaves the form as it is.
 - After the check of a file comes first what has to be known before importing: the four figures, the
   missing names and the remarks. Then the button "Impor 512 prospek", and the list of problems below
   it, on every width. "UTF-8" is never broken or cut off.
@@ -228,8 +262,8 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   `follow_up_on` is not read, and the check says so as for any other column.
 - The page of an import ends with "Hapus semua prospek dari impor ini". It asks "Hapus 512 prospek
   dari impor ini?" and says:
-  - "38 di antaranya sudah dipindahkan tahapnya, punya catatan, atau punya tanggal follow-up." Moves
-    that came with the file do not count. At 0 the sentence is not there.
+  - "38 di antaranya sudah dipindahkan tahapnya, diubah datanya, punya catatan, atau punya tanggal
+    follow-up." Moves that came with the file do not count. At 0 the sentence is not there.
   - "Riwayat dan catatannya ikut terhapus dan tidak bisa dikembalikan."
   - "Angka di laporan juga berubah, termasuk untuk periode yang sudah lewat."
 
@@ -280,13 +314,23 @@ Baru and a period is not the same: it also has leads with a later date.
   through the groups. If there is more than one page, "Semuanya 200 prospek: 86 janji follow-up, 39
   belum dihubungi, dan 75 didiamkan." is above the first group, because the new leads can be far below
   the promises.
-- **A row on desktop:** Nama, Tahap, Waktunya, Mitra, Nilai, WhatsApp, button to the next stage.
+- **A row on desktop:** Nama, Tahap, Waktunya, Mitra, Nilai, WhatsApp, button to the next stage. Below
+  1280px without Mitra and Nilai, so the buttons have room. "Semua prospek" leaves out Mitra there.
 - **A card on phones:** name, stage, Waktunya, and below them WhatsApp and the button to the next
   stage. They are next to each other if both fit, otherwise below each other in full width.
+- **The last note** is below the name with its day, "20 Nov: Minta dikirimi contoh warna", for
+  everyone who may read notes. The API sends the first 200 characters, and the page cuts them off after two or three
+  lines. Without a note there is nothing.
+- **"Hubungi lagi nanti"** is for the groups Janji follow-up and Didiamkan. A new lead was not
+  contacted once, so there is no "lagi". It changes the buttons of the row to "Besok", "3 hari lagi",
+  "Seminggu lagi" and "Batal". Then the row says "Hubungi lagi Sel, 29 Des 2026." with "Ubah". There is
+  no way back, because the day before may be over and nobody can pick that again.
 - **After the button** the row stays where it is, with "Dipindahkan ke Dihubungi, dicatat pukul 10.00."
-  and "Batalkan" instead of its buttons. Row and numbers go when the page is opened again. Coming back
+  and "Batalkan" instead of its buttons, the new stage, and "baru saja" below Waktunya. Row and numbers go when the page is opened again. Coming back
   from WhatsApp in another tab leaves the list as it is, or the next button would suddenly be that of
-  somebody else. Only a new day loads it again. The second half of a double click does nothing.
+  somebody else. Only a new day loads it again. The second half of a double click does nothing, in
+  the whole list: rows get shorter and longer under the finger. If the answer to a change got lost, it says
+  that it may be there already.
 - **Nobody to contact:** "Tidak ada yang perlu dihubungi hari ini." With a source or partner: "Tidak
   ada yang perlu dihubungi dengan filter ini." and "Kurangi filternya."
 - **No leads at all:** the same as in the list, "Belum ada prospek." and how to add some.
@@ -331,17 +375,19 @@ tanggal". Each one saves at once.
 - A move takes the date away if it is the day of that move or earlier. The message then goes on: "Janji
   follow-up 24 Des dianggap selesai."
 - Won and lost leads have no date and no such card. Winning or losing takes any date away.
-- Undoing brings back the date that the move took away, unless another one was picked since.
+- Undoing brings back the date that the move took away, unless a date was picked or removed since.
 - Whoever called without moving the stage picks the next date, or removes it and writes a note.
 
-*Riwayat* begins with the field "Catatan" and the button "Simpan catatan". Below it the notes are
-among the moves, by time.
+*Riwayat* begins with the field "Catatan" and the button "Simpan catatan", then "Batalkan
+perpindahan terakhir". Below them the notes are among the moves, the newest on top. The latest move is
+bold, because that is where things stand.
 
 - A lead has up to 200 notes, because every page of it has all of them. A note has up to 1,000
   characters, its author and the time it was written. It is plain text: line
   breaks stay, and addresses are not links.
 - "Hapus catatan" asks "Hapus catatan ini?" and says "Tidak bisa dikembalikan." Notes are not edited,
   only deleted and written again. Owners and admins may delete those of others too.
+- After a lead was deleted the list says "Prospek Rizal Hutagalung dihapus."
 - Notes go with their lead. Aktivitas has "Menghapus catatan di prospek Rizal Hutagalung", never the text.
 
 **Asal prospek**
@@ -396,8 +442,9 @@ switched off:
 
 - WhatsApp, in both views and in the detail.
 - The button to the next stage, in Perlu dihubungi and in the detail, there with "Tidak jadi".
+- "Hubungi lagi nanti" in Perlu dihubungi.
 - The choices of Follow-up, also for an open lead without a date, and the field for a note with its
-  button.
+  button. The field is gray and says "Tidak bisa diisi di akun demo."
 
 One sentence per page says why, instead of the one about WhatsApp: "Di akun demo tombolnya dimatikan,
 karena prospeknya rekaan dan tidak bisa diubah." Everything else that changes data stays hidden, such

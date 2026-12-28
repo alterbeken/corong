@@ -80,7 +80,10 @@ describe('sources and partners', () => {
     renderApp('/pengaturan/sumber')
     const partners = await section(t('partners.title'))
     const edit = partners.getByRole('button', { name: `${t('action.edit')} ${darma.name}` })
+    expect(screen.queryByText(t('reference.renameHint'))).not.toBeInTheDocument()
     fireEvent.click(edit)
+    // A form elsewhere sends the old name, and its leads would be refused.
+    expect(screen.getByText(t('reference.renameHint'))).toBeInTheDocument()
     expect(partners.getByLabelText(t('reference.name'))).toHaveValue(darma.name)
     expect(partners.getByLabelText(t('reference.name'))).toHaveFocus()
     fireEvent.change(partners.getByLabelText(t('partners.status')), {

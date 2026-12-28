@@ -8,12 +8,11 @@ import { Confirm } from '../../components/Confirm'
 import { Notice } from '../../components/Notice'
 import type { Api } from '../../lib/api/client'
 import { unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
 import { formatDateTime } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadChanged, type LeadDetail } from './queries'
 import type { Stage } from './stages'
-import { isOutdated } from './steps'
+import { isOutdated, undoFailure } from './steps'
 
 interface Step {
   id: number
@@ -69,15 +68,11 @@ export function UndoMove({ api, detail, focusAbove }: UndoMoveProps) {
   const undone = undo.data?.events.at(-1)?.id === events.at(-1)?.id ? undo.data : undefined
 
   return (
-    <div className="flex flex-col items-start gap-4 empty:hidden">
+    <div className="flex flex-col items-start gap-4 border-t border-garis pt-4 empty:hidden">
       {undone !== undefined && (
         <Notice>{t('lead.undone', { to: t(`stage.${undone.lead.stage}`) })}</Notice>
       )}
-      {undo.error !== null && (
-        <Notice tone="error">
-          {isOutdated(undo.error) ? t('lead.undoConflict') : failureMessage(undo.error)}
-        </Notice>
-      )}
+      {undo.error !== null && <Notice tone="error">{undoFailure(undo.error)}</Notice>}
       {last !== undefined && (
         <Button
           variant="secondary"

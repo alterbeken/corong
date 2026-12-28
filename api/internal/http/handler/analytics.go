@@ -63,6 +63,7 @@ func overviewBody(from, to openapi_types.Date, n queries.OverviewRow) oapi.Overv
 		ContactedRate: domain.Ratio(n.Contacted, n.Leads), QualifiedRate: domain.Ratio(n.Qualified, n.Leads),
 		WinRate: domain.Ratio(n.Won, n.Leads), ClosedWinRate: domain.Ratio(n.Won, n.Won+n.Lost),
 		RevenueIdr: n.RevenueIdr, WonWithoutValue: n.WonWithoutValue, MedianSecondsToContact: n.MedianWait,
+		WonInPeriod: &oapi.WonInPeriod{Leads: n.ClosedLeads, RevenueIdr: n.ClosedRevenueIdr, WithoutValue: n.ClosedWithoutValue},
 	}
 }
 

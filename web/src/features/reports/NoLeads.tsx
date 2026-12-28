@@ -1,4 +1,5 @@
 import { useCanEdit } from '../../app/useMe'
+import { ButtonLink } from '../../components/ButtonLink'
 import { EmptyState } from '../../components/EmptyState'
 import { TextLink } from '../../components/TextLink'
 import { t } from '../../lib/i18n'
@@ -14,10 +15,12 @@ export function NoLeads({ report }: { report?: { first_lead_at: string | null } 
       <EmptyState title={t('leads.empty')}>
         <p>{t(canEdit ? 'leads.emptyAdvice' : 'leads.emptyViewer')}</p>
         {canEdit && (
-          <>
-            <TextLink to="/prospek/impor">{t('import.title')}</TextLink>
-            <TextLink to="/prospek/baru">{t('newLead.title')}</TextLink>
-          </>
+          <div className="flex flex-wrap gap-3 pt-2">
+            <ButtonLink to="/prospek/baru">{t('newLead.title')}</ButtonLink>
+            <ButtonLink variant="secondary" to="/prospek/impor">
+              {t('import.title')}
+            </ButtonLink>
+          </div>
         )}
       </EmptyState>
     )

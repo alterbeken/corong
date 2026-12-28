@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router'
 import * as z from 'zod'
@@ -7,7 +8,6 @@ import { useCanEdit, useChangeHeaders, useLeadsPath, useMe } from '../../app/use
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { DateTimeField } from '../../components/DateTimeField'
-import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
 import { PageHeader } from '../../components/PageHeader'
 import { QueryFallback } from '../../components/QueryFallback'
@@ -15,7 +15,7 @@ import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
-import { unwrap } from '../../lib/api/errors'
+import { mayHaveArrived, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
@@ -24,8 +24,10 @@ import { usePageTitle } from '../../lib/usePageTitle'
 import { zodResolver } from '../../lib/zodResolver'
 import { partnersQuery, sourcesQuery, type Partner, type Source } from '../reference/queries'
 import { amountField, parseAmount } from './amount'
+import { FirstSources } from './FirstSources'
 import { justAdded } from './justAdded'
 import { leadQuery } from './queries'
+import { StorePhones } from './StorePhones'
 
 const schema = z.object({
   contact_name: z
@@ -67,7 +69,8 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
     defaultValues: {
       contact_name: '',
       contact_phone: '',
-      source_id: '',
+      // With only one there is nothing to choose.
+      source_id: sources.length === 1 ? (sources[0]?.id ?? '') : '',
       partner_id: '',
       value_idr: '',
       created_at: '',
@@ -95,7 +98,8 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
       await navigate(`/prospek/${created.lead.id}`, { replace: true, state: justAdded })
     } catch (error) {
       if (showFieldErrors(error, fields, setError)) return
-      setError('root.server', { message: failureMessage(error) })
+      const message = mayHaveArrived(error) ? t('newLead.maybeSaved') : failureMessage(error)
+      setError('root.server', { message })
     }
   }
 
@@ -115,16 +119,19 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
           error={errors.contact_name?.message}
           {...register('contact_name')}
         />
-        <TextField
-          label={t('newLead.phone')}
-          type="tel"
-          autoComplete="off"
-          hint={t(
-            organization.store_contact_phones ? 'newLead.phoneStored' : 'newLead.phoneHashed',
-          )}
-          error={errors.contact_phone?.message}
-          {...register('contact_phone')}
-        />
+        <div className="flex min-w-0 flex-col gap-2">
+          <TextField
+            label={t('newLead.phone')}
+            type="tel"
+            autoComplete="off"
+            hint={t(
+              organization.store_contact_phones ? 'newLead.phoneStored' : 'newLead.phoneHashed',
+            )}
+            error={errors.contact_phone?.message}
+            {...register('contact_phone')}
+          />
+          <StorePhones api={api} />
+        </div>
         <SelectField
           label={t('leads.source')}
           placeholder={t('newLead.pickSource')}
@@ -172,6 +179,7 @@ export function NewLead({ api }: { api: Api }) {
   const sources = useQuery(sourcesQuery(api))
   const partners = useQuery(partnersQuery(api))
   const leadsPath = useLeadsPath()
+  const [incomplete, setIncomplete] = useState(false)
 
   let content
   if (!canEdit) {
@@ -185,13 +193,20 @@ export function NewLead({ api }: { api: Api }) {
     )
   } else if (sources.data.length === 0) {
     content = (
-      <EmptyState title={t('newLead.noSource')}>
-        <p>{t('newLead.noSourceAdvice')}</p>
-        <TextLink to="/pengaturan/sumber">{t('newLead.openSources')}</TextLink>
-      </EmptyState>
+      <FirstSources
+        api={api}
+        onIncomplete={() => {
+          setIncomplete(true)
+        }}
+      />
     )
   } else {
-    content = <NewLeadForm api={api} sources={sources.data} partners={partners.data} />
+    content = (
+      <>
+        {incomplete && <Notice tone="error">{t('firstSources.incomplete')}</Notice>}
+        <NewLeadForm api={api} sources={sources.data} partners={partners.data} />
+      </>
+    )
   }
 
   return (

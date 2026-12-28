@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, type KeyboardEvent, type MouseEvent } from 'react'
 
 import { useChangeHeaders } from '../../app/useMe'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
+import { changeFailure } from '../../lib/api/failureMessage'
 import { formatClock, formatShortDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadChanged, othersChanged, type Lead, type LeadDetail } from './queries'
@@ -30,15 +30,61 @@ export const isOutdated = (error: unknown) =>
 // The button for the way back can appear right under the finger, and the second half of a
 // double click would take the move back without a word.
 const doubleClick = 600
+// How far a finger moves between the two, in pixels.
+const sameSpot = 40
+
+// For a list whose rows change under the finger, also in height, so that something of another row
+// can be there. Whoever is quick and presses somewhere else is not held up. A key presses at 0,
+// 0, so there it is another place once the focus was moved on.
+export function useSteadyList() {
+  const changed = useRef(-doubleClick)
+  const last = useRef<{ x: number; y: number }>(undefined)
+  const elsewhere = () => {
+    last.current = undefined
+  }
+  return {
+    changes: () => {
+      changed.current = performance.now()
+    },
+    // For the element around the list.
+    guard: {
+      onClickCapture: (event: MouseEvent) => {
+        const { clientX: x, clientY: y } = event
+        const before = last.current
+        last.current = { x, y }
+        const isNear = before !== undefined && Math.hypot(x - before.x, y - before.y) < sameSpot
+        if (!isNear || performance.now() - changed.current >= doubleClick) return
+        event.preventDefault()
+        event.stopPropagation()
+      },
+      onKeyDownCapture: (event: KeyboardEvent) => {
+        if (event.key === 'Tab') elsewhere()
+      },
+      onWheelCapture: elsewhere,
+    },
+  }
+}
 
 // A move with the time of now and without a question, and the way back from it.
-export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
+export function useStep(api: Api, lead: Pick<Lead, 'id' | 'stage'>) {
   const headers = useChangeHeaders()
   const queryClient = useQueryClient()
   const changed = useRef(-doubleClick)
-  // For everything that can be pressed after a change.
+  // The second of two clicks can come before the button knows that it is busy.
+  const running = useRef(false)
+  // For everything that can be pressed after a change, where no list does that.
   const press = (action: () => void) => {
     if (performance.now() - changed.current >= doubleClick) action()
+  }
+  const once =
+    <Args extends unknown[]>(mutate: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (running.current) return
+      running.current = true
+      mutate(...args)
+    }
+  const onSettled = () => {
+    running.current = false
   }
   const onSuccess = (detail: LeadDetail) => {
     changed.current = performance.now()
@@ -50,7 +96,10 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
   }
   const move = useMutation({
     // An answer that is on its way would take the row that moves out of the list.
-    onMutate: () => queryClient.cancelQueries({ queryKey: ['leads', 'contact'] }),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: ['leads', 'contact'] })
+      return { from: lead.stage }
+    },
     onError,
     mutationFn: async (stage: Stage) =>
       unwrap(
@@ -61,6 +110,7 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
         }),
       ),
     onSuccess,
+    onSettled,
   })
   const undo = useMutation({
     onError,
@@ -72,16 +122,61 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
         }),
       ),
     onSuccess,
+    onSettled,
   })
-  return { move, undo, press }
+  return {
+    move: { ...move, mutate: once(move.mutate) },
+    undo: { ...undo, mutate: once(undo.mutate) },
+    press,
+  }
 }
 
+// Picks the day to get in touch again, or removes it with null.
+export function useFollowUp(api: Api, lead: Pick<Lead, 'id'>) {
+  const headers = useChangeHeaders()
+  const queryClient = useQueryClient()
+  return useMutation({
+    // As for a move.
+    onMutate: () => queryClient.cancelQueries({ queryKey: ['leads', 'contact'] }),
+    mutationFn: async (day: string | null) =>
+      unwrap(
+        await api.PUT('/api/v1/leads/{lead_id}/follow-up', {
+          headers,
+          params: { path: { lead_id: lead.id } },
+          body: { follow_up_on: day },
+        }),
+      ),
+    onSuccess: (detail) => leadChanged(queryClient, api, detail),
+    onError: async (error) => {
+      if (isOutdated(error)) await othersChanged(queryClient)
+    },
+  })
+}
+
+export function followUpFailure(error: Error): string {
+  if (error instanceof ApiError && error.status === 409) return t('followUp.closed')
+  if (error instanceof ApiError && error.status === 404) return t('lead.notFound')
+  if (error instanceof ApiError && error.fields.length > 0) return t('followUp.outOfRange')
+  return changeFailure(error)
+}
+
+// One click each. Another day is picked on the page of the lead.
+export const quickDays = [
+  { label: 'followUp.tomorrow', days: 1 },
+  { label: 'followUp.inThree', days: 3 },
+  { label: 'followUp.inSeven', days: 7 },
+] as const
+
 export function stepFailure(error: Error): string {
-  if (!isOutdated(error)) return failureMessage(error)
+  if (!isOutdated(error)) return changeFailure(error)
   return t(
     error instanceof ApiError && error.status === 404 ? 'lead.notFound' : 'lead.moveConflict',
   )
 }
+
+// Not found can be the move as well, if it was taken back already.
+export const undoFailure = (error: Error): string =>
+  isOutdated(error) ? t('lead.undoConflict') : changeFailure(error)
 
 interface Clock {
   today: string

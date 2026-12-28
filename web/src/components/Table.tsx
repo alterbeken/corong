@@ -19,6 +19,8 @@ export interface Column<Row> {
   action?: boolean
   // Stays on a short card, see narrow. The name and the action are always there.
   short?: boolean
+  // Left out where the menu leaves no room for it, below 1280px. The detail of the row has it.
+  spare?: boolean
   // A class for its width from tablets on, so that tables below each other line up.
   width?: string
   cell: (row: Row) => ReactNode
@@ -47,6 +49,8 @@ interface TableProps<Row> {
   rowKey: (row: Row) => string
   // The line the table adds up to, on a color of its own.
   result?: Row
+  // What the first column is read out as in front of every cell, if it has more than the name.
+  rowName?: (row: Row) => string
   // Below 768px rows become cards. Tables with a few short columns can stay
   // tables, which keeps the numbers comparable down the column. A short card has the name with
   // the action beside it, and one line below, so many fit on a screen. In a tall one the action has a line of its own.
@@ -61,6 +65,7 @@ export function Table<Row>({
   columns,
   rows,
   rowKey,
+  rowName,
   result,
   narrow = 'cards',
   isMarked,
@@ -92,7 +97,7 @@ export function Table<Row>({
     if (column.action)
       return 'max-md:col-start-3 max-md:row-start-1 max-md:py-0 max-md:empty:hidden'
     if (!column.short) return leftOut
-    return `max-md:row-start-2 max-md:py-0 ${index === lastShort ? 'max-md:col-span-2' : ''}`
+    return `max-md:row-start-2 max-md:self-baseline max-md:py-0 ${index === lastShort ? 'max-md:col-span-2' : ''}`
   }
 
   const renderRow = (row: Row, isResult: boolean) => {
@@ -123,8 +128,9 @@ export function Table<Row>({
               key={column.header}
               {...role(index === 0 ? 'rowheader' : 'cell')}
               scope={index === 0 ? 'row' : undefined}
+              aria-label={index === 0 ? rowName?.(row) : undefined}
               data-label={column.header}
-              className={`px-1.5 py-2 ${acts ? 'align-top' : 'align-baseline'} ${gap} ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : column.action ? 'text-right' : 'text-left'} ${isResult ? '' : 'font-normal'} ${layout} ${figure}`}
+              className={`px-1.5 py-2 ${acts ? 'align-top' : 'align-baseline'} ${gap} ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : column.action ? 'text-right' : 'text-left'} ${isResult ? '' : 'font-normal'} ${column.spare ? 'max-xl:hidden' : ''} ${layout} ${figure}`}
             >
               {column.cell(row)}
             </Cell>
@@ -164,7 +170,7 @@ export function Table<Row>({
                   column.sort?.direction &&
                   (column.sort.direction === 'asc' ? 'ascending' : 'descending')
                 }
-                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut : ''} ${column.width ?? ''}`}
+                className={`px-1.5 py-1.5 align-bottom text-label font-normal text-redup ${gap} ${column.numeric ? 'text-right' : 'text-left'} ${short && index > 0 && !column.action && !column.short ? leftOut : ''} ${column.spare ? 'max-xl:hidden' : ''} ${column.width ?? ''}`}
               >
                 {column.sort === undefined ? (
                   column.action === true ? (

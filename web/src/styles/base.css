@@ -12,6 +12,11 @@
     outline-offset: 2px;
   }
 
+  /* A title gets the focus so that it is read out. Nobody can do anything with it. */
+  :is(h1, h2)[tabindex='-1']:focus-visible {
+    outline: none;
+  }
+
   /* On the dark card the usual outline would be lost. */
   .bg-hutan :focus-visible {
     outline-color: var(--color-hutan-teks);

@@ -1,28 +1,19 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 
-import { useCanEdit, useChangeHeaders, useMe } from '../../app/useMe'
+import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { Notice } from '../../components/Notice'
 import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
-import { ApiError, unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
 import { addDays, isDay, todayIn } from '../../lib/calendar'
 import { isDemoAccount } from '../../lib/deployment'
 import { formatDayWithWeekday, formatNumber } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { daysSince, lastFollowUpDay } from './followUpDays'
-import { leadChanged, type Lead } from './queries'
+import type { Lead } from './queries'
 import { nextStages } from './stages'
-import { isOutdated } from './steps'
-
-const quick = [
-  { label: 'followUp.tomorrow', days: 1 },
-  { label: 'followUp.inThree', days: 3 },
-  { label: 'followUp.inSeven', days: 7 },
-] as const
+import { followUpFailure, quickDays, useFollowUp } from './steps'
 
 function dayText(day: string | null, today: string): string {
   if (day === null) return t('followUp.none')
@@ -33,19 +24,11 @@ function dayText(day: string | null, today: string): string {
     : `${text}, ${t('contact.late', { days: formatNumber(daysSince(day, today)) })}`
 }
 
-function messageFor(error: Error): string {
-  if (error instanceof ApiError && error.status === 409) return t('followUp.closed')
-  if (error instanceof ApiError && error.fields.length > 0) return t('followUp.outOfRange')
-  return failureMessage(error)
-}
-
 // When to get in touch again. One day, on the calendar of the business.
 export function FollowUp({ api, lead }: { api: Api; lead: Lead }) {
   const { organization, user } = useMe()
   const canEdit = useCanEdit()
   const isDemo = isDemoAccount(user.email)
-  const headers = useChangeHeaders()
-  const queryClient = useQueryClient()
   const [picking, setPicking] = useState(false)
   const [refused, setRefused] = useState<string>()
   const title = useRef<HTMLHeadingElement>(null)
@@ -56,25 +39,16 @@ export function FollowUp({ api, lead }: { api: Api; lead: Lead }) {
   // Asked again on every click, because the page can be open since yesterday.
   const today = () => todayIn(organization.timezone)
 
-  const save = useMutation({
-    mutationFn: async (day: string | null) =>
-      unwrap(
-        await api.PUT('/api/v1/leads/{lead_id}/follow-up', {
-          headers,
-          params: { path: { lead_id: lead.id } },
-          body: { follow_up_on: day },
-        }),
-      ),
-    onSuccess: async (detail, day) => {
-      // The button or the field that had the focus is gone.
-      if (picking || day === null) title.current?.focus()
-      setPicking(false)
-      await leadChanged(queryClient, api, detail)
-    },
-    onError: async (error) => {
-      if (isOutdated(error)) await queryClient.invalidateQueries({ queryKey: ['leads'] })
-    },
-  })
+  const save = useFollowUp(api, lead)
+  const pick = (day: string | null) => {
+    save.mutate(day, {
+      onSuccess: () => {
+        // The button or the field that had the focus is gone.
+        if (picking || day === null) title.current?.focus()
+        setPicking(false)
+      },
+    })
+  }
 
   if (nextStages(lead.stage).length === 0) return null
   if (!canEdit && !isDemo && lead.follow_up_on === null) return null
@@ -88,17 +62,17 @@ export function FollowUp({ api, lead }: { api: Api; lead: Lead }) {
       <p role="status" className={lead.follow_up_on === null ? 'text-redup' : 'font-semibold'}>
         {dayText(lead.follow_up_on, today())}
       </p>
-      {save.error !== null && <Notice tone="error">{messageFor(save.error)}</Notice>}
+      {save.error !== null && <Notice tone="error">{followUpFailure(save.error)}</Notice>}
       {(canEdit || isDemo) && (
         <div className="flex flex-wrap gap-3">
-          {quick.map(({ label, days }) => (
+          {quickDays.map(({ label, days }) => (
             <Button
               key={label}
               variant="secondary"
               disabled={isDemo}
               busy={save.isPending}
               onClick={() => {
-                save.mutate(addDays(today(), days))
+                pick(addDays(today(), days))
               }}
             >
               {t(label)}
@@ -122,7 +96,7 @@ export function FollowUp({ api, lead }: { api: Api; lead: Lead }) {
               disabled={isDemo}
               busy={save.isPending}
               onClick={() => {
-                save.mutate(null)
+                pick(null)
               }}
             >
               {t('followUp.clear')}
@@ -140,7 +114,7 @@ export function FollowUp({ api, lead }: { api: Api; lead: Lead }) {
             const [first, last] = [today(), lastFollowUpDay(today())]
             const isFine = isDay(day) && day >= first && day <= last
             setRefused(isFine ? undefined : t('followUp.outOfRange'))
-            if (isFine) save.mutate(day)
+            if (isFine) pick(day)
             else field.current?.focus()
           }}
           className="flex flex-wrap items-start gap-3"

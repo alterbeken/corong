@@ -58,7 +58,9 @@ request.
    (Singapore)**, which is also where the API will be.
 2. Open **Connect** on the dashboard. Turn **Connection pooling** off and copy the
    connection string. The host must not contain `-pooler`: the API changes settings of its
-   connections, which the pooler does not allow.
+   connections, which the pooler does not allow. It has to end with
+   `?sslmode=require&channel_binding=require`. Add the second part if it is missing: without it
+   nobody notices when another server poses as the database.
 3. In the folder of the repository, make a file called `deploy.local`. Git ignores it, like
    everything that ends in `.local`. Keep the quotes:
 
@@ -76,7 +78,7 @@ request.
    make deployed-seed
    ```
 
-   The first one ends with `successfully migrated database to version: 9`, or a higher
+   The first one ends with `successfully migrated database to version: 10`, or a higher
    number. The second one lists four accounts. It adds 50,000 leads, which took 18 seconds
    with a database on the same computer and takes longer over the internet.
 
@@ -195,7 +197,8 @@ Then in a private browser window:
 ### A new version
 
 Merging into `main` is enough. Vercel builds the API and Cloudflare the pages, both by themselves,
-because they were given access to the repository. Neither needs a secret at GitHub.
+because they were given access to the repository. Neither needs a secret at GitHub. Only
+[renewing the demo](#fresh-demo-data) does.
 
 **They do not wait for each other, and neither waits for the checks on GitHub.** So merge only
 when the checks are green, and expect some minutes in which one side is new and the other old:
@@ -241,8 +244,35 @@ on my laptop, about one with the demo.
 ### Fresh demo data
 
 The history ends on the day it was made. Demo data older than 30 days can miss a part of the
-quarter the demo opens, and after two weeks nearly every follow-up day in it is overdue, so run this every
-week or two:
+quarter the demo opens, and after two weeks nearly every follow-up day in it is overdue. So GitHub
+makes it new every Monday at 03:23 in Jakarta, with [demo.yml](../.github/workflows/demo.yml). Until the
+secrets below are there, the workflow ends green and says in a notice which ones are missing.
+
+Set it up once, in the repository on GitHub. Environments with rules need a public repository, or a
+paid plan:
+
+1. **Settings > Environments > New environment**, with the name `demo`.
+2. Below **Deployment branches and tags** choose **Selected branches and tags** and add `main`.
+   This is what keeps the secrets away from pull requests: a workflow on any other branch does not get
+   them, not even one that was changed to ask for them.
+3. Below **Environment secrets** add these four. Do not add them as repository secrets, because every
+   branch can read those.
+
+   | Name | Value |
+   | --- | --- |
+   | `DATABASE_URL` | as in `deploy.local`, without the quotes |
+   | `DATA_SECRET` | as in `deploy.local`, without the quotes |
+   | `SEED_PASSWORD` | as in `deploy.local`, without the quotes |
+   | `SEED_VIEWER_PASSWORD` | as in `deploy.local`, and the same as `VITE_DEMO_PASSWORD` at Cloudflare. Otherwise "Coba demo" stops working after the first run |
+
+4. **Actions > demo > Run workflow**, on `main`. It should list four accounts after a minute or
+   two. Then open the demo: the newest lead is from yesterday.
+
+The log is public if the repository is. It has no password in it, and the name of the server and of the
+database user are hidden too. GitHub stops the weekly runs of a public repository after 60 days
+without a commit. It sends an email then, and a button on the page of the workflow starts them again.
+
+By hand it is the same as:
 
 ```sh
 make deployed-seed SEEDFLAGS=-replace
@@ -250,13 +280,14 @@ make deployed-seed SEEDFLAGS=-replace
 
 It deletes the two demo organizations with everything in them and makes them again, in one
 transaction. Visitors can use the old data until the new one is complete, and then have to
-sign in again. Other organizations are not touched. If someone else owns an organization with
+sign in again. Other organizations are not touched: a test compares every row of every table of another
+business before and after. If someone else owns an organization with
 the same name in the address, nothing changes at all.
 
 ### A different password
 
-For the demo account: change `SEED_VIEWER_PASSWORD` in `deploy.local`, run the command
-above, change `VITE_DEMO_PASSWORD` at Cloudflare and build again. For the owner accounts the
+For the demo account: change `SEED_VIEWER_PASSWORD` in `deploy.local` and in the environment at
+GitHub, run the workflow or the command above, change `VITE_DEMO_PASSWORD` at Cloudflare and build again. For the owner accounts the
 first two steps are enough, with `SEED_PASSWORD`. `PROXY_SECRET` has to change at Vercel and
 Cloudflare, and Vercel needs a new deploy for it. In between, the demo does not answer.
 

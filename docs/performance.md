@@ -255,6 +255,51 @@ measure again.
 
 ## How fast the pages are
 
+Lighthouse 13.9.1 as a phone, performance and accessibility, on 28 December 2026, with a production
+build and the demo data of Biliar 88. Each cell is before → after: before is the web app of commit
+a2e437e, after the one with everything in this release. Both ran at the same time with the same
+API, and were measured in turns.
+
+The five pages at the top were measured three times each, so those are medians with the three runs in
+brackets. **The others are from one run each**: the laptop ran out of memory after it.
+
+| Page | Performance | LCP | TBT | CLS | Transferred |
+| --- | --- | --- | --- | --- | --- |
+| All leads | 86 (78, 90, 86) → 91 (91, 88, 92) | 2.8 s | 406 ms → 243 ms | 0.045 | 219 kB → 224 kB |
+| Whom to contact | 90 (80, 92, 90) → 91 (91, 91, 91) | 2.8 s → 2.9 s | 276 ms → 194 ms | 0.000 | 219 kB → 224 kB |
+| One lead | 92 (92, 93, 92) → 92 (92, 91, 92) | 3.1 s → 3.2 s | 140 ms → 141 ms | 0.000 | 250 kB → 255 kB |
+| Response | 93 (76, 93, 93) → 92 (92, 86, 93) | 2.8 s → 3.0 s | 192 ms → 166 ms | 0.026 → 0.016 | 221 kB → 225 kB |
+| Members | 89 (89, 87, 89) → 92 (92, 92, 93) | 3.0 s | 153 ms | 0.119 → 0.000 | 242 kB → 244 kB |
+| Overview | 90 → 89 | 2.9 s → 3.2 s | 238 ms → 239 ms | 0.055 → 0.000 | 226 kB → 230 kB |
+| Sign in | 93 → 95 | 2.9 s → 2.8 s | 173 ms → 96 ms | 0.000 | 229 kB → 231 kB |
+| Register | 96 → 96 | 2.6 s | 93 ms → 98 ms | 0.000 | 229 kB → 231 kB |
+| Invite | 96 → 96 | 2.7 s → 2.6 s | 97 ms → 98 ms | 0.000 | 229 kB → 231 kB |
+| Add a lead | 92 → 94 | 3.0 s | 156 ms → 118 ms | 0.000 | 238 kB → 243 kB |
+| Import | 98 → 98 | 2.2 s | 107 ms → 113 ms | 0.000 | 198 kB → 200 kB |
+| Sources and partners | 94 → 93 | 2.8 s → 2.9 s | 179 ms → 165 ms | 0.000 → 0.002 | 228 kB → 231 kB |
+| Weeks | 95 → 94 | 2.6 s → 2.8 s | 163 ms → 137 ms | 0.029 → 0.008 | 214 kB → 217 kB |
+| Settings | 95 → 94 | 2.8 s | 124 ms → 135 ms | 0.000 | 235 kB → 236 kB |
+| Settings, sources | 94 → 94 | 2.8 s → 2.9 s | 133 ms → 122 ms | 0.000 | 240 kB → 243 kB |
+| Settings, API keys | 94 → 92 | 2.9 s → 3.0 s | 131 ms → 168 ms | 0.000 | 243 kB → 245 kB |
+| Settings, activity | 97 → 97 | 2.4 s → 2.5 s | 132 ms → 111 ms | 0.000 | 199 kB → 201 kB |
+
+Accessibility is 100 everywhere, before and after.
+
+- **A few points are noise.** An earlier round of the same two versions, one after the other instead of
+  in turns, had the new one up to 40 points lower on one page and higher on others. Only the changes
+  below stand out from that.
+- **Lists:** every row made its own date formats, 0.3 ms each on the laptop and more on a phone. Now
+  each format is made once.
+- **Members:** the invites came first and jumped down when the list above them arrived. Now they wait
+  for it.
+- **Overview:** nothing moves anymore while it loads, because the empty boxes are as high as what goes
+  into them.
+- What is left is mostly the code itself: 200 to 255 kB on a slow 4G connection.
+
+The next numbers are older, from 25 December 2026, and of pages that are others now. The overview and
+the funnel are one page since then, and so are speed and timing. They stay for what they say about the
+two changes.
+
 Lighthouse 13.9.1, performance and accessibility, on 25 December 2026. Three runs per
 page with the last 30 days of Biliar 88 from `make seed`, signed in. The score is the
 median, with the three runs in brackets. The other columns are medians too.
@@ -262,11 +307,6 @@ median, with the three runs in brackets. The other columns are medians too.
 The phone is simulated: a slow 4G connection and a CPU four times slower than the
 laptop, which has a Pentium Gold 7505 and 8 GB of memory. The browser, the web server, the
 API and Postgres all ran on it.
-
-The pages were others then. The overview and the funnel are one page now, and so are speed and
-timing. Reports open with a quarter instead of 30 days. **The new ones are not measured.** I tried on 27
-December 2026, and the laptop ran out of memory before the first page was done. `make lighthouse`
-knows the new pages, also the list of leads.
 
 Each cell is before → after two changes: the code of the chart loads once the chart is
 almost on the screen, and the answer to a refresh says who is signed in, so the page does

@@ -1,6 +1,7 @@
 import { useCanEdit, useMe } from '../../app/useMe'
 import { TextLink } from '../../components/TextLink'
 import { isDemoAccount } from '../../lib/deployment'
+import { formatPhone } from '../../lib/format'
 import { t, type MessageKey } from '../../lib/i18n'
 import type { LeadDetail } from './queries'
 
@@ -26,8 +27,21 @@ export function PhoneFact({ detail }: { detail: LeadDetail }) {
 
   return (
     <>
-      {lead.contact_phone ?? t(hasPhone ? 'lead.phoneNotStored' : 'lead.phoneMissing')}
-      {samePhone > 0 && <>, {t('lead.samePhone', { count: samePhone })}</>}
+      {lead.contact_phone !== null
+        ? formatPhone(lead.contact_phone)
+        : t(hasPhone ? 'lead.phoneNotStored' : 'lead.phoneMissing')}
+      {samePhone > 0 && (
+        <span className="block">
+          {/* Viewers cannot search by number, theirs is masked. */}
+          {canEdit && lead.contact_phone !== null ? (
+            <TextLink to={{ pathname: '/prospek', search: `q=${lead.contact_phone}` }}>
+              {t('lead.samePhone', { count: samePhone })}
+            </TextLink>
+          ) : (
+            t('lead.samePhone', { count: samePhone })
+          )}
+        </span>
+      )}
       {reason !== undefined && (
         <span className="block text-label text-redup">
           {t(reason)}

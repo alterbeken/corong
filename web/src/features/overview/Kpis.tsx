@@ -10,6 +10,42 @@ interface KpisProps {
   comparable: Comparable
 }
 
+type Won = NonNullable<OverviewReport['current']['won_in_period']>
+
+// What was sold in this period, also to leads of a period before. An API from before does not
+// know it yet.
+function WonThen({
+  now,
+  before,
+  won,
+}: {
+  now?: Won | undefined
+  before?: Won | undefined
+  won: number
+}) {
+  if (now === undefined) return null
+  const sums = (won: Won) => ({
+    // Written like the figure above it, or the two are hard to compare.
+    value: formats.rupiah(won.revenue_idr),
+    count: formatNumber(won.leads),
+    missing:
+      won.without_value > 0
+        ? t('kpi.wonWithoutValue', { count: formatNumber(won.without_value) })
+        : '',
+  })
+  return (
+    <div className="mt-3 text-hutan-teks">
+      <p>
+        {now.leads > 0
+          ? t('kpi.wonInPeriod', sums(now))
+          : // Next to a win rate it would sound wrong that nobody was won.
+            t(won > 0 ? 'kpi.allWonLater' : 'kpi.nothingWon')}
+      </p>
+      {before !== undefined && before.leads > 0 && <p>{t('kpi.wonBefore', sums(before))}</p>}
+    </div>
+  )
+}
+
 export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
   const { leads, won, closed_win_rate: closed, won_without_value: missing } = current
   return (
@@ -58,6 +94,7 @@ export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
           />
         )}
         {missing > 0 && <p>{t('kpi.withoutValue', { count: formatNumber(missing) })}</p>}
+        <WonThen now={current.won_in_period} before={previous?.won_in_period} won={won} />
       </KpiTile>
     </KpiStrip>
   )

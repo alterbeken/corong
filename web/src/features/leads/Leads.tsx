@@ -19,11 +19,12 @@ import type { Api } from '../../lib/api/client'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { todayIn } from '../../lib/calendar'
 import { isDemoAccount } from '../../lib/deployment'
-import { formatNumber } from '../../lib/format'
+import { formatNumber, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
+import { Deleted } from './Deleted'
 import { ExportLeads } from './ExportLeads'
 import {
   isFiltered,
@@ -36,6 +37,7 @@ import {
 import { LeadFilterBar } from './LeadFilterBar'
 import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
+import { useSteadyList } from './steps'
 import { ToContact } from './ToContact'
 import { useListParams, type ChangeParams } from './useListParams'
 import { cameIn, waiting } from './waiting'
@@ -68,7 +70,21 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
       </Link>
     ),
   },
-  { header: t('leads.stage'), short: true, cell: ({ stage }) => t(`stage.${stage}`) },
+  {
+    header: t('leads.stage'),
+    short: true,
+    cell: ({ stage, value_idr: value }) => (
+      <>
+        {t(`stage.${stage}`)}
+        {/* The reports send people here to find the won leads without a value. */}
+        {stage === 'won' && (
+          <span className="block text-label text-redup md:hidden">
+            {value === null ? t('leads.noValue') : formatRupiah(value)}
+          </span>
+        )}
+      </>
+    ),
+  },
   {
     header: t('leads.waiting'),
     short: true,
@@ -92,6 +108,7 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
   },
   {
     header: t('leads.partner'),
+    spare: true,
     cell: ({ partner }) => partner?.name ?? missing(t('leads.noPartner')),
   },
   {
@@ -154,8 +171,11 @@ function AllLeads({ api, params, change }: AllLeadsProps) {
   }
   const count = useRef<HTMLParagraphElement>(null)
 
+  const steady = useSteadyList()
   const showMore = async () => {
     const { hasNextPage, isError } = await query.fetchNextPage()
+    // Where the button was are other leads now.
+    steady.changes()
     // The button is gone after the last page.
     if (!hasNextPage && !isError) count.current?.focus()
   }
@@ -221,7 +241,7 @@ function AllLeads({ api, params, change }: AllLeadsProps) {
   return (
     <>
       <LeadFilterBar api={api} params={params} change={change} />
-      <Card as="div">
+      <Card as="div" {...steady.guard}>
         {/* Stays on the page, so screen readers notice when the text changes. */}
         <p role="status" className="sr-only">
           {summary}
@@ -293,6 +313,7 @@ export function Leads({ api }: { api: Api }) {
           )
         }
       />
+      <Deleted />
       <nav aria-label={t('leads.views')}>
         <ul className={`${segmentsClass} bg-kartu`}>
           {views.map(({ view, label, on }) => (

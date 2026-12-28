@@ -1,3 +1,5 @@
+import { perZone } from './calendar'
+
 // Intl writes a hyphen for negatives. The real minus sign is as wide as the
 // plus, so signed columns line up.
 const withMinus = (text: string) => text.replace('-', '\u2212')
@@ -13,7 +15,8 @@ const compactRupiahFormat = new Intl.NumberFormat('id-ID', {
   style: 'currency',
   currency: 'IDR',
   notation: 'compact',
-  maximumFractionDigits: 1,
+  // With one, 1.345.000 and 1.255.000 are both 1,3 jt.
+  maximumFractionDigits: 2,
 })
 const percentFormat = new Intl.NumberFormat('id-ID', {
   style: 'percent',
@@ -85,17 +88,28 @@ export function formatWaitChange(current: number, previous: number): string {
   return `${change > 0 ? '+' : ''}${formatMinutes(change)}`
 }
 
+// The way people write it here. The API has a number with its country code, or a masked one
+// for viewers, which is written already.
+export function formatPhone(phone: string): string {
+  if (!/^\d+$/.test(phone)) return phone
+  if (!phone.startsWith('62')) return `+${phone}`
+  const local = `0${phone.slice(2)}`
+  return local.startsWith('08') ? local.replace(/^(\d{4})(\d{4})(?=\d)/, '$1-$2-') : local
+}
+
 // Takes the organization's timezone, so everyone in it reads the same date.
+const dayAndTime = perZone('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const timeOnly = perZone('id-ID', { timeStyle: 'short' })
+const dayOnly = perZone('id-ID', { dateStyle: 'medium' })
+
 export const formatDateTime = (isoTime: string, timeZone: string) =>
-  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
-    new Date(isoTime),
-  )
+  dayAndTime(timeZone).format(new Date(isoTime))
 
 export const formatClock = (isoTime: string, timeZone: string) =>
-  new Intl.DateTimeFormat('id-ID', { timeStyle: 'short', timeZone }).format(new Date(isoTime))
+  timeOnly(timeZone).format(new Date(isoTime))
 
 export const formatDate = (isoTime: string, timeZone: string) =>
-  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
+  dayOnly(timeZone).format(new Date(isoTime))
 
 const axisPercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 3 })
 const readablePercent = new Intl.NumberFormat('en-US', {

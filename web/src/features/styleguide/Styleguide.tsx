@@ -657,9 +657,6 @@ export default function Styleguide() {
           <Timeline
             label="Riwayat contoh"
             entries={[
-              { id: 1, time: '3 Nov 2026, 19.42', title: 'Masuk', note: 'Formulir situs' },
-              { id: 2, time: '3 Nov 2026, 20.29', title: 'Dihubungi', note: 'Bagus Hidayat' },
-              { id: 3, time: '11 Nov 2026, 10.05', title: 'Menang', note: 'Sari Wulandari' },
               {
                 id: 4,
                 time: '12 Nov 2026, 08.17',
@@ -667,6 +664,9 @@ export default function Styleguide() {
                 note: 'catatan Bagus Hidayat',
                 aside: true,
               },
+              { id: 3, time: '11 Nov 2026, 10.05', title: 'Menang', note: 'Sari Wulandari' },
+              { id: 2, time: '3 Nov 2026, 20.29', title: 'Dihubungi', note: 'Bagus Hidayat' },
+              { id: 1, time: '3 Nov 2026, 19.42', title: 'Masuk', note: 'Formulir situs' },
             ]}
           />
         </div>

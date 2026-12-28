@@ -1,7 +1,7 @@
 import type { Client } from 'openapi-fetch'
 
 import { askAgainMs, wakingMs } from '../patience'
-import { ApiError, isWaking, refusal, unwrap, type ApiResult } from './errors'
+import { ApiError, isWaking, LostAnswerError, refusal, unwrap, type ApiResult } from './errors'
 import type { components, paths } from './schema.gen'
 
 type Schemas = components['schemas']
@@ -47,6 +47,44 @@ export class SessionChangedError extends Error {
   constructor() {
     super('the session has changed since this page was loaded')
     this.name = 'SessionChangedError'
+  }
+}
+
+// Nothing came back for so long that nothing will.
+export class GaveUpError extends Error {
+  constructor() {
+    super('the API did not answer in time')
+    this.name = 'GaveUpError'
+  }
+}
+
+// A question that is never answered would leave its page loading for good. A change goes on
+// until the browser gives up, because it may be done although the answer is missing. The
+// limit is for the first byte: a file may take longer to arrive.
+async function answerTo(request: Request): Promise<Response> {
+  if (request.method !== 'GET') {
+    // Asked before, because a connection that breaks later is also offline by then. Without one
+    // nothing is sent.
+    const online = navigator.onLine
+    try {
+      return await fetch(request)
+    } catch (error) {
+      throw online ? new LostAnswerError(error) : error
+    }
+  }
+  const limit = new AbortController()
+  const stop = () => {
+    limit.abort(request.signal.reason)
+  }
+  if (request.signal.aborted) stop()
+  request.signal.addEventListener('abort', stop)
+  const timer = setTimeout(() => {
+    limit.abort(new GaveUpError())
+  }, wakingMs)
+  try {
+    return await fetch(request, { signal: limit.signal })
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -281,10 +319,10 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
       await start()
       if (page !== null && page !== id()) throw new SessionChangedError()
       const sent = current()
-      if (sent.status !== 'signedIn') return fetch(request)
+      if (sent.status !== 'signedIn') return answerTo(request)
 
       const again = request.clone()
-      const response = await fetch(withToken(request, sent.accessToken))
+      const response = await answerTo(withToken(request, sent.accessToken))
       if (response.status !== 401) return response
 
       // Another request may have fetched a new token already.
@@ -292,7 +330,7 @@ export function createSession(authApi: Client<paths>, onMe?: OnMe): Session {
       const now = current()
       // Never repeat a request in the name of whoever signed in since.
       if (now.status !== 'signedIn' || now.id !== sent.id) return response
-      return fetch(withToken(again, now.accessToken))
+      return answerTo(withToken(again, now.accessToken))
     },
 
     subscribe: (listener) => {

@@ -14,7 +14,7 @@ import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
+import { changeFailure, failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { formatDateTime, formatNumber, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
@@ -174,7 +174,7 @@ export function MoveForm({ api, detail, preset, onMoved, onOutdated, onClose }: 
         setAsking(undefined)
       })
       if (!showFieldErrors(error, fields, setError)) {
-        setError('root.server', { message: failureMessage(error) })
+        setError('root.server', { message: changeFailure(error) })
       }
     },
     onSettled: () => {
@@ -310,6 +310,9 @@ export function MoveForm({ api, detail, preset, onMoved, onOutdated, onClose }: 
             setAsking(undefined)
           }}
         >
+          {lead.stage === 'new' && !['contacted', 'lost'].includes(asking.stage) && (
+            <p>{t('lead.moveFirstContact')}</p>
+          )}
           {asking.stage === 'won' && (
             <p>
               {asking.value === undefined

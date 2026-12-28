@@ -11,6 +11,7 @@ import { usePageTitle } from '../../lib/usePageTitle'
 import { InsightsCard } from '../insights/InsightsCard'
 import { CountingNotes } from '../reports/CountingNotes'
 import { comparableOf, reportSearch } from '../reports/filters'
+import { NoLeads } from '../reports/NoLeads'
 import { EarlySentence } from '../reports/PageSentence'
 import { overviewQuery } from '../reports/queries'
 import { recordedSince } from '../reports/recorded'
@@ -31,6 +32,18 @@ export function Overview({ api }: { api: Api }) {
     now: data?.current,
     before: data?.previous,
     since: data && recordedSince(data),
+  }
+
+  // Figures of 0 and filters of nothing say less than what to do first.
+  if (data?.first_lead_at === null) {
+    return (
+      <>
+        <PageHeader title={t('overview.title')} />
+        <Card as="div">
+          <NoLeads report={data} />
+        </Card>
+      </>
+    )
   }
 
   return (

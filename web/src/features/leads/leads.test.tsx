@@ -108,6 +108,7 @@ describe('list of leads', () => {
 
   describe('opens a chat', () => {
     const phone = '6281234567890'
+    const written = '0812-3456-7890'
     const name = `WhatsApp ${rizal.contact_name}, buka di tab baru`
     const show = async (me: typeof owner, contact_phone: string | null) => {
       fake.signedInBefore(me)
@@ -146,6 +147,9 @@ describe('list of leads', () => {
       expect(screen.getAllByRole('row').at(-1)?.lastElementChild).toBeEmptyDOMElement()
       await openDetail()
       check()
+      expect(
+        screen.getByRole('link', { name: '2 prospek lain memakai nomor yang sama' }),
+      ).toHaveAttribute('href', `/prospek?q=${phone}`)
     })
 
     it.each([
@@ -158,6 +162,7 @@ describe('list of leads', () => {
       expect(screen.queryByRole('columnheader', { name: 'WhatsApp' })).not.toBeInTheDocument()
       await openDetail()
       expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /nomor yang sama/ })).not.toBeInTheDocument()
     })
 
     describe('or says why there is none', () => {
@@ -204,7 +209,7 @@ describe('list of leads', () => {
       })
 
       it('to nobody who has the button', async () => {
-        expect(await why(storing, phone, true)).toBe(phone)
+        expect(await why(storing, phone, true)).toBe(written)
       })
 
       it.each([
@@ -249,7 +254,7 @@ describe('list of leads', () => {
       const masked = '+62 8•• ••• 7890'
       await show(owner, phone)
       await openDetail()
-      expect(await screen.findByText(phone, { exact: false })).toBeInTheDocument()
+      expect(await screen.findByText(written, { exact: false })).toBeInTheDocument()
 
       fake.changeRole('viewer')
       const lead = { ...rizal, contact_phone: masked }
@@ -260,7 +265,7 @@ describe('list of leads', () => {
       // Back to a tab that was left open. What it has loaded is not old enough to be asked for again.
       fireEvent(window, new Event('visibilitychange'))
       expect(await screen.findByText(masked, { exact: false })).toBeInTheDocument()
-      expect(screen.queryByText(phone, { exact: false })).not.toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(/0812|62812/)
 
       fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Prospek' }))
       await screen.findByRole('table')
@@ -674,6 +679,43 @@ describe('adding a lead', () => {
     expect(address()).toBe('/prospek')
   })
 
+  it('says so when it came in too long ago for whom to contact', async () => {
+    fake.signedInBefore()
+    let created = '2026-11-25T03:00:00Z'
+    const added = () => ({
+      ...rizalDetail,
+      lead: { ...rizal, stage: 'new' as const, created_at: created },
+      events: rizalDetail.events.slice(0, 1),
+    })
+    server.use(
+      http.get(`${leadsUrl}/to-contact`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${leadsUrl}/to-contact/counts`, () =>
+        HttpResponse.json({
+          due: 0,
+          new: 0,
+          quiet: 0,
+          new_over_30: 1,
+          quiet_over_30: 0,
+          any_leads: true,
+        }),
+      ),
+      http.post(leadsUrl, () => HttpResponse.json(added(), { status: 201 })),
+      http.get(leadUrl, () => HttpResponse.json(added())),
+    )
+    const { address } = renderApp('/prospek?contact=due')
+    for (const message of ['lead.addedOld', 'lead.added'] as const) {
+      fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
+      await fill()
+      click(t('newLead.submit'))
+      expect(await screen.findByText(t(message))).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('link', { name: t('lead.back') }))
+      await heading(t('leads.title'))
+      expect(address()).toBe('/prospek?contact=due')
+      // 30 days ago still counts.
+      created = '2026-11-26T03:00:00Z'
+    }
+  })
+
   it('says so when the list still shows the quarter of a report', async () => {
     stopClock('2027-01-03T03:00:00Z')
     fake.signedInBefore()
@@ -815,6 +857,28 @@ describe('adding a lead', () => {
     expect(screen.getByLabelText(t('newLead.name'))).toHaveValue(' Rizal Hutagalung ')
   })
 
+  it.each([
+    ['the proxy waited in vain', () => problem(504), 'newLead.maybeSaved'],
+    ['the connection broke', () => HttpResponse.error(), 'newLead.maybeSaved'],
+    [
+      'the connection broke for longer',
+      () => {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+        return HttpResponse.error()
+      },
+      'newLead.maybeSaved',
+    ],
+    ['the API refused', () => problem(500), 'failure.server'],
+  ] as const)('says whether it may be saved already when %s', async (_, response, text) => {
+    fake.signedInBefore()
+    server.use(http.post(leadsUrl, response))
+    renderApp('/prospek/baru')
+    await fill()
+    click(t('newLead.submit'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t(text))
+    expect(screen.getByLabelText(t('newLead.name'))).toHaveValue(' Rizal Hutagalung ')
+  })
+
   it('offers active partners only', async () => {
     fake.signedInBefore()
     renderApp('/prospek/baru')
@@ -823,11 +887,146 @@ describe('adding a lead', () => {
     expect(screen.queryByRole('option', { name: selaras.name })).not.toBeInTheDocument()
   })
 
-  it('asks for a source first', async () => {
-    fake.signedInBefore()
-    server.use(http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: [] })))
-    renderApp('/prospek/baru')
-    expect(await screen.findByRole('link', { name: t('newLead.openSources') })).toBeInTheDocument()
+  describe('in a business without a source', () => {
+    let sources: { id: string; name: string; kind: string }[]
+    // How the API answers for each kind. Without an answer the source is added.
+    let refuse: Record<string, () => Response>
+    beforeEach(() => {
+      sources = []
+      refuse = {}
+      fake.signedInBefore()
+      server.use(
+        http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: sources })),
+        http.post(apiUrl('/api/v1/sources'), async ({ request }) => {
+          const body = (await request.clone().json()) as { name: string; kind: string }
+          await record(request)
+          const refused = refuse[body.kind]?.()
+          if (refused !== undefined) return refused
+          const added = { id: sources.length === 0 ? whatsapp.id : instagram.id, ...body }
+          sources.push(added)
+          return HttpResponse.json(added, { status: 201 })
+        }),
+      )
+      renderApp('/prospek/baru')
+    })
+    const pick = async (...kinds: ('whatsapp' | 'ads' | 'referral' | 'website')[]) => {
+      await screen.findByRole('button', { name: t('firstSources.submit') })
+      for (const kind of kinds) {
+        fireEvent.click(screen.getByRole('checkbox', { name: t(`kind.${kind}`) }))
+      }
+      click(t('firstSources.submit'))
+    }
+
+    it('adds the usual ones and goes on with the form', async () => {
+      await pick('ads', 'whatsapp')
+      const source = await screen.findByLabelText(t('leads.source'))
+      expect(sent.map(({ body }) => body)).toEqual([
+        { name: 'WhatsApp', kind: 'whatsapp' },
+        { name: 'Iklan', kind: 'ads' },
+      ])
+      expect(source).toHaveValue('')
+      expect(await heading(t('newLead.title'))).toHaveFocus()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('picks the only one there is', async () => {
+      await pick('whatsapp')
+      expect(await screen.findByLabelText(t('leads.source'))).toHaveValue(whatsapp.id)
+    })
+
+    it('asks for at least one', async () => {
+      await pick()
+      expect(screen.getByRole('alert')).toHaveTextContent(t('firstSources.none'))
+      expect(sent).toEqual([])
+      expect(screen.getByRole('checkbox', { name: t('kind.whatsapp') })).toHaveFocus()
+    })
+
+    it('says so if some are missing, and goes on with the others', async () => {
+      refuse.ads = () => problem(500)
+      await pick('whatsapp', 'ads')
+      expect(await screen.findByLabelText(t('leads.source'))).toHaveValue(whatsapp.id)
+      expect(screen.getByRole('alert')).toHaveTextContent(t('firstSources.incomplete'))
+    })
+
+    it('keeps what was picked if none could be added', async () => {
+      refuse.ads = () => problem(500)
+      await pick('ads')
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+      expect(screen.getByRole('checkbox', { name: t('kind.ads') })).toBeChecked()
+      expect(screen.getByRole('link', { name: t('firstSources.others') })).toHaveAttribute(
+        'href',
+        '/pengaturan/sumber',
+      )
+    })
+
+    it('says so if they are saved but cannot be shown', async () => {
+      refuse.whatsapp = () => {
+        server.use(http.get(apiUrl('/api/v1/sources'), () => problem(500)))
+        return problem(422, [{ field: 'name', code: 'taken', message: '' }])
+      }
+      await pick('whatsapp')
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+    })
+
+    it('does not mind if somebody else added it just now', async () => {
+      refuse.whatsapp = () => {
+        sources.push(whatsapp)
+        return problem(422, [{ field: 'name', code: 'taken', message: '' }])
+      }
+      await pick('whatsapp')
+      expect(await screen.findByLabelText(t('leads.source'))).toHaveValue(whatsapp.id)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('while phone numbers are not kept', () => {
+    const answerSetting = (answer: () => Response) =>
+      http.patch(apiUrl('/api/v1/org'), async ({ request }) => {
+        await record(request)
+        return answer()
+      })
+
+    it('starts to keep them without losing what was typed', async () => {
+      const organization = { ...owner.organization, store_contact_phones: true }
+      fake.signedInBefore()
+      server.use(
+        answerSetting(() => {
+          fake.changeOrganization(organization)
+          return HttpResponse.json(organization)
+        }),
+      )
+      renderApp('/prospek/baru')
+      await fill()
+      change(t('newLead.phone'), '0812-3456-7890')
+      const button = screen.getByRole('button', { name: t('newLead.storePhones') })
+      button.focus()
+      fireEvent.click(button)
+
+      await screen.findByText(t('newLead.phoneStored'))
+      expect(sent.map(({ body }) => body)).toEqual([{ store_contact_phones: true }])
+      expect(screen.getByText(t('newLead.phonesOn'))).toHaveFocus()
+      expect(screen.getByLabelText(t('newLead.phone'))).toHaveValue('0812-3456-7890')
+      expect(screen.getByLabelText(t('newLead.name'))).toHaveValue(' Rizal Hutagalung ')
+    })
+
+    it('says at the button if that failed', async () => {
+      fake.signedInBefore()
+      server.use(answerSetting(() => problem(500)))
+      renderApp('/prospek/baru')
+      await fill()
+      click(t('newLead.storePhones'))
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+      expect(screen.getByText(t('newLead.phoneHashed'))).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: t('newLead.storePhones') })).toBeInTheDocument()
+    })
+
+    it('offers nothing once they are kept', async () => {
+      const organization = { ...owner.organization, store_contact_phones: true }
+      fake.signedInBefore({ ...owner, organization })
+      renderApp('/prospek/baru')
+      await fill()
+      expect(screen.queryByRole('button', { name: t('newLead.storePhones') })).toBeNull()
+    })
   })
 
   it('is not for viewers', async () => {
@@ -847,9 +1046,9 @@ describe('one lead', () => {
     const items = within(screen.getByRole('list', { name: t('lead.history') })).getAllByRole(
       'listitem',
     )
-    expect(items[0]).toHaveTextContent('dari berkas november.csv')
-    expect(items[1]).toHaveTextContent('Pindah ke Dihubungi')
-    expect(items[1]).toHaveTextContent('oleh Bagus Hidayat')
+    expect(items[0]).toHaveTextContent('Pindah ke Dihubungi')
+    expect(items[0]).toHaveTextContent('oleh Bagus Hidayat')
+    expect(items[1]).toHaveTextContent('dari berkas november.csv')
     expect(screen.getByText(/2 prospek lain memakai nomor yang sama/)).toBeInTheDocument()
   })
 
@@ -941,6 +1140,27 @@ describe('one lead', () => {
     click('Pindahkan ke Menang')
     await screen.findByText('Dipindahkan ke Menang.')
     expect(sent[0]?.body).toEqual({ stage: 'won', value_idr: null })
+  })
+
+  it.each([
+    ['new', 'won', 1],
+    ['new', 'qualified', 1],
+    ['new', 'contacted', 0],
+    ['contacted', 'won', 0],
+  ] as const)('from %s to %s says if that is the first contact too', async (from, to, times) => {
+    fake.signedInBefore()
+    server.use(
+      http.get(leadUrl, () =>
+        HttpResponse.json({ ...rizalDetail, lead: { ...rizal, stage: from } }),
+      ),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    openForm()
+    change(t('lead.moveTo'), to)
+    click(t('lead.moveSubmit'))
+    await screen.findByRole('group', { name: /^Pindahkan dari/ })
+    expect(screen.queryAllByText(t('lead.moveFirstContact'))).toHaveLength(times)
   })
 
   it('keeps the suggestion and what was typed apart when the stage changes', async () => {
@@ -1154,6 +1374,12 @@ describe('one lead', () => {
     await heading(t('leads.title'))
     expect(address()).toBe('/prospek')
     expect(sent).toEqual([{ page: session.id(), body: undefined }])
+    expect(screen.getByText('Prospek Rizal Hutagalung dihapus.')).toHaveRole('status')
+    // It is about the list as it was then.
+    change(t('filter.stage'), 'won')
+    await waitFor(() => {
+      expect(screen.queryByText(/dihapus\.$/)).not.toBeInTheDocument()
+    })
   })
 
   it.each([

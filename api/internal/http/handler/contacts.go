@@ -22,6 +22,9 @@ func (h Leads) ListLeadsToContact(ctx context.Context, req oapi.ListLeadsToConta
 	body := oapi.ContactPage{Items: make([]oapi.ContactItem, len(page.Leads))}
 	for i, c := range page.Leads {
 		body.Items[i] = oapi.ContactItem{Group: oapi.ContactItemGroup(c.Group), LastActivityAt: c.LastActivityAt, Lead: leadBody(c.GetLeadRow)}
+		if c.LastNote != nil {
+			body.Items[i].LastNote = &oapi.LastNote{Text: c.LastNote.Text, CreatedAt: c.LastNote.At}
+		}
 	}
 	if page.Next != "" {
 		body.NextCursor = &page.Next

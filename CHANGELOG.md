@@ -3,6 +3,41 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: ready for release
+
+- A new business can add its first sources and turn on keeping phone numbers right in the form for its
+  first lead.
+- "Perlu dihubungi" shows the last note of a lead, and "Hubungi lagi nanti" puts it off to another
+  day without opening it.
+- The history of a lead has the newest on top.
+- The overview says what was won in the period, whenever those leads came in.
+- The list says which lead was deleted, and a new lead that "Perlu dihubungi" leaves out says why.
+- Changed: the line of a chart stops before a day that is not over yet. It used to drop to 0 every
+  morning.
+- Changed: fields that are switched off look switched off, in the demo too.
+- Fixed: a row that was moved in "Perlu dihubungi" still showed the stage from before.
+- Fixed: in a new database the page of a large import took half a minute, and deleting its leads
+  failed. The import now tells Postgres about its rows at once.
+- Fixed: undoing a move does not bring back a follow-up date that was removed since.
+- The warning before the leads of an import are deleted counts those with corrected data too.
+- A page whose server is slow, asleep or out of reach says so and can be asked again. Without a
+  connection it used to say "Memuat" for good.
+- Whoever renames a source or partner is told that forms sending the old name will be refused.
+- Moving a new lead straight to a later stage says that this also counts as the first contact.
+- The log says in which stage a deleted lead was, and "2 prospek lain memakai nomor yang sama" links to
+  them.
+- A new business sees what to do first on the overview, instead of figures of 0.
+- After an import the button to its leads comes first, and the one that deletes them last.
+- Fixed: a double tap on "Tampilkan berikutnya" moved a lead that had just appeared under the finger.
+- Fixed: between 768 and 1280px the WhatsApp button in the list was cut off.
+- Amounts on the overview have up to two decimals. With one, Rp 1.345.000 and Rp 1.255.000 were both
+  "Rp 1,3 jt".
+- Fixed: when the answer to a new lead, a note or a move got lost, the page asked to try again, which
+  added it twice or said that somebody else had moved the lead.
+- Lists make each date format once, and the members page and the overview no longer move while they load.
+  All pages are measured with Lighthouse now, see [docs/performance.md](docs/performance.md).
+- The demo data is renewed every week by a workflow, see [docs/deploy.md](docs/deploy.md).
+
 ## Unreleased: following up
 
 - "Perlu dihubungi" is a second view of the list of leads: promised follow-ups, new leads that wait and

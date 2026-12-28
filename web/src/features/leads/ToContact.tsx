@@ -6,7 +6,6 @@ import { useCanEdit, useMe } from '../../app/useMe'
 import { Button } from '../../components/Button'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
-import { filterBarClass } from '../../components/filterBarClass'
 import { Notice } from '../../components/Notice'
 import { QueryFallback } from '../../components/QueryFallback'
 import { Table, type Column } from '../../components/Table'
@@ -16,7 +15,7 @@ import { failureMessage } from '../../lib/api/failureMessage'
 import type { components } from '../../lib/api/schema.gen'
 import { todayIn } from '../../lib/calendar'
 import { isDemoAccount } from '../../lib/deployment'
-import { formatList, formatNumber } from '../../lib/format'
+import { formatList, formatNumber, formatShortDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { MoreFilters } from '../reference/MoreFilters'
 import { ActiveFilters } from './ActiveFilters'
@@ -27,13 +26,26 @@ import {
   toContactQuery,
   type ContactFilters,
   type ContactItem,
+  type Lead,
 } from './queries'
 import { RowActions } from './RowActions'
+import { useSteadyList } from './steps'
 import type { ChangeParams } from './useListParams'
 import { waiting } from './waiting'
 import { DemoNote } from './WhatsappLink'
 
+// One button is not worth a card of its own. What it opens gets one on every width.
+const toContactBar =
+  'flex flex-wrap items-start gap-3 *:data-open:rounded-kartu *:data-open:bg-kartu *:data-open:p-4'
+
 const groups = ['due', 'new', 'quiet'] as const
+
+// What somebody did with the lead of a row, which stays where it is until the page is opened
+// again. before is the lead the row was made of.
+interface Changed {
+  before: Lead
+  after: Lead
+}
 
 // Since when somebody should have been called, in the words of the group.
 function whenText({ group, lead, last_activity_at: last }: ContactItem, now: Date, zone: string) {
@@ -47,57 +59,110 @@ function whenText({ group, lead, last_activity_at: last }: ContactItem, now: Dat
   return t('contact.quietFor', { days: formatNumber(days) })
 }
 
+// The words of the group are about the time before somebody did something.
+function changedText({ before, after }: Changed) {
+  if (after.stage !== before.stage) return t('leads.justNow')
+  return after.follow_up_on === null ? '' : formatShortDay(after.follow_up_on)
+}
+
+// The start of the last note: what was promised, without opening the lead.
+function LastNote({ note, zone }: { note: ContactItem['last_note']; zone: string }) {
+  if (note == null) return null
+  return (
+    <p className="line-clamp-2 text-label font-normal wrap-anywhere text-sekunder max-md:pb-1 md:line-clamp-3">
+      <span className="text-redup">
+        {formatShortDay(todayIn(zone, new Date(note.created_at)))}:
+      </span>{' '}
+      {note.text}
+    </p>
+  )
+}
+
 const missing = (text: string) => <span className="text-redup">{text}</span>
 
-const columnsFor = (
-  api: Api,
-  now: Date,
-  zone: string,
+interface Shown {
+  api: Api
+  now: Date
+  zone: string
+  changedOf: (lead: Lead) => Changed | undefined
   // Undefined without buttons.
-  onMoved: (() => void) | undefined,
-): Column<ContactItem>[] => [
+  onChanged: ((before: Lead, after: Lead) => void) | undefined
+  onSwap: () => void
+}
+
+const columnsFor = ({
+  api,
+  now,
+  zone,
+  changedOf,
+  onChanged,
+  onSwap,
+}: Shown): Column<ContactItem>[] => [
   {
     header: t('leads.name'),
-    cell: ({ lead }) => (
-      <Link
-        to={`/prospek/${lead.id}`}
-        className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11"
-      >
-        <span className="min-w-0 max-md:wrap-anywhere md:wrap-break-word">{lead.contact_name}</span>
-      </Link>
+    cell: ({ lead, last_note: note }) => (
+      <>
+        <Link
+          to={`/prospek/${lead.id}`}
+          className="inline-flex items-center rounded-titik font-semibold text-aksen underline underline-offset-2 hover:decoration-2 max-md:min-h-11"
+        >
+          <span className="min-w-0 max-md:wrap-anywhere md:wrap-break-word">
+            {lead.contact_name}
+          </span>
+        </Link>
+        <LastNote note={note} zone={zone} />
+      </>
     ),
   },
   {
     header: t('leads.stage'),
     short: true,
-    width: 'md:w-[14%] xl:w-[13%]',
-    cell: ({ lead }) => t(`stage.${lead.stage}`),
+    width: 'md:w-[13%] xl:w-[12%]',
+    cell: ({ lead }) => t(`stage.${changedOf(lead)?.after.stage ?? lead.stage}`),
   },
   {
     header: t('contact.when'),
     short: true,
-    width: 'md:w-[16%] xl:w-[15%]',
-    cell: (item) => <span className="text-sekunder">{whenText(item, now, zone)}</span>,
+    width: 'md:w-[15%] xl:w-[14%]',
+    cell: (item) => {
+      const changed = changedOf(item.lead)
+      const text = changed === undefined ? whenText(item, now, zone) : changedText(changed)
+      return <span className="text-sekunder">{text}</span>
+    },
   },
   {
     header: t('leads.partner'),
-    width: 'md:w-[15%] xl:w-[13%]',
+    spare: true,
+    width: 'xl:w-[11%]',
     cell: ({ lead }) => lead.partner?.name ?? missing(t('leads.noPartner')),
   },
   {
     header: t('leads.value'),
     numeric: true,
-    width: 'md:w-[12%] xl:w-[10%]',
+    spare: true,
+    width: 'xl:w-[10%]',
     cell: ({ lead }) =>
       lead.value_idr === null ? missing(t('leads.unknown')) : formatNumber(lead.value_idr),
   },
-  ...(onMoved !== undefined
+  ...(onChanged !== undefined
     ? [
         {
           header: t('contact.actions'),
           action: true,
-          width: 'md:w-[27%] xl:w-[34%]',
-          cell: ({ lead }: ContactItem) => <RowActions api={api} lead={lead} onMoved={onMoved} />,
+          width: 'md:w-[44%] xl:w-[34%]',
+          cell: ({ lead, group }: ContactItem) => (
+            <RowActions
+              api={api}
+              lead={lead}
+              // Nobody has talked to a new one yet, so there is no "again".
+              canPostpone={group !== 'new'}
+              onChanged={(after) => {
+                onSwap()
+                onChanged(lead, after)
+              }}
+              onSwap={onSwap}
+            />
+          ),
         },
       ]
     : []),
@@ -168,6 +233,7 @@ export function ToContact({ api, params, change }: ToContactProps) {
   // Somebody writes to a lead in another tab and comes back. Once a row was moved the list stays as
   // it is, or the next button would be that of somebody else. A new day has another list anyway.
   const [movedOn, setMovedOn] = useState<string>()
+  const [changes, setChanges] = useState<ReadonlyMap<string, Changed>>(new Map())
   const onReturn = () => movedOn !== todayIn(zone)
   const reloads = { refetchOnWindowFocus: onReturn, refetchOnReconnect: onReturn }
   const query = useInfiniteQuery({ ...toContactQuery(api, filters), ...reloads })
@@ -186,21 +252,41 @@ export function ToContact({ api, params, change }: ToContactProps) {
     if (next.has('source_id') || next.has('partner_id')) active.current?.focus()
     else bar.current?.querySelector('button')?.focus()
   }
+  const steady = useSteadyList()
   const showMore = async () => {
     const { hasNextPage, isError } = await query.fetchNextPage()
+    // Where the button was are the buttons of other leads now.
+    steady.changes()
     if (!hasNextPage && !isError) end.current?.focus()
   }
 
-  const columns = columnsFor(
+  const columns = columnsFor({
     api,
+    onSwap: steady.changes,
     now,
     zone,
-    canEdit || isDemoAccount(user.email)
-      ? () => {
-          setMovedOn(todayIn(zone))
-        }
-      : undefined,
-  )
+    // Not anymore once the list was loaded again and has another lead there.
+    changedOf: (lead) => {
+      const changed = changes.get(lead.id)
+      const isSame =
+        changed?.before.stage === lead.stage && changed.before.follow_up_on === lead.follow_up_on
+      return isSame ? changed : undefined
+    },
+    onChanged:
+      canEdit || isDemoAccount(user.email)
+        ? (before, after) => {
+            setMovedOn(todayIn(zone))
+            setChanges((current) => {
+              const next = new Map(current)
+              const isBack =
+                after.stage === before.stage && after.follow_up_on === before.follow_up_on
+              if (isBack) next.delete(before.id)
+              else next.set(before.id, { before, after })
+              return next
+            })
+          }
+        : undefined,
+  })
   let content
   let summary = ''
   if (items === undefined || (items.length === 0 && counts.isPending)) {
@@ -252,6 +338,7 @@ export function ToContact({ api, params, change }: ToContactProps) {
                 columns={columns}
                 rows={rows}
                 rowKey={({ lead }) => lead.id}
+                rowName={({ lead }) => lead.contact_name}
                 narrow="tall"
               />
             </Card>
@@ -284,7 +371,7 @@ export function ToContact({ api, params, change }: ToContactProps) {
   return (
     <>
       <div className="flex flex-col gap-3">
-        <div ref={bar} role="search" aria-label={t('filter.label')} className={filterBarClass}>
+        <div ref={bar} role="search" aria-label={t('filter.label')} className={toContactBar}>
           <MoreFilters api={api} sourceId={source_id} partnerId={partner_id} onChange={set} />
         </div>
         {isFiltered && (
@@ -306,7 +393,9 @@ export function ToContact({ api, params, change }: ToContactProps) {
       <p role="status" className="sr-only">
         {summary}
       </p>
-      {content}
+      <div className="contents" {...steady.guard}>
+        {content}
+      </div>
     </>
   )
 }

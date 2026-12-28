@@ -18,6 +18,9 @@ const id = {
   'failure.waking': 'Server baru dibangunkan. Tunggu sebentar, lalu coba lagi.',
   waking:
     'Server belum menjawab. Kalau lama tidak dipakai, server perlu dibangunkan dulu. Tunggu sebentar, halaman ini lanjut sendiri.',
+  slow: 'Data belum lengkap, server lama menjawab. Tunggu sebentar, halaman ini lanjut sendiri.',
+  'failure.lostAnswer':
+    'Jawaban server tidak sampai, jadi ini mungkin sudah tersimpan. Muat ulang halaman untuk memeriksa sebelum mencoba lagi.',
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
   'failure.tooMany':
     'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
@@ -65,6 +68,7 @@ const id = {
   'leads.whatsappAbout': '{name}, buka di tab baru',
   'demo.buttonsOff':
     'Di akun demo tombolnya dimatikan, karena prospeknya rekaan dan tidak bisa diubah.',
+  'demo.fieldOff': 'Tidak bisa diisi di akun demo.',
   'leads.source': 'Sumber',
   'leads.partner': 'Mitra',
   'leads.stage': 'Tahap',
@@ -73,8 +77,10 @@ const id = {
   'leads.firstContact': 'Kontak pertama',
   'leads.notContacted': 'belum',
   'leads.notContactedLost': 'tidak pernah',
+  'leads.contactedAtOnce': 'langsung',
   'leads.contactedAfter': 'setelah {duration}',
   'leads.unknown': 'belum diisi',
+  'leads.noValue': 'nilai belum diisi',
   'leads.noPartner': 'tanpa mitra',
   'newLead.noPartner': 'Tanpa mitra',
   'leads.shown': '{count} prospek ditampilkan.',
@@ -113,6 +119,9 @@ const id = {
   'contact.late': 'terlambat {days} hari',
   'contact.quietFor': 'didiamkan {days} hari',
   'contact.actions': 'Tindakan',
+  'contact.postpone': 'Hubungi lagi nanti',
+  'contact.postponeAbout': 'Kapan {name} dihubungi lagi?',
+  'contact.postponed': 'Hubungi lagi {day}.',
   'contact.older': 'Tidak ditampilkan karena sudah lebih dari 30 hari:',
   'contact.olderNew': '{count} belum dihubungi',
   'contact.olderQuiet': '{count} didiamkan',
@@ -165,14 +174,26 @@ const id = {
   'newLead.valueHint': 'Bisa diisi nanti.',
   'newLead.created': 'Masuk kapan (opsional)',
   'newLead.createdHint': 'Kosongkan kalau masuknya sekarang. Pakai jam {zone}.',
+  'newLead.maybeSaved':
+    'Server tidak menjawab, jadi prospek ini mungkin sudah tersimpan. Periksa dulu di daftar prospek sebelum menyimpan lagi.',
   'newLead.submit': 'Simpan prospek',
-  'newLead.noSource': 'Tambahkan sumber dulu.',
-  'newLead.noSourceAdvice': 'Setiap prospek punya sumber, misalnya WhatsApp atau Iklan Instagram.',
   'newLead.openSources': 'Buka sumber dan mitra',
+  'newLead.storePhones': 'Simpan nomor mulai sekarang',
+  'newLead.storePhonesWhy': 'Perlu supaya ada tombol WhatsApp.',
+  'newLead.phonesOn': 'Nomor disimpan mulai sekarang.',
+  'firstSources.title': 'Prospek Anda datang dari mana?',
+  'firstSources.advice': 'Pilih yang dipakai. Namanya bisa diubah nanti di Pengaturan.',
+  'firstSources.submit': 'Lanjut',
+  'firstSources.none': 'Pilih minimal satu.',
+  'firstSources.others': 'Tulis nama sumber sendiri',
+  'firstSources.incomplete':
+    'Sebagian sumber gagal ditambahkan. Tambahkan lagi di Pengaturan, Sumber dan mitra.',
   'newLead.forbidden': 'Hanya pemilik dan admin yang bisa menambah prospek.',
   'lead.added': 'Prospek tersimpan.',
   'lead.addedHidden':
     'Prospek tersimpan, tapi tidak cocok dengan filter yang terakhir dipakai di daftar prospek.',
+  'lead.addedOld':
+    'Prospek tersimpan, tapi tidak muncul di Perlu dihubungi karena masuknya sudah lebih dari 30 hari lalu.',
   'lead.allLeads': 'Buka daftar tanpa filter',
   'lead.loading': 'Memuat prospek…',
   'lead.title': 'Detail prospek',
@@ -223,7 +244,7 @@ const id = {
   'lost.withText': '{reason}: {text}',
   'lost.title': 'Kenapa tidak jadi',
   'lost.loading': 'Memuat alasan tidak jadi…',
-  'lost.open': '{count}, buka daftar prospek dengan alasan {reason}',
+  'lost.open': '{reason} {count}, buka daftar prospek',
   'followUp.title': 'Follow-up',
   'followUp.none': 'Belum ada tanggal.',
   'followUp.tomorrow': 'Besok',
@@ -263,6 +284,8 @@ const id = {
   'lead.moveNoValue': 'Dicatat tanpa nilai, bisa diisi nanti lewat Ubah data.',
   'lead.moveContacted':
     'Dihubungi dan Tidak jadi dicatat sebagai dua langkah di waktu yang sama. Kalau dihubunginya lebih dulu, pilih Batal, lalu pindahkan ke Dihubungi dengan waktunya.',
+  'lead.moveFirstContact':
+    'Waktu ini juga dicatat sebagai kontak pertama. Kalau dihubunginya lebih dulu, pilih Batal, lalu pindahkan ke Dihubungi dengan waktunya.',
   'lead.moveNotContacted': 'Dicatat Tidak jadi tanpa pernah dihubungi.',
   'lead.moveWarning': 'Kalau keliru, perpindahan terakhir bisa dibatalkan.',
   'lead.moveWarningTwice': 'Kalau keliru, batalkan dua kali, satu kali untuk tiap langkah.',
@@ -270,7 +293,8 @@ const id = {
   'lead.moving': 'Memindahkan…',
   'lead.moved': 'Dipindahkan ke {to}.',
   'lead.movedAt': 'Dipindahkan ke {to}, dicatat pukul {time}.',
-  'lead.moveConflict': 'Tahapnya baru saja diubah orang lain. Periksa riwayatnya, lalu pilih lagi.',
+  'lead.moveConflict':
+    'Tahapnya sudah berubah sejak halaman ini dibuka. Periksa riwayatnya, lalu pilih lagi.',
   'lead.final':
     'Prospek ini sudah selesai. Kalau tahapnya keliru, batalkan perpindahan terakhirnya.',
   'lead.undo': 'Batalkan perpindahan terakhir',
@@ -282,7 +306,7 @@ const id = {
   'lead.undoKeep': 'Biarkan saja',
   'lead.undone': 'Dikembalikan ke {to}.',
   'lead.undoConflict':
-    'Riwayatnya baru saja diubah orang lain. Periksa dulu, lalu batalkan lagi kalau masih perlu.',
+    'Riwayatnya sudah berubah sejak halaman ini dibuka. Periksa dulu, lalu batalkan lagi kalau masih perlu.',
   'lead.edit': 'Ubah data',
   'lead.editTitle': 'Ubah data prospek',
   'lead.editPhoneHidden':
@@ -300,6 +324,7 @@ const id = {
   'lead.deleteWarning': 'Riwayatnya ikut terhapus dan tidak bisa dikembalikan.',
   'lead.deleteReports': 'Angka di laporan juga berubah, termasuk untuk periode yang sudah lewat.',
   'lead.deleteOrLost': 'Kalau prospeknya cuma batal, pindahkan saja ke Tidak jadi.',
+  'lead.deleted': 'Prospek {name} dihapus.',
   'lead.deleting': 'Menghapus…',
   'kind.website': 'Situs web',
   'kind.whatsapp': 'WhatsApp',
@@ -311,6 +336,8 @@ const id = {
   'reference.intro': 'Sumber itu asal prospek, mitra itu yang menanganinya.',
   'reference.actions': 'Tindakan',
   'reference.saved': '{name} tersimpan.',
+  'reference.renameHint':
+    'Kalau ada formulir atau aplikasi yang mengirim prospek dengan nama ini, ganti juga di sana. Kiriman dengan nama lama ditolak.',
   'reference.name': 'Nama',
   'sources.mostlyOpen': 'sebagian besar masih jalan',
   'sources.mostlyOpenTerm': 'Sebagian besar masih jalan',
@@ -406,7 +433,7 @@ const id = {
   'import.deleteLeads': 'Hapus semua prospek dari impor ini',
   'import.deleteQuestion': 'Hapus {count} prospek dari impor ini?',
   'import.deleteWorkedOn':
-    '{count} di antaranya sudah dipindahkan tahapnya, punya catatan, atau punya tanggal follow-up.',
+    '{count} di antaranya sudah dipindahkan tahapnya, diubah datanya, punya catatan, atau punya tanggal follow-up.',
   'import.deleteWarning': 'Riwayat dan catatannya ikut terhapus dan tidak bisa dikembalikan.',
   'import.deleteConfirm': 'Hapus {count} prospek',
   'import.deleted': '{count} prospek dihapus. Berkas yang sama bisa diimpor lagi.',
@@ -422,7 +449,8 @@ const id = {
   'column.source': 'Nama sumber, sama seperti di Pengaturan, Sumber dan mitra.',
   'column.partner': 'Nama mitra, sama seperti di Pengaturan, Sumber dan mitra.',
   'column.value_idr': 'Nilai dalam rupiah bulat.',
-  'column.contacted_at': 'Kapan pertama dihubungi. Kosongkan kalau belum.',
+  'column.contacted_at':
+    'Kapan pertama dihubungi. Kosongkan kalau belum. Kalau kosong tapi sudah sampai memenuhi syarat, penawaran, atau menang, waktu itu yang dicatat sebagai kontak pertama.',
   'column.later':
     'Kapan memenuhi syarat, dikirimi penawaran, menang, atau tidak jadi. Isi yang sudah terjadi saja.',
   'column.lost_reason':
@@ -615,7 +643,7 @@ const id = {
   'activity.loading': 'Memuat catatan aktivitas…',
   'activity.empty': 'Belum ada catatan.',
   'activity.emptyAdvice':
-    'Perubahan pengaturan, anggota, sumber, dan API key akan tercatat di sini.',
+    'Perubahan pengaturan, anggota, dan API key, juga prospek yang diubah atau dihapus, akan tercatat di sini.',
   'activity.when': 'Waktu',
   'activity.who': 'Oleh',
   'activity.what': 'Yang dilakukan',
@@ -623,6 +651,7 @@ const id = {
   'activity.shownAll': '{count} catatan, semuanya ditampilkan.',
   'activity.unnamed': 'yang sudah tidak ada',
   'activity.lead.deleted': 'Menghapus prospek',
+  'activity.lead.deletedAt': 'Menghapus prospek di tahap {stage}, masuk {time}',
   'activity.lead.updated': 'Mengubah data prospek {name}: {changes}',
   'activity.lead.updatedOnly': 'Mengubah data prospek {name}',
   'activity.lead.move_undone':
@@ -713,7 +742,13 @@ const id = {
     'Persentase dari semua prospek yang masuk di periode ini. Yang masih jalan dihitung belum menang, jadi angkanya masih bisa naik.',
   'notes.revenue':
     'Dari prospek yang masuk di periode ini, walaupun menangnya baru belakangan. Yang menang tapi belum diisi nilainya tidak ikut dijumlahkan.',
+  'notes.wonInPeriod': 'Yang menang di periode ini',
+  'notes.wonInPeriodAbout':
+    'Dihitung dari tanggal menangnya, bukan tanggal masuknya. Ini nilai yang disepakati, belum tentu sudah dibayar.',
   'notes.notContacted': 'Termasuk yang tidak jadi sebelum sempat dihubungi.',
+  'notes.skipped': 'Tahap yang dilewati',
+  'notes.skippedAbout':
+    'Dihitung sudah dicapai. Yang langsung menang dari Dihubungi ikut di jumlah yang dapat penawaran.',
   'notes.leak': 'Kebocoran terbesar',
   'notes.lostReasons':
     'Alasan yang dicatat waktu prospek dipindahkan ke Tidak jadi, untuk prospek yang masuk di periode ini. Belum diisi berarti tidak ada yang mencatatnya.',
@@ -740,7 +775,7 @@ const id = {
     'Separuh prospek dihubungi lebih cepat dari ini, separuhnya lebih lama. Yang belum dihubungi tidak ikut dihitung.',
   'notes.clickTime': 'Waktu dihubungi',
   'notes.clickTimeAbout':
-    'Tombol Tandai dihubungi mencatat waktu saat ditekan. Kalau menghubunginya lebih awal, isi waktunya lewat Tahap atau waktu lain.',
+    'Tombol Tandai dihubungi mencatat waktu saat ditekan. Kalau menghubunginya lebih awal, isi waktunya lewat Tahap atau waktu lain. Yang dari Baru langsung ke tahap sesudah Dihubungi, waktu pindahnya dihitung sebagai kontak pertama.',
   'notes.waitGroups':
     'Dari semua prospek yang menunggu selama itu, termasuk yang masih jalan. Yang belum dihubungi tidak ada di grafik ini.',
   'notes.busiestDay':
@@ -781,6 +816,12 @@ const id = {
   'kpi.ofContacted': 'dari {contacted} yang sudah dihubungi',
   'kpi.cameIn': 'dari prospek yang masuk di periode ini',
   'kpi.withoutValue': '{count} yang menang belum diisi nilainya',
+  'kpi.wonInPeriod':
+    'Yang menang di periode ini, kapan pun masuknya: {value} dari {count} prospek{missing}.',
+  'kpi.nothingWon': 'Tidak ada yang menang di periode ini.',
+  'kpi.allWonLater': 'Semuanya menang sesudah periode ini.',
+  'kpi.wonBefore': 'Sebelumnya {value} dari {count}{missing}.',
+  'kpi.wonWithoutValue': ', {count} di antaranya belum diisi nilainya',
   'chart.asTable': 'Lihat sebagai tabel',
   'chart.asChart': 'Lihat sebagai grafik',
   'chart.loading': 'Memuat grafik…',
@@ -788,6 +829,8 @@ const id = {
   'trend.perMonth': '{metric} per bulan',
   'trend.perDayIn': '{metric} per hari masuk',
   'trend.perMonthIn': '{metric} per bulan masuk',
+  'trend.todayOpen': 'Hari ini belum selesai, jadi belum ikut digambar. Sejauh ini: {value}.',
+  'trend.monthOpen': 'Bulan ini belum selesai, jadi belum ikut digambar. Sejauh ini: {value}.',
   'trend.metric': 'Angka di grafik',
   'trend.loading': 'Memuat angka per waktu…',
   'trend.day': 'Tanggal',

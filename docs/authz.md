@@ -45,7 +45,8 @@ Viewers cannot search by phone number either. They could otherwise work out a
 masked number by trying. The exported file has the same masked numbers and the same
 search as the list, and every export is in the audit log.
 
-Everyone who may read a lead can read its notes, viewers too. So a note is no place for what an
+Everyone who may read a lead can read its notes, viewers too, also the start of the last one in
+`GET /leads/to-contact`. So a note is no place for what an
 accountant must not see. Owners and admins can delete any note, not only their own. The audit log says
 that a note was deleted and of which lead, never what was in it. Adding one is only in the history of
 the lead.

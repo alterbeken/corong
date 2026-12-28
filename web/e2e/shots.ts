@@ -100,6 +100,7 @@ const overview = {
   closed_win_rate: 64 / 189,
   revenue_idr: 186_412_500,
   won_without_value: 3,
+  won_in_period: { leads: 71, revenue_idr: 214_500_000, without_value: 2 },
   median_seconds_to_contact: 47 * 60,
 }
 
@@ -245,6 +246,7 @@ const nothingYet = {
       closed_win_rate: null,
       revenue_idr: 0,
       won_without_value: 0,
+      won_in_period: { leads: 0, revenue_idr: 0, without_value: 0 },
       median_seconds_to_contact: null,
     },
     previous: { ...overview, ...october },
@@ -324,6 +326,10 @@ const toContact = {
     {
       group: 'due',
       last_activity_at: null,
+      last_note: {
+        text: 'Minta dikirimi contoh warna cat dulu, suaminya mau lihat. Setelah itu baru bicara harga dan kapan tukangnya bisa datang ke rumah.',
+        created_at: '2026-11-20T04:00:00Z',
+      },
       lead: waiting('11', 'Dewi Lubis', { stage: 'qualified', follow_up_on: '2026-11-27' }),
     },
     {
@@ -345,6 +351,7 @@ const toContact = {
     {
       group: 'quiet',
       last_activity_at: '2026-11-18T04:00:00Z',
+      last_note: { text: 'Sedang membandingkan harga.', created_at: '2026-11-18T04:00:00Z' },
       lead: waiting('15', 'Maya Siregar', { stage: 'proposal', follow_up_on: null }),
     },
   ],
@@ -978,6 +985,31 @@ const shots: Shot[] = [
     },
   },
   {
+    name: 'perlu-dihubungi-nanti',
+    path: '/prospek?contact=due',
+    signedIn: true,
+    prepare: async (page) => {
+      await page.route('**/api/v1/leads/11/follow-up', (route) =>
+        route.fulfill({
+          json: {
+            lead: { ...toContact.items[0]?.lead, follow_up_on: '2026-12-04' },
+            events: arrival,
+            notes: [],
+            has_phone: true,
+            same_phone_leads: 0,
+          },
+        }),
+      )
+      const later = page.getByRole('button', { name: /^Hubungi lagi nanti/ })
+      await later.first().click()
+      // Sooner it counts as the second half of a double click.
+      await page.waitForTimeout(700)
+      await page.getByRole('button', { name: '3 hari lagi' }).click()
+      await page.getByText('Hubungi lagi Jum').waitFor()
+      await later.first().click()
+    },
+  },
+  {
     name: 'perlu-dihubungi-lihat',
     path: '/prospek?contact=due',
     signedIn: true,
@@ -1112,6 +1144,13 @@ const shots: Shot[] = [
       await page.getByRole('button', { name: 'Simpan prospek' }).click()
       await page.getByText('Pilih salah satu.').waitFor()
     },
+  },
+  {
+    name: 'prospek-baru-tanpa-sumber',
+    path: '/prospek/baru',
+    signedIn: true,
+    answers: { '/api/v1/sources': { items: [] } },
+    prepare: (page) => page.getByText('Prospek Anda datang dari mana?').waitFor(),
   },
   {
     name: 'prospek-detail',
@@ -1854,14 +1893,20 @@ async function take(shot: Shot, width: number, origin: string) {
   await page.goto(new URL(shot.path, origin).href)
   await page.getByRole('heading', { level: 1 }).waitFor()
   await shot.prepare?.(page)
-  const { contentWidth, fontLoaded } = await page.evaluate<{
+  const { contentWidth, fontLoaded, cutOff } = await page.evaluate<{
     contentWidth: number
     fontLoaded: boolean
+    cutOff: number
   }>(`document.fonts.ready.then((fonts) => ({
     contentWidth: document.documentElement.scrollWidth,
+    cutOff: Math.max(0, ...[...document.querySelectorAll('table')].map(({ parentElement: box }) => box.scrollWidth - box.clientWidth)),
     fontLoaded: [...fonts].some((font) => font.family.includes('Plus Jakarta Sans') && font.status === 'loaded'),
   }))`)
   if (contentWidth > width) problems.push(`${name}: content is ${String(contentWidth)}px wide`)
+  // Nothing shows that there is more to the right, such as half of a button. Phones have cards, or
+  // a table that is meant to be moved. Very long names may need more room than there is.
+  const fits = width >= 768 && shot.stretched !== true && shot.path !== '/styleguide'
+  if (fits && cutOff > 0) problems.push(`${name}: a table is ${String(cutOff)}px too wide`)
   if (!fontLoaded) problems.push(`${name}: the font did not load`)
 
   await page.screenshot({ path: `.shots/${name}.png`, fullPage: true })

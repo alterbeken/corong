@@ -103,6 +103,7 @@ const emptyOverview = {
   closed_win_rate: null,
   revenue_idr: 0,
   won_without_value: 0,
+  won_in_period: { leads: 0, revenue_idr: 0, without_value: 0 },
   median_seconds_to_contact: null,
 }
 
@@ -115,7 +116,7 @@ describe('overview', () => {
       'Menang18,4%64 dari 347Dari yang sudah selesai: 33,9%',
     )
     expect(await figure(t('metric.revenue_idr'))).toMatch(
-      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainya$/,
+      /^Nilai menangRp\s186,41\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainyaYang menang di periode ini, kapan pun masuknya: Rp\s214,5\sjt dari 71 prospek, 2 di antaranya belum diisi nilainya\.Sebelumnya Rp\s171,25\sjt dari 58, 4 di antaranya belum diisi nilainya\.$/,
     )
     const figures = screen.getByRole('region', { name: t('overview.figures') })
     expect([...figures.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
@@ -123,6 +124,37 @@ describe('overview', () => {
       'Menang',
       'Nilai menang',
     ])
+  })
+
+  it.each([
+    ['nothing was won', emptyOverview, 1, 0, 0],
+    [
+      'all were won after it',
+      { ...overviewNow, won_in_period: emptyOverview.won_in_period },
+      0,
+      1,
+      0,
+    ],
+    ['the API does not know it yet', { ...overviewNow, won_in_period: undefined }, 0, 0, 0],
+  ])('says what was won in the period, if %s', async (_, current, nothing, later, something) => {
+    server.use(answer('overview', { ...reportOf, current }))
+    renderApp('/')
+    await figure(t('metric.revenue_idr'))
+    expect(screen.queryAllByText('Tidak ada yang menang di periode ini.')).toHaveLength(nothing)
+    expect(screen.queryAllByText('Semuanya menang sesudah periode ini.')).toHaveLength(later)
+    expect(screen.queryAllByText(/kapan pun masuknya/)).toHaveLength(something)
+  })
+
+  it('starts a new business with what to do first, without figures and filters', async () => {
+    server.use(answer('overview', { ...reportOf, first_lead_at: null, current: emptyOverview }))
+    renderApp('/')
+    expect(await screen.findByRole('link', { name: t('newLead.title') })).toHaveAttribute(
+      'href',
+      '/prospek/baru',
+    )
+    expect(screen.getByRole('link', { name: t('import.title') })).toBeInTheDocument()
+    expect(screen.queryByText(t('metric.leads'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
   })
 
   it('judges the rates of a period that ended over a month ago', async () => {
@@ -452,13 +484,13 @@ describe('why leads were lost', () => {
     const list = within(await screen.findByRole('list', { name: t('lost.title') }))
     // The two that say nothing come last.
     expect(list.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
-      'Tidak membalas31',
-      'Harga21',
-      'Lainnya33',
-      'Belum diisi40',
+      'Tidak membalas 31',
+      'Harga 21',
+      'Lainnya 33',
+      'Belum diisi 40',
     ])
     const link = list.getByRole('link', {
-      name: '40, buka daftar prospek dengan alasan Belum diisi',
+      name: 'Belum diisi 40, buka daftar prospek',
     })
     const target = new URL(link.getAttribute('href') ?? '', 'http://x')
     expect(target.pathname).toBe('/prospek')
@@ -526,6 +558,56 @@ describe('chart of a rate', () => {
     expect(screen.getByRole('rowheader', { name: '1 Nov' }).nextElementSibling).toHaveTextContent(
       '0,0%',
     )
+  })
+})
+
+describe('the day that has just begun', () => {
+  // It is 26 December 2026, see test/clock.ts.
+  const december = (to: string) => ({ from: '2026-12-23', to })
+  const said = () => screen.queryByText(/belum ikut digambar/)
+
+  it.each([
+    [0, 'Hari ini belum selesai, jadi belum ikut digambar. Sejauh ini: 0.'],
+    [3, 'Hari ini belum selesai, jadi belum ikut digambar. Sejauh ini: 3.'],
+  ])('is said below the chart and not drawn: %d', async (leads, text) => {
+    const current = daily(december('2026-12-26'), [11, 17, 9, leads])
+    server.use(answer('timeseries', { ...reportOf, current }))
+    renderApp('/?from=2026-12-23&to=2026-12-26')
+    const panel = await trend()
+    expect(await panel.findByText(text)).toBeInTheDocument()
+    fireEvent.click(panel.getByRole('button'))
+    expect(screen.getByRole('rowheader', { name: '26 Des' }).nextElementSibling).toHaveTextContent(
+      String(leads),
+    )
+  })
+
+  it('is all there is on the first day of a business', async () => {
+    server.use(
+      answer('timeseries', { ...reportOf, current: daily(december('2026-12-26'), [0, 0, 0, 2]) }),
+    )
+    renderApp('/?from=2026-12-23&to=2026-12-26')
+    expect(await screen.findByText(t('trend.empty'))).toBeInTheDocument()
+    expect(said()).toHaveTextContent('Sejauh ini: 2.')
+    expect(screen.queryByText(t('trend.emptyAdvice'))).not.toBeInTheDocument()
+  })
+
+  it('does not blame today for a chart that is empty anyway', async () => {
+    server.use(
+      answer('timeseries', { ...reportOf, current: daily(december('2026-12-26'), [0, 0, 0, 0]) }),
+    )
+    renderApp('/?from=2026-12-23&to=2026-12-26')
+    expect(await screen.findByText(t('trend.emptyAdvice'))).toBeInTheDocument()
+    expect(screen.queryByText(/Sejauh ini/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['a period that is over', '2026-12-25', [11, 17, 9]],
+    ['today without a rate', '2026-12-26', [11, 17, 9, null]],
+  ])('is no matter for %s', async (_, to, values) => {
+    server.use(answer('timeseries', { ...reportOf, current: daily(december(to), values) }))
+    renderApp(`/?from=2026-12-23&to=${to}`)
+    await (await trend()).findByRole('list')
+    expect(said()).not.toBeInTheDocument()
   })
 })
 

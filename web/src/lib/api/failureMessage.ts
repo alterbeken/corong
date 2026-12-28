@@ -1,6 +1,6 @@
 import { formatNumber } from '../format'
 import { t } from '../i18n'
-import { ApiError, isWaking } from './errors'
+import { ApiError, isWaking, mayHaveArrived } from './errors'
 import { SessionChangedError } from './session'
 
 // For failures nobody can correct in a form. Without an ApiError there was no
@@ -20,6 +20,10 @@ export function failureMessage(error: unknown): string {
   if (isWaking(error)) return t('failure.waking')
   return t('failure.server')
 }
+
+// For a change that would be made twice, or refused, if it was made already.
+export const changeFailure = (error: unknown): string =>
+  mayHaveArrived(error) ? t('failure.lostAnswer') : failureMessage(error)
 
 // Whoever wants to leave has to know that they are still signed in.
 export function signOutFailure(error: unknown): string {

@@ -100,6 +100,7 @@ func TestPostgresImportAgainAfterItsLeadsWereChanged(t *testing.T) {
 		"leads": 4.0, "contacted": 3.0, "qualified": 1.0, "won": 1.0, "lost": 1.0,
 		"contacted_rate": 3.0 / 4, "qualified_rate": 1.0 / 4, "win_rate": 1.0 / 4, "closed_win_rate": 1.0 / 2,
 		"revenue_idr": 1_500_000.0, "won_without_value": 0.0, "median_seconds_to_contact": 3600.0,
+		"won_in_period": fields{"leads": 1.0, "revenue_idr": 1_500_000.0, "without_value": 0.0},
 	}, before[0]["current"])
 
 	named := func(name string) string {

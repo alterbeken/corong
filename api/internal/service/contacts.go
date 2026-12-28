@@ -35,6 +35,14 @@ type Contact struct {
 	Group ContactGroup
 	// LastActivityAt is the last move or note of a lead in the group quiet.
 	LastActivityAt *time.Time
+	// LastNote is nil without a note.
+	LastNote *ContactNote
+}
+
+// ContactNote is the start of a note, enough to know what was said.
+type ContactNote struct {
+	Text string
+	At   time.Time
 }
 
 type ContactGroup string
@@ -105,6 +113,9 @@ func (s *Leads) ToContact(ctx context.Context, actor domain.Actor, f ContactFilt
 		if page.Leads[i].Group == ContactQuiet {
 			page.Leads[i].LastActivityAt = &row.Since
 		}
+		if row.NoteText != "" {
+			page.Leads[i].LastNote = &ContactNote{Text: row.NoteText, At: row.NoteAt}
+		}
 	}
 	return page, nil
 }
@@ -162,6 +173,9 @@ func (s *Leads) SetFollowUp(ctx context.Context, actor domain.Actor, id domain.L
 		}
 		if err := q.SetFollowUp(ctx, queries.SetFollowUpParams{OrgID: actor.OrgID, ID: id, FollowUpOn: day}); err != nil {
 			return fmt.Errorf("set follow-up: %w", err)
+		}
+		if err := q.ForgetMovedFollowUps(ctx, queries.ForgetMovedFollowUpsParams{OrgID: actor.OrgID, LeadID: id}); err != nil {
+			return fmt.Errorf("forget earlier follow-ups: %w", err)
 		}
 		detail, err = leadDetail(ctx, q, actor, id)
 		return err

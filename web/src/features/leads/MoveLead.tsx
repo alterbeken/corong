@@ -13,7 +13,7 @@ import { MoveForm } from './MoveForm'
 import type { LeadDetail } from './queries'
 import { winHash } from './RowActions'
 import { nextStages, type Stage } from './stages'
-import { movedText, nextStep, stepFailure, useStep } from './steps'
+import { movedText, nextStep, stepFailure, undoFailure, useStep } from './steps'
 
 interface Moved {
   text: string
@@ -56,8 +56,8 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
     // The button or the form that had the focus is gone.
     title.current?.focus()
   }
-  const failed = (error: Error) => {
-    setProblem(stepFailure(error))
+  const failed = (text: string) => {
+    setProblem(text)
     title.current?.focus()
   }
   // Not anymore once something else happened to the lead.
@@ -91,9 +91,12 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
               busy={undo.isPending}
               onClick={() => {
                 press(() => {
+                  setProblem(undefined)
                   undo.mutate(shown.detail, {
                     onSuccess: () => title.current?.focus(),
-                    onError: failed,
+                    onError: (error) => {
+                      failed(undoFailure(error))
+                    },
                   })
                 })
               }}
@@ -121,7 +124,9 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
                     onSuccess: (after) => {
                       done(after, true)
                     },
-                    onError: failed,
+                    onError: (error) => {
+                      failed(stepFailure(error))
+                    },
                   })
                 }
               })

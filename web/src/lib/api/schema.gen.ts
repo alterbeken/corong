@@ -1335,7 +1335,15 @@ export interface components {
              *     other groups.
              */
             last_activity_at: string | null;
+            /** @description The last note, null without one. An API from before it does not send it. */
+            last_note?: components["schemas"]["LastNote"] | null;
             lead: components["schemas"]["Lead"];
+        };
+        LastNote: {
+            /** @description The first 200 characters. */
+            text: string;
+            /** Format: date-time */
+            created_at: string;
         };
         ContactCounts: {
             /**
@@ -1619,8 +1627,8 @@ export interface components {
             /** @description How many of the leads it added are still there. Only from getImport. */
             leads_left?: number;
             /**
-             * @description How many of leads_left were moved since, have a note or have a follow-up day. Only
-             *     from getImport.
+             * @description How many of leads_left were moved or corrected since, had a move taken back, have a
+             *     note or have a follow-up day. Only from getImport.
              */
             leads_worked_on?: number;
             notices?: components["schemas"]["ImportNotices"];
@@ -1784,6 +1792,27 @@ export interface components {
              * @example 4500
              */
             median_seconds_to_contact: number | null;
+            won_in_period?: components["schemas"]["WonInPeriod"];
+        };
+        /** @description The leads that were won during the period, whenever they came in. All other numbers of the report are about the leads that came in during the period. */
+        WonInPeriod: {
+            /**
+             * Format: int64
+             * @example 4
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @description Their value, whole rupiah.
+             * @example 3500000
+             */
+            revenue_idr: number;
+            /**
+             * Format: int64
+             * @description How many of them have no known value. They add nothing to revenue_idr.
+             * @example 1
+             */
+            without_value: number;
         };
         FunnelReport: {
             /**

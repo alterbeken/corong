@@ -8,7 +8,7 @@ import { Notice } from '../../components/Notice'
 import { TextAreaField } from '../../components/TextAreaField'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
+import { changeFailure, failureMessage } from '../../lib/api/failureMessage'
 import { countCharacters } from '../../lib/countCharacters'
 import { isDemoAccount } from '../../lib/deployment'
 import { t } from '../../lib/i18n'
@@ -77,10 +77,11 @@ export function AddNote({ api, leadId, onAdded }: AddNoteProps) {
         label={t('note.label')}
         error={refused}
         disabled={isDemo}
+        placeholder={isDemo ? t('demo.fieldOff') : undefined}
         readOnly={add.isPending}
       />
       {add.error !== null && refused === undefined && (
-        <Notice tone="error">{failureMessage(add.error)}</Notice>
+        <Notice tone="error">{changeFailure(add.error)}</Notice>
       )}
       <div>
         <Button type="submit" variant="secondary" disabled={isDemo} busy={add.isPending}>

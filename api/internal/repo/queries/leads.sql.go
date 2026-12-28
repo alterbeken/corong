@@ -167,6 +167,23 @@ func (q *Queries) DeleteLeadNote(ctx context.Context, arg DeleteLeadNoteParams) 
 	return result.RowsAffected(), nil
 }
 
+const forgetMovedFollowUps = `-- name: ForgetMovedFollowUps :exec
+UPDATE lead_events SET meta = meta - 'follow_up_on'
+WHERE org_id = $1 AND lead_id = $2 AND meta ? 'follow_up_on'
+`
+
+type ForgetMovedFollowUpsParams struct {
+	OrgID  domain.OrgID
+	LeadID domain.LeadID
+}
+
+// A move keeps the day it took away, for whoever takes the move back. Once somebody picked or
+// removed a day afterwards, that is what counts.
+func (q *Queries) ForgetMovedFollowUps(ctx context.Context, arg ForgetMovedFollowUpsParams) error {
+	_, err := q.db.Exec(ctx, forgetMovedFollowUps, arg.OrgID, arg.LeadID)
+	return err
+}
+
 const getLead = `-- name: GetLead :one
 SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name, l.contact_phone, l.contact_phone_hash, l.value_idr, l.current_stage, l.created_at, l.first_contacted_at, l.closed_at, l.follow_up_on, s.name AS source_name, p.name AS partner_name,
        (CASE
@@ -714,11 +731,18 @@ SELECT l.org_id, l.id, l.external_id, l.source_id, l.partner_id, l.contact_name,
           ELSE (SELECT max(e.occurred_at) FROM lead_events e
                 WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
         END)::timestamptz AS stage_since,
-       w.part::int AS part, w.since::timestamptz AS since
+       w.part::int AS part, w.since::timestamptz AS since,
+       -- The start of the last note. Both are empty together.
+       COALESCE(left(n.body, 200), '')::text AS note_text, COALESCE(n.created_at, 'epoch')::timestamptz AS note_at
 FROM page w
 JOIN leads l ON l.org_id = $1 AND l.id = w.id
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
+LEFT JOIN LATERAL (
+    SELECT b.body, b.created_at FROM lead_notes b
+    WHERE b.org_id = l.org_id AND b.lead_id = l.id
+    ORDER BY b.created_at DESC, b.id DESC LIMIT 1
+) n ON true
 ORDER BY w.part, w.since, w.id
 `
 
@@ -742,6 +766,8 @@ type ListLeadsToContactRow struct {
 	StageSince  time.Time
 	Part        int32
 	Since       time.Time
+	NoteText    string
+	NoteAt      time.Time
 }
 
 // Who has to be contacted today, each lead once: whoever was promised it, then new leads
@@ -787,6 +813,8 @@ func (q *Queries) ListLeadsToContact(ctx context.Context, arg ListLeadsToContact
 			&i.StageSince,
 			&i.Part,
 			&i.Since,
+			&i.NoteText,
+			&i.NoteAt,
 		); err != nil {
 			return nil, err
 		}

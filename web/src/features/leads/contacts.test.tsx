@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -180,6 +180,9 @@ describe('whom to contact', () => {
     )
     expect(done).toHaveFocus()
     expect(asked).toHaveLength(1)
+    const cells = () => row('Agus Halim').getAllByRole('cell')
+    expect(cells()[0]).toHaveTextContent(/^Dihubungi$/)
+    expect(cells()[1]).toHaveTextContent(/^baru saja$/)
     await afterDoubleClick()
     fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Batalkan/ }))
     const back = await row('Agus Halim').findByRole('button', { name: /^Tandai dihubungi/ })
@@ -187,6 +190,8 @@ describe('whom to contact', () => {
       expect(back).toHaveFocus()
     })
     expect(row('Agus Halim').getByText('Dikembalikan ke Baru.')).toBeInTheDocument()
+    expect(cells()[0]).toHaveTextContent(/^Baru$/)
+    expect(cells()[1]).toHaveTextContent(/^menunggu/)
     expect(sent.map(({ method, path, body }) => [method, path, body])).toEqual([
       ['POST', `${fresh.id}/events`, { stage: 'contacted' }],
       ['DELETE', `${fresh.id}/events/9`, undefined],
@@ -265,7 +270,10 @@ describe('whom to contact', () => {
     await open()
     fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
     await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
-    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai penawaran/ }))
+    // Somewhere else, so not the second half of a double click.
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai penawaran/ }), {
+      clientY: 200,
+    })
     expect(await row('Dewi Lubis').findByText(t('lead.moveConflict'))).toBeInTheDocument()
     expect(row('Agus Halim').getByRole('button', { name: /^Batalkan/ })).toBeInTheDocument()
     expect(asked).toHaveLength(1)
@@ -364,9 +372,293 @@ describe('whom to contact', () => {
     ])
   })
 
+  const postpone = async () => {
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    await afterDoubleClick()
+  }
+
+  it('does nothing with the second half of a double click', async () => {
+    fake.signedInBefore()
+    server.use(answerChanges(late, detailOf({ ...late, follow_up_on: '2026-12-27' })))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
+    expect(sent).toEqual([])
+  })
+
+  it('opens no other lead with the second tap, once the row got shorter', async () => {
+    fake.signedInBefore()
+    await open()
+    await postpone()
+    const spot = { clientX: 100, clientY: 400 }
+    const other = screen.getByRole('link', { name: 'Agus Halim' })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }), spot)
+    fireEvent.click(other, { clientX: 104, clientY: 398 })
+    expect(other).toBeInTheDocument()
+    // Somebody who is quick and presses somewhere else does mean it.
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }), {
+      clientX: 300,
+      clientY: 400,
+    })
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
+  })
+
+  it('moves nobody with the second tap on the button for more', async () => {
+    fake.signedInBefore()
+    const next = { ...fresh, id: '0197a1c0-0000-7000-8000-000000000199', contact_name: 'Berikut' }
+    server.use(
+      http.get(contactUrl, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has('cursor')
+            ? { items: [{ group: 'new', last_activity_at: null, lead: next }], next_cursor: null }
+            : { ...page, next_cursor: 'more' },
+        ),
+      ),
+      http.post(`${leadsUrl}/:id/events`, async ({ request }) => {
+        await record(request)
+        return problem(500)
+      }),
+    )
+    await open()
+    fireEvent.click(await screen.findByRole('button', { name: t('leads.more') }), { clientY: 500 })
+    await screen.findByRole('rowheader', { name: 'Berikut' })
+    const move = row('Berikut').getByRole('button', { name: /^Tandai/ })
+    fireEvent.click(move, { clientY: 503 })
+    await afterDoubleClick()
+    expect(sent).toEqual([])
+    fireEvent.click(move, { clientY: 503 })
+    await row('Berikut').findByRole('alert')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('answers a key on another button at once', async () => {
+    fake.signedInBefore()
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    fireEvent.keyDown(row('Dewi Lubis').getByRole('button', { name: 'Besok' }), { key: 'Tab' })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').queryByRole('button', { name: 'Batal' })).toBeNull()
+  })
+
+  it('does not put a lead off while its move is on the way', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(`${leadsUrl}/${late.id}/events`, () => new Promise<never>(() => undefined)),
+    )
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai/ }))
+    await row('Dewi Lubis').findByRole('button', { name: new RegExp(t('lead.moving')) })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }), {
+      clientY: 200,
+    })
+    expect(row('Dewi Lubis').queryByRole('button', { name: 'Besok' })).toBeNull()
+  })
+
+  it('sends a move once, also for two clicks at the same moment', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))))
+    await open()
+    const button = row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ })
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    expect(sent).toHaveLength(1)
+  })
+
+  it('keeps the day that was picked when another one could not be saved', async () => {
+    fake.signedInBefore()
+    server.use(answerChanges(late, detailOf({ ...late, follow_up_on: '2026-12-27' })))
+    await open()
+    await postpone()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    const again = await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
+    server.use(http.put(`${leadsUrl}/${late.id}/follow-up`, () => problem(500)))
+    await afterDoubleClick()
+    fireEvent.click(again)
+    await afterDoubleClick()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: '3 hari lagi' }))
+    expect(await row('Dewi Lubis').findByRole('alert')).toHaveTextContent(t('failure.server'))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+  })
+
+  it('does not lose a row that was put off to a list on its way', async () => {
+    fake.signedInBefore()
+    server.use(answerChanges(late, detailOf({ ...late, follow_up_on: '2026-12-27' })))
+    const { queryClient } = await open()
+    let answer: (() => void) | undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let asks = 0
+    server.use(
+      http.get(contactUrl, async () => {
+        asks += 1
+        await slow
+        return HttpResponse.json({ ...page, items: page.items.slice(1) })
+      }),
+    )
+    void queryClient.invalidateQueries({ queryKey: ['leads', 'contact'] })
+    await waitFor(() => {
+      expect(asks).toBe(1)
+    })
+    await postpone()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
+    answer?.()
+    await afterDoubleClick()
+    expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+  })
+
+  it('says that a move may be there already when its answer got lost', async () => {
+    fake.signedInBefore()
+    server.use(http.post(`${leadsUrl}/${late.id}/events`, () => problem(504)))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai/ }))
+    expect(await row('Dewi Lubis').findByRole('alert')).toHaveTextContent(t('failure.lostAnswer'))
+  })
+
+  it('forgets a move once the list has the lead further on', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))))
+    const { queryClient } = await open()
+    fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    const items = page.items.map((item) =>
+      item.lead.id === fresh.id
+        ? { ...item, group: 'quiet' as const, lead: { ...fresh, stage: 'qualified' as const } }
+        : item,
+    )
+    server.use(...answerContacts({ ...page, items }, some))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['leads'] }))
+    expect(
+      await row('Agus Halim').findByRole('button', { name: /^Tandai penawaran/ }),
+    ).toBeInTheDocument()
+    expect(row('Agus Halim').queryByRole('button', { name: /^Batalkan/ })).toBeNull()
+  })
+
+  it('puts a lead off to another day without opening it', async () => {
+    fake.signedInBefore()
+    const later = (day: string) => detailOf({ ...late, follow_up_on: day })
+    server.use(answerChanges(late, later('2026-12-29'), later('2026-12-27')))
+    await open()
+    const cells = () => row('Dewi Lubis').getAllByRole('cell')
+    expect(cells()[1]).toHaveTextContent('terlambat 4 hari')
+    await postpone()
+    // Nothing else can be pressed by mistake meanwhile.
+    expect(
+      row('Dewi Lubis')
+        .getAllByRole('button')
+        .map(({ textContent }) => textContent),
+    ).toEqual(['Besok', '3 hari lagi', 'Seminggu lagi', 'Batal'])
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toHaveFocus()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: '3 hari lagi' }))
+
+    const done = await row('Dewi Lubis').findByText('Hubungi lagi Sel, 29 Des 2026.')
+    await waitFor(() => {
+      expect(done).toHaveFocus()
+    })
+    expect(cells()[1]).toHaveTextContent(/^29 Des$/)
+    await afterDoubleClick()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Ubah/ }))
+    await afterDoubleClick()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    await row('Dewi Lubis').findByText('Hubungi lagi Min, 27 Des 2026.')
+    expect(sent.map(({ method, body }) => [method, body])).toEqual([
+      ['PUT', { follow_up_on: '2026-12-29' }],
+      ['PUT', { follow_up_on: '2026-12-27' }],
+    ])
+    // The row stays, also when somebody comes back from the chat.
+    fireEvent(window, new Event('visibilitychange'))
+    expect(asked).toHaveLength(1)
+  })
+
+  it('puts a lead off whose move was just taken back', async () => {
+    fake.signedInBefore()
+    const moved = { ...late, stage: 'proposal' as const }
+    server.use(answerChanges(late, detailOf(moved, eventTo(9, 'proposal')), detailOf(late)))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai/ }))
+    const undo = await row('Dewi Lubis').findByRole('button', { name: /^Batalkan/ })
+    await afterDoubleClick()
+    fireEvent.click(undo)
+    await row('Dewi Lubis').findByRole('button', { name: /^Hubungi lagi nanti/ })
+    await afterDoubleClick()
+    await postpone()
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
+    expect(row('Dewi Lubis').queryByText(/^Dipindahkan ke/)).not.toBeInTheDocument()
+  })
+
+  it('has the buttons back on the day that was picked, in a tab that stayed open', async () => {
+    fake.signedInBefore()
+    const later = detailOf({ ...late, follow_up_on: '2026-12-27' })
+    server.use(answerChanges(late, later))
+    const { queryClient } = await open()
+    await postpone()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    const again = await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
+    // Looking at the choices again changes nothing.
+    await afterDoubleClick()
+    fireEvent.click(again)
+    await afterDoubleClick()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+
+    const items = page.items.map((item) =>
+      item.lead.id === late.id ? { ...item, lead: later.lead } : item,
+    )
+    server.use(...answerContacts({ ...page, items }, some))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['leads'] }))
+    expect(
+      await row('Dewi Lubis').findByRole('button', { name: /^Hubungi lagi nanti/ }),
+    ).toBeInTheDocument()
+  })
+
+  it('offers no later day for a lead nobody has talked to', async () => {
+    fake.signedInBefore()
+    await open()
+    expect(screen.getAllByRole('button', { name: /^Hubungi lagi nanti/ })).toHaveLength(2)
+    expect(row('Agus Halim').queryByRole('button', { name: /^Hubungi lagi/ })).toBeNull()
+  })
+
+  it('says why a day could not be saved, and keeps the choice', async () => {
+    fake.signedInBefore()
+    server.use(http.put(`${leadsUrl}/${late.id}/follow-up`, () => problem(409)))
+    await open()
+    await postpone()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('followUp.closed'))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi/ })).toHaveFocus()
+  })
+
+  it('shows the last note as plain text, also to viewers', async () => {
+    fake.signedInBefore(viewer)
+    const [first, ...others] = page.items
+    if (first === undefined) throw new Error('no items')
+    const note = { text: '<b>Minta</b> contoh warna', created_at: '2026-12-23T17:30:00Z' }
+    // The second one is from an API that does not know notes in this list yet.
+    server.use(
+      ...answerContacts({ ...page, items: [{ ...first, last_note: note }, ...others] }, some),
+    )
+    await open()
+    // Already the 24th in Jakarta.
+    expect(screen.getByText(/contoh warna/)).toHaveTextContent('24 Des: <b>Minta</b> contoh warna')
+    // It is not read out again with every cell of the row.
+    expect(screen.getByRole('rowheader', { name: 'Dewi Lubis' })).toBeInTheDocument()
+  })
+
   it('has nothing to press for viewers', async () => {
     fake.signedInBefore(viewer)
     await open()
+    expect(screen.queryByRole('button', { name: /^Hubungi lagi/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Tandai/ })).not.toBeInTheDocument()
     expect(screen.queryByText(t('demo.buttonsOff'))).not.toBeInTheDocument()
   })
@@ -376,8 +668,8 @@ describe('whom to contact', () => {
     vi.stubEnv('VITE_DEMO_PASSWORD', password)
     fake.signedInBefore(viewer)
     await open()
-    const buttons = screen.getAllByRole('button', { name: /^(Tandai|WhatsApp)/ })
-    expect(buttons).toHaveLength(6)
+    const buttons = screen.getAllByRole('button', { name: /^(Tandai|WhatsApp|Hubungi)/ })
+    expect(buttons).toHaveLength(8)
     for (const one of buttons) expect(one).toBeDisabled()
     expect(screen.getAllByText(t('demo.buttonsOff'))).toHaveLength(1)
   })
@@ -498,6 +790,33 @@ describe('one lead, afterwards', () => {
     await screen.findByText('Dikembalikan ke Dihubungi.')
     expect(sent.map(({ method }) => method)).toEqual(['POST', 'DELETE'])
     expect(screen.queryByRole('group', { name: /Batalkan perpindahan/ })).not.toBeInTheDocument()
+  })
+
+  it('does not say that the lead is gone when only the move is', async () => {
+    const moved = { ...rizal, stage: 'qualified' as const }
+    server.use(answerChanges(rizal, detailOf(moved, eventTo(3, 'qualified'))))
+    await show()
+    fireEvent.click(button(t('lead.next.contacted')))
+    const undo = await screen.findByRole('button', { name: t('lead.quickUndo') })
+    server.use(http.delete(`${leadsUrl}/${rizal.id}/events/3`, () => problem(404)))
+    await afterDoubleClick()
+    fireEvent.click(undo)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('lead.undoConflict'))
+  })
+
+  it('takes the warning away when the next try works', async () => {
+    const moved = { ...rizal, stage: 'qualified' as const }
+    server.use(answerChanges(rizal, detailOf(moved, eventTo(3, 'qualified')), rizalDetail))
+    await show()
+    fireEvent.click(button(t('lead.next.contacted')))
+    const undo = await screen.findByRole('button', { name: t('lead.quickUndo') })
+    server.use(http.delete(`${leadsUrl}/${rizal.id}/events/3`, () => problem(504), { once: true }))
+    await afterDoubleClick()
+    fireEvent.click(undo)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.lostAnswer'))
+    fireEvent.click(undo)
+    await screen.findByText('Dikembalikan ke Dihubungi.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('has one day to follow up, picked with one click', async () => {
