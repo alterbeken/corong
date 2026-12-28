@@ -78,11 +78,13 @@ interface RowActionsProps {
   canPostpone: boolean
   // The lead as it is now, also after a change was taken back.
   onChanged: (after: Lead) => void
+  // Other buttons take the place of the ones that are there.
+  onSwap: () => void
 }
 
-export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProps) {
+export function RowActions({ api, lead, canPostpone, onChanged, onSwap }: RowActionsProps) {
   const { organization, user } = useMe()
-  const { move, undo, press, changes } = useStep(api, lead)
+  const { move, undo } = useStep(api, lead)
   const later = useFollowUp(api, lead)
   const [choosing, setChoosing] = useState(false)
   const next = nextStep(lead.stage)
@@ -134,12 +136,10 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
           variant="secondary"
           busy={undo.isPending}
           onClick={() => {
-            press(() => {
-              undo.mutate(moved, {
-                onSuccess: ({ lead: after }) => {
-                  onChanged(after)
-                },
-              })
+            undo.mutate(moved, {
+              onSuccess: ({ lead: after }) => {
+                onChanged(after)
+              },
             })
           }}
         >
@@ -158,24 +158,19 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
         busy={later.isPending}
         failure={later.error === null ? undefined : followUpFailure(later.error)}
         onPick={(days) => {
-          press(() => {
-            later.mutate(addDays(todayIn(organization.timezone), days), {
-              onSuccess: ({ lead: after }) => {
-                changes()
-                setPicked({ day: after.follow_up_on, before: lead.follow_up_on })
-                setChoosing(false)
-                onChanged(after)
-              },
-            })
+          later.mutate(addDays(todayIn(organization.timezone), days), {
+            onSuccess: ({ lead: after }) => {
+              setPicked({ day: after.follow_up_on, before: lead.follow_up_on })
+              setChoosing(false)
+              onChanged(after)
+            },
           })
         }}
         onCancel={() => {
-          press(() => {
-            changes()
-            later.reset()
-            cancelled.current = true
-            setChoosing(false)
-          })
+          onSwap()
+          later.reset()
+          cancelled.current = true
+          setChoosing(false)
         }}
       />
     )
@@ -191,10 +186,8 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
         <Button
           variant="secondary"
           onClick={() => {
-            press(() => {
-              changes()
-              setChoosing(true)
-            })
+            onSwap()
+            setChoosing(true)
           }}
         >
           {t('action.edit')} {name}
@@ -224,13 +217,11 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
             variant="secondary"
             busy={move.isPending}
             onClick={() => {
-              press(() => {
-                undo.reset()
-                move.mutate(next.to, {
-                  onSuccess: ({ lead: after }) => {
-                    onChanged(after)
-                  },
-                })
+              undo.reset()
+              move.mutate(next.to, {
+                onSuccess: ({ lead: after }) => {
+                  onChanged(after)
+                },
               })
             }}
           >
@@ -245,13 +236,11 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
             variant="text"
             disabled={isDemoAccount(user.email)}
             onClick={() => {
-              press(() => {
-                changes()
-                // Both, or the move that was taken back would seem to be there again.
-                undo.reset()
-                move.reset()
-                setChoosing(true)
-              })
+              onSwap()
+              // Both, or the move that was taken back would seem to be there again.
+              undo.reset()
+              move.reset()
+              setChoosing(true)
             }}
           >
             {t('contact.postpone')} {name}

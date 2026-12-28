@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef } from 'react'
+import { useRef, type MouseEvent } from 'react'
 
 import { useChangeHeaders } from '../../app/useMe'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
-import { changeFailure, failureMessage } from '../../lib/api/failureMessage'
+import { changeFailure } from '../../lib/api/failureMessage'
 import { formatClock, formatShortDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadChanged, othersChanged, type Lead, type LeadDetail } from './queries'
@@ -30,16 +30,25 @@ export const isOutdated = (error: unknown) =>
 // The button for the way back can appear right under the finger, and the second half of a
 // double click would take the move back without a word.
 const doubleClick = 600
+// How far a finger moves between the two, in pixels.
+const sameSpot = 40
 
-// For everything that can be pressed right after something else was in its place.
-export function useCalm() {
+// For a list whose rows change under the finger, also in height, so that something of another row
+// can be there. Whoever is quick and presses somewhere else is not held up.
+export function useSteadyList() {
   const changed = useRef(-doubleClick)
+  const last = useRef({ x: 0, y: 0 })
   return {
     changes: () => {
       changed.current = performance.now()
     },
-    press: (action: () => void) => {
-      if (performance.now() - changed.current >= doubleClick) action()
+    onClickCapture: (event: MouseEvent) => {
+      const { clientX: x, clientY: y } = event
+      const isNear = Math.hypot(x - last.current.x, y - last.current.y) < sameSpot
+      last.current = { x, y }
+      if (!isNear || performance.now() - changed.current >= doubleClick) return
+      event.preventDefault()
+      event.stopPropagation()
     },
   }
 }
@@ -48,9 +57,25 @@ export function useCalm() {
 export function useStep(api: Api, lead: Pick<Lead, 'id' | 'stage'>) {
   const headers = useChangeHeaders()
   const queryClient = useQueryClient()
-  const { changes, press } = useCalm()
+  const changed = useRef(-doubleClick)
+  // The second of two clicks can come before the button knows that it is busy.
+  const running = useRef(false)
+  // For everything that can be pressed after a change, where no list does that.
+  const press = (action: () => void) => {
+    if (performance.now() - changed.current >= doubleClick) action()
+  }
+  const once =
+    <Args extends unknown[]>(mutate: (...args: Args) => void) =>
+    (...args: Args) => {
+      if (running.current) return
+      running.current = true
+      mutate(...args)
+    }
+  const onSettled = () => {
+    running.current = false
+  }
   const onSuccess = (detail: LeadDetail) => {
-    changes()
+    changed.current = performance.now()
     return leadChanged(queryClient, api, detail)
   }
   const onError = async (error: Error) => {
@@ -73,6 +98,7 @@ export function useStep(api: Api, lead: Pick<Lead, 'id' | 'stage'>) {
         }),
       ),
     onSuccess,
+    onSettled,
   })
   const undo = useMutation({
     onError,
@@ -84,8 +110,13 @@ export function useStep(api: Api, lead: Pick<Lead, 'id' | 'stage'>) {
         }),
       ),
     onSuccess,
+    onSettled,
   })
-  return { move, undo, press, changes }
+  return {
+    move: { ...move, mutate: once(move.mutate) },
+    undo: { ...undo, mutate: once(undo.mutate) },
+    press,
+  }
 }
 
 // Picks the day to get in touch again, or removes it with null.
@@ -114,7 +145,7 @@ export function followUpFailure(error: Error): string {
   if (error instanceof ApiError && error.status === 409) return t('followUp.closed')
   if (error instanceof ApiError && error.status === 404) return t('lead.notFound')
   if (error instanceof ApiError && error.fields.length > 0) return t('followUp.outOfRange')
-  return failureMessage(error)
+  return changeFailure(error)
 }
 
 // One click each. Another day is picked on the page of the lead.
