@@ -561,6 +561,16 @@ describe('the day that has just begun', () => {
     )
   })
 
+  it('is all there is on the first day of a business', async () => {
+    server.use(
+      answer('timeseries', { ...reportOf, current: daily(december('2026-12-26'), [0, 0, 0, 2]) }),
+    )
+    renderApp('/?from=2026-12-23&to=2026-12-26')
+    expect(await screen.findByText(t('trend.empty'))).toBeInTheDocument()
+    expect(said()).toHaveTextContent('Sejauh ini: 2.')
+    expect(screen.queryByText(t('trend.emptyAdvice'))).not.toBeInTheDocument()
+  })
+
   it.each([
     ['a period that is over', '2026-12-25', [11, 17, 9]],
     ['today without a rate', '2026-12-26', [11, 17, 9, null]],

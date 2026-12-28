@@ -95,7 +95,9 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
   const done = useRef<HTMLParagraphElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const isMoved = moved !== undefined
-  const day = choosing ? undefined : later.data?.lead.follow_up_on
+  const picked = later.data?.lead.follow_up_on
+  // The same here: a tab that stays open has the lead back on the day that was picked.
+  const day = choosing || picked === lead.follow_up_on ? undefined : picked
   useEffect(() => {
     if (document.activeElement !== document.body) return
     if (isMoved || day != null) done.current?.focus({ preventScroll: true })
@@ -155,7 +157,8 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
           })
         }}
         onCancel={() => {
-          later.reset()
+          // The day that was picked before is still the one that counts.
+          if (later.isError) later.reset()
           setChoosing(false)
         }}
       />
@@ -220,7 +223,9 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
           variant="text"
           disabled={isDemoAccount(user.email)}
           onClick={() => {
+            // Both, or the move that was taken back would seem to be there again.
             undo.reset()
+            move.reset()
             setChoosing(true)
           }}
         >

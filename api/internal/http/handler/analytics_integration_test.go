@@ -248,6 +248,49 @@ func TestPostgresReportsOnADayTheClocksChange(t *testing.T) {
 	assert.Equal(t, []any{1.0, 1.0}, []any{cells[6*24].(fields)["leads"], cells[6*24+23].(fields)["leads"]}, "hours 0 and 23")
 }
 
+// The day a lead was won is one on the clock of the organization as well. This one has 23 hours.
+func TestPostgresWonInAPeriodOnOtherClocks(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	website, ads := a.newSource(s.access, "Website"), a.newSource(s.access, "Iklan")
+	a.setOrg(s.access, fields{"timezone": "America/New_York"})
+	a.now = time.Date(2026, 3, 10, 0, 0, 0, 0, time.UTC)
+	s = a.signedIn(a.login(ownerEmail, testPassword))
+	a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", "created_at,contact_name,source,won_at,value_idr\n" +
+		"2026-01-05T09:00:00Z,Sabtu 23.59 malam,Website,2026-03-08T04:59:59Z,1000\n" +
+		"2026-01-05T09:00:00Z,Minggu 00.00,Website,2026-03-08T05:00:00Z,20000\n" +
+		"2026-01-05T09:00:00Z,Minggu 23.59 malam,Iklan,2026-03-09T03:59:59Z,\n" +
+		"2026-01-05T09:00:00Z,Senin 00.00,Website,2026-03-09T04:00:00Z,300000\n"}))
+	is := func(when, filter string, current, previous []any) {
+		t.Helper()
+		report := a.must(http.StatusOK, a.get(analyticsPath+"overview?from=2026-03-08&to=2026-03-08&compare=previous"+filter, s.access))
+		for section, want := range map[string][]any{"current": current, "previous": previous} {
+			numbers := report[section].(fields)
+			won := numbers["won_in_period"].(fields)
+			assert.Equal(t, want, []any{won["leads"], won["revenue_idr"], won["without_value"]}, "%s, %s", when, section)
+			assert.Equal(t, 0.0, numbers["leads"], "nobody came in on these days")
+		}
+	}
+	saturday, nothing := []any{1.0, 1000.0, 0.0}, []any{0.0, 0.0, 0.0}
+	is("both ends of Sunday", "", []any{2.0, 20_000.0, 1.0}, saturday)
+	is("one source", "&source_id="+ads, []any{1.0, 0.0, 1.0}, nothing)
+	is("the source of nobody here", "&source_id="+uuid.NewString(), nothing, nothing)
+
+	leads := map[string]string{}
+	for _, item := range a.must(http.StatusOK, a.get(leadsPath, s.access))["items"].([]any) {
+		leads[item.(fields)["contact_name"].(string)] = item.(fields)["id"].(string)
+	}
+	a.edit(s.access, leads["Minggu 23.59 malam"], fields{"value_idr": 5000, "source_id": website})
+	is("a value that was filled in later", "", []any{2.0, 25_000.0, 0.0}, saturday)
+	a.undo(s.access, leads["Minggu 00.00"], lastEvent(a.lead(s.access, leads["Minggu 00.00"])))
+	is("not won after all", "", []any{1.0, 5000.0, 0.0}, saturday)
+	a.move(s.access, leads["Minggu 00.00"], fields{"stage": "won", "value_idr": 20_000, "occurred_at": "2026-03-07T10:00"})
+	is("won a day earlier than was written down", "", []any{1.0, 5000.0, 0.0}, []any{2.0, 21_000.0, 0.0})
+	a.must(http.StatusNoContent, a.do(http.MethodDelete, leadsPath+"/"+leads["Sabtu 23.59 malam"], nil, withAccess(s.access)))
+	is("deleted", "", []any{1.0, 5000.0, 0.0}, []any{1.0, 20_000.0, 0.0})
+}
+
 // column lists one field of every item.
 func column(items any, name string) []any {
 	var values []any

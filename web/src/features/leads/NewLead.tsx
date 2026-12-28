@@ -15,7 +15,7 @@ import { SelectField } from '../../components/SelectField'
 import { TextField } from '../../components/TextField'
 import { TextLink } from '../../components/TextLink'
 import type { Api } from '../../lib/api/client'
-import { unwrap } from '../../lib/api/errors'
+import { mayHaveArrived, unwrap } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { showFieldErrors } from '../../lib/api/showFieldErrors'
 import { t } from '../../lib/i18n'
@@ -98,7 +98,8 @@ function NewLeadForm({ api, sources, partners }: FormProps) {
       await navigate(`/prospek/${created.lead.id}`, { replace: true, state: justAdded })
     } catch (error) {
       if (showFieldErrors(error, fields, setError)) return
-      setError('root.server', { message: failureMessage(error) })
+      const message = mayHaveArrived(error) ? t('newLead.maybeSaved') : failureMessage(error)
+      setError('root.server', { message })
     }
   }
 
