@@ -76,6 +76,7 @@ const id = {
   'leads.notContactedLost': 'tidak pernah',
   'leads.contactedAfter': 'setelah {duration}',
   'leads.unknown': 'belum diisi',
+  'leads.noValue': 'nilai belum diisi',
   'leads.noPartner': 'tanpa mitra',
   'newLead.noPartner': 'Tanpa mitra',
   'leads.shown': '{count} prospek ditampilkan.',
@@ -276,6 +277,8 @@ const id = {
   'lead.moveNoValue': 'Dicatat tanpa nilai, bisa diisi nanti lewat Ubah data.',
   'lead.moveContacted':
     'Dihubungi dan Tidak jadi dicatat sebagai dua langkah di waktu yang sama. Kalau dihubunginya lebih dulu, pilih Batal, lalu pindahkan ke Dihubungi dengan waktunya.',
+  'lead.moveFirstContact':
+    'Waktu ini juga dicatat sebagai kontak pertama. Kalau dihubunginya lebih dulu, pilih Batal, lalu pindahkan ke Dihubungi dengan waktunya.',
   'lead.moveNotContacted': 'Dicatat Tidak jadi tanpa pernah dihubungi.',
   'lead.moveWarning': 'Kalau keliru, perpindahan terakhir bisa dibatalkan.',
   'lead.moveWarningTwice': 'Kalau keliru, batalkan dua kali, satu kali untuk tiap langkah.',
@@ -325,6 +328,8 @@ const id = {
   'reference.intro': 'Sumber itu asal prospek, mitra itu yang menanganinya.',
   'reference.actions': 'Tindakan',
   'reference.saved': '{name} tersimpan.',
+  'reference.renameHint':
+    'Kalau ada formulir atau aplikasi yang mengirim prospek dengan nama ini, ganti juga di sana. Kiriman dengan nama lama ditolak.',
   'reference.name': 'Nama',
   'sources.mostlyOpen': 'sebagian besar masih jalan',
   'sources.mostlyOpenTerm': 'Sebagian besar masih jalan',
@@ -436,7 +441,8 @@ const id = {
   'column.source': 'Nama sumber, sama seperti di Pengaturan, Sumber dan mitra.',
   'column.partner': 'Nama mitra, sama seperti di Pengaturan, Sumber dan mitra.',
   'column.value_idr': 'Nilai dalam rupiah bulat.',
-  'column.contacted_at': 'Kapan pertama dihubungi. Kosongkan kalau belum.',
+  'column.contacted_at':
+    'Kapan pertama dihubungi. Kosongkan kalau belum. Kalau kosong tapi sudah sampai memenuhi syarat, penawaran, atau menang, waktu itu yang dicatat sebagai kontak pertama.',
   'column.later':
     'Kapan memenuhi syarat, dikirimi penawaran, menang, atau tidak jadi. Isi yang sudah terjadi saja.',
   'column.lost_reason':
@@ -629,7 +635,7 @@ const id = {
   'activity.loading': 'Memuat catatan aktivitas…',
   'activity.empty': 'Belum ada catatan.',
   'activity.emptyAdvice':
-    'Perubahan pengaturan, anggota, sumber, dan API key akan tercatat di sini.',
+    'Perubahan pengaturan, anggota, dan API key, juga prospek yang diubah atau dihapus, akan tercatat di sini.',
   'activity.when': 'Waktu',
   'activity.who': 'Oleh',
   'activity.what': 'Yang dilakukan',
@@ -637,6 +643,7 @@ const id = {
   'activity.shownAll': '{count} catatan, semuanya ditampilkan.',
   'activity.unnamed': 'yang sudah tidak ada',
   'activity.lead.deleted': 'Menghapus prospek',
+  'activity.lead.deletedAt': 'Menghapus prospek di tahap {stage}, masuk {time}',
   'activity.lead.updated': 'Mengubah data prospek {name}: {changes}',
   'activity.lead.updatedOnly': 'Mengubah data prospek {name}',
   'activity.lead.move_undone':
@@ -731,6 +738,9 @@ const id = {
   'notes.wonInPeriodAbout':
     'Dihitung dari tanggal menangnya, bukan tanggal masuknya. Ini nilai yang disepakati, belum tentu sudah dibayar.',
   'notes.notContacted': 'Termasuk yang tidak jadi sebelum sempat dihubungi.',
+  'notes.skipped': 'Tahap yang dilewati',
+  'notes.skippedAbout':
+    'Dihitung sudah dicapai. Yang langsung menang dari Dihubungi ikut di jumlah yang dapat penawaran.',
   'notes.leak': 'Kebocoran terbesar',
   'notes.lostReasons':
     'Alasan yang dicatat waktu prospek dipindahkan ke Tidak jadi, untuk prospek yang masuk di periode ini. Belum diisi berarti tidak ada yang mencatatnya.',
@@ -757,7 +767,7 @@ const id = {
     'Separuh prospek dihubungi lebih cepat dari ini, separuhnya lebih lama. Yang belum dihubungi tidak ikut dihitung.',
   'notes.clickTime': 'Waktu dihubungi',
   'notes.clickTimeAbout':
-    'Tombol Tandai dihubungi mencatat waktu saat ditekan. Kalau menghubunginya lebih awal, isi waktunya lewat Tahap atau waktu lain.',
+    'Tombol Tandai dihubungi mencatat waktu saat ditekan. Kalau menghubunginya lebih awal, isi waktunya lewat Tahap atau waktu lain. Yang dari Baru langsung ke tahap sesudah Dihubungi, waktu pindahnya dihitung sebagai kontak pertama.',
   'notes.waitGroups':
     'Dari semua prospek yang menunggu selama itu, termasuk yang masih jalan. Yang belum dihubungi tidak ada di grafik ini.',
   'notes.busiestDay':

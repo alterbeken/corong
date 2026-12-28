@@ -85,6 +85,7 @@ export function SourceForm({ api, source, onSaved, onCancel }: SourceFormProps) 
         <TextField
           label={t('reference.name')}
           autoComplete="off"
+          hint={source === undefined ? undefined : t('reference.renameHint')}
           error={errors.name?.message}
           {...register('name')}
         />

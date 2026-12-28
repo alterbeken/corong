@@ -310,6 +310,9 @@ export function MoveForm({ api, detail, preset, onMoved, onOutdated, onClose }: 
             setAsking(undefined)
           }}
         >
+          {lead.stage === 'new' && !['contacted', 'lost'].includes(asking.stage) && (
+            <p>{t('lead.moveFirstContact')}</p>
+          )}
           {asking.stage === 'won' && (
             <p>
               {asking.value === undefined

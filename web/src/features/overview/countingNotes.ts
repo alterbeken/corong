@@ -16,6 +16,7 @@ export const countingNotes = (
   { term: t('metric.revenue_idr'), about: t('notes.revenue') },
   { term: t('notes.wonInPeriod'), about: t('notes.wonInPeriodAbout') },
   { term: t('funnel.notContacted'), about: t('notes.notContacted') },
+  { term: t('notes.skipped'), about: t('notes.skippedAbout') },
   { term: t('notes.leak'), about: t('notes.leakAbout', { count: fewestLeads }) },
   { term: t('lost.title'), about: t('notes.lostReasons') },
   { term: t('insights.title'), about: t('notes.insights', { count: fewestLeads }) },

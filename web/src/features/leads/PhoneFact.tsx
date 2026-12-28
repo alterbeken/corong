@@ -27,7 +27,18 @@ export function PhoneFact({ detail }: { detail: LeadDetail }) {
   return (
     <>
       {lead.contact_phone ?? t(hasPhone ? 'lead.phoneNotStored' : 'lead.phoneMissing')}
-      {samePhone > 0 && <>, {t('lead.samePhone', { count: samePhone })}</>}
+      {samePhone > 0 && (
+        <>
+          , {/* Viewers cannot search by number, theirs is masked. */}
+          {canEdit && lead.contact_phone !== null ? (
+            <TextLink to={{ pathname: '/prospek', search: `q=${lead.contact_phone}` }}>
+              {t('lead.samePhone', { count: samePhone })}
+            </TextLink>
+          ) : (
+            t('lead.samePhone', { count: samePhone })
+          )}
+        </>
+      )}
       {reason !== undefined && (
         <span className="block text-label text-redup">
           {t(reason)}

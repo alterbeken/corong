@@ -146,6 +146,9 @@ describe('list of leads', () => {
       expect(screen.getAllByRole('row').at(-1)?.lastElementChild).toBeEmptyDOMElement()
       await openDetail()
       check()
+      expect(
+        screen.getByRole('link', { name: '2 prospek lain memakai nomor yang sama' }),
+      ).toHaveAttribute('href', `/prospek?q=${phone}`)
     })
 
     it.each([
@@ -158,6 +161,7 @@ describe('list of leads', () => {
       expect(screen.queryByRole('columnheader', { name: 'WhatsApp' })).not.toBeInTheDocument()
       await openDetail()
       expect(screen.queryByRole('link', { name: /buka di tab baru/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: /nomor yang sama/ })).not.toBeInTheDocument()
     })
 
     describe('or says why there is none', () => {
@@ -1104,6 +1108,27 @@ describe('one lead', () => {
     click('Pindahkan ke Menang')
     await screen.findByText('Dipindahkan ke Menang.')
     expect(sent[0]?.body).toEqual({ stage: 'won', value_idr: null })
+  })
+
+  it.each([
+    ['new', 'won', 1],
+    ['new', 'qualified', 1],
+    ['new', 'contacted', 0],
+    ['contacted', 'won', 0],
+  ] as const)('from %s to %s says if that is the first contact too', async (from, to, times) => {
+    fake.signedInBefore()
+    server.use(
+      http.get(leadUrl, () =>
+        HttpResponse.json({ ...rizalDetail, lead: { ...rizal, stage: from } }),
+      ),
+    )
+    renderApp(`/prospek/${rizal.id}`)
+    await heading(rizal.contact_name)
+    openForm()
+    change(t('lead.moveTo'), to)
+    click(t('lead.moveSubmit'))
+    await screen.findByRole('group', { name: /^Pindahkan dari/ })
+    expect(screen.queryAllByText(t('lead.moveFirstContact'))).toHaveLength(times)
   })
 
   it('keeps the suggestion and what was typed apart when the stage changes', async () => {
