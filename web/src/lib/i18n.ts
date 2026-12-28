@@ -65,6 +65,7 @@ const id = {
   'leads.whatsappAbout': '{name}, buka di tab baru',
   'demo.buttonsOff':
     'Di akun demo tombolnya dimatikan, karena prospeknya rekaan dan tidak bisa diubah.',
+  'demo.fieldOff': 'Tidak bisa diisi di akun demo.',
   'leads.source': 'Sumber',
   'leads.partner': 'Mitra',
   'leads.stage': 'Tahap',
@@ -113,6 +114,9 @@ const id = {
   'contact.late': 'terlambat {days} hari',
   'contact.quietFor': 'didiamkan {days} hari',
   'contact.actions': 'Tindakan',
+  'contact.postpone': 'Hubungi lagi nanti',
+  'contact.postponeAbout': 'Kapan {name} dihubungi lagi?',
+  'contact.postponed': 'Dihubungi lagi {day}.',
   'contact.older': 'Tidak ditampilkan karena sudah lebih dari 30 hari:',
   'contact.olderNew': '{count} belum dihubungi',
   'contact.olderQuiet': '{count} didiamkan',
@@ -180,6 +184,8 @@ const id = {
   'lead.added': 'Prospek tersimpan.',
   'lead.addedHidden':
     'Prospek tersimpan, tapi tidak cocok dengan filter yang terakhir dipakai di daftar prospek.',
+  'lead.addedOld':
+    'Prospek tersimpan, tapi tidak muncul di Perlu dihubungi karena masuknya sudah lebih dari 30 hari lalu.',
   'lead.allLeads': 'Buka daftar tanpa filter',
   'lead.loading': 'Memuat prospek…',
   'lead.title': 'Detail prospek',
@@ -307,6 +313,7 @@ const id = {
   'lead.deleteWarning': 'Riwayatnya ikut terhapus dan tidak bisa dikembalikan.',
   'lead.deleteReports': 'Angka di laporan juga berubah, termasuk untuk periode yang sudah lewat.',
   'lead.deleteOrLost': 'Kalau prospeknya cuma batal, pindahkan saja ke Tidak jadi.',
+  'lead.deleted': 'Prospek {name} dihapus.',
   'lead.deleting': 'Menghapus…',
   'kind.website': 'Situs web',
   'kind.whatsapp': 'WhatsApp',
@@ -413,7 +420,7 @@ const id = {
   'import.deleteLeads': 'Hapus semua prospek dari impor ini',
   'import.deleteQuestion': 'Hapus {count} prospek dari impor ini?',
   'import.deleteWorkedOn':
-    '{count} di antaranya sudah dipindahkan tahapnya, punya catatan, atau punya tanggal follow-up.',
+    '{count} di antaranya sudah dipindahkan tahapnya, diubah datanya, punya catatan, atau punya tanggal follow-up.',
   'import.deleteWarning': 'Riwayat dan catatannya ikut terhapus dan tidak bisa dikembalikan.',
   'import.deleteConfirm': 'Hapus {count} prospek',
   'import.deleted': '{count} prospek dihapus. Berkas yang sama bisa diimpor lagi.',
@@ -795,6 +802,8 @@ const id = {
   'trend.perMonth': '{metric} per bulan',
   'trend.perDayIn': '{metric} per hari masuk',
   'trend.perMonthIn': '{metric} per bulan masuk',
+  'trend.todayOpen': 'Hari ini belum selesai, jadi belum ikut digambar. Sejauh ini: {value}.',
+  'trend.monthOpen': 'Bulan ini belum selesai, jadi belum ikut digambar. Sejauh ini: {value}.',
   'trend.metric': 'Angka di grafik',
   'trend.loading': 'Memuat angka per waktu…',
   'trend.day': 'Tanggal',

@@ -76,6 +76,40 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
   return { move, undo, press }
 }
 
+// Picks the day to get in touch again, or removes it with null.
+export function useFollowUp(api: Api, lead: Pick<Lead, 'id'>) {
+  const headers = useChangeHeaders()
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (day: string | null) =>
+      unwrap(
+        await api.PUT('/api/v1/leads/{lead_id}/follow-up', {
+          headers,
+          params: { path: { lead_id: lead.id } },
+          body: { follow_up_on: day },
+        }),
+      ),
+    onSuccess: (detail) => leadChanged(queryClient, api, detail),
+    onError: async (error) => {
+      if (isOutdated(error)) await othersChanged(queryClient)
+    },
+  })
+}
+
+export function followUpFailure(error: Error): string {
+  if (error instanceof ApiError && error.status === 409) return t('followUp.closed')
+  if (error instanceof ApiError && error.status === 404) return t('lead.notFound')
+  if (error instanceof ApiError && error.fields.length > 0) return t('followUp.outOfRange')
+  return failureMessage(error)
+}
+
+// One click each. Another day is picked on the page of the lead.
+export const quickDays = [
+  { label: 'followUp.tomorrow', days: 1 },
+  { label: 'followUp.inThree', days: 3 },
+  { label: 'followUp.inSeven', days: 7 },
+] as const
+
 export function stepFailure(error: Error): string {
   if (!isOutdated(error)) return failureMessage(error)
   return t(

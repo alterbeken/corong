@@ -244,6 +244,14 @@ func TestPostgresMovesAndFollowUps(t *testing.T) {
 		a.followUp(s.access, lead, "2026-03-20")
 		assert.Equal(t, "2026-03-20", day(a.undo(s.access, lead, lastEvent(moved))))
 	})
+	t.Run("a day removed after the move does not come back", func(t *testing.T) {
+		lead := a.newLead(s.access, website, nil)
+		a.followUp(s.access, lead, "2026-03-02")
+		moved := a.move(s.access, lead, fields{"stage": "contacted"})
+		a.followUp(s.access, lead, "2026-03-20")
+		a.followUp(s.access, lead, nil)
+		assert.Nil(t, day(a.undo(s.access, lead, lastEvent(moved))))
+	})
 	t.Run("none for a lead that is over", func(t *testing.T) {
 		lead := a.newLead(s.access, website, nil)
 		a.move(s.access, lead, fields{"stage": "won"})
@@ -273,6 +281,13 @@ func TestPostgresNotes(t *testing.T) {
 		assert.Equal(t, []string{want}, a.fieldCodes(a.post(notes(lead), owner, fields{"text": text})))
 	}
 	a.note(owner, another, strings.Repeat("é", 1000))
+	// Whom to contact has the start of the last one, for everyone who may read notes.
+	a.exec("UPDATE leads SET created_at = created_at - interval '1 hour' WHERE id = $1", lead)
+	contacts := a.must(http.StatusOK, a.get(contactPath, viewer))["items"].([]any)
+	assert.Equal(t, []any{
+		fields{"text": markup, "created_at": "2026-03-02T09:01:00Z"},
+		fields{"text": strings.Repeat("é", 200), "created_at": "2026-03-02T09:01:00Z"},
+	}, columnOf(contacts, "last_note"))
 	assert.Equal(t, http.StatusForbidden, a.post(notes(lead), viewer, fields{"text": "x"}).Code)
 
 	id := column(detail["notes"], "id")[1].(string)
@@ -283,6 +298,12 @@ func TestPostgresNotes(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, remove(owner, another), "a note of another lead")
 	assert.Equal(t, http.StatusOK, remove(owner, lead), "an owner deletes that of an admin")
 	assert.Equal(t, http.StatusNotFound, remove(owner, lead))
+	contacts = a.must(http.StatusOK, a.get(contactPath, owner))["items"].([]any)
+	assert.Equal(t, "Minta contoh\nwarna", contacts[0].(fields)["last_note"].(fields)["text"], "the one before it")
+	a.exec("DELETE FROM lead_notes WHERE lead_id = $1", another)
+	contacts = a.must(http.StatusOK, a.get(contactPath, owner))["items"].([]any)
+	assert.Nil(t, contacts[1].(fields)["last_note"])
+	a.note(owner, another, "Sudah dibalas")
 
 	log := a.get("/api/v1/org/audit-log", owner).Body.String()
 	assert.Contains(t, log, "lead.note_deleted")
@@ -416,12 +437,17 @@ func TestPostgresDeleteTheLeadsOfAnImport(t *testing.T) {
 	a.note(owner, lead("Bambang"), "Dua kali terhitung satu")
 	a.followUp(owner, lead("Dewi"), "2026-03-09")
 	assert.Equal(t, []any{5.0, 3.0, 5.0}, left())
+	a.edit(owner, lead("Agus"), fields{"contact_name": "Agus"})
+	assert.Equal(t, []any{5.0, 3.0, 5.0}, left(), "nothing was corrected")
+	a.edit(owner, lead("Agus"), fields{"value_idr": 5_000_000})
+	a.edit(owner, kept, fields{"value_idr": 5_000_000})
+	assert.Equal(t, []any{5.0, 4.0, 5.0}, left(), "a correction would be lost as well")
 	a.undo(owner, lead("Bambang"), lastEvent(moved))
 	a.must(http.StatusNoContent, a.do(http.MethodDelete, leadsPath+"/"+lead("Eko"), nil, withAccess(owner)))
-	assert.Equal(t, []any{4.0, 3.0, 5.0}, left())
+	assert.Equal(t, []any{4.0, 4.0, 5.0}, left())
 
 	assert.Equal(t, http.StatusForbidden, remove(viewer).Code)
-	assert.Equal(t, []any{4.0, 3.0, 5.0}, left())
+	assert.Equal(t, []any{4.0, 4.0, 5.0}, left())
 	assert.Equal(t, fields{"deleted": 4.0}, a.must(http.StatusOK, remove(signedIn["admin"].access)))
 	assert.Equal(t, fields{"deleted": 0.0}, a.must(http.StatusOK, remove(owner)), "once more changes nothing")
 	assert.Equal(t, []any{0.0, 0.0, 5.0}, left())
@@ -431,10 +457,22 @@ func TestPostgresDeleteTheLeadsOfAnImport(t *testing.T) {
 
 	entries := a.must(http.StatusOK, a.get("/api/v1/org/audit-log", owner))["items"].([]any)
 	entry := entries[0].(fields)
-	assert.Equal(t, []any{"import.leads_deleted", "prospek.csv", fields{"leads": 4.0, "worked_on": 3.0, "won": 1.0}}, []any{entry["action"], entry["entity_name"], entry["meta"]})
+	assert.Equal(t, []any{"import.leads_deleted", "prospek.csv", fields{"leads": 4.0, "worked_on": 4.0, "won": 1.0}}, []any{entry["action"], entry["entity_name"], entry["meta"]})
 	assert.Equal(t, 1, a.count("SELECT count(*) FROM audit_log WHERE action = 'import.leads_deleted'"))
 	again := a.must(http.StatusCreated, a.post(importsPath, owner, file))
 	assert.Equal(t, 5.0, again["ok_rows"], "the file can be imported again")
+}
+
+// Without it the page of a first large import took half a minute, and deleting its leads failed.
+func TestPostgresPlansWithTheRowsOfALargeImport(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	a.newSource(s.access, "Website")
+	content := "created_at,contact_name,source\n" + strings.Repeat("2026-02-01 09:00,Agus,Website\n", 1000)
+	a.must(http.StatusCreated, a.post(importsPath, s.access, csvFile{"prospek.csv", content}))
+	assert.Equal(t, 1000, a.count("SELECT reltuples::int FROM pg_class WHERE oid = 'leads'::regclass"))
+	assert.Equal(t, 1000, a.count("SELECT reltuples::int FROM pg_class WHERE oid = 'lead_events'::regclass"))
 }
 
 // Midnight on other clocks. New York has only 23 hours on 8 March 2026.

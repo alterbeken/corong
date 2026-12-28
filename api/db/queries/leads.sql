@@ -224,11 +224,18 @@ SELECT sqlc.embed(l), s.name AS source_name, p.name AS partner_name,
           ELSE (SELECT max(e.occurred_at) FROM lead_events e
                 WHERE e.org_id = l.org_id AND e.lead_id = l.id AND e.stage_to = l.current_stage)
         END)::timestamptz AS stage_since,
-       w.part::int AS part, w.since::timestamptz AS since
+       w.part::int AS part, w.since::timestamptz AS since,
+       -- The start of the last note. Both are empty together.
+       COALESCE(left(n.body, 200), '')::text AS note_text, COALESCE(n.created_at, 'epoch')::timestamptz AS note_at
 FROM page w
 JOIN leads l ON l.org_id = @org_id AND l.id = w.id
 JOIN sources s ON s.org_id = l.org_id AND s.id = l.source_id
 LEFT JOIN partners p ON p.org_id = l.org_id AND p.id = l.partner_id
+LEFT JOIN LATERAL (
+    SELECT b.body, b.created_at FROM lead_notes b
+    WHERE b.org_id = l.org_id AND b.lead_id = l.id
+    ORDER BY b.created_at DESC, b.id DESC LIMIT 1
+) n ON true
 ORDER BY w.part, w.since, w.id;
 
 -- name: CountLeadsToContact :one
@@ -320,6 +327,12 @@ WHERE org_id = @org_id AND lead_id = @lead_id AND stage_to = 'new';
 
 -- name: SetFollowUp :exec
 UPDATE leads SET follow_up_on = @follow_up_on WHERE org_id = @org_id AND id = @id;
+
+-- name: ForgetMovedFollowUps :exec
+-- A move keeps the day it took away, for whoever takes the move back. Once somebody picked or
+-- removed a day afterwards, that is what counts.
+UPDATE lead_events SET meta = meta - 'follow_up_on'
+WHERE org_id = @org_id AND lead_id = @lead_id AND meta ? 'follow_up_on';
 
 -- name: SetLostReason :exec
 UPDATE lead_events SET lost_reason = @lost_reason, lost_reason_text = @lost_reason_text

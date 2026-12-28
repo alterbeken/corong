@@ -273,7 +273,9 @@ menghitung" at the end of each report.
   only says before which stage the most leads were lost. Without a lost lead there is no sentence.
 - The chart has the number of leads, the win rate or the revenue, by the day the leads came in. It
   has a point per day up to 92 days, so also for the longest quarter, and per month for older
-  addresses with more. Their first and last month are cut to the period. In a young period the win
+  addresses with more. Their first and last month are cut to the period. The line stops before a day
+  or a month that is still going on, because it would seem to drop there. Its number so far is
+  below the chart, and in the table. In a young period the win
   rate and the revenue nearly always fall at the right end, because the newest leads had no time to
   be won.
 

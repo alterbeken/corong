@@ -121,10 +121,14 @@ No new page and no new menu item. What was missing was found by asking where som
 | Feature | Question | Where |
 | --- | --- | --- |
 | The first sources, and keeping phone numbers | 3 | Tambah prospek |
+| "Hubungi lagi nanti" | 1 | In the rows of Perlu dihubungi, for leads somebody has talked to |
+| The last note | 1, 2 | Below the name in Perlu dihubungi |
 
 - **Keeping numbers stays off for a new business.** They are other people's numbers, so it takes a
   click. But the click is now where the first number is typed, because a number that was not kept
   does not come back.
+- **A row of Perlu dihubungi has a third choice after all.** Phase 7b kept "Tidak jadi" out of the rows,
+  because a wrong press ends a lead. Another day ends nothing and can be picked again.
 
 ## 4. The pages
 
@@ -152,6 +156,8 @@ begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama 
 - The list opens with "Semua waktu", for questions 1 and 2: whoever still waits may have come in
   last quarter. A quarter is a filter there. The period of a report does not come along through the
   menu, only with a number that links to its leads. An empty list with dates offers all time.
+- A lead that was just added says so if the list it came from does not show it. In Perlu dihubungi
+  that is one that came in more than 30 days ago.
 - The usual period always ends today or less than 30 days ago, so it never compares win rates or
   revenue. An older quarter does.
 - Coba demo opens the newest quarter that ended more than 30 days ago. Most of its leads should have
@@ -245,8 +251,8 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   `follow_up_on` is not read, and the check says so as for any other column.
 - The page of an import ends with "Hapus semua prospek dari impor ini". It asks "Hapus 512 prospek
   dari impor ini?" and says:
-  - "38 di antaranya sudah dipindahkan tahapnya, punya catatan, atau punya tanggal follow-up." Moves
-    that came with the file do not count. At 0 the sentence is not there.
+  - "38 di antaranya sudah dipindahkan tahapnya, diubah datanya, punya catatan, atau punya tanggal
+    follow-up." Moves that came with the file do not count. At 0 the sentence is not there.
   - "Riwayat dan catatannya ikut terhapus dan tidak bisa dikembalikan."
   - "Angka di laporan juga berubah, termasuk untuk periode yang sudah lewat."
 
@@ -300,8 +306,15 @@ Baru and a period is not the same: it also has leads with a later date.
 - **A row on desktop:** Nama, Tahap, Waktunya, Mitra, Nilai, WhatsApp, button to the next stage.
 - **A card on phones:** name, stage, Waktunya, and below them WhatsApp and the button to the next
   stage. They are next to each other if both fit, otherwise below each other in full width.
+- **The last note** is below the name with its day, "20 Nov: Minta dikirimi contoh warna", for
+  everyone who may read notes. The API sends the first 200 characters, and the page cuts them off after two or three
+  lines. Without a note there is nothing.
+- **"Hubungi lagi nanti"** is for the groups Janji follow-up and Didiamkan. A new lead was not
+  contacted once, so there is no "lagi". It changes the buttons of the row to "Besok", "3 hari lagi",
+  "Seminggu lagi" and "Batal". Then the row says "Dihubungi lagi Sel, 29 Des 2026." with "Ubah". There is
+  no way back, because the day before may be over and nobody can pick that again.
 - **After the button** the row stays where it is, with "Dipindahkan ke Dihubungi, dicatat pukul 10.00."
-  and "Batalkan" instead of its buttons. Row and numbers go when the page is opened again. Coming back
+  and "Batalkan" instead of its buttons, the new stage, and "baru saja" below Waktunya. Row and numbers go when the page is opened again. Coming back
   from WhatsApp in another tab leaves the list as it is, or the next button would suddenly be that of
   somebody else. Only a new day loads it again. The second half of a double click does nothing.
 - **Nobody to contact:** "Tidak ada yang perlu dihubungi hari ini." With a source or partner: "Tidak
@@ -348,7 +361,7 @@ tanggal". Each one saves at once.
 - A move takes the date away if it is the day of that move or earlier. The message then goes on: "Janji
   follow-up 24 Des dianggap selesai."
 - Won and lost leads have no date and no such card. Winning or losing takes any date away.
-- Undoing brings back the date that the move took away, unless another one was picked since.
+- Undoing brings back the date that the move took away, unless a date was picked or removed since.
 - Whoever called without moving the stage picks the next date, or removes it and writes a note.
 
 *Riwayat* begins with the field "Catatan" and the button "Simpan catatan". Below it the notes are
@@ -359,6 +372,7 @@ among the moves, by time.
   breaks stay, and addresses are not links.
 - "Hapus catatan" asks "Hapus catatan ini?" and says "Tidak bisa dikembalikan." Notes are not edited,
   only deleted and written again. Owners and admins may delete those of others too.
+- After a lead was deleted the list says "Prospek Rizal Hutagalung dihapus."
 - Notes go with their lead. Aktivitas has "Menghapus catatan di prospek Rizal Hutagalung", never the text.
 
 **Asal prospek**
@@ -413,8 +427,9 @@ switched off:
 
 - WhatsApp, in both views and in the detail.
 - The button to the next stage, in Perlu dihubungi and in the detail, there with "Tidak jadi".
+- "Hubungi lagi nanti" in Perlu dihubungi.
 - The choices of Follow-up, also for an open lead without a date, and the field for a note with its
-  button.
+  button. The field is gray and says "Tidak bisa diisi di akun demo."
 
 One sentence per page says why, instead of the one about WhatsApp: "Di akun demo tombolnya dimatikan,
 karena prospeknya rekaan dan tidak bisa diubah." Everything else that changes data stays hidden, such
