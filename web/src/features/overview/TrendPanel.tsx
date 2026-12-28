@@ -52,10 +52,17 @@ function tableColumns(
   ]
 }
 
-// A rate of 0% is an answer. No leads and no revenue are not worth a chart.
-const nothing = ({ current, previous }: TimeseriesReport, metric: Metric) => {
+// A day that has just begun has next to nothing yet. Of a single one there is no line anyway.
+const isOpen = ({ current }: TimeseriesReport, today: string) =>
+  current.to >= today && current.buckets.length > 1
+
+// A rate of 0% is an answer. No leads and no revenue are not worth a chart, and neither is
+// what came in only today, because that is not drawn.
+const nothing = (report: TimeseriesReport, metric: Metric, today: string) => {
+  const { current, previous } = report
   const sum = kinds[metric] === 'count' || kinds[metric] === 'rupiah'
-  return [...current.buckets, ...(previous?.buckets ?? [])].every(
+  const drawn = isOpen(report, today) ? current.buckets.slice(0, -1) : current.buckets
+  return [...drawn, ...(previous?.buckets ?? [])].every(
     ({ value }) => value === null || (sum && value === 0),
   )
 }
@@ -87,12 +94,9 @@ export function TrendPanel({ api }: { api: Api }) {
       : ({ day: 'trend.perDayIn', month: 'trend.perMonthIn' } as const)
   const title = t(perTime[granularity], { metric: name })
 
-  // A day that has just begun has next to nothing yet. Of a single one there is no line anyway.
-  const isOpen = ({ current }: TimeseriesReport) =>
-    current.to >= today && current.buckets.length > 1
   const openNote = (report: TimeseriesReport) => {
     const value = report.current.buckets.at(-1)?.value ?? null
-    if (!isOpen(report) || value === null) return null
+    if (!isOpen(report, today) || value === null) return null
     const text = granularity === 'day' ? 'trend.todayOpen' : 'trend.monthOpen'
     return (
       <p className="max-w-prose text-label text-redup">
@@ -122,7 +126,7 @@ export function TrendPanel({ api }: { api: Api }) {
           points={points}
           current={formatDays(current.from, current.to)}
           previous={previous && formatDays(previous.from, previous.to)}
-          unfinished={isOpen(report)}
+          unfinished={isOpen(report, today)}
           axis={axisOf(kind)}
           format={formats[kind]}
         />
@@ -151,9 +155,10 @@ export function TrendPanel({ api }: { api: Api }) {
         query={query}
         loading={t('trend.loading')}
         empty={(report) =>
-          nothing(report, metric) ? (
+          nothing(report, metric, today) ? (
             <EmptyState title={t('trend.empty')}>
-              {report.first_lead_at !== null && <p>{t('trend.emptyAdvice')}</p>}
+              {report.first_lead_at !== null &&
+                (openNote(report) ?? <p>{t('trend.emptyAdvice')}</p>)}
             </EmptyState>
           ) : undefined
         }

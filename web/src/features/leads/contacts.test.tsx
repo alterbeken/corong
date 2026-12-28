@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -401,6 +401,43 @@ describe('whom to contact', () => {
     // The row stays, also when somebody comes back from the chat.
     fireEvent(window, new Event('visibilitychange'))
     expect(asked).toHaveLength(1)
+  })
+
+  it('puts a lead off whose move was just taken back', async () => {
+    fake.signedInBefore()
+    const moved = { ...late, stage: 'proposal' as const }
+    server.use(answerChanges(late, detailOf(moved, eventTo(9, 'proposal')), detailOf(late)))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai/ }))
+    const undo = await row('Dewi Lubis').findByRole('button', { name: /^Batalkan/ })
+    await afterDoubleClick()
+    fireEvent.click(undo)
+    fireEvent.click(await row('Dewi Lubis').findByRole('button', { name: /^Hubungi lagi nanti/ }))
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
+    expect(row('Dewi Lubis').queryByText(/^Dipindahkan ke/)).not.toBeInTheDocument()
+  })
+
+  it('has the buttons back on the day that was picked, in a tab that stayed open', async () => {
+    fake.signedInBefore()
+    const later = detailOf({ ...late, follow_up_on: '2026-12-27' })
+    server.use(answerChanges(late, later))
+    const { queryClient } = await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    const again = await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
+    // Looking at the choices again changes nothing.
+    fireEvent.click(again)
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').getByText('Dihubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+
+    const items = page.items.map((item) =>
+      item.lead.id === late.id ? { ...item, lead: later.lead } : item,
+    )
+    server.use(...answerContacts({ ...page, items }, some))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['leads'] }))
+    expect(
+      await row('Dewi Lubis').findByRole('button', { name: /^Hubungi lagi nanti/ }),
+    ).toBeInTheDocument()
   })
 
   it('offers no later day for a lead nobody has talked to', async () => {

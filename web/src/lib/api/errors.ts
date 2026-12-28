@@ -56,6 +56,11 @@ export function refusal(response: Response, body?: unknown): ApiError {
 export const isWaking = (error: unknown) =>
   error instanceof ApiError && error.status === 502 && error.retryAfter !== undefined
 
+// Without an answer nobody knows whether a change was made. The proxy says 504 then. A
+// browser that knows it is offline did not send anything.
+export const mayHaveArrived = (error: unknown) =>
+  error instanceof ApiError ? error.status === 504 : error instanceof TypeError && navigator.onLine
+
 export interface ApiResult<Data> {
   data?: Data
   error?: unknown

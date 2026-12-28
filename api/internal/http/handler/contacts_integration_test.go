@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -652,6 +653,50 @@ func TestPostgresUndoAndFollowUps(t *testing.T) {
 		assert.Equal(t, "2026-03-03", day(a.undo(s.access, lead, lastEvent(won))))
 		assert.Contains(t, a.toContact(s.access, "", 50), "due terlambat")
 	})
+}
+
+// One person removes the day while another one takes back the move that had removed it before.
+// Whoever is first, the day must not come back.
+func TestPostgresADayRemovedDuringAnUndoStaysRemoved(t *testing.T) {
+	t.Parallel()
+	a := newTestAPI(t)
+	s := a.register(ownerEmail, "Renovasi Rapi")
+	website := a.newSource(s.access, "Website")
+	for _, first := range []string{"remove", "undo"} {
+		t.Run(first+" first", func(t *testing.T) {
+			lead := a.newLead(s.access, website, nil)
+			a.followUp(s.access, lead, "2026-03-02")
+			event := lastEvent(a.move(s.access, lead, fields{"stage": "contacted"}))
+			calls := []func() *httptest.ResponseRecorder{
+				func() *httptest.ResponseRecorder {
+					return a.put(leadsPath+"/"+lead+"/follow-up", s.access, fields{"follow_up_on": nil})
+				},
+				func() *httptest.ResponseRecorder {
+					return a.do(http.MethodDelete, leadsPath+"/"+lead+"/events/"+event, nil, withAccess(s.access))
+				},
+			}
+			if first == "undo" {
+				slices.Reverse(calls)
+			}
+
+			tx, err := a.pool.Begin(t.Context())
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(t.Context()) }()
+			_, err = tx.Exec(t.Context(), "SELECT 1 FROM leads WHERE id = $1 FOR UPDATE", lead)
+			require.NoError(t, err)
+			codes := make(chan int, len(calls))
+			for i, call := range calls {
+				go func() { codes <- call().Code }()
+				// They get the lead in the order they asked for it.
+				a.untilWaiting(i + 1)
+			}
+			require.NoError(t, tx.Commit(t.Context()))
+			assert.Equal(t, []int{http.StatusOK, http.StatusOK}, []int{<-codes, <-codes})
+
+			after := a.lead(s.access, lead)["lead"].(fields)
+			assert.Equal(t, []any{"new", nil}, []any{after["stage"], after["follow_up_on"]})
+		})
+	}
 }
 
 // A day stays the same day when the clocks of the organization are changed. Only when it

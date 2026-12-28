@@ -856,6 +856,20 @@ describe('adding a lead', () => {
     expect(screen.getByLabelText(t('newLead.name'))).toHaveValue(' Rizal Hutagalung ')
   })
 
+  it.each([
+    ['the proxy waited in vain', () => problem(504), 'newLead.maybeSaved'],
+    ['the connection broke', () => HttpResponse.error(), 'newLead.maybeSaved'],
+    ['the API refused', () => problem(500), 'failure.server'],
+  ] as const)('says whether it may be saved already when %s', async (_, response, text) => {
+    fake.signedInBefore()
+    server.use(http.post(leadsUrl, response))
+    renderApp('/prospek/baru')
+    await fill()
+    click(t('newLead.submit'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(t(text))
+    expect(screen.getByLabelText(t('newLead.name'))).toHaveValue(' Rizal Hutagalung ')
+  })
+
   it('offers active partners only', async () => {
     fake.signedInBefore()
     renderApp('/prospek/baru')

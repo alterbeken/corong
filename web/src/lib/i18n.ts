@@ -170,6 +170,8 @@ const id = {
   'newLead.valueHint': 'Bisa diisi nanti.',
   'newLead.created': 'Masuk kapan (opsional)',
   'newLead.createdHint': 'Kosongkan kalau masuknya sekarang. Pakai jam {zone}.',
+  'newLead.maybeSaved':
+    'Server tidak menjawab, jadi prospek ini mungkin sudah tersimpan. Periksa dulu di daftar prospek sebelum menyimpan lagi.',
   'newLead.submit': 'Simpan prospek',
   'newLead.openSources': 'Buka sumber dan mitra',
   'newLead.storePhones': 'Simpan nomor mulai sekarang',
