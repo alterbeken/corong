@@ -84,6 +84,10 @@ export class FakeApi {
     for (const session of this.sessions.values()) session.me = { ...session.me, role }
   }
 
+  changeOrganization(organization: Schemas['Organization']) {
+    for (const session of this.sessions.values()) session.me = { ...session.me, organization }
+  }
+
   revokeSessions() {
     for (const session of this.sessions.values()) session.revoked = true
   }

@@ -166,9 +166,16 @@ const id = {
   'newLead.created': 'Masuk kapan (opsional)',
   'newLead.createdHint': 'Kosongkan kalau masuknya sekarang. Pakai jam {zone}.',
   'newLead.submit': 'Simpan prospek',
-  'newLead.noSource': 'Tambahkan sumber dulu.',
-  'newLead.noSourceAdvice': 'Setiap prospek punya sumber, misalnya WhatsApp atau Iklan Instagram.',
   'newLead.openSources': 'Buka sumber dan mitra',
+  'newLead.storePhones': 'Simpan nomor mulai sekarang',
+  'newLead.storePhonesWhy': 'Perlu supaya ada tombol WhatsApp.',
+  'newLead.phonesOn': 'Nomor disimpan mulai sekarang.',
+  'firstSources.title': 'Prospek Anda datang dari mana?',
+  'firstSources.advice': 'Pilih yang dipakai. Namanya bisa diubah nanti di Pengaturan.',
+  'firstSources.submit': 'Pakai ini',
+  'firstSources.others': 'Tulis nama sumber sendiri',
+  'firstSources.incomplete':
+    'Sebagian sumber gagal ditambahkan. Tambahkan lagi di Pengaturan, Sumber dan mitra.',
   'newLead.forbidden': 'Hanya pemilik dan admin yang bisa menambah prospek.',
   'lead.added': 'Prospek tersimpan.',
   'lead.addedHidden':

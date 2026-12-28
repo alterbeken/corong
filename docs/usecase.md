@@ -114,6 +114,18 @@ No new menu item. Section 4 has the details.
 - **Before all leads of an import are deleted**, those with a follow-up date count as worked on too,
   not only those that were moved or have a note. A date is work that would be lost as well.
 
+### Before the release
+
+No new page and no new menu item. What was missing was found by asking where somebody gets stuck.
+
+| Feature | Question | Where |
+| --- | --- | --- |
+| The first sources, and keeping phone numbers | 3 | Tambah prospek |
+
+- **Keeping numbers stays off for a new business.** They are other people's numbers, so it takes a
+  click. But the click is now where the first number is typed, because a number that was not kept
+  does not come back.
+
 ## 4. The pages
 
 The menu is **Ringkasan, Prospek, Asal prospek, Respons, Pengaturan**, on phones behind "Buka menu".
@@ -220,6 +232,11 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   store them.
 - Storing numbers is off for a new business, and only counts for leads added afterwards. The hint of
   that setting has to say that the button needs it.
+- Tambah prospek in a business without a source asks "Prospek Anda datang dari mana?" and adds what is
+  picked of WhatsApp, Iklan, Rekomendasi and Situs web. The form follows on the same page. A link
+  leads to Pengaturan for other names. If there is only one source, it is picked already.
+- While numbers are not kept, the field for one has the button "Simpan nomor mulai sekarang" below
+  it. It changes the setting for the whole business and leaves the form as it is.
 - After the check of a file comes first what has to be known before importing: the four figures, the
   missing names and the remarks. Then the button "Impor 512 prospek", and the list of problems below
   it, on every width. "UTF-8" is never broken or cut off.
