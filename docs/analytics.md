@@ -266,7 +266,7 @@ menghitung" at the end of each report.
   minutes, hours or days.
 - "Nilai menang" is not the revenue of the quarter but that of the leads that came in then.
 - What was won in the period is a line below it: "Yang menang di periode ini, kapan pun masuknya: Rp
-  184.500.000 dari 11 prospek. Sebelumnya Rp 150.000.000 dari 9." The number before is there also while
+  184,5 jt dari 11 prospek. Sebelumnya Rp 150 jt dari 9." The number before is there also while
   the rates cannot be compared yet, because it does not get better with the age of the leads. It has
   no percentage: the two are only next to each other. It is left out if the period before was not
   recorded from its start, or nothing was won then.

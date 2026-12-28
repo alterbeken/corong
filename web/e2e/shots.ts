@@ -1003,7 +1003,7 @@ const shots: Shot[] = [
       const later = page.getByRole('button', { name: /^Hubungi lagi nanti/ })
       await later.first().click()
       await page.getByRole('button', { name: '3 hari lagi' }).click()
-      await page.getByText('Dihubungi lagi Jum').waitFor()
+      await page.getByText('Hubungi lagi Jum').waitFor()
       await later.first().click()
     },
   },
@@ -1891,14 +1891,18 @@ async function take(shot: Shot, width: number, origin: string) {
   await page.goto(new URL(shot.path, origin).href)
   await page.getByRole('heading', { level: 1 }).waitFor()
   await shot.prepare?.(page)
-  const { contentWidth, fontLoaded } = await page.evaluate<{
+  const { contentWidth, fontLoaded, cutOff } = await page.evaluate<{
     contentWidth: number
     fontLoaded: boolean
+    cutOff: number
   }>(`document.fonts.ready.then((fonts) => ({
     contentWidth: document.documentElement.scrollWidth,
+    cutOff: Math.max(0, ...[...document.querySelectorAll('table')].map(({ parentElement: box }) => box.scrollWidth - box.clientWidth)),
     fontLoaded: [...fonts].some((font) => font.family.includes('Plus Jakarta Sans') && font.status === 'loaded'),
   }))`)
   if (contentWidth > width) problems.push(`${name}: content is ${String(contentWidth)}px wide`)
+  // Nothing shows that there is more to the right, such as half of a button.
+  if (cutOff > 0) problems.push(`${name}: a table is ${String(cutOff)}px too wide`)
   if (!fontLoaded) problems.push(`${name}: the font did not load`)
 
   await page.screenshot({ path: `.shots/${name}.png`, fullPage: true })

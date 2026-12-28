@@ -37,17 +37,17 @@ export function LostReasons({ api }: { api: Api }) {
             const name = reasonName(reason)
             const count = formatNumber(leads)
             return (
-              <li
-                key={reason}
-                className="flex items-baseline justify-between gap-4 border-garis py-1.5 not-first:border-t max-md:items-center max-md:py-0"
-              >
-                <span>{name}</span>
+              <li key={reason} className="border-garis not-first:border-t">
+                {/* The whole row, because a number of one digit is too small for a finger. */}
                 <Link
                   to={`${leadsPath(filters, 'lost', today)}&lost_reason=${reason}`}
                   aria-label={t('lost.open', { count, reason: name })}
-                  className="inline-flex min-h-6 items-center rounded-titik font-semibold text-aksen tabular-nums underline underline-offset-2 hover:decoration-2 max-md:min-h-11"
+                  className="group flex items-center justify-between gap-4 rounded-titik py-1.5 max-md:min-h-11"
                 >
-                  {count}
+                  {name}
+                  <span className="font-semibold text-aksen tabular-nums underline underline-offset-2 group-hover:decoration-2">
+                    {count}
+                  </span>
                 </Link>
               </li>
             )

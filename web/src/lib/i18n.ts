@@ -18,6 +18,7 @@ const id = {
   'failure.waking': 'Server baru dibangunkan. Tunggu sebentar, lalu coba lagi.',
   waking:
     'Server belum menjawab. Kalau lama tidak dipakai, server perlu dibangunkan dulu. Tunggu sebentar, halaman ini lanjut sendiri.',
+  slow: 'Data belum lengkap, server lama menjawab. Tunggu sebentar, halaman ini lanjut sendiri.',
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
   'failure.tooMany':
     'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
@@ -74,6 +75,7 @@ const id = {
   'leads.firstContact': 'Kontak pertama',
   'leads.notContacted': 'belum',
   'leads.notContactedLost': 'tidak pernah',
+  'leads.contactedAtOnce': 'langsung',
   'leads.contactedAfter': 'setelah {duration}',
   'leads.unknown': 'belum diisi',
   'leads.noValue': 'nilai belum diisi',
@@ -117,7 +119,7 @@ const id = {
   'contact.actions': 'Tindakan',
   'contact.postpone': 'Hubungi lagi nanti',
   'contact.postponeAbout': 'Kapan {name} dihubungi lagi?',
-  'contact.postponed': 'Dihubungi lagi {day}.',
+  'contact.postponed': 'Hubungi lagi {day}.',
   'contact.older': 'Tidak ditampilkan karena sudah lebih dari 30 hari:',
   'contact.olderNew': '{count} belum dihubungi',
   'contact.olderQuiet': '{count} didiamkan',
@@ -179,7 +181,8 @@ const id = {
   'newLead.phonesOn': 'Nomor disimpan mulai sekarang.',
   'firstSources.title': 'Prospek Anda datang dari mana?',
   'firstSources.advice': 'Pilih yang dipakai. Namanya bisa diubah nanti di Pengaturan.',
-  'firstSources.submit': 'Pakai ini',
+  'firstSources.submit': 'Lanjut',
+  'firstSources.none': 'Pilih minimal satu.',
   'firstSources.others': 'Tulis nama sumber sendiri',
   'firstSources.incomplete':
     'Sebagian sumber gagal ditambahkan. Tambahkan lagi di Pengaturan, Sumber dan mitra.',
@@ -814,7 +817,7 @@ const id = {
     'Yang menang di periode ini, kapan pun masuknya: {value} dari {count} prospek.',
   'kpi.nothingWon': 'Belum ada yang menang di periode ini.',
   'kpi.wonBefore': 'Sebelumnya {value} dari {count}.',
-  'kpi.wonWithoutValue': '{count} belum diisi nilainya.',
+  'kpi.wonWithoutValue': '{count} di antaranya belum diisi nilainya.',
   'chart.asTable': 'Lihat sebagai tabel',
   'chart.asChart': 'Lihat sebagai grafik',
   'chart.loading': 'Memuat grafik…',

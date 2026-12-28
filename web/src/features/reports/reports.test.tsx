@@ -116,7 +116,7 @@ describe('overview', () => {
       'Menang18,4%64 dari 347Dari yang sudah selesai: 33,9%',
     )
     expect(await figure(t('metric.revenue_idr'))).toMatch(
-      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainyaYang menang di periode ini, kapan pun masuknya: Rp\s214\.500\.000 dari 71 prospek\. Sebelumnya Rp\s171\.250\.000 dari 58\.2 belum diisi nilainya\.$/,
+      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainyaYang menang di periode ini, kapan pun masuknya: Rp\s214,5\sjt dari 71 prospek\.2 di antaranya belum diisi nilainya\.Sebelumnya Rp\s171,3\sjt dari 58\.$/,
     )
     const figures = screen.getByRole('region', { name: t('overview.figures') })
     expect([...figures.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
@@ -135,6 +135,18 @@ describe('overview', () => {
     await figure(t('metric.revenue_idr'))
     expect(screen.queryAllByText('Belum ada yang menang di periode ini.')).toHaveLength(nothing)
     expect(screen.queryAllByText(/kapan pun masuknya/)).toHaveLength(something)
+  })
+
+  it('starts a new business with what to do first, without figures and filters', async () => {
+    server.use(answer('overview', { ...reportOf, first_lead_at: null, current: emptyOverview }))
+    renderApp('/')
+    expect(await screen.findByRole('link', { name: t('newLead.title') })).toHaveAttribute(
+      'href',
+      '/prospek/baru',
+    )
+    expect(screen.getByRole('link', { name: t('import.title') })).toBeInTheDocument()
+    expect(screen.queryByText(t('metric.leads'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument()
   })
 
   it('judges the rates of a period that ended over a month ago', async () => {

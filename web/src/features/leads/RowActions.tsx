@@ -94,15 +94,20 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
   // The button that had the focus is gone.
   const done = useRef<HTMLParagraphElement>(null)
   const button = useRef<HTMLButtonElement>(null)
+  const postpone = useRef<HTMLButtonElement>(null)
+  const cancelled = useRef(false)
   const isMoved = moved !== undefined
   const picked = later.data?.lead.follow_up_on
   // The same here: a tab that stays open has the lead back on the day that was picked.
   const day = choosing || picked === lead.follow_up_on ? undefined : picked
   useEffect(() => {
+    const justCancelled = cancelled.current
+    cancelled.current = false
     if (document.activeElement !== document.body) return
     if (isMoved || day != null) done.current?.focus({ preventScroll: true })
+    else if (justCancelled) postpone.current?.focus({ preventScroll: true })
     else if (undo.isSuccess) button.current?.focus({ preventScroll: true })
-  }, [isMoved, day, undo.isSuccess])
+  }, [isMoved, day, undo.isSuccess, choosing])
 
   const error = undo.error ?? move.error
   const failure = error !== null && (
@@ -159,6 +164,7 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
         onCancel={() => {
           // The day that was picked before is still the one that counts.
           if (later.isError) later.reset()
+          cancelled.current = true
           setChoosing(false)
         }}
       />
@@ -219,18 +225,22 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
           </Button>
         ))}
       {canPostpone && (
-        <Button
-          variant="text"
-          disabled={isDemoAccount(user.email)}
-          onClick={() => {
-            // Both, or the move that was taken back would seem to be there again.
-            undo.reset()
-            move.reset()
-            setChoosing(true)
-          }}
-        >
-          {t('contact.postpone')} {name}
-        </Button>
+        // A line of its own on every row, so the buttons above are where one looks for them.
+        <div className="flex max-md:justify-center md:basis-full md:justify-end">
+          <Button
+            ref={postpone}
+            variant="text"
+            disabled={isDemoAccount(user.email)}
+            onClick={() => {
+              // Both, or the move that was taken back would seem to be there again.
+              undo.reset()
+              move.reset()
+              setChoosing(true)
+            }}
+          >
+            {t('contact.postpone')} {name}
+          </Button>
+        </div>
       )}
       {undo.data !== undefined && (
         <p role="status" className="w-full text-label text-sekunder md:text-right">

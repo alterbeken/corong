@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation, useParams } from 'react-router'
 
 import { useCanEdit, useMe } from '../../app/useMe'
+import { ButtonLink } from '../../components/ButtonLink'
 import { Card } from '../../components/Card'
 import { EmptyState } from '../../components/EmptyState'
 import { Notice } from '../../components/Notice'
@@ -63,6 +64,18 @@ export function ImportPage({ api }: { api: Api }) {
               })}
         </p>
         <ImportResult job={query.data} names={state?.names} />
+        <div className="flex flex-wrap gap-3">
+          {left > 0 ? (
+            <ButtonLink to={`/prospek?import_id=${importId}`}>
+              {t('import.openImported')}
+            </ButtonLink>
+          ) : (
+            <ButtonLink to="/prospek">{t('import.openLeads')}</ButtonLink>
+          )}
+          <ButtonLink variant="secondary" to="/prospek/impor">
+            {t('import.another')}
+          </ButtonLink>
+        </div>
         {added > 0 && query.data.leads_left !== undefined && (
           <DeleteImported api={api} job={query.data} refresh={() => query.refetch()} />
         )}
@@ -74,14 +87,12 @@ export function ImportPage({ api }: { api: Api }) {
     <>
       <PageHeader title={title} />
       {content}
-      <p className="flex flex-wrap gap-x-6 gap-y-2">
-        {left > 0 ? (
-          <TextLink to={`/prospek?import_id=${importId}`}>{t('import.openImported')}</TextLink>
-        ) : (
+      {query.data === undefined && (
+        <p className="flex flex-wrap gap-x-6 gap-y-2">
           <TextLink to="/prospek">{t('import.openLeads')}</TextLink>
-        )}
-        {canEdit && <TextLink to="/prospek/impor">{t('import.another')}</TextLink>}
-      </p>
+          {canEdit && <TextLink to="/prospek/impor">{t('import.another')}</TextLink>}
+        </p>
+      )}
     </>
   )
 }

@@ -22,7 +22,7 @@ export function KpiStrip({ three = false, children }: KpiStripProps) {
 // About as high as the figures, so what is below hardly moves when they arrive.
 export function KpiLoading() {
   return (
-    <div className="min-h-60 rounded-kartu bg-kartu p-4 text-redup sm:px-6 sm:py-5 md:min-h-36">
+    <div className="min-h-82 rounded-kartu bg-kartu p-4 text-redup sm:px-6 sm:py-5 md:min-h-46">
       {t('overview.loading')}
     </div>
   )

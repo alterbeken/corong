@@ -7,6 +7,7 @@ import {
   formatDuration,
   formatNumber,
   formatPercent,
+  formatPhone,
   formatPoints,
   formatRupiah,
   formatShortPercent,
@@ -94,6 +95,17 @@ describe('Indonesian number formats', () => {
     expect(formatPoints(0)).toBe('0,0 poin')
     expect(formatShortPercent(0.2)).toBe('20%')
     expect(formatShortPercent(0.025)).toBe('2,5%')
+  })
+
+  it.each([
+    ['6281234567890', '0812-3456-7890'],
+    ['628123456789', '0812-3456-789'],
+    ['62811234567', '0811-2345-67'],
+    ['62215550123', '0215550123'],
+    ['6591234567', '+6591234567'],
+    ['+62 8•• ••• 7890', '+62 8•• ••• 7890'],
+  ])('writes the number %s as %s', (phone, text) => {
+    expect(formatPhone(phone)).toBe(text)
   })
 
   it('writes a period without repeating the month or year', () => {

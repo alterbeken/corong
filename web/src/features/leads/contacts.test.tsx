@@ -386,14 +386,14 @@ describe('whom to contact', () => {
     expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toHaveFocus()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: '3 hari lagi' }))
 
-    const done = await row('Dewi Lubis').findByText('Dihubungi lagi Sel, 29 Des 2026.')
+    const done = await row('Dewi Lubis').findByText('Hubungi lagi Sel, 29 Des 2026.')
     await waitFor(() => {
       expect(done).toHaveFocus()
     })
     expect(cells()[1]).toHaveTextContent(/^29 Des$/)
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Ubah/ }))
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
-    await row('Dewi Lubis').findByText('Dihubungi lagi Min, 27 Des 2026.')
+    await row('Dewi Lubis').findByText('Hubungi lagi Min, 27 Des 2026.')
     expect(sent.map(({ method, body }) => [method, body])).toEqual([
       ['PUT', { follow_up_on: '2026-12-29' }],
       ['PUT', { follow_up_on: '2026-12-27' }],
@@ -428,7 +428,7 @@ describe('whom to contact', () => {
     // Looking at the choices again changes nothing.
     fireEvent.click(again)
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
-    expect(row('Dewi Lubis').getByText('Dihubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+    expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
 
     const items = page.items.map((item) =>
       item.lead.id === late.id ? { ...item, lead: later.lead } : item,
@@ -456,7 +456,7 @@ describe('whom to contact', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(t('followUp.closed'))
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi/ })).toBeInTheDocument()
+    expect(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi/ })).toHaveFocus()
   })
 
   it('shows the last note as plain text, also to viewers', async () => {

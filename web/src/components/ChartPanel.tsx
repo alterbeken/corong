@@ -10,7 +10,7 @@ interface ChartPanelProps<Report> {
   // Above the chart and the table, such as a choice of what they show. Stays while a report
   // is loading.
   controls?: ReactNode
-  // Needs more room than a line chart.
+  // Needs more room than a line chart, with a list below it.
   tall?: boolean
   query: QueryState & { data: Report | undefined }
   loading: string
@@ -73,7 +73,7 @@ export function ChartPanel<Report>({
       {controls}
       {/* As high as a chart while one is coming, so the page does not jump. */}
       <div
-        className={`flex flex-col items-start gap-3 *:w-full ${isComing ? (tall ? 'min-h-120' : 'min-h-64') : ''}`}
+        className={`flex flex-col items-start gap-3 *:w-full ${isComing ? (tall ? 'min-h-180' : 'min-h-64') : ''}`}
       >
         {content}
       </div>

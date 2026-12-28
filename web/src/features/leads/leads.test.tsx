@@ -108,6 +108,7 @@ describe('list of leads', () => {
 
   describe('opens a chat', () => {
     const phone = '6281234567890'
+    const written = '0812-3456-7890'
     const name = `WhatsApp ${rizal.contact_name}, buka di tab baru`
     const show = async (me: typeof owner, contact_phone: string | null) => {
       fake.signedInBefore(me)
@@ -208,7 +209,7 @@ describe('list of leads', () => {
       })
 
       it('to nobody who has the button', async () => {
-        expect(await why(storing, phone, true)).toBe(phone)
+        expect(await why(storing, phone, true)).toBe(written)
       })
 
       it.each([
@@ -253,7 +254,7 @@ describe('list of leads', () => {
       const masked = '+62 8•• ••• 7890'
       await show(owner, phone)
       await openDetail()
-      expect(await screen.findByText(phone, { exact: false })).toBeInTheDocument()
+      expect(await screen.findByText(written, { exact: false })).toBeInTheDocument()
 
       fake.changeRole('viewer')
       const lead = { ...rizal, contact_phone: masked }
@@ -264,7 +265,7 @@ describe('list of leads', () => {
       // Back to a tab that was left open. What it has loaded is not old enough to be asked for again.
       fireEvent(window, new Event('visibilitychange'))
       expect(await screen.findByText(masked, { exact: false })).toBeInTheDocument()
-      expect(screen.queryByText(phone, { exact: false })).not.toBeInTheDocument()
+      expect(document.body).not.toHaveTextContent(/0812|62812/)
 
       fireEvent.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'Prospek' }))
       await screen.findByRole('table')
@@ -927,7 +928,7 @@ describe('adding a lead', () => {
 
     it('asks for at least one', async () => {
       await pick()
-      expect(screen.getByRole('alert')).toHaveTextContent(t('field.pickOne'))
+      expect(screen.getByRole('alert')).toHaveTextContent(t('firstSources.none'))
       expect(sent).toEqual([])
       expect(screen.getByRole('checkbox', { name: t('kind.whatsapp') })).toHaveFocus()
     })
