@@ -107,6 +107,7 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
   },
   {
     header: t('leads.partner'),
+    spare: true,
     cell: ({ partner }) => partner?.name ?? missing(t('leads.noPartner')),
   },
   {

@@ -73,7 +73,7 @@ export function FirstSources({ api, onIncomplete }: FirstSourcesProps) {
         const picked = usual.filter((kind) => chosen.includes(kind))
         if (picked.length > 0) void add(picked)
         else {
-          setProblem(t('field.pickOne'))
+          setProblem(t('firstSources.none'))
           form.current?.querySelector('input')?.focus()
         }
       }}

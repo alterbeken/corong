@@ -69,7 +69,7 @@ export function UndoMove({ api, detail, focusAbove }: UndoMoveProps) {
   const undone = undo.data?.events.at(-1)?.id === events.at(-1)?.id ? undo.data : undefined
 
   return (
-    <div className="flex flex-col items-start gap-4 empty:hidden">
+    <div className="flex flex-col items-start gap-4 border-t border-garis pt-4 empty:hidden">
       {undone !== undefined && (
         <Notice>{t('lead.undone', { to: t(`stage.${undone.lead.stage}`) })}</Notice>
       )}

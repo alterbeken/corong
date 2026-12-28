@@ -311,7 +311,8 @@ Baru and a period is not the same: it also has leads with a later date.
   through the groups. If there is more than one page, "Semuanya 200 prospek: 86 janji follow-up, 39
   belum dihubungi, dan 75 didiamkan." is above the first group, because the new leads can be far below
   the promises.
-- **A row on desktop:** Nama, Tahap, Waktunya, Mitra, Nilai, WhatsApp, button to the next stage.
+- **A row on desktop:** Nama, Tahap, Waktunya, Mitra, Nilai, WhatsApp, button to the next stage. Below
+  1280px without Mitra and Nilai, so the buttons have room. "Semua prospek" leaves out Mitra there.
 - **A card on phones:** name, stage, Waktunya, and below them WhatsApp and the button to the next
   stage. They are next to each other if both fit, otherwise below each other in full width.
 - **The last note** is below the name with its day, "20 Nov: Minta dikirimi contoh warna", for
@@ -319,7 +320,7 @@ Baru and a period is not the same: it also has leads with a later date.
   lines. Without a note there is nothing.
 - **"Hubungi lagi nanti"** is for the groups Janji follow-up and Didiamkan. A new lead was not
   contacted once, so there is no "lagi". It changes the buttons of the row to "Besok", "3 hari lagi",
-  "Seminggu lagi" and "Batal". Then the row says "Dihubungi lagi Sel, 29 Des 2026." with "Ubah". There is
+  "Seminggu lagi" and "Batal". Then the row says "Hubungi lagi Sel, 29 Des 2026." with "Ubah". There is
   no way back, because the day before may be over and nobody can pick that again.
 - **After the button** the row stays where it is, with "Dipindahkan ke Dihubungi, dicatat pukul 10.00."
   and "Batalkan" instead of its buttons, the new stage, and "baru saja" below Waktunya. Row and numbers go when the page is opened again. Coming back

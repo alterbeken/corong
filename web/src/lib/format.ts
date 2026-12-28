@@ -85,6 +85,15 @@ export function formatWaitChange(current: number, previous: number): string {
   return `${change > 0 ? '+' : ''}${formatMinutes(change)}`
 }
 
+// The way people write it here. The API has a number with its country code, or a masked one
+// for viewers, which is written already.
+export function formatPhone(phone: string): string {
+  if (!/^\d+$/.test(phone)) return phone
+  if (!phone.startsWith('62')) return `+${phone}`
+  const local = `0${phone.slice(2)}`
+  return local.startsWith('08') ? local.replace(/^(\d{4})(\d{4})(?=\d)/, '$1-$2-') : local
+}
+
 // Takes the organization's timezone, so everyone in it reads the same date.
 export const formatDateTime = (isoTime: string, timeZone: string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(

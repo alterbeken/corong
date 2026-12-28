@@ -1,5 +1,5 @@
 import { KpiStrip, KpiTile } from '../../components/Kpi'
-import { formatNumber, formatPercent, formatRupiah } from '../../lib/format'
+import { formatNumber, formatPercent } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
 import { formats, type Comparable } from '../reports/metrics'
@@ -18,16 +18,15 @@ function WonThen({ now, before }: { now?: Won | undefined; before?: Won | undefi
   if (now === undefined) return null
   const { leads, without_value: missing } = now
   const sums = (won: Won) => ({
-    value: formatRupiah(won.revenue_idr),
+    // Written like the figure above it, or the two are hard to compare.
+    value: formats.rupiah(won.revenue_idr),
     count: formatNumber(won.leads),
   })
   return (
     <div className="mt-3 text-hutan-teks">
-      <p>
-        {leads === 0 ? t('kpi.nothingWon') : t('kpi.wonInPeriod', sums(now))}{' '}
-        {before !== undefined && before.leads > 0 && t('kpi.wonBefore', sums(before))}
-      </p>
+      <p>{leads === 0 ? t('kpi.nothingWon') : t('kpi.wonInPeriod', sums(now))}</p>
       {missing > 0 && <p>{t('kpi.wonWithoutValue', { count: formatNumber(missing) })}</p>}
+      {before !== undefined && before.leads > 0 && <p>{t('kpi.wonBefore', sums(before))}</p>}
     </div>
   )
 }

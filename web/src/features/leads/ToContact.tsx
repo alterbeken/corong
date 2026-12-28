@@ -68,7 +68,7 @@ function changedText({ before, after }: Changed) {
 function LastNote({ note, zone }: { note: ContactItem['last_note']; zone: string }) {
   if (note == null) return null
   return (
-    <p className="line-clamp-2 text-label font-normal wrap-anywhere text-sekunder md:line-clamp-3">
+    <p className="line-clamp-2 text-label font-normal wrap-anywhere text-sekunder max-md:pb-1 md:line-clamp-3">
       <span className="text-redup">
         {formatShortDay(todayIn(zone, new Date(note.created_at)))}:
       </span>{' '}
@@ -108,13 +108,13 @@ const columnsFor = ({ api, now, zone, changedOf, onChanged }: Shown): Column<Con
   {
     header: t('leads.stage'),
     short: true,
-    width: 'md:w-[14%] xl:w-[13%]',
+    width: 'md:w-[13%] xl:w-[12%]',
     cell: ({ lead }) => t(`stage.${changedOf(lead)?.after.stage ?? lead.stage}`),
   },
   {
     header: t('contact.when'),
     short: true,
-    width: 'md:w-[16%] xl:w-[15%]',
+    width: 'md:w-[15%] xl:w-[14%]',
     cell: (item) => {
       const changed = changedOf(item.lead)
       const text = changed === undefined ? whenText(item, now, zone) : changedText(changed)
@@ -123,13 +123,15 @@ const columnsFor = ({ api, now, zone, changedOf, onChanged }: Shown): Column<Con
   },
   {
     header: t('leads.partner'),
-    width: 'md:w-[15%] xl:w-[13%]',
+    spare: true,
+    width: 'xl:w-[11%]',
     cell: ({ lead }) => lead.partner?.name ?? missing(t('leads.noPartner')),
   },
   {
     header: t('leads.value'),
     numeric: true,
-    width: 'md:w-[12%] xl:w-[10%]',
+    spare: true,
+    width: 'xl:w-[10%]',
     cell: ({ lead }) =>
       lead.value_idr === null ? missing(t('leads.unknown')) : formatNumber(lead.value_idr),
   },
@@ -138,7 +140,7 @@ const columnsFor = ({ api, now, zone, changedOf, onChanged }: Shown): Column<Con
         {
           header: t('contact.actions'),
           action: true,
-          width: 'md:w-[27%] xl:w-[34%]',
+          width: 'md:w-[44%] xl:w-[34%]',
           cell: ({ lead, group }: ContactItem) => (
             <RowActions
               api={api}
