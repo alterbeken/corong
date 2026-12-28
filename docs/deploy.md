@@ -58,7 +58,9 @@ request.
    (Singapore)**, which is also where the API will be.
 2. Open **Connect** on the dashboard. Turn **Connection pooling** off and copy the
    connection string. The host must not contain `-pooler`: the API changes settings of its
-   connections, which the pooler does not allow.
+   connections, which the pooler does not allow. It has to end with
+   `?sslmode=require&channel_binding=require`. Add the second part if it is missing: without it
+   nobody notices when another server poses as the database.
 3. In the folder of the repository, make a file called `deploy.local`. Git ignores it, like
    everything that ends in `.local`. Keep the quotes:
 
@@ -76,7 +78,7 @@ request.
    make deployed-seed
    ```
 
-   The first one ends with `successfully migrated database to version: 9`, or a higher
+   The first one ends with `successfully migrated database to version: 10`, or a higher
    number. The second one lists four accounts. It adds 50,000 leads, which took 18 seconds
    with a database on the same computer and takes longer over the internet.
 
