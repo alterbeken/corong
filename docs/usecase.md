@@ -172,6 +172,9 @@ begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama 
 
 **Ringkasan**
 
+A business without any lead sees none of this, only how to add the first ones: "Tambah prospek" and
+"Impor prospek".
+
 1. Right below the title, above the period: "Perlu dihubungi: 12 prospek", a link to that view.
 2. Period, "Filter lain", sentence.
 3. Prospek masuk, Menang, Nilai menang. Desktop: one row. Phone: two side by side, the value below.
@@ -220,7 +223,7 @@ Sentence: "Yang masih kosong, minggunya belum cukup lama."
   hari lalu" for the other open stages, "selesai 3 Nov" for won and lost ones, with the year if it
   is another one. Below it is when the lead came in, "masuk 28 Okt", except for new leads and on
   phones. The time is written as everywhere, such as "1 jam 54 menit".
-- The page of an import links to the leads it added, "Lihat prospek dari impor ini". The chip then
+- The first button on the page of an import opens the leads it added, "Lihat prospek dari impor ini". The chip then
   names the file, for viewers only "Dari satu impor", because they may not open imports.
 - The WhatsApp button opens `https://wa.me/` and the number in a new tab, without a message. It needs
   a stored number and a role other than viewer: viewers get a masked number, not an empty one. If no
@@ -325,7 +328,9 @@ Baru and a period is not the same: it also has leads with a later date.
 - **After the button** the row stays where it is, with "Dipindahkan ke Dihubungi, dicatat pukul 10.00."
   and "Batalkan" instead of its buttons, the new stage, and "baru saja" below Waktunya. Row and numbers go when the page is opened again. Coming back
   from WhatsApp in another tab leaves the list as it is, or the next button would suddenly be that of
-  somebody else. Only a new day loads it again. The second half of a double click does nothing.
+  somebody else. Only a new day loads it again. The second half of a double click does nothing, in
+  the whole list: rows get shorter and longer under the finger. If the answer to a change got lost, it says
+  that it may be there already.
 - **Nobody to contact:** "Tidak ada yang perlu dihubungi hari ini." With a source or partner: "Tidak
   ada yang perlu dihubungi dengan filter ini." and "Kurangi filternya."
 - **No leads at all:** the same as in the list, "Belum ada prospek." and how to add some.

@@ -34,6 +34,8 @@ first.
   "Rp 1,3 jt".
 - Fixed: when the answer to a new lead, a note or a move got lost, the page asked to try again, which
   added it twice or said that somebody else had moved the lead.
+- Lists make each date format once, and the members page and the overview no longer move while they load.
+  All pages are measured with Lighthouse now, see [docs/performance.md](docs/performance.md).
 - The demo data is renewed every week by a workflow, see [docs/deploy.md](docs/deploy.md).
 
 ## Unreleased: following up
