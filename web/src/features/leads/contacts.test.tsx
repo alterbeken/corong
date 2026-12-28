@@ -405,6 +405,57 @@ describe('whom to contact', () => {
     expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
   })
 
+  it('moves nobody with the second tap on the button for more', async () => {
+    fake.signedInBefore()
+    const next = { ...fresh, id: '0197a1c0-0000-7000-8000-000000000199', contact_name: 'Berikut' }
+    server.use(
+      http.get(contactUrl, ({ request }) =>
+        HttpResponse.json(
+          new URL(request.url).searchParams.has('cursor')
+            ? { items: [{ group: 'new', last_activity_at: null, lead: next }], next_cursor: null }
+            : { ...page, next_cursor: 'more' },
+        ),
+      ),
+      http.post(`${leadsUrl}/:id/events`, async ({ request }) => {
+        await record(request)
+        return problem(500)
+      }),
+    )
+    await open()
+    fireEvent.click(await screen.findByRole('button', { name: t('leads.more') }), { clientY: 500 })
+    await screen.findByRole('rowheader', { name: 'Berikut' })
+    const move = row('Berikut').getByRole('button', { name: /^Tandai/ })
+    fireEvent.click(move, { clientY: 503 })
+    await afterDoubleClick()
+    expect(sent).toEqual([])
+    fireEvent.click(move, { clientY: 503 })
+    await row('Berikut').findByRole('alert')
+    expect(sent).toHaveLength(1)
+  })
+
+  it('answers a key on another button at once', async () => {
+    fake.signedInBefore()
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    fireEvent.keyDown(row('Dewi Lubis').getByRole('button', { name: 'Besok' }), { key: 'Tab' })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').queryByRole('button', { name: 'Batal' })).toBeNull()
+  })
+
+  it('does not put a lead off while its move is on the way', async () => {
+    fake.signedInBefore()
+    server.use(
+      http.post(`${leadsUrl}/${late.id}/events`, () => new Promise<never>(() => undefined)),
+    )
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai/ }))
+    await row('Dewi Lubis').findByRole('button', { name: new RegExp(t('lead.moving')) })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }), {
+      clientY: 200,
+    })
+    expect(row('Dewi Lubis').queryByRole('button', { name: 'Besok' })).toBeNull()
+  })
+
   it('sends a move once, also for two clicks at the same moment', async () => {
     fake.signedInBefore()
     const moved = { ...fresh, stage: 'contacted' as const }
@@ -749,6 +800,21 @@ describe('one lead, afterwards', () => {
     await afterDoubleClick()
     fireEvent.click(undo)
     expect(await screen.findByRole('alert')).toHaveTextContent(t('lead.undoConflict'))
+  })
+
+  it('takes the warning away when the next try works', async () => {
+    const moved = { ...rizal, stage: 'qualified' as const }
+    server.use(answerChanges(rizal, detailOf(moved, eventTo(3, 'qualified')), rizalDetail))
+    await show()
+    fireEvent.click(button(t('lead.next.contacted')))
+    const undo = await screen.findByRole('button', { name: t('lead.quickUndo') })
+    server.use(http.delete(`${leadsUrl}/${rizal.id}/events/3`, () => problem(504), { once: true }))
+    await afterDoubleClick()
+    fireEvent.click(undo)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.lostAnswer'))
+    fireEvent.click(undo)
+    await screen.findByText('Dikembalikan ke Dihubungi.')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('has one day to follow up, picked with one click', async () => {

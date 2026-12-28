@@ -235,6 +235,7 @@ export function RowActions({ api, lead, canPostpone, onChanged, onSwap }: RowAct
             ref={postpone}
             variant="text"
             disabled={isDemoAccount(user.email)}
+            busy={move.isPending}
             onClick={() => {
               onSwap()
               // Both, or the move that was taken back would seem to be there again.

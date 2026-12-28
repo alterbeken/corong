@@ -91,6 +91,7 @@ export function MoveLead({ api, detail }: { api: Api; detail: LeadDetail }) {
               busy={undo.isPending}
               onClick={() => {
                 press(() => {
+                  setProblem(undefined)
                   undo.mutate(shown.detail, {
                     onSuccess: () => title.current?.focus(),
                     onError: (error) => {
