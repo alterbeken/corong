@@ -134,7 +134,7 @@ shots: ## Save screenshots of the web pages at three widths to web/.shots
 
 # The production build with a database in memory, on http://localhost:8088.
 E2E_STACK        := docker compose -f docker-compose.e2e.yml
-E2E_DATABASE_URL := postgres://corong:corong@localhost:55433/corong?sslmode=disable
+E2E_DATABASE_URL := postgres://corong:corong@localhost:15433/corong?sslmode=disable
 
 .PHONY: e2e
 e2e: ## Run the browser tests against the production build, in a stack of their own
