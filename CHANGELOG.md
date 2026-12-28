@@ -29,6 +29,8 @@ first.
 - A new business sees what to do first on the overview, instead of figures of 0.
 - After an import the button to its leads comes first, and the one that deletes them last.
 - Fixed: between 768 and 1280px the WhatsApp button in the list was cut off.
+- Amounts on the overview have up to two decimals. With one, Rp 1.345.000 and Rp 1.255.000 were both
+  "Rp 1,3 jt".
 - Fixed: when the answer to a new lead got lost, the form asked to try again, which added it twice.
 - The demo data is renewed every week by a workflow, see [docs/deploy.md](docs/deploy.md).
 

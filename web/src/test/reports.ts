@@ -55,7 +55,7 @@ export const overviewBefore: Schemas['Overview'] = {
   ...october,
   leads: 312,
   won: 71,
-  won_in_period: { leads: 58, revenue_idr: 171_250_000, without_value: 0 },
+  won_in_period: { leads: 58, revenue_idr: 171_250_000, without_value: 4 },
   win_rate: 71 / 312,
   median_seconds_to_contact: 38 * 60,
 }

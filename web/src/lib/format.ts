@@ -13,7 +13,8 @@ const compactRupiahFormat = new Intl.NumberFormat('id-ID', {
   style: 'currency',
   currency: 'IDR',
   notation: 'compact',
-  maximumFractionDigits: 1,
+  // With one, 1.345.000 and 1.255.000 are both 1,3 jt.
+  maximumFractionDigits: 2,
 })
 const percentFormat = new Intl.NumberFormat('id-ID', {
   style: 'percent',
