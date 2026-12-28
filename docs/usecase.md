@@ -160,8 +160,8 @@ begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama 
 - The list opens with "Semua waktu", for questions 1 and 2: whoever still waits may have come in
   last quarter. A quarter is a filter there. The period of a report does not come along through the
   menu, only with a number that links to its leads. An empty list with dates offers all time.
-- If an answer takes more than four seconds, one line on top of the page says that the server may have to
-  be woken up first. The page asks on by itself, for as long as at the beginning of a visit. After that,
+- If an answer takes more than four seconds, one line at the bottom of the window says that the server is
+  slow. The page asks on by itself, for as long as at the beginning of a visit. After that,
   or without a connection, it says so and has the button "Coba lagi".
 - A lead that was just added says so if the list it came from does not show it. In Perlu dihubungi
   that is one that came in more than 30 days ago.

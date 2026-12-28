@@ -107,7 +107,8 @@ type ImportReport struct {
 }
 
 // ImportedLeads counts the leads of an import that are still there. WorkedOn are those that
-// somebody moved since, wrote a note about or picked a follow-up day for.
+// somebody moved or corrected since, took a move back of, wrote a note about or picked a
+// follow-up day for.
 type ImportedLeads struct{ Leads, WorkedOn, Won int }
 
 // ImportNotices is what an import allows, but the sender may not have meant.

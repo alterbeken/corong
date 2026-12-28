@@ -55,7 +55,11 @@ export function FirstSources({ api, onIncomplete }: FirstSourcesProps) {
       if (failure !== undefined) onIncomplete()
       // The form for the lead takes the place of this one, and the focus has to go somewhere.
       focusTitle()
-      await queryClient.invalidateQueries({ queryKey: sourcesQuery(api).queryKey })
+      const { queryKey } = sourcesQuery(api)
+      await queryClient.invalidateQueries({ queryKey })
+      // They are saved, but this form stays until the page has them. Another try is fine.
+      const { error } = queryClient.getQueryState(queryKey) ?? {}
+      if (error != null) setProblem(failureMessage(error))
     } else if (failure !== undefined) {
       setProblem(failureMessage(failure))
     }

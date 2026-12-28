@@ -860,6 +860,14 @@ describe('adding a lead', () => {
   it.each([
     ['the proxy waited in vain', () => problem(504), 'newLead.maybeSaved'],
     ['the connection broke', () => HttpResponse.error(), 'newLead.maybeSaved'],
+    [
+      'the connection broke for longer',
+      () => {
+        vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+        return HttpResponse.error()
+      },
+      'newLead.maybeSaved',
+    ],
     ['the API refused', () => problem(500), 'failure.server'],
   ] as const)('says whether it may be saved already when %s', async (_, response, text) => {
     fake.signedInBefore()
@@ -949,6 +957,15 @@ describe('adding a lead', () => {
         'href',
         '/pengaturan/sumber',
       )
+    })
+
+    it('says so if they are saved but cannot be shown', async () => {
+      refuse.whatsapp = () => {
+        server.use(http.get(apiUrl('/api/v1/sources'), () => problem(500)))
+        return problem(422, [{ field: 'name', code: 'taken', message: '' }])
+      }
+      await pick('whatsapp')
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
     })
 
     it('does not mind if somebody else added it just now', async () => {

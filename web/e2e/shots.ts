@@ -1002,6 +1002,8 @@ const shots: Shot[] = [
       )
       const later = page.getByRole('button', { name: /^Hubungi lagi nanti/ })
       await later.first().click()
+      // Sooner it counts as the second half of a double click.
+      await page.waitForTimeout(700)
       await page.getByRole('button', { name: '3 hari lagi' }).click()
       await page.getByText('Hubungi lagi Jum').waitFor()
       await later.first().click()

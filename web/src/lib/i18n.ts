@@ -19,6 +19,8 @@ const id = {
   waking:
     'Server belum menjawab. Kalau lama tidak dipakai, server perlu dibangunkan dulu. Tunggu sebentar, halaman ini lanjut sendiri.',
   slow: 'Data belum lengkap, server lama menjawab. Tunggu sebentar, halaman ini lanjut sendiri.',
+  'failure.lostAnswer':
+    'Jawaban server tidak sampai, jadi ini mungkin sudah tersimpan. Muat ulang halaman untuk memeriksa sebelum mencoba lagi.',
   'failure.forbidden': 'Peran Anda tidak mengizinkan ini. Minta bantuan pemilik atau admin.',
   'failure.tooMany':
     'Terlalu banyak permintaan dalam waktu singkat. Coba lagi dalam {seconds} detik.',
@@ -291,7 +293,8 @@ const id = {
   'lead.moving': 'Memindahkan…',
   'lead.moved': 'Dipindahkan ke {to}.',
   'lead.movedAt': 'Dipindahkan ke {to}, dicatat pukul {time}.',
-  'lead.moveConflict': 'Tahapnya baru saja diubah orang lain. Periksa riwayatnya, lalu pilih lagi.',
+  'lead.moveConflict':
+    'Tahapnya sudah berubah sejak halaman ini dibuka. Periksa riwayatnya, lalu pilih lagi.',
   'lead.final':
     'Prospek ini sudah selesai. Kalau tahapnya keliru, batalkan perpindahan terakhirnya.',
   'lead.undo': 'Batalkan perpindahan terakhir',
@@ -303,7 +306,7 @@ const id = {
   'lead.undoKeep': 'Biarkan saja',
   'lead.undone': 'Dikembalikan ke {to}.',
   'lead.undoConflict':
-    'Riwayatnya baru saja diubah orang lain. Periksa dulu, lalu batalkan lagi kalau masih perlu.',
+    'Riwayatnya sudah berubah sejak halaman ini dibuka. Periksa dulu, lalu batalkan lagi kalau masih perlu.',
   'lead.edit': 'Ubah data',
   'lead.editTitle': 'Ubah data prospek',
   'lead.editPhoneHidden':

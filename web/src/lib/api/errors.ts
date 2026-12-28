@@ -56,10 +56,17 @@ export function refusal(response: Response, body?: unknown): ApiError {
 export const isWaking = (error: unknown) =>
   error instanceof ApiError && error.status === 502 && error.retryAfter !== undefined
 
-// Without an answer nobody knows whether a change was made. The proxy says 504 then. A
-// browser that knows it is offline did not send anything.
+// A change was sent, and then the connection broke.
+export class LostAnswerError extends Error {
+  constructor(cause: unknown) {
+    super('the answer to a change got lost', { cause })
+    this.name = 'LostAnswerError'
+  }
+}
+
+// Without an answer nobody knows whether a change was made. The proxy says 504 then.
 export const mayHaveArrived = (error: unknown) =>
-  error instanceof ApiError ? error.status === 504 : error instanceof TypeError && navigator.onLine
+  error instanceof LostAnswerError || (error instanceof ApiError && error.status === 504)
 
 export interface ApiResult<Data> {
   data?: Data

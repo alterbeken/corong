@@ -1627,8 +1627,8 @@ export interface components {
             /** @description How many of the leads it added are still there. Only from getImport. */
             leads_left?: number;
             /**
-             * @description How many of leads_left were moved since, have a note or have a follow-up day. Only
-             *     from getImport.
+             * @description How many of leads_left were moved or corrected since, had a move taken back, have a
+             *     note or have a follow-up day. Only from getImport.
              */
             leads_worked_on?: number;
             notices?: components["schemas"]["ImportNotices"];

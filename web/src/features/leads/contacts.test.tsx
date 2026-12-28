@@ -369,6 +369,95 @@ describe('whom to contact', () => {
     ])
   })
 
+  const postpone = async () => {
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    await afterDoubleClick()
+  }
+
+  it('does nothing with the second half of a double click', async () => {
+    fake.signedInBefore()
+    server.use(answerChanges(late, detailOf({ ...late, follow_up_on: '2026-12-27' })))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
+    expect(sent).toEqual([])
+  })
+
+  it('keeps the day that was picked when another one could not be saved', async () => {
+    fake.signedInBefore()
+    server.use(answerChanges(late, detailOf({ ...late, follow_up_on: '2026-12-27' })))
+    await open()
+    await postpone()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    const again = await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
+    server.use(http.put(`${leadsUrl}/${late.id}/follow-up`, () => problem(500)))
+    await afterDoubleClick()
+    fireEvent.click(again)
+    await afterDoubleClick()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: '3 hari lagi' }))
+    expect(await row('Dewi Lubis').findByRole('alert')).toHaveTextContent(t('failure.server'))
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
+    expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+  })
+
+  it('does not lose a row that was put off to a list on its way', async () => {
+    fake.signedInBefore()
+    server.use(answerChanges(late, detailOf({ ...late, follow_up_on: '2026-12-27' })))
+    const { queryClient } = await open()
+    let answer: (() => void) | undefined
+    const slow = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let asks = 0
+    server.use(
+      http.get(contactUrl, async () => {
+        asks += 1
+        await slow
+        return HttpResponse.json({ ...page, items: page.items.slice(1) })
+      }),
+    )
+    void queryClient.invalidateQueries({ queryKey: ['leads', 'contact'] })
+    await waitFor(() => {
+      expect(asks).toBe(1)
+    })
+    await postpone()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
+    await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
+    answer?.()
+    await afterDoubleClick()
+    expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
+  })
+
+  it('says that a move may be there already when its answer got lost', async () => {
+    fake.signedInBefore()
+    server.use(http.post(`${leadsUrl}/${late.id}/events`, () => problem(504)))
+    await open()
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai/ }))
+    expect(await row('Dewi Lubis').findByRole('alert')).toHaveTextContent(t('failure.lostAnswer'))
+  })
+
+  it('forgets a move once the list has the lead further on', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))))
+    const { queryClient } = await open()
+    fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    const items = page.items.map((item) =>
+      item.lead.id === fresh.id
+        ? { ...item, group: 'quiet' as const, lead: { ...fresh, stage: 'qualified' as const } }
+        : item,
+    )
+    server.use(...answerContacts({ ...page, items }, some))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['leads'] }))
+    expect(
+      await row('Agus Halim').findByRole('button', { name: /^Tandai penawaran/ }),
+    ).toBeInTheDocument()
+    expect(row('Agus Halim').queryByRole('button', { name: /^Batalkan/ })).toBeNull()
+  })
+
   it('puts a lead off to another day without opening it', async () => {
     fake.signedInBefore()
     const later = (day: string) => detailOf({ ...late, follow_up_on: day })
@@ -376,7 +465,7 @@ describe('whom to contact', () => {
     await open()
     const cells = () => row('Dewi Lubis').getAllByRole('cell')
     expect(cells()[1]).toHaveTextContent('terlambat 4 hari')
-    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    await postpone()
     // Nothing else can be pressed by mistake meanwhile.
     expect(
       row('Dewi Lubis')
@@ -391,7 +480,9 @@ describe('whom to contact', () => {
       expect(done).toHaveFocus()
     })
     expect(cells()[1]).toHaveTextContent(/^29 Des$/)
+    await afterDoubleClick()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Ubah/ }))
+    await afterDoubleClick()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
     await row('Dewi Lubis').findByText('Hubungi lagi Min, 27 Des 2026.')
     expect(sent.map(({ method, body }) => [method, body])).toEqual([
@@ -412,7 +503,9 @@ describe('whom to contact', () => {
     const undo = await row('Dewi Lubis').findByRole('button', { name: /^Batalkan/ })
     await afterDoubleClick()
     fireEvent.click(undo)
-    fireEvent.click(await row('Dewi Lubis').findByRole('button', { name: /^Hubungi lagi nanti/ }))
+    await row('Dewi Lubis').findByRole('button', { name: /^Hubungi lagi nanti/ })
+    await afterDoubleClick()
+    await postpone()
     expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
     expect(row('Dewi Lubis').queryByText(/^Dipindahkan ke/)).not.toBeInTheDocument()
   })
@@ -422,11 +515,13 @@ describe('whom to contact', () => {
     const later = detailOf({ ...late, follow_up_on: '2026-12-27' })
     server.use(answerChanges(late, later))
     const { queryClient } = await open()
-    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    await postpone()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
     const again = await row('Dewi Lubis').findByRole('button', { name: /^Ubah/ })
     // Looking at the choices again changes nothing.
+    await afterDoubleClick()
     fireEvent.click(again)
+    await afterDoubleClick()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
     expect(row('Dewi Lubis').getByText('Hubungi lagi Min, 27 Des 2026.')).toBeInTheDocument()
 
@@ -451,7 +546,7 @@ describe('whom to contact', () => {
     fake.signedInBefore()
     server.use(http.put(`${leadsUrl}/${late.id}/follow-up`, () => problem(409)))
     await open()
-    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }))
+    await postpone()
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Besok' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(t('followUp.closed'))
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
