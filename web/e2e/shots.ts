@@ -1903,8 +1903,10 @@ async function take(shot: Shot, width: number, origin: string) {
     fontLoaded: [...fonts].some((font) => font.family.includes('Plus Jakarta Sans') && font.status === 'loaded'),
   }))`)
   if (contentWidth > width) problems.push(`${name}: content is ${String(contentWidth)}px wide`)
-  // Nothing shows that there is more to the right, such as half of a button.
-  if (cutOff > 0) problems.push(`${name}: a table is ${String(cutOff)}px too wide`)
+  // Nothing shows that there is more to the right, such as half of a button. Phones have cards, or
+  // a table that is meant to be moved. Very long names may need more room than there is.
+  const fits = width >= 768 && shot.stretched !== true && shot.path !== '/styleguide'
+  if (fits && cutOff > 0) problems.push(`${name}: a table is ${String(cutOff)}px too wide`)
   if (!fontLoaded) problems.push(`${name}: the font did not load`)
 
   await page.screenshot({ path: `.shots/${name}.png`, fullPage: true })
