@@ -651,6 +651,8 @@ describe('whom to contact', () => {
     await open()
     // Already the 24th in Jakarta.
     expect(screen.getByText(/contoh warna/)).toHaveTextContent('24 Des: <b>Minta</b> contoh warna')
+    // It is not read out again with every cell of the row.
+    expect(screen.getByRole('rowheader', { name: 'Dewi Lubis' })).toBeInTheDocument()
   })
 
   it('has nothing to press for viewers', async () => {

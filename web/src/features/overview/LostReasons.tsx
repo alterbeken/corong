@@ -41,10 +41,11 @@ export function LostReasons({ api }: { api: Api }) {
                 {/* The whole row, because a number of one digit is too small for a finger. */}
                 <Link
                   to={`${leadsPath(filters, 'lost', today)}&lost_reason=${reason}`}
+                  // Begins with what is on the screen, for whoever says it aloud to press it.
                   aria-label={t('lost.open', { count, reason: name })}
                   className="group flex items-center justify-between gap-4 rounded-titik py-1.5 max-md:min-h-11"
                 >
-                  {name}
+                  {name}{' '}
                   <span className="font-semibold text-aksen tabular-nums underline underline-offset-2 group-hover:decoration-2">
                     {count}
                   </span>

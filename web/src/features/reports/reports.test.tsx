@@ -484,13 +484,13 @@ describe('why leads were lost', () => {
     const list = within(await screen.findByRole('list', { name: t('lost.title') }))
     // The two that say nothing come last.
     expect(list.getAllByRole('listitem').map((one) => one.textContent)).toEqual([
-      'Tidak membalas31',
-      'Harga21',
-      'Lainnya33',
-      'Belum diisi40',
+      'Tidak membalas 31',
+      'Harga 21',
+      'Lainnya 33',
+      'Belum diisi 40',
     ])
     const link = list.getByRole('link', {
-      name: '40, buka daftar prospek dengan alasan Belum diisi',
+      name: 'Belum diisi 40, buka daftar prospek',
     })
     const target = new URL(link.getAttribute('href') ?? '', 'http://x')
     expect(target.pathname).toBe('/prospek')

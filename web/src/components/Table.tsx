@@ -49,6 +49,8 @@ interface TableProps<Row> {
   rowKey: (row: Row) => string
   // The line the table adds up to, on a color of its own.
   result?: Row
+  // What the first column is read out as in front of every cell, if it has more than the name.
+  rowName?: (row: Row) => string
   // Below 768px rows become cards. Tables with a few short columns can stay
   // tables, which keeps the numbers comparable down the column. A short card has the name with
   // the action beside it, and one line below, so many fit on a screen. In a tall one the action has a line of its own.
@@ -63,6 +65,7 @@ export function Table<Row>({
   columns,
   rows,
   rowKey,
+  rowName,
   result,
   narrow = 'cards',
   isMarked,
@@ -125,6 +128,7 @@ export function Table<Row>({
               key={column.header}
               {...role(index === 0 ? 'rowheader' : 'cell')}
               scope={index === 0 ? 'row' : undefined}
+              aria-label={index === 0 ? rowName?.(row) : undefined}
               data-label={column.header}
               className={`px-1.5 py-2 ${acts ? 'align-top' : 'align-baseline'} ${gap} ${column.numeric ? 'text-right whitespace-nowrap tabular-nums' : column.action ? 'text-right' : 'text-left'} ${isResult ? '' : 'font-normal'} ${column.spare ? 'max-xl:hidden' : ''} ${layout} ${figure}`}
             >
