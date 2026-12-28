@@ -338,6 +338,7 @@ export function ToContact({ api, params, change }: ToContactProps) {
                 columns={columns}
                 rows={rows}
                 rowKey={({ lead }) => lead.id}
+                rowName={({ lead }) => lead.contact_name}
                 narrow="tall"
               />
             </Card>

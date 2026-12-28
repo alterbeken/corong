@@ -53,7 +53,7 @@ test('whom to contact goes from the overview to a lead that is taken care of', a
   await page.getByRole('button', { name: 'Pindahkan ke Tidak jadi' }).click()
   await expect(page.getByRole('heading', { name: 'Follow-up' })).toHaveCount(0)
   await page.goto(`/?from=${today.slice(0, 4)}-01-01&to=${today}`)
-  await page.getByRole('link', { name: '1, buka daftar prospek dengan alasan Harga' }).click()
+  await page.getByRole('link', { name: 'Harga 1, buka daftar prospek' }).click()
   await expect(page.getByRole('rowheader')).toHaveCount(1)
   await expect(page.getByRole('rowheader')).toHaveText('Pelanggan WhatsApp 6')
 })

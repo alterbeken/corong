@@ -21,7 +21,7 @@ test('someone who registers can import their leads and see them in the overview'
   await page.getByLabel('Kata sandi', { exact: true }).fill(password)
   await page.getByRole('button', { name: 'Buat akun' }).click()
   await title('Ringkasan')
-  await expect(page.getByText('Belum ada angka untuk grafik ini.')).toBeVisible()
+  await expect(page.getByText('Belum ada prospek.')).toBeVisible()
 
   // The file names two sources, and an import does not make them up.
   await open('Pengaturan')

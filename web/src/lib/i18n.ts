@@ -244,7 +244,7 @@ const id = {
   'lost.withText': '{reason}: {text}',
   'lost.title': 'Kenapa tidak jadi',
   'lost.loading': 'Memuat alasan tidak jadi…',
-  'lost.open': '{count}, buka daftar prospek dengan alasan {reason}',
+  'lost.open': '{reason} {count}, buka daftar prospek',
   'followUp.title': 'Follow-up',
   'followUp.none': 'Belum ada tanggal.',
   'followUp.tomorrow': 'Besok',
