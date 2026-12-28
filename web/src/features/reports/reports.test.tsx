@@ -529,6 +529,37 @@ describe('chart of a rate', () => {
   })
 })
 
+describe('the day that has just begun', () => {
+  // It is 26 December 2026, see test/clock.ts.
+  const december = (to: string) => ({ from: '2026-12-23', to })
+  const said = () => screen.queryByText(/belum ikut digambar/)
+
+  it.each([
+    [0, 'Hari ini belum selesai, jadi belum ikut digambar. Sejauh ini: 0.'],
+    [3, 'Hari ini belum selesai, jadi belum ikut digambar. Sejauh ini: 3.'],
+  ])('is said below the chart and not drawn: %d', async (leads, text) => {
+    const current = daily(december('2026-12-26'), [11, 17, 9, leads])
+    server.use(answer('timeseries', { ...reportOf, current }))
+    renderApp('/?from=2026-12-23&to=2026-12-26')
+    const panel = await trend()
+    expect(await panel.findByText(text)).toBeInTheDocument()
+    fireEvent.click(panel.getByRole('button'))
+    expect(screen.getByRole('rowheader', { name: '26 Des' }).nextElementSibling).toHaveTextContent(
+      String(leads),
+    )
+  })
+
+  it.each([
+    ['a period that is over', '2026-12-25', [11, 17, 9]],
+    ['today without a rate', '2026-12-26', [11, 17, 9, null]],
+  ])('is no matter for %s', async (_, to, values) => {
+    server.use(answer('timeseries', { ...reportOf, current: daily(december(to), values) }))
+    renderApp(`/?from=2026-12-23&to=${to}`)
+    await (await trend()).findByRole('list')
+    expect(said()).not.toBeInTheDocument()
+  })
+})
+
 describe('a moved lead', () => {
   it('is counted in its new stage when the report is opened again', async () => {
     const detail = { ...rizalDetail, lead: { ...rizal, stage: 'qualified' } }

@@ -22,8 +22,9 @@ import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
 import { DeleteLead } from './DeleteLead'
 import { EditLead } from './EditLead'
-import { matches, readFilters } from './filters'
+import { isToContact, matches, readFilters } from './filters'
 import { firstContact } from './firstContact'
+import { contactDays, daysSince } from './followUpDays'
 import { FollowUp } from './FollowUp'
 import { isJustAdded } from './justAdded'
 import { reasonText } from './lostReasons'
@@ -121,13 +122,19 @@ function facts(
 function Added({ lead }: { lead: Lead }) {
   const { organization } = useMe()
   const [, search] = useLeadsPath().split('?')
-  const today = todayIn(organization.timezone)
-  if (matches(readFilters(new URLSearchParams(search), today), lead, organization.timezone)) {
+  const { timezone } = organization
+  const today = todayIn(timezone)
+  const params = new URLSearchParams(search)
+  // Whom to contact leaves out what came in too long ago, whatever its filters are.
+  const isOld =
+    isToContact(params) &&
+    daysSince(todayIn(timezone, new Date(lead.created_at)), today) > contactDays
+  if (!isOld && matches(readFilters(params, today), lead, timezone)) {
     return <Notice>{t('lead.added')}</Notice>
   }
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-      <Notice>{t('lead.addedHidden')}</Notice>
+      <Notice>{t(isOld ? 'lead.addedOld' : 'lead.addedHidden')}</Notice>
       <TextLink to="/prospek">{t('lead.allLeads')}</TextLink>
     </div>
   )

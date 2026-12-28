@@ -24,6 +24,7 @@ import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
 import { SourceName } from '../reference/SourceName'
+import { Deleted } from './Deleted'
 import { ExportLeads } from './ExportLeads'
 import {
   isFiltered,
@@ -293,6 +294,7 @@ export function Leads({ api }: { api: Api }) {
           )
         }
       />
+      <Deleted />
       <nav aria-label={t('leads.views')}>
         <ul className={`${segmentsClass} bg-kartu`}>
           {views.map(({ view, label, on }) => (
