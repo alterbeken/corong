@@ -33,7 +33,7 @@ test('whom to contact goes from the overview to a lead that is taken care of', a
   await page.getByLabel('Catatan').fill('Minta <b>dihitung</b> ulang.')
   await page.getByRole('button', { name: 'Simpan catatan' }).click()
   const history = page.getByRole('list', { name: 'Riwayat' }).getByRole('listitem')
-  await expect(history.last()).toContainText('Minta <b>dihitung</b> ulang.')
+  await expect(history.first()).toContainText('Minta <b>dihitung</b> ulang.')
   await page.getByRole('button', { name: 'Pilih tanggal' }).click()
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })
   await page.getByLabel('Tanggal follow-up').fill(today)

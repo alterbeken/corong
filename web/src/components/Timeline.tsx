@@ -10,9 +10,9 @@ export interface TimelineEntry {
   aside?: boolean
 }
 
-// Oldest first. The last entry that is no aside is where things stand now, so it is bold.
+// Newest first. The first entry that is no aside is where things stand now, so it is bold.
 export function Timeline({ label, entries }: { label: string; entries: TimelineEntry[] }) {
-  const latest = entries.findLastIndex(({ aside }) => aside !== true)
+  const latest = entries.findIndex(({ aside }) => aside !== true)
   return (
     <ol aria-label={label} className="flex max-w-prose flex-col">
       {entries.map(({ id, time, title, note }, index) => (
