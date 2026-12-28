@@ -1,7 +1,7 @@
 import type { Client } from 'openapi-fetch'
 
 import { askAgainMs, wakingMs } from '../patience'
-import { ApiError, isWaking, refusal, unwrap, type ApiResult } from './errors'
+import { ApiError, isWaking, LostAnswerError, refusal, unwrap, type ApiResult } from './errors'
 import type { components, paths } from './schema.gen'
 
 type Schemas = components['schemas']
@@ -62,7 +62,16 @@ export class GaveUpError extends Error {
 // until the browser gives up, because it may be done although the answer is missing. The
 // limit is for the first byte: a file may take longer to arrive.
 async function answerTo(request: Request): Promise<Response> {
-  if (request.method !== 'GET') return fetch(request)
+  if (request.method !== 'GET') {
+    // Asked before, because a connection that breaks later is also offline by then. Without one
+    // nothing is sent.
+    const online = navigator.onLine
+    try {
+      return await fetch(request)
+    } catch (error) {
+      throw online ? new LostAnswerError(error) : error
+    }
+  }
   const limit = new AbortController()
   const stop = () => {
     limit.abort(request.signal.reason)

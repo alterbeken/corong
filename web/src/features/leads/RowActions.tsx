@@ -15,6 +15,7 @@ import {
   nextStep,
   quickDays,
   stepFailure,
+  undoFailure,
   useFollowUp,
   useStep,
 } from './steps'
@@ -81,13 +82,13 @@ interface RowActionsProps {
 
 export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProps) {
   const { organization, user } = useMe()
-  const { move, undo, press } = useStep(api, lead)
+  const { move, undo, press, changes } = useStep(api, lead)
   const later = useFollowUp(api, lead)
   const [choosing, setChoosing] = useState(false)
   const next = nextStep(lead.stage)
-  // Not anymore once the list was loaded again and has the lead with its new stage.
+  // Not anymore once the list was loaded again and has the lead with another stage.
   const moved =
-    move.data !== undefined && move.data.lead.stage !== lead.stage && !undo.isSuccess
+    move.data !== undefined && move.context?.from === lead.stage && !undo.isSuccess
       ? move.data
       : undefined
 
@@ -97,9 +98,11 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
   const postpone = useRef<HTMLButtonElement>(null)
   const cancelled = useRef(false)
   const isMoved = moved !== undefined
-  const picked = later.data?.lead.follow_up_on
+  // The day that was picked, and the one of the lead before. Not later.data, which is gone as soon
+  // as another day is tried.
+  const [picked, setPicked] = useState<{ day: string | null; before: string | null }>()
   // The same here: a tab that stays open has the lead back on the day that was picked.
-  const day = choosing || picked === lead.follow_up_on ? undefined : picked
+  const day = choosing || picked?.before !== lead.follow_up_on ? undefined : picked.day
   useEffect(() => {
     const justCancelled = cancelled.current
     cancelled.current = false
@@ -109,10 +112,11 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
     else if (undo.isSuccess) button.current?.focus({ preventScroll: true })
   }, [isMoved, day, undo.isSuccess, choosing])
 
-  const error = undo.error ?? move.error
-  const failure = error !== null && (
+  const failure = (undo.error ?? move.error) !== null && (
     <p role="alert" className="w-full text-label text-buruk">
-      {stepFailure(error)}
+      {undo.error !== null
+        ? undoFailure(undo.error)
+        : move.error !== null && stepFailure(move.error)}
     </p>
   )
   if (moved !== undefined) {
@@ -154,18 +158,24 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
         busy={later.isPending}
         failure={later.error === null ? undefined : followUpFailure(later.error)}
         onPick={(days) => {
-          later.mutate(addDays(todayIn(organization.timezone), days), {
-            onSuccess: ({ lead: after }) => {
-              setChoosing(false)
-              onChanged(after)
-            },
+          press(() => {
+            later.mutate(addDays(todayIn(organization.timezone), days), {
+              onSuccess: ({ lead: after }) => {
+                changes()
+                setPicked({ day: after.follow_up_on, before: lead.follow_up_on })
+                setChoosing(false)
+                onChanged(after)
+              },
+            })
           })
         }}
         onCancel={() => {
-          // The day that was picked before is still the one that counts.
-          if (later.isError) later.reset()
-          cancelled.current = true
-          setChoosing(false)
+          press(() => {
+            changes()
+            later.reset()
+            cancelled.current = true
+            setChoosing(false)
+          })
         }}
       />
     )
@@ -181,7 +191,10 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
         <Button
           variant="secondary"
           onClick={() => {
-            setChoosing(true)
+            press(() => {
+              changes()
+              setChoosing(true)
+            })
           }}
         >
           {t('action.edit')} {name}
@@ -232,10 +245,13 @@ export function RowActions({ api, lead, canPostpone, onChanged }: RowActionsProp
             variant="text"
             disabled={isDemoAccount(user.email)}
             onClick={() => {
-              // Both, or the move that was taken back would seem to be there again.
-              undo.reset()
-              move.reset()
-              setChoosing(true)
+              press(() => {
+                changes()
+                // Both, or the move that was taken back would seem to be there again.
+                undo.reset()
+                move.reset()
+                setChoosing(true)
+              })
             }}
           >
             {t('contact.postpone')} {name}

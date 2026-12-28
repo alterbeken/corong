@@ -2855,8 +2855,8 @@ components:
         leads_worked_on:
           type: integer
           description: |
-            How many of leads_left were moved since, have a note or have a follow-up day. Only
-            from getImport.
+            How many of leads_left were moved or corrected since, had a move taken back, have a
+            note or have a follow-up day. Only from getImport.
         notices:
           $ref: "#/components/schemas/ImportNotices"
         created_at:

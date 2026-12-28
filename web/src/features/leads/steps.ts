@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { useChangeHeaders } from '../../app/useMe'
 import type { Api } from '../../lib/api/client'
 import { ApiError, unwrap } from '../../lib/api/errors'
-import { failureMessage } from '../../lib/api/failureMessage'
+import { changeFailure, failureMessage } from '../../lib/api/failureMessage'
 import { formatClock, formatShortDay } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { leadChanged, othersChanged, type Lead, type LeadDetail } from './queries'
@@ -31,17 +31,26 @@ export const isOutdated = (error: unknown) =>
 // double click would take the move back without a word.
 const doubleClick = 600
 
+// For everything that can be pressed right after something else was in its place.
+export function useCalm() {
+  const changed = useRef(-doubleClick)
+  return {
+    changes: () => {
+      changed.current = performance.now()
+    },
+    press: (action: () => void) => {
+      if (performance.now() - changed.current >= doubleClick) action()
+    },
+  }
+}
+
 // A move with the time of now and without a question, and the way back from it.
-export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
+export function useStep(api: Api, lead: Pick<Lead, 'id' | 'stage'>) {
   const headers = useChangeHeaders()
   const queryClient = useQueryClient()
-  const changed = useRef(-doubleClick)
-  // For everything that can be pressed after a change.
-  const press = (action: () => void) => {
-    if (performance.now() - changed.current >= doubleClick) action()
-  }
+  const { changes, press } = useCalm()
   const onSuccess = (detail: LeadDetail) => {
-    changed.current = performance.now()
+    changes()
     return leadChanged(queryClient, api, detail)
   }
   const onError = async (error: Error) => {
@@ -50,7 +59,10 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
   }
   const move = useMutation({
     // An answer that is on its way would take the row that moves out of the list.
-    onMutate: () => queryClient.cancelQueries({ queryKey: ['leads', 'contact'] }),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: ['leads', 'contact'] })
+      return { from: lead.stage }
+    },
     onError,
     mutationFn: async (stage: Stage) =>
       unwrap(
@@ -73,7 +85,7 @@ export function useStep(api: Api, lead: Pick<Lead, 'id'>) {
       ),
     onSuccess,
   })
-  return { move, undo, press }
+  return { move, undo, press, changes }
 }
 
 // Picks the day to get in touch again, or removes it with null.
@@ -81,6 +93,8 @@ export function useFollowUp(api: Api, lead: Pick<Lead, 'id'>) {
   const headers = useChangeHeaders()
   const queryClient = useQueryClient()
   return useMutation({
+    // As for a move.
+    onMutate: () => queryClient.cancelQueries({ queryKey: ['leads', 'contact'] }),
     mutationFn: async (day: string | null) =>
       unwrap(
         await api.PUT('/api/v1/leads/{lead_id}/follow-up', {
@@ -111,11 +125,15 @@ export const quickDays = [
 ] as const
 
 export function stepFailure(error: Error): string {
-  if (!isOutdated(error)) return failureMessage(error)
+  if (!isOutdated(error)) return changeFailure(error)
   return t(
     error instanceof ApiError && error.status === 404 ? 'lead.notFound' : 'lead.moveConflict',
   )
 }
+
+// Not found can be the move as well, if it was taken back already.
+export const undoFailure = (error: Error): string =>
+  isOutdated(error) ? t('lead.undoConflict') : changeFailure(error)
 
 interface Clock {
   today: string
