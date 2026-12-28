@@ -1,3 +1,5 @@
+import { perZone } from './calendar'
+
 // Intl writes a hyphen for negatives. The real minus sign is as wide as the
 // plus, so signed columns line up.
 const withMinus = (text: string) => text.replace('-', '\u2212')
@@ -96,16 +98,18 @@ export function formatPhone(phone: string): string {
 }
 
 // Takes the organization's timezone, so everyone in it reads the same date.
+const dayAndTime = perZone('id-ID', { dateStyle: 'medium', timeStyle: 'short' })
+const timeOnly = perZone('id-ID', { timeStyle: 'short' })
+const dayOnly = perZone('id-ID', { dateStyle: 'medium' })
+
 export const formatDateTime = (isoTime: string, timeZone: string) =>
-  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(
-    new Date(isoTime),
-  )
+  dayAndTime(timeZone).format(new Date(isoTime))
 
 export const formatClock = (isoTime: string, timeZone: string) =>
-  new Intl.DateTimeFormat('id-ID', { timeStyle: 'short', timeZone }).format(new Date(isoTime))
+  timeOnly(timeZone).format(new Date(isoTime))
 
 export const formatDate = (isoTime: string, timeZone: string) =>
-  new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeZone }).format(new Date(isoTime))
+  dayOnly(timeZone).format(new Date(isoTime))
 
 const axisPercent = new Intl.NumberFormat('id-ID', { style: 'percent', maximumFractionDigits: 3 })
 const readablePercent = new Intl.NumberFormat('en-US', {

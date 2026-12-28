@@ -19,29 +19,30 @@ export const addDays = (day: string, days: number): string =>
 export const daysFromTo = (from: string, to: string): number =>
   Math.round((Date.parse(to) - Date.parse(from)) / dayMs) + 1
 
+// Making one takes far longer than using it, and a list needs a few for every row.
+export function perZone(locale: string, options: Intl.DateTimeFormatOptions) {
+  const made = new Map<string, Intl.DateTimeFormat>()
+  return (timeZone: string) => {
+    const format = made.get(timeZone) ?? new Intl.DateTimeFormat(locale, { ...options, timeZone })
+    made.set(timeZone, format)
+    return format
+  }
+}
+
+const hour = perZone('en-US', { hour: '2-digit', hourCycle: 'h23' })
+const clock = perZone('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+const calendarDay = perZone('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' })
+
 export const hourIn = (timeZone: string, now = new Date()): number =>
-  Number(
-    new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now),
-  )
+  Number(hour(timeZone).format(now))
 
 // What a clock in this timezone shows, the way an input for date and time writes it.
 export function wallTimeIn(timeZone: string, now = new Date()): string {
-  const clock = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(now)
-  return `${todayIn(timeZone, now)}T${clock}`
+  return `${todayIn(timeZone, now)}T${clock(timeZone).format(now)}`
 }
 
 export function todayIn(timeZone: string, now = new Date()): string {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(now)
+  const parts = calendarDay(timeZone).formatToParts(now)
   const part = (type: string) => parts.find((one) => one.type === type)?.value ?? ''
   return `${part('year')}-${part('month')}-${part('day')}`
 }

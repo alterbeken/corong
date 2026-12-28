@@ -242,7 +242,10 @@ export function Members({ api }: { api: Api }) {
       ) : (
         <MemberList api={api} members={members.data} />
       )}
-      <Invites api={api} query={invites} />
+      {/* Not before how high the list above it is, or it would jump down. Asked for all the same. */}
+      {(members.data !== undefined || members.errorUpdateCount > 0) && (
+        <Invites api={api} query={invites} />
+      )}
     </SettingsPage>
   )
 }
