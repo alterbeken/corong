@@ -20,6 +20,12 @@ first.
   failed. The import now tells Postgres about its rows at once.
 - Fixed: undoing a move does not bring back a follow-up date that was removed since.
 - The warning before the leads of an import are deleted counts those with corrected data too.
+- A page whose server is slow, asleep or out of reach says so and can be asked again. Without a
+  connection it used to say "Memuat" for good.
+- Whoever renames a source or partner is told that forms sending the old name will be refused.
+- Moving a new lead straight to a later stage says that this also counts as the first contact.
+- The log says in which stage a deleted lead was, and "2 prospek lain memakai nomor yang sama" links to
+  them.
 - The demo data is renewed every week by a workflow, see [docs/deploy.md](docs/deploy.md).
 
 ## Unreleased: following up

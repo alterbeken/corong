@@ -77,6 +77,7 @@ export function PartnerForm({ api, partner, onSaved, onCancel }: PartnerFormProp
         <TextField
           label={t('reference.name')}
           autoComplete="off"
+          hint={partner === undefined ? undefined : t('reference.renameHint')}
           error={errors.name?.message}
           {...register('name')}
         />

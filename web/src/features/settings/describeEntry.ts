@@ -90,8 +90,12 @@ export function describeEntry(
   const name = entityName ?? t('activity.unnamed')
   const role = roleName(meta.role)
   switch (action) {
-    case 'lead.deleted':
-      return t('activity.lead.deleted')
+    case 'lead.deleted': {
+      const time = moment(meta.created_at, timeZone)
+      return time === undefined
+        ? t('activity.lead.deleted')
+        : t('activity.lead.deletedAt', { stage: stageName(meta.stage), time })
+    }
     case 'lead.updated': {
       const changed = leadChanges(meta, timeZone)
       return changed === ''

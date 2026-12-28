@@ -25,6 +25,7 @@ import { contentId, focusTitle } from './focusTitle'
 import { OrganizationPicker } from './OrganizationPicker'
 import { isMe, meQuery } from './queries'
 import { pageLayout } from './pageLayout'
+import { SlowNotice } from './SlowNotice'
 import { Loading } from './StatusPages'
 import type { Me, ShellContext, ShellData } from './useMe'
 
@@ -268,6 +269,7 @@ function Shell({
         tabIndex={-1}
         className="flex max-w-7xl min-w-0 grow flex-col gap-4.5 px-4 py-6 outline-none sm:px-6 lg:py-7 lg:pr-8 lg:pl-2"
       >
+        <SlowNotice />
         <Outlet context={{ me, sessionId, leadsPath: lastSeen.leadsPath } satisfies ShellContext} />
       </main>
       <ScrollRestoration />

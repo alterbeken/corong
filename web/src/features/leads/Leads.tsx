@@ -19,7 +19,7 @@ import type { Api } from '../../lib/api/client'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { todayIn } from '../../lib/calendar'
 import { isDemoAccount } from '../../lib/deployment'
-import { formatNumber } from '../../lib/format'
+import { formatNumber, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { usePageTitle } from '../../lib/usePageTitle'
 import { useSourceColor } from '../reference/sourceColors'
@@ -69,7 +69,21 @@ const columns = ({ now, timeZone, colorOf, chats }: Shown): Column<Lead>[] => [
       </Link>
     ),
   },
-  { header: t('leads.stage'), short: true, cell: ({ stage }) => t(`stage.${stage}`) },
+  {
+    header: t('leads.stage'),
+    short: true,
+    cell: ({ stage, value_idr: value }) => (
+      <>
+        {t(`stage.${stage}`)}
+        {/* The reports send people here to find the won leads without a value. */}
+        {stage === 'won' && (
+          <span className="block text-label text-redup md:hidden">
+            {value === null ? t('leads.noValue') : formatRupiah(value)}
+          </span>
+        )}
+      </>
+    ),
+  },
   {
     header: t('leads.waiting'),
     short: true,

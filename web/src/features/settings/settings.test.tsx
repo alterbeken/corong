@@ -554,6 +554,8 @@ describe('activity', () => {
       entry('12', 'lead.note_deleted', 'Rizal Hutagalung', {}),
       entry('13', 'import.leads_deleted', 'november.csv', { leads: 1203, worked_on: 4 }),
       entry('14', 'import.leads_deleted', null, {}),
+      entry('16', 'lead.deleted', null, { stage: 'won', created_at: '2026-09-09T02:10:00Z' }),
+      entry('17', 'lead.deleted', null, {}),
       entry('15', 'import.leads_deleted', 'oktober.csv', { leads: 1203, worked_on: 4, won: 12 }),
     ]
     server.use(
@@ -575,6 +577,8 @@ describe('activity', () => {
       'Mengubah data prospek Ayu Lubis: waktu masuk dari 28 Nov 2026, 09.10 jadi 27 Nov 2026, 09.00',
       'Mengubah data prospek Rizal Hutagalung: alasan tidak jadi',
       'Menghapus catatan di prospek Rizal Hutagalung',
+      'Menghapus prospek di tahap Menang, masuk 9 Sep 2026, 09.10',
+      'Menghapus prospek',
       'Menghapus 1.203 prospek dari impor november.csv',
       'Menghapus 1.203 prospek dari impor oktober.csv, 12 di antaranya sudah menang',
     ]) {
