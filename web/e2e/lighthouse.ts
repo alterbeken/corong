@@ -1,6 +1,7 @@
-// Measures every report with Lighthouse and prints a table for docs/performance.md.
+// Measures every page with Lighthouse and prints a table for docs/performance.md.
 // Needs a production build with the demo data behind it, see there. With names after
-// it only those pages: make lighthouse PAGES='Response Cohorts'
+// it only those pages: make lighthouse PAGES='Response Cohorts'. DEVICE=phone leaves the
+// desktop out, and RUNS=1 is a quick look.
 import { spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,15 +15,31 @@ const origin = process.env.E2E_BASE_URL ?? 'http://localhost:5180'
 const email = process.env.LIGHTHOUSE_EMAIL ?? 'pemilik@biliar.example'
 const version = process.env.LIGHTHOUSE_VERSION
 if (version === undefined) throw new Error('run it with make lighthouse, which has the version')
-const runs = 3
+const runs = Number(process.env.RUNS ?? 3)
 const port = 9333
 
-const pages = {
+// Whoever is signed in does not get to see these.
+const signedOut = {
+  SignIn: '/masuk',
+  Register: '/daftar',
+  Invite: '/undangan',
+}
+
+const signedIn = {
   Overview: '/',
   Leads: '/prospek',
+  Contact: '/prospek?contact=due',
+  Lead: '',
+  NewLead: '/prospek/baru',
+  Import: '/prospek/impor',
   Comparison: '/asal-prospek',
   Response: '/respons',
   Cohorts: '/kohort',
+  Settings: '/pengaturan',
+  Sources: '/pengaturan/sumber',
+  Members: '/pengaturan/anggota',
+  ApiKeys: '/pengaturan/api',
+  Activity: '/pengaturan/aktivitas',
 }
 
 interface Audits {
@@ -68,7 +85,7 @@ const middle = (values: number[]) => [...values].sort((a, b) => a - b)[values.le
 function measure(path: string, desktop: boolean): number[] {
   const output = join(folder, 'report.json')
   const command = [
-    `npx --yes lighthouse@${version ?? ''} ${origin}${path} --port=${String(port)}`,
+    `npx --yes lighthouse@${version ?? ''} "${origin}${path}" --port=${String(port)}`,
     // Keeps the session.
     '--disable-storage-reset --only-categories=performance,accessibility',
     desktop ? '--preset=desktop' : '',
@@ -79,7 +96,8 @@ function measure(path: string, desktop: boolean): number[] {
   const report = JSON.parse(readFileSync(output, 'utf8')) as Audits
   const { categories, audits } = report
   // Without a session it would be the sign-in page that gets the score.
-  if (new URL(report.finalDisplayedUrl).pathname !== path) throw new Error(`${path} went elsewhere`)
+  const shown = new URL(report.finalDisplayedUrl)
+  if (shown.pathname !== path.split('?')[0]) throw new Error(`${path} went elsewhere`)
   const value = (audit: string) => audits[audit]?.numericValue ?? NaN
   return [
     (categories.performance.score ?? NaN) * 100,
@@ -92,20 +110,16 @@ function measure(path: string, desktop: boolean): number[] {
   ]
 }
 
-try {
-  await inBrowser(async (context) => {
-    const page = await context.newPage()
-    await signIn(page, email, origin)
-    await page.close()
-  })
-  const names = process.argv.slice(2)
+const names = process.argv.slice(2)
 
-  for (const desktop of [false, true]) {
+async function printTables(all: Record<string, string>) {
+  const pages = Object.entries(all).filter(([name]) => !names.length || names.includes(name))
+  if (pages.length === 0) return
+  for (const desktop of process.env.DEVICE === 'phone' ? [false] : [false, true]) {
     console.log(`\n${desktop ? 'Desktop' : 'Phone'}\n`)
     console.log('| Page | Performance | Accessibility | FCP | LCP | TBT | CLS | Transferred |')
     console.log('| --- | --- | --- | --- | --- | --- | --- | --- |')
-    for (const [name, path] of Object.entries(pages)) {
-      if (names.length > 0 && !names.includes(name)) continue
+    for (const [name, path] of pages) {
       const results: number[][] = []
       for (let run = 0; run < runs; run++) {
         // Keeping the session also keeps the files of the run before.
@@ -127,6 +141,19 @@ try {
       )
     }
   }
+}
+
+try {
+  await printTables(signedOut)
+  await inBrowser(async (context) => {
+    const page = await context.newPage()
+    await signIn(page, email, origin)
+    await page.goto(`${origin}/prospek`)
+    const lead = page.getByRole('rowheader').getByRole('link').first()
+    signedIn.Lead = (await lead.getAttribute('href')) ?? ''
+    await page.close()
+  })
+  await printTables(signedIn)
 } finally {
   browser.kill()
   rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

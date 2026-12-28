@@ -143,6 +143,9 @@ A lead can be called `<script>` or `=HYPERLINK(...)`.
   repository: `TestLoadRefusesLocalSecretInProd`,
   `TestLoadRefusesLocalDatabasePasswordInProd`. CI looks for secrets in the history with
   `make secrets`.
+- The workflow that renews the demo is the only one with secrets. They belong to an environment that
+  only `main` may use, so a pull request cannot read them, and what it logs hides the server too. It
+  changes nothing of other businesses: `TestPostgresReplaceLeavesOthersAlone`.
 - **Not done:** deleting an account or a whole organization, and deleting leads after some
   time. Names and stored numbers are not encrypted in the database, so its disk and its
   backups have to be.
