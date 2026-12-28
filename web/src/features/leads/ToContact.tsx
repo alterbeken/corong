@@ -252,12 +252,14 @@ export function ToContact({ api, params, change }: ToContactProps) {
     if (next.has('source_id') || next.has('partner_id')) active.current?.focus()
     else bar.current?.querySelector('button')?.focus()
   }
+  const steady = useSteadyList()
   const showMore = async () => {
     const { hasNextPage, isError } = await query.fetchNextPage()
+    // Where the button was are the buttons of other leads now.
+    steady.changes()
     if (!hasNextPage && !isError) end.current?.focus()
   }
 
-  const steady = useSteadyList()
   const columns = columnsFor({
     api,
     onSwap: steady.changes,
@@ -390,7 +392,7 @@ export function ToContact({ api, params, change }: ToContactProps) {
       <p role="status" className="sr-only">
         {summary}
       </p>
-      <div className="contents" onClickCapture={steady.onClickCapture}>
+      <div className="contents" {...steady.guard}>
         {content}
       </div>
     </>

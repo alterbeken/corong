@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useRef, type MouseEvent } from 'react'
+import { useRef, type KeyboardEvent, type MouseEvent } from 'react'
 
 import { useChangeHeaders } from '../../app/useMe'
 import type { Api } from '../../lib/api/client'
@@ -34,21 +34,33 @@ const doubleClick = 600
 const sameSpot = 40
 
 // For a list whose rows change under the finger, also in height, so that something of another row
-// can be there. Whoever is quick and presses somewhere else is not held up.
+// can be there. Whoever is quick and presses somewhere else is not held up. A key presses at 0,
+// 0, so there it is another place once the focus was moved on.
 export function useSteadyList() {
   const changed = useRef(-doubleClick)
-  const last = useRef({ x: 0, y: 0 })
+  const last = useRef<{ x: number; y: number }>(undefined)
+  const elsewhere = () => {
+    last.current = undefined
+  }
   return {
     changes: () => {
       changed.current = performance.now()
     },
-    onClickCapture: (event: MouseEvent) => {
-      const { clientX: x, clientY: y } = event
-      const isNear = Math.hypot(x - last.current.x, y - last.current.y) < sameSpot
-      last.current = { x, y }
-      if (!isNear || performance.now() - changed.current >= doubleClick) return
-      event.preventDefault()
-      event.stopPropagation()
+    // For the element around the list.
+    guard: {
+      onClickCapture: (event: MouseEvent) => {
+        const { clientX: x, clientY: y } = event
+        const before = last.current
+        last.current = { x, y }
+        const isNear = before !== undefined && Math.hypot(x - before.x, y - before.y) < sameSpot
+        if (!isNear || performance.now() - changed.current >= doubleClick) return
+        event.preventDefault()
+        event.stopPropagation()
+      },
+      onKeyDownCapture: (event: KeyboardEvent) => {
+        if (event.key === 'Tab') elsewhere()
+      },
+      onWheelCapture: elsewhere,
     },
   }
 }

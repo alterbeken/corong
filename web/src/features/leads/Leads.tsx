@@ -37,6 +37,7 @@ import {
 import { LeadFilterBar } from './LeadFilterBar'
 import { ordersFor, readOrder, withOrder, type LeadOrder } from './order'
 import { leadsQuery, oldestLeadQuery, type Lead } from './queries'
+import { useSteadyList } from './steps'
 import { ToContact } from './ToContact'
 import { useListParams, type ChangeParams } from './useListParams'
 import { cameIn, waiting } from './waiting'
@@ -170,8 +171,11 @@ function AllLeads({ api, params, change }: AllLeadsProps) {
   }
   const count = useRef<HTMLParagraphElement>(null)
 
+  const steady = useSteadyList()
   const showMore = async () => {
     const { hasNextPage, isError } = await query.fetchNextPage()
+    // Where the button was are other leads now.
+    steady.changes()
     // The button is gone after the last page.
     if (!hasNextPage && !isError) count.current?.focus()
   }
@@ -237,7 +241,7 @@ function AllLeads({ api, params, change }: AllLeadsProps) {
   return (
     <>
       <LeadFilterBar api={api} params={params} change={change} />
-      <Card as="div">
+      <Card as="div" {...steady.guard}>
         {/* Stays on the page, so screen readers notice when the text changes. */}
         <p role="status" className="sr-only">
           {summary}

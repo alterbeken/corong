@@ -28,6 +28,7 @@ first.
   them.
 - A new business sees what to do first on the overview, instead of figures of 0.
 - After an import the button to its leads comes first, and the one that deletes them last.
+- Fixed: a double tap on "Tampilkan berikutnya" moved a lead that had just appeared under the finger.
 - Fixed: between 768 and 1280px the WhatsApp button in the list was cut off.
 - Amounts on the overview have up to two decimals. With one, Rp 1.345.000 and Rp 1.255.000 were both
   "Rp 1,3 jt".

@@ -56,6 +56,12 @@ function tableColumns(
 const isOpen = ({ current }: TimeseriesReport, today: string) =>
   current.to >= today && current.buckets.length > 1
 
+// Whether there is something yet on the day that is not over.
+const hasBegun = ({ current }: TimeseriesReport, metric: Metric) => {
+  const value = current.buckets.at(-1)?.value ?? null
+  return value !== null && (kinds[metric] === 'rate' || value > 0)
+}
+
 // A rate of 0% is an answer. No leads and no revenue are not worth a chart, and neither is
 // what came in only today, because that is not drawn.
 const nothing = (report: TimeseriesReport, metric: Metric, today: string) => {
@@ -159,11 +165,7 @@ export function TrendPanel({ api }: { api: Api }) {
             <EmptyState title={t('trend.empty')}>
               {report.first_lead_at !== null &&
                 // Today is only the reason if there is something today.
-                ((report.current.buckets.at(-1)?.value ?? 0) > 0 ? (
-                  openNote(report)
-                ) : (
-                  <p>{t('trend.emptyAdvice')}</p>
-                ))}
+                (hasBegun(report, metric) ? openNote(report) : <p>{t('trend.emptyAdvice')}</p>)}
             </EmptyState>
           ) : undefined
         }
