@@ -3,6 +3,25 @@
 There are no releases yet. `main` is what runs, and this is what was merged into it, newest
 first.
 
+## Unreleased: ready for release
+
+- A new business can add its first sources and turn on keeping phone numbers right in the form for its
+  first lead.
+- "Perlu dihubungi" shows the last note of a lead, and "Hubungi lagi nanti" puts it off to another
+  day without opening it.
+- The history of a lead has the newest on top.
+- The overview says what was won in the period, whenever those leads came in.
+- The list says which lead was deleted, and a new lead that "Perlu dihubungi" leaves out says why.
+- Changed: the line of a chart stops before a day that is not over yet. It used to drop to 0 every
+  morning.
+- Changed: fields that are switched off look switched off, in the demo too.
+- Fixed: a row that was moved in "Perlu dihubungi" still showed the stage from before.
+- Fixed: in a new database the page of a large import took half a minute, and deleting its leads
+  failed. The import now tells Postgres about its rows at once.
+- Fixed: undoing a move does not bring back a follow-up date that was removed since.
+- The warning before the leads of an import are deleted counts those with corrected data too.
+- The demo data is renewed every week by a workflow, see [docs/deploy.md](docs/deploy.md).
+
 ## Unreleased: following up
 
 - "Perlu dihubungi" is a second view of the list of leads: promised follow-ups, new leads that wait and
