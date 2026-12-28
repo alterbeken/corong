@@ -87,6 +87,20 @@ export function TrendPanel({ api }: { api: Api }) {
       : ({ day: 'trend.perDayIn', month: 'trend.perMonthIn' } as const)
   const title = t(perTime[granularity], { metric: name })
 
+  // A day that has just begun has next to nothing yet. Of a single one there is no line anyway.
+  const isOpen = ({ current }: TimeseriesReport) =>
+    current.to >= today && current.buckets.length > 1
+  const openNote = (report: TimeseriesReport) => {
+    const value = report.current.buckets.at(-1)?.value ?? null
+    if (!isOpen(report) || value === null) return null
+    const text = granularity === 'day' ? 'trend.todayOpen' : 'trend.monthOpen'
+    return (
+      <p className="max-w-prose text-label text-redup">
+        {t(text, { value: formats[kind](value) })}
+      </p>
+    )
+  }
+
   const chart = (report: TimeseriesReport) => {
     // Nothing is loading yet, so nothing says so either.
     // As high as the chart will be, so what is below it stays where it is.
@@ -102,14 +116,18 @@ export function TrendPanel({ api }: { api: Api }) {
     const { current, previous } = report
     const points = pointsOf(report, granularity)
     return (
-      <LineChart
-        title={title}
-        points={points}
-        current={formatDays(current.from, current.to)}
-        previous={previous && formatDays(previous.from, previous.to)}
-        axis={axisOf(kind)}
-        format={formats[kind]}
-      />
+      <>
+        <LineChart
+          title={title}
+          points={points}
+          current={formatDays(current.from, current.to)}
+          previous={previous && formatDays(previous.from, previous.to)}
+          unfinished={isOpen(report)}
+          axis={axisOf(kind)}
+          format={formats[kind]}
+        />
+        {openNote(report)}
+      </>
     )
   }
 

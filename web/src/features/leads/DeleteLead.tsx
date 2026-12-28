@@ -10,6 +10,7 @@ import type { Api } from '../../lib/api/client'
 import { refusal } from '../../lib/api/errors'
 import { failureMessage } from '../../lib/api/failureMessage'
 import { t } from '../../lib/i18n'
+import { justDeleted } from './justAdded'
 import type { Lead } from './queries'
 import { nextStages } from './stages'
 
@@ -30,7 +31,7 @@ export function DeleteLead({ api, lead }: { api: Api; lead: Lead }) {
       if (!response.ok && response.status !== 404) throw refusal(response)
     },
     onSuccess: async () => {
-      await navigate(leadsPath, { replace: true })
+      await navigate(leadsPath, { replace: true, state: justDeleted(lead.contact_name) })
       queryClient.removeQueries({ queryKey: ['leads', 'detail', lead.id] })
       await queryClient.invalidateQueries({ queryKey: ['leads'] })
     },

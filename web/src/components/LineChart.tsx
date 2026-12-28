@@ -33,6 +33,8 @@ export interface LineChartProps {
   current: string
   // Left out when there is only one period to draw.
   previous?: string
+  // The last point is still going on. The line stops before it, or it would seem to drop.
+  unfinished?: boolean
   axis: Axis
   format: (value: number) => string
 }
@@ -79,8 +81,17 @@ function Reading({ point, format }: { point: Point; format: LineChartProps['form
 }
 
 // This period, usually against the previous one. Loaded on demand, see lineChartCode.
-export function LineChart({ title, points, current, previous, axis, format }: LineChartProps) {
-  const values = points.map(({ value }) => value)
+export function LineChart({
+  title,
+  points,
+  current,
+  previous,
+  unfinished = false,
+  axis,
+  format,
+}: LineChartProps) {
+  const drawn = (point: Point) => (unfinished && point === points.at(-1) ? null : point.value)
+  const values = points.map(drawn)
   const highest = Math.max(0, ...values.map((value) => value ?? 0))
   const peak = highest > 0 ? values.indexOf(highest) : -1
 
@@ -179,7 +190,7 @@ export function LineChart({ title, points, current, previous, axis, format }: Li
         )}
         <Line
           {...line}
-          dataKey={(point: Point) => point.value}
+          dataKey={drawn}
           name={current}
           stroke="var(--color-aksen)"
           dot={dot(values, 'var(--color-aksen)', peak)}

@@ -674,6 +674,43 @@ describe('adding a lead', () => {
     expect(address()).toBe('/prospek')
   })
 
+  it('says so when it came in too long ago for whom to contact', async () => {
+    fake.signedInBefore()
+    let created = '2026-11-25T03:00:00Z'
+    const added = () => ({
+      ...rizalDetail,
+      lead: { ...rizal, stage: 'new' as const, created_at: created },
+      events: rizalDetail.events.slice(0, 1),
+    })
+    server.use(
+      http.get(`${leadsUrl}/to-contact`, () => HttpResponse.json({ items: [], next_cursor: null })),
+      http.get(`${leadsUrl}/to-contact/counts`, () =>
+        HttpResponse.json({
+          due: 0,
+          new: 0,
+          quiet: 0,
+          new_over_30: 1,
+          quiet_over_30: 0,
+          any_leads: true,
+        }),
+      ),
+      http.post(leadsUrl, () => HttpResponse.json(added(), { status: 201 })),
+      http.get(leadUrl, () => HttpResponse.json(added())),
+    )
+    const { address } = renderApp('/prospek?contact=due')
+    for (const message of ['lead.addedOld', 'lead.added'] as const) {
+      fireEvent.click(await screen.findByRole('link', { name: t('leads.add') }))
+      await fill()
+      click(t('newLead.submit'))
+      expect(await screen.findByText(t(message))).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('link', { name: t('lead.back') }))
+      await heading(t('leads.title'))
+      expect(address()).toBe('/prospek?contact=due')
+      // 30 days ago still counts.
+      created = '2026-11-26T03:00:00Z'
+    }
+  })
+
   it('says so when the list still shows the quarter of a report', async () => {
     stopClock('2027-01-03T03:00:00Z')
     fake.signedInBefore()
@@ -1280,6 +1317,12 @@ describe('one lead', () => {
     await heading(t('leads.title'))
     expect(address()).toBe('/prospek')
     expect(sent).toEqual([{ page: session.id(), body: undefined }])
+    expect(screen.getByText('Prospek Rizal Hutagalung dihapus.')).toHaveRole('status')
+    // It is about the list as it was then.
+    change(t('filter.stage'), 'won')
+    await waitFor(() => {
+      expect(screen.queryByText(/dihapus\.$/)).not.toBeInTheDocument()
+    })
   })
 
   it.each([

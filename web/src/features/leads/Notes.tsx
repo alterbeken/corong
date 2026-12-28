@@ -77,6 +77,7 @@ export function AddNote({ api, leadId, onAdded }: AddNoteProps) {
         label={t('note.label')}
         error={refused}
         disabled={isDemo}
+        placeholder={isDemo ? t('demo.fieldOff') : undefined}
         readOnly={add.isPending}
       />
       {add.error !== null && refused === undefined && (
