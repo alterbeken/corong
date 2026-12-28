@@ -330,8 +330,9 @@ describe('narrowing a quarter', () => {
     await arrivesAt(address, '/respons?from=2026-10-01&to=2026-12-31')
     await waitFor(() => {
       expect(screen.queryByLabelText(t('filter.from'))).not.toBeInTheDocument()
+      // Goes a moment after the fields, when the page has the new address.
+      expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
     })
-    expect(screen.queryByRole('button', { name: t('filter.clear') })).not.toBeInTheDocument()
   })
 
   it.each([
