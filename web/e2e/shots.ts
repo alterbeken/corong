@@ -100,6 +100,7 @@ const overview = {
   closed_win_rate: 64 / 189,
   revenue_idr: 186_412_500,
   won_without_value: 3,
+  won_in_period: { leads: 71, revenue_idr: 214_500_000, without_value: 2 },
   median_seconds_to_contact: 47 * 60,
 }
 
@@ -245,6 +246,7 @@ const nothingYet = {
       closed_win_rate: null,
       revenue_idr: 0,
       won_without_value: 0,
+      won_in_period: { leads: 0, revenue_idr: 0, without_value: 0 },
       median_seconds_to_contact: null,
     },
     previous: { ...overview, ...october },

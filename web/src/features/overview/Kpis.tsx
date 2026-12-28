@@ -1,5 +1,5 @@
 import { KpiStrip, KpiTile } from '../../components/Kpi'
-import { formatNumber, formatPercent } from '../../lib/format'
+import { formatNumber, formatPercent, formatRupiah } from '../../lib/format'
 import { t } from '../../lib/i18n'
 import { Comparison } from '../reports/Comparison'
 import { formats, type Comparable } from '../reports/metrics'
@@ -8,6 +8,28 @@ import type { OverviewReport } from '../reports/queries'
 interface KpisProps {
   report: OverviewReport
   comparable: Comparable
+}
+
+type Won = NonNullable<OverviewReport['current']['won_in_period']>
+
+// What was sold in this period, also to leads of a period before. An API from before does not
+// know it yet.
+function WonThen({ now, before }: { now?: Won | undefined; before?: Won | undefined }) {
+  if (now === undefined) return null
+  const { leads, without_value: missing } = now
+  const sums = (won: Won) => ({
+    value: formatRupiah(won.revenue_idr),
+    count: formatNumber(won.leads),
+  })
+  return (
+    <div className="mt-3 text-hutan-teks">
+      <p>
+        {leads === 0 ? t('kpi.nothingWon') : t('kpi.wonInPeriod', sums(now))}{' '}
+        {before !== undefined && before.leads > 0 && t('kpi.wonBefore', sums(before))}
+      </p>
+      {missing > 0 && <p>{t('kpi.wonWithoutValue', { count: formatNumber(missing) })}</p>}
+    </div>
+  )
 }
 
 export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
@@ -58,6 +80,7 @@ export function Kpis({ report: { current, previous }, comparable }: KpisProps) {
           />
         )}
         {missing > 0 && <p>{t('kpi.withoutValue', { count: formatNumber(missing) })}</p>}
+        <WonThen now={current.won_in_period} before={previous?.won_in_period} />
       </KpiTile>
     </KpiStrip>
   )

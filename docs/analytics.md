@@ -10,7 +10,7 @@ against 14 leads that can be counted by hand.
 A report is about the leads that **came in** from `from` to `to`, both days
 included, as those leads are now. A lead that came in on 9 March and was won on
 2 April belongs to March, and so does its revenue. This is not the revenue of the
-deals closed in March.
+deals closed in March. The one exception is `won_in_period`, see below.
 
 I count this way so that all numbers of a report are about the same leads: the
 funnel, the win rate and the revenue add up. The price is that a recent period
@@ -46,6 +46,14 @@ more time.
 | Closed win rate | Won / (won + lost) | Leads that are still open |
 | Revenue | The value of won leads. The form suggests the estimate, and whoever wins the lead confirms or changes it | Won leads without a known value. `won_without_value` says how many there are |
 | Median time to contact | Contacted leads | Leads nobody has contacted |
+
+### What was won in the period
+
+`won_in_period` of the overview is about other leads than the rest of the report: those that are won
+now and were won from `from` to `to`, whenever they came in. It has their number, their value and how
+many have no value. It answers "how much did I sell this quarter", which the revenue does not. It is
+the agreed value on the day somebody won the lead, not money that was paid. It follows source and
+partner, and the timezone of the organization, like everything else.
 
 ### Why there are two win rates
 
@@ -257,6 +265,11 @@ menghitung" at the end of each report.
 - Counts and revenue change by percent, rates by percentage points, and the time to contact by
   minutes, hours or days.
 - "Nilai menang" is not the revenue of the quarter but that of the leads that came in then.
+- What was won in the period is a line below it: "Yang menang di periode ini, kapan pun masuknya: Rp
+  184.500.000 dari 11 prospek. Sebelumnya Rp 150.000.000 dari 9." The number before is there also while
+  the rates cannot be compared yet, because it does not get better with the age of the leads. It has
+  no percentage: the two are only next to each other. It is left out if the period before was not
+  recorded from its start, or nothing was won then.
 
 **Ringkasan**
 

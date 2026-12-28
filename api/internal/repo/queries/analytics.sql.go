@@ -613,6 +613,16 @@ WITH periods AS (
            percentile_cont(0.5) WITHIN GROUP (ORDER BY wait) AS median_wait
     FROM picked
     GROUP BY is_current
+), closed AS (
+    SELECT l.closed_at >= $1::timestamptz AS is_current,
+           count(*) AS leads, sum(l.value_idr) AS revenue_idr, count(*) FILTER (WHERE l.value_idr IS NULL) AS without_value
+    FROM leads l
+    WHERE l.org_id = $2 AND l.current_stage = 'won' AND l.closed_at IS NOT NULL
+      AND (CASE l.current_stage WHEN 'new' THEN l.created_at WHEN 'contacted' THEN l.first_contacted_at ELSE l.closed_at END) >= $3
+      AND (CASE l.current_stage WHEN 'new' THEN l.created_at WHEN 'contacted' THEN l.first_contacted_at ELSE l.closed_at END) < $4
+      AND ($5::uuid IS NULL OR l.source_id = $5)
+      AND ($6::uuid IS NULL OR l.partner_id = $6)
+    GROUP BY 1
 )
 SELECT p.is_current::bool AS is_current,
        COALESCE(c.leads, 0)::bigint AS leads,
@@ -622,9 +632,13 @@ SELECT p.is_current::bool AS is_current,
        COALESCE(c.lost, 0)::bigint AS lost,
        COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
        COALESCE(c.won_without_value, 0)::bigint AS won_without_value,
-       c.median_wait
+       c.median_wait,
+       COALESCE(w.leads, 0)::bigint AS closed_leads,
+       COALESCE(w.revenue_idr, 0)::bigint AS closed_revenue_idr,
+       COALESCE(w.without_value, 0)::bigint AS closed_without_value
 FROM periods p
 LEFT JOIN counted c ON c.is_current = p.is_current
+LEFT JOIN closed w ON w.is_current = p.is_current
 `
 
 type OverviewParams struct {
@@ -637,20 +651,25 @@ type OverviewParams struct {
 }
 
 type OverviewRow struct {
-	IsCurrent       bool
-	Leads           int64
-	Contacted       int64
-	Qualified       int64
-	Won             int64
-	Lost            int64
-	RevenueIdr      int64
-	WonWithoutValue int64
-	MedianWait      *float64
+	IsCurrent          bool
+	Leads              int64
+	Contacted          int64
+	Qualified          int64
+	Won                int64
+	Lost               int64
+	RevenueIdr         int64
+	WonWithoutValue    int64
+	MedianWait         *float64
+	ClosedLeads        int64
+	ClosedRevenueIdr   int64
+	ClosedWithoutValue int64
 }
 
 // How many leads came in, and what became of them? Qualified counts leads that
 // got at least that far. For a lost lead only the event that lost it knows how
 // far it was. One row per period, also when no lead came in.
+// closed is about other leads: those that were won during the period, whenever
+// they came in. Its conditions are spelled like leads_waiting_idx, which finds them.
 func (q *Queries) Overview(ctx context.Context, arg OverviewParams) ([]OverviewRow, error) {
 	rows, err := q.db.Query(ctx, overview,
 		arg.CurrentFrom,
@@ -677,6 +696,9 @@ func (q *Queries) Overview(ctx context.Context, arg OverviewParams) ([]OverviewR
 			&i.RevenueIdr,
 			&i.WonWithoutValue,
 			&i.MedianWait,
+			&i.ClosedLeads,
+			&i.ClosedRevenueIdr,
+			&i.ClosedWithoutValue,
 		); err != nil {
 			return nil, err
 		}

@@ -727,6 +727,9 @@ const id = {
     'Persentase dari semua prospek yang masuk di periode ini. Yang masih jalan dihitung belum menang, jadi angkanya masih bisa naik.',
   'notes.revenue':
     'Dari prospek yang masuk di periode ini, walaupun menangnya baru belakangan. Yang menang tapi belum diisi nilainya tidak ikut dijumlahkan.',
+  'notes.wonInPeriod': 'Yang menang di periode ini',
+  'notes.wonInPeriodAbout':
+    'Dihitung dari tanggal menangnya, bukan tanggal masuknya. Ini nilai yang disepakati, belum tentu sudah dibayar.',
   'notes.notContacted': 'Termasuk yang tidak jadi sebelum sempat dihubungi.',
   'notes.leak': 'Kebocoran terbesar',
   'notes.lostReasons':
@@ -795,6 +798,11 @@ const id = {
   'kpi.ofContacted': 'dari {contacted} yang sudah dihubungi',
   'kpi.cameIn': 'dari prospek yang masuk di periode ini',
   'kpi.withoutValue': '{count} yang menang belum diisi nilainya',
+  'kpi.wonInPeriod':
+    'Yang menang di periode ini, kapan pun masuknya: {value} dari {count} prospek.',
+  'kpi.nothingWon': 'Belum ada yang menang di periode ini.',
+  'kpi.wonBefore': 'Sebelumnya {value} dari {count}.',
+  'kpi.wonWithoutValue': '{count} belum diisi nilainya.',
   'chart.asTable': 'Lihat sebagai tabel',
   'chart.asChart': 'Lihat sebagai grafik',
   'chart.loading': 'Memuat grafik…',
