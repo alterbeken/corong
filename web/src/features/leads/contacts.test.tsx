@@ -270,7 +270,10 @@ describe('whom to contact', () => {
     await open()
     fireEvent.click(row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ }))
     await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
-    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai penawaran/ }))
+    // Somewhere else, so not the second half of a double click.
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Tandai penawaran/ }), {
+      clientY: 200,
+    })
     expect(await row('Dewi Lubis').findByText(t('lead.moveConflict'))).toBeInTheDocument()
     expect(row('Agus Halim').getByRole('button', { name: /^Batalkan/ })).toBeInTheDocument()
     expect(asked).toHaveLength(1)
@@ -383,6 +386,37 @@ describe('whom to contact', () => {
     fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }))
     expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
     expect(sent).toEqual([])
+  })
+
+  it('opens no other lead with the second tap, once the row got shorter', async () => {
+    fake.signedInBefore()
+    await open()
+    await postpone()
+    const spot = { clientX: 100, clientY: 400 }
+    const other = screen.getByRole('link', { name: 'Agus Halim' })
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: 'Batal' }), spot)
+    fireEvent.click(other, { clientX: 104, clientY: 398 })
+    expect(other).toBeInTheDocument()
+    // Somebody who is quick and presses somewhere else does mean it.
+    fireEvent.click(row('Dewi Lubis').getByRole('button', { name: /^Hubungi lagi nanti/ }), {
+      clientX: 300,
+      clientY: 400,
+    })
+    expect(row('Dewi Lubis').getByRole('button', { name: 'Besok' })).toBeInTheDocument()
+  })
+
+  it('sends a move once, also for two clicks at the same moment', async () => {
+    fake.signedInBefore()
+    const moved = { ...fresh, stage: 'contacted' as const }
+    server.use(answerChanges(fresh, detailOf(moved, eventTo(9, 'contacted'))))
+    await open()
+    const button = row('Agus Halim').getByRole('button', { name: /^Tandai dihubungi/ })
+    act(() => {
+      button.click()
+      button.click()
+    })
+    await row('Agus Halim').findByRole('button', { name: /^Batalkan/ })
+    expect(sent).toHaveLength(1)
   })
 
   it('keeps the day that was picked when another one could not be saved', async () => {
@@ -703,6 +737,18 @@ describe('one lead, afterwards', () => {
     await screen.findByText('Dikembalikan ke Dihubungi.')
     expect(sent.map(({ method }) => method)).toEqual(['POST', 'DELETE'])
     expect(screen.queryByRole('group', { name: /Batalkan perpindahan/ })).not.toBeInTheDocument()
+  })
+
+  it('does not say that the lead is gone when only the move is', async () => {
+    const moved = { ...rizal, stage: 'qualified' as const }
+    server.use(answerChanges(rizal, detailOf(moved, eventTo(3, 'qualified'))))
+    await show()
+    fireEvent.click(button(t('lead.next.contacted')))
+    const undo = await screen.findByRole('button', { name: t('lead.quickUndo') })
+    server.use(http.delete(`${leadsUrl}/${rizal.id}/events/3`, () => problem(404)))
+    await afterDoubleClick()
+    fireEvent.click(undo)
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('lead.undoConflict'))
   })
 
   it('has one day to follow up, picked with one click', async () => {

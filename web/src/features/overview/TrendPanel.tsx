@@ -158,7 +158,12 @@ export function TrendPanel({ api }: { api: Api }) {
           nothing(report, metric, today) ? (
             <EmptyState title={t('trend.empty')}>
               {report.first_lead_at !== null &&
-                (openNote(report) ?? <p>{t('trend.emptyAdvice')}</p>)}
+                // Today is only the reason if there is something today.
+                ((report.current.buckets.at(-1)?.value ?? 0) > 0 ? (
+                  openNote(report)
+                ) : (
+                  <p>{t('trend.emptyAdvice')}</p>
+                ))}
             </EmptyState>
           ) : undefined
         }

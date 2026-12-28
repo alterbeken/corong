@@ -29,6 +29,7 @@ import {
   type Lead,
 } from './queries'
 import { RowActions } from './RowActions'
+import { useSteadyList } from './steps'
 import type { ChangeParams } from './useListParams'
 import { waiting } from './waiting'
 import { DemoNote } from './WhatsappLink'
@@ -86,9 +87,17 @@ interface Shown {
   changedOf: (lead: Lead) => Changed | undefined
   // Undefined without buttons.
   onChanged: ((before: Lead, after: Lead) => void) | undefined
+  onSwap: () => void
 }
 
-const columnsFor = ({ api, now, zone, changedOf, onChanged }: Shown): Column<ContactItem>[] => [
+const columnsFor = ({
+  api,
+  now,
+  zone,
+  changedOf,
+  onChanged,
+  onSwap,
+}: Shown): Column<ContactItem>[] => [
   {
     header: t('leads.name'),
     cell: ({ lead, last_note: note }) => (
@@ -148,8 +157,10 @@ const columnsFor = ({ api, now, zone, changedOf, onChanged }: Shown): Column<Con
               // Nobody has talked to a new one yet, so there is no "again".
               canPostpone={group !== 'new'}
               onChanged={(after) => {
+                onSwap()
                 onChanged(lead, after)
               }}
+              onSwap={onSwap}
             />
           ),
         },
@@ -246,8 +257,10 @@ export function ToContact({ api, params, change }: ToContactProps) {
     if (!hasNextPage && !isError) end.current?.focus()
   }
 
+  const steady = useSteadyList()
   const columns = columnsFor({
     api,
+    onSwap: steady.changes,
     now,
     zone,
     // Not anymore once the list was loaded again and has another lead there.
@@ -377,7 +390,9 @@ export function ToContact({ api, params, change }: ToContactProps) {
       <p role="status" className="sr-only">
         {summary}
       </p>
-      {content}
+      <div className="contents" onClickCapture={steady.onClickCapture}>
+        {content}
+      </div>
     </>
   )
 }
