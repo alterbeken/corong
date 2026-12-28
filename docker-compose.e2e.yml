@@ -11,7 +11,8 @@ services:
       POSTGRES_PASSWORD: corong
       POSTGRES_DB: corong
     ports:
-      - 127.0.0.1:55433:5432
+      # Below 49152: Windows takes ports above that for itself, now and then.
+      - 127.0.0.1:15433:5432
     tmpfs:
       - /var/lib/postgresql
     healthcheck:
