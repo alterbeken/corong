@@ -124,7 +124,7 @@ No new page and no new menu item. What was missing was found by asking where som
 | "Hubungi lagi nanti" | 1 | In the rows of Perlu dihubungi, for leads somebody has talked to |
 | The last note | 1, 2 | Below the name in Perlu dihubungi |
 | The newest on top | 2 | Riwayat in the detail |
-| What was won in the period, whenever it came in | 6 | A line in Nilai menang on Ringkasan |
+| What was won in the period, whenever it came in | 4 | A line in Nilai menang on Ringkasan |
 
 - **Keeping numbers stays off for a new business.** They are other people's numbers, so it takes a
   click. But the click is now where the first number is typed, because a number that was not kept

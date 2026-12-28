@@ -1,0 +1,42 @@
+name: demo
+
+# Follow-up days and the newest quarter of the demo get old, so it is made again every
+# week. Only from main, which is also the only branch that the environment gives its
+# secrets to. docs/deploy.md says how to set that up. Never add pull_request here.
+on:
+  schedule:
+    # Monday 03:23 in Jakarta. Not at the full hour, when GitHub is the busiest.
+    - cron: "23 20 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second run waits, one that is stopped halfway would be for nothing.
+concurrency:
+  group: demo
+
+jobs:
+  renew:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: demo
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.sum
+      # Before the secrets are there: this step downloads and builds other people's code.
+      - run: go build -o /dev/null ./cmd/seed
+        working-directory: api
+      - run: bash .github/renew-demo.sh
+        env:
+          APP_ENV: prod
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATA_SECRET: ${{ secrets.DATA_SECRET }}
+          SEED_PASSWORD: ${{ secrets.SEED_PASSWORD }}
+          SEED_VIEWER_PASSWORD: ${{ secrets.SEED_VIEWER_PASSWORD }}
