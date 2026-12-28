@@ -1114,6 +1114,13 @@ const shots: Shot[] = [
     },
   },
   {
+    name: 'prospek-baru-tanpa-sumber',
+    path: '/prospek/baru',
+    signedIn: true,
+    answers: { '/api/v1/sources': { items: [] } },
+    prepare: (page) => page.getByText('Prospek Anda datang dari mana?').waitFor(),
+  },
+  {
     name: 'prospek-detail',
     path: `/prospek/${lead.id}`,
     signedIn: true,

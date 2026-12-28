@@ -823,11 +823,137 @@ describe('adding a lead', () => {
     expect(screen.queryByRole('option', { name: selaras.name })).not.toBeInTheDocument()
   })
 
-  it('asks for a source first', async () => {
-    fake.signedInBefore()
-    server.use(http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: [] })))
-    renderApp('/prospek/baru')
-    expect(await screen.findByRole('link', { name: t('newLead.openSources') })).toBeInTheDocument()
+  describe('in a business without a source', () => {
+    let sources: { id: string; name: string; kind: string }[]
+    // How the API answers for each kind. Without an answer the source is added.
+    let refuse: Record<string, () => Response>
+    beforeEach(() => {
+      sources = []
+      refuse = {}
+      fake.signedInBefore()
+      server.use(
+        http.get(apiUrl('/api/v1/sources'), () => HttpResponse.json({ items: sources })),
+        http.post(apiUrl('/api/v1/sources'), async ({ request }) => {
+          const body = (await request.clone().json()) as { name: string; kind: string }
+          await record(request)
+          const refused = refuse[body.kind]?.()
+          if (refused !== undefined) return refused
+          const added = { id: sources.length === 0 ? whatsapp.id : instagram.id, ...body }
+          sources.push(added)
+          return HttpResponse.json(added, { status: 201 })
+        }),
+      )
+      renderApp('/prospek/baru')
+    })
+    const pick = async (...kinds: ('whatsapp' | 'ads' | 'referral' | 'website')[]) => {
+      await screen.findByRole('button', { name: t('firstSources.submit') })
+      for (const kind of kinds) {
+        fireEvent.click(screen.getByRole('checkbox', { name: t(`kind.${kind}`) }))
+      }
+      click(t('firstSources.submit'))
+    }
+
+    it('adds the usual ones and goes on with the form', async () => {
+      await pick('ads', 'whatsapp')
+      const source = await screen.findByLabelText(t('leads.source'))
+      expect(sent.map(({ body }) => body)).toEqual([
+        { name: 'WhatsApp', kind: 'whatsapp' },
+        { name: 'Iklan', kind: 'ads' },
+      ])
+      expect(source).toHaveValue('')
+      expect(await heading(t('newLead.title'))).toHaveFocus()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('picks the only one there is', async () => {
+      await pick('whatsapp')
+      expect(await screen.findByLabelText(t('leads.source'))).toHaveValue(whatsapp.id)
+    })
+
+    it('asks for at least one', async () => {
+      await pick()
+      expect(screen.getByRole('alert')).toHaveTextContent(t('field.pickOne'))
+      expect(sent).toEqual([])
+      expect(screen.getByRole('checkbox', { name: t('kind.whatsapp') })).toHaveFocus()
+    })
+
+    it('says so if some are missing, and goes on with the others', async () => {
+      refuse.ads = () => problem(500)
+      await pick('whatsapp', 'ads')
+      expect(await screen.findByLabelText(t('leads.source'))).toHaveValue(whatsapp.id)
+      expect(screen.getByRole('alert')).toHaveTextContent(t('firstSources.incomplete'))
+    })
+
+    it('keeps what was picked if none could be added', async () => {
+      refuse.ads = () => problem(500)
+      await pick('ads')
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+      expect(screen.getByRole('checkbox', { name: t('kind.ads') })).toBeChecked()
+      expect(screen.getByRole('link', { name: t('firstSources.others') })).toHaveAttribute(
+        'href',
+        '/pengaturan/sumber',
+      )
+    })
+
+    it('does not mind if somebody else added it just now', async () => {
+      refuse.whatsapp = () => {
+        sources.push(whatsapp)
+        return problem(422, [{ field: 'name', code: 'taken', message: '' }])
+      }
+      await pick('whatsapp')
+      expect(await screen.findByLabelText(t('leads.source'))).toHaveValue(whatsapp.id)
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('while phone numbers are not kept', () => {
+    const answerSetting = (answer: () => Response) =>
+      http.patch(apiUrl('/api/v1/org'), async ({ request }) => {
+        await record(request)
+        return answer()
+      })
+
+    it('starts to keep them without losing what was typed', async () => {
+      const organization = { ...owner.organization, store_contact_phones: true }
+      fake.signedInBefore()
+      server.use(
+        answerSetting(() => {
+          fake.changeOrganization(organization)
+          return HttpResponse.json(organization)
+        }),
+      )
+      renderApp('/prospek/baru')
+      await fill()
+      change(t('newLead.phone'), '0812-3456-7890')
+      const button = screen.getByRole('button', { name: t('newLead.storePhones') })
+      button.focus()
+      fireEvent.click(button)
+
+      await screen.findByText(t('newLead.phoneStored'))
+      expect(sent.map(({ body }) => body)).toEqual([{ store_contact_phones: true }])
+      expect(screen.getByText(t('newLead.phonesOn'))).toHaveFocus()
+      expect(screen.getByLabelText(t('newLead.phone'))).toHaveValue('0812-3456-7890')
+      expect(screen.getByLabelText(t('newLead.name'))).toHaveValue(' Rizal Hutagalung ')
+    })
+
+    it('says at the button if that failed', async () => {
+      fake.signedInBefore()
+      server.use(answerSetting(() => problem(500)))
+      renderApp('/prospek/baru')
+      await fill()
+      click(t('newLead.storePhones'))
+      expect(await screen.findByRole('alert')).toHaveTextContent(t('failure.server'))
+      expect(screen.getByText(t('newLead.phoneHashed'))).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: t('newLead.storePhones') })).toBeInTheDocument()
+    })
+
+    it('offers nothing once they are kept', async () => {
+      const organization = { ...owner.organization, store_contact_phones: true }
+      fake.signedInBefore({ ...owner, organization })
+      renderApp('/prospek/baru')
+      await fill()
+      expect(screen.queryByRole('button', { name: t('newLead.storePhones') })).toBeNull()
+    })
   })
 
   it('is not for viewers', async () => {
