@@ -3046,6 +3046,29 @@ components:
           nullable: true
           description: Of the leads that were contacted, null if none was.
           example: 4500
+        won_in_period:
+          $ref: "#/components/schemas/WonInPeriod"
+    WonInPeriod:
+      type: object
+      description: >-
+        The leads that were won during the period, whenever they came in. All other numbers of the
+        report are about the leads that came in during the period.
+      required: [leads, revenue_idr, without_value]
+      properties:
+        leads:
+          type: integer
+          format: int64
+          example: 4
+        revenue_idr:
+          type: integer
+          format: int64
+          description: Their value, whole rupiah.
+          example: 3500000
+        without_value:
+          type: integer
+          format: int64
+          description: How many of them have no known value. They add nothing to revenue_idr.
+          example: 1
     FunnelReport:
       type: object
       required: [timezone, first_lead_at, current]

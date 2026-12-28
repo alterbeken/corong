@@ -22,6 +22,8 @@ WHERE o.id = @org_id;
 -- How many leads came in, and what became of them? Qualified counts leads that
 -- got at least that far. For a lost lead only the event that lost it knows how
 -- far it was. One row per period, also when no lead came in.
+-- closed is about other leads: those that were won during the period, whenever
+-- they came in. Its conditions are spelled like leads_waiting_idx, which finds them.
 WITH periods AS (
     SELECT true AS is_current UNION ALL SELECT false
 ), picked AS (
@@ -45,6 +47,16 @@ WITH periods AS (
            percentile_cont(0.5) WITHIN GROUP (ORDER BY wait) AS median_wait
     FROM picked
     GROUP BY is_current
+), closed AS (
+    SELECT l.closed_at >= @current_from::timestamptz AS is_current,
+           count(*) AS leads, sum(l.value_idr) AS revenue_idr, count(*) FILTER (WHERE l.value_idr IS NULL) AS without_value
+    FROM leads l
+    WHERE l.org_id = @org_id AND l.current_stage = 'won' AND l.closed_at IS NOT NULL
+      AND (CASE l.current_stage WHEN 'new' THEN l.created_at WHEN 'contacted' THEN l.first_contacted_at ELSE l.closed_at END) >= @scan_from
+      AND (CASE l.current_stage WHEN 'new' THEN l.created_at WHEN 'contacted' THEN l.first_contacted_at ELSE l.closed_at END) < @scan_to
+      AND (sqlc.narg(source_id)::uuid IS NULL OR l.source_id = sqlc.narg(source_id))
+      AND (sqlc.narg(partner_id)::uuid IS NULL OR l.partner_id = sqlc.narg(partner_id))
+    GROUP BY 1
 )
 SELECT p.is_current::bool AS is_current,
        COALESCE(c.leads, 0)::bigint AS leads,
@@ -54,9 +66,13 @@ SELECT p.is_current::bool AS is_current,
        COALESCE(c.lost, 0)::bigint AS lost,
        COALESCE(c.revenue_idr, 0)::bigint AS revenue_idr,
        COALESCE(c.won_without_value, 0)::bigint AS won_without_value,
-       c.median_wait
+       c.median_wait,
+       COALESCE(w.leads, 0)::bigint AS closed_leads,
+       COALESCE(w.revenue_idr, 0)::bigint AS closed_revenue_idr,
+       COALESCE(w.without_value, 0)::bigint AS closed_without_value
 FROM periods p
-LEFT JOIN counted c ON c.is_current = p.is_current;
+LEFT JOIN counted c ON c.is_current = p.is_current
+LEFT JOIN closed w ON w.is_current = p.is_current;
 
 -- name: Funnel :many
 -- How many leads reached each stage, and where did the others stop? A lead that

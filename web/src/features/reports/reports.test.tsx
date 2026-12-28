@@ -103,6 +103,7 @@ const emptyOverview = {
   closed_win_rate: null,
   revenue_idr: 0,
   won_without_value: 0,
+  won_in_period: { leads: 0, revenue_idr: 0, without_value: 0 },
   median_seconds_to_contact: null,
 }
 
@@ -115,7 +116,7 @@ describe('overview', () => {
       'Menang18,4%64 dari 347Dari yang sudah selesai: 33,9%',
     )
     expect(await figure(t('metric.revenue_idr'))).toMatch(
-      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainya$/,
+      /^Nilai menangRp\s186,4\sjtdari prospek yang masuk di periode ini3 yang menang belum diisi nilainyaYang menang di periode ini, kapan pun masuknya: Rp\s214\.500\.000 dari 71 prospek\. Sebelumnya Rp\s171\.250\.000 dari 58\.2 belum diisi nilainya\.$/,
     )
     const figures = screen.getByRole('region', { name: t('overview.figures') })
     expect([...figures.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
@@ -123,6 +124,17 @@ describe('overview', () => {
       'Menang',
       'Nilai menang',
     ])
+  })
+
+  it.each([
+    ['nothing was won', emptyOverview, 1, 0],
+    ['the API does not know it yet', { ...overviewNow, won_in_period: undefined }, 0, 0],
+  ])('says what was won in the period, if %s', async (_, current, nothing, something) => {
+    server.use(answer('overview', { ...reportOf, current }))
+    renderApp('/')
+    await figure(t('metric.revenue_idr'))
+    expect(screen.queryAllByText('Belum ada yang menang di periode ini.')).toHaveLength(nothing)
+    expect(screen.queryAllByText(/kapan pun masuknya/)).toHaveLength(something)
   })
 
   it('judges the rates of a period that ended over a month ago', async () => {

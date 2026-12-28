@@ -171,6 +171,8 @@ func TestPostgresOverview(t *testing.T) {
 		"leads": 8.0, "contacted": 6.0, "qualified": 5.0, "won": 3.0, "lost": 2.0,
 		"contacted_rate": 6.0 / 8, "qualified_rate": 5.0 / 8, "win_rate": 3.0 / 8, "closed_win_rate": 3.0 / (3 + 2),
 		"revenue_idr": 3_000_000.0, "won_without_value": 1.0, "median_seconds_to_contact": 4500.0,
+		// L1, L3, L6 and P1, which came in before.
+		"won_in_period": fields{"leads": 4.0, "revenue_idr": 3_500_000.0, "without_value": 1.0},
 	}, report["current"])
 	// Contacted: P1, P2, P4. Qualified: P1, P4. Won: P1. Lost: P2.
 	// Minutes to contact: 5, 60, 180.
@@ -179,6 +181,8 @@ func TestPostgresOverview(t *testing.T) {
 		"leads": 4.0, "contacted": 3.0, "qualified": 2.0, "won": 1.0, "lost": 1.0,
 		"contacted_rate": 3.0 / 4, "qualified_rate": 2.0 / 4, "win_rate": 1.0 / 4, "closed_win_rate": 1.0 / (1 + 1),
 		"revenue_idr": 500_000.0, "won_without_value": 0.0, "median_seconds_to_contact": 3600.0,
+		// P1 was won later.
+		"won_in_period": fields{"leads": 0.0, "revenue_idr": 0.0, "without_value": 0.0},
 	}, report["previous"])
 
 	t.Run("filters", func(t *testing.T) {
@@ -196,7 +200,20 @@ func TestPostgresOverview(t *testing.T) {
 			"leads": 0.0, "contacted": 0.0, "qualified": 0.0, "won": 0.0, "lost": 0.0,
 			"contacted_rate": nil, "qualified_rate": nil, "win_rate": nil, "closed_win_rate": nil,
 			"revenue_idr": 0.0, "won_without_value": 0.0, "median_seconds_to_contact": nil,
+			"won_in_period": fields{"leads": 0.0, "revenue_idr": 0.0, "without_value": 0.0},
 		}, a.report("overview?from=2026-03-13&to=2026-03-13")["current"])
+	})
+	t.Run("won in a period", func(t *testing.T) {
+		wonIn := func(section, query string) []any {
+			won := a.report("overview?" + query)[section].(fields)["won_in_period"].(fields)
+			return []any{won["leads"], won["revenue_idr"], won["without_value"]}
+		}
+		// P1 was won at the first moment of 15 March in Jakarta.
+		assert.Equal(t, []any{1.0, 500_000.0, 0.0}, wonIn("current", "from=2026-03-15&to=2026-03-15"))
+		assert.Equal(t, []any{0.0, 0.0, 0.0}, wonIn("current", "from=2026-03-14&to=2026-03-14"))
+		assert.Equal(t, []any{1.0, 500_000.0, 0.0}, wonIn("previous", "from=2026-03-16&to=2026-03-16&compare=previous"))
+		assert.Equal(t, []any{3.0, 1_500_000.0, 1.0}, wonIn("current", march+"&source_id="+a.sources["WhatsApp"]), "L1 L6 P1")
+		assert.Equal(t, []any{0.0, 0.0, 0.0}, wonIn("current", march+"&partner_id="+a.partner["Cimahi"]))
 	})
 	t.Run("nothing closed yet", func(t *testing.T) {
 		// Only L7, which is still new.
@@ -639,6 +656,7 @@ func TestPostgresReportsOfALeadLostAtOnce(t *testing.T) {
 				"leads": 1.0, "contacted": tt.count, "qualified": 0.0, "won": 0.0, "lost": 1.0,
 				"contacted_rate": tt.count, "qualified_rate": 0.0, "win_rate": 0.0, "closed_win_rate": 0.0,
 				"revenue_idr": 0.0, "won_without_value": 0.0, "median_seconds_to_contact": tt.median,
+				"won_in_period": fields{"leads": 0.0, "revenue_idr": 0.0, "without_value": 0.0},
 			}, current("overview?"))
 
 			stages := current("funnel?")["stages"]

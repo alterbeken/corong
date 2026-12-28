@@ -1792,6 +1792,27 @@ export interface components {
              * @example 4500
              */
             median_seconds_to_contact: number | null;
+            won_in_period?: components["schemas"]["WonInPeriod"];
+        };
+        /** @description The leads that were won during the period, whenever they came in. All other numbers of the report are about the leads that came in during the period. */
+        WonInPeriod: {
+            /**
+             * Format: int64
+             * @example 4
+             */
+            leads: number;
+            /**
+             * Format: int64
+             * @description Their value, whole rupiah.
+             * @example 3500000
+             */
+            revenue_idr: number;
+            /**
+             * Format: int64
+             * @description How many of them have no known value. They add nothing to revenue_idr.
+             * @example 1
+             */
+            without_value: number;
         };
         FunnelReport: {
             /**

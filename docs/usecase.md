@@ -123,12 +123,16 @@ No new page and no new menu item. What was missing was found by asking where som
 | The first sources, and keeping phone numbers | 3 | Tambah prospek |
 | "Hubungi lagi nanti" | 1 | In the rows of Perlu dihubungi, for leads somebody has talked to |
 | The last note | 1, 2 | Below the name in Perlu dihubungi |
+| The newest on top | 2 | Riwayat in the detail |
+| What was won in the period, whenever it came in | 6 | A line in Nilai menang on Ringkasan |
 
 - **Keeping numbers stays off for a new business.** They are other people's numbers, so it takes a
   click. But the click is now where the first number is typed, because a number that was not kept
   does not come back.
 - **A row of Perlu dihubungi has a third choice after all.** Phase 7b kept "Tidak jadi" out of the rows,
   because a wrong press ends a lead. Another day ends nothing and can be picked again.
+- **What was won in the period is a line, not a card.** All other figures of the page are about the
+  leads that came in, so a second large figure next to them would look like a contradiction.
 
 ## 4. The pages
 
@@ -168,6 +172,7 @@ begun has "Belum dibandingkan dengan periode sebelumnya, karena prospek pertama 
 1. Right below the title, above the period: "Perlu dihubungi: 12 prospek", a link to that view.
 2. Period, "Filter lain", sentence.
 3. Prospek masuk, Menang, Nilai menang. Desktop: one row. Phone: two side by side, the value below.
+   Nilai menang ends with what was won in the period, whenever it came in.
 4. Prospek tertahan di mana: key with totals, four bars whose open leads link to the list, the largest
    loss, "Lihat sebagai tabel". Below it, also below the table: "Kenapa tidak jadi".
 5. Yang menonjol: up to three links such as "Iklan Instagram lebih jarang menang", to the
@@ -364,8 +369,9 @@ tanggal". Each one saves at once.
 - Undoing brings back the date that the move took away, unless a date was picked or removed since.
 - Whoever called without moving the stage picks the next date, or removes it and writes a note.
 
-*Riwayat* begins with the field "Catatan" and the button "Simpan catatan". Below it the notes are
-among the moves, by time.
+*Riwayat* begins with the field "Catatan" and the button "Simpan catatan", then "Batalkan
+perpindahan terakhir". Below them the notes are among the moves, the newest on top. The latest move is
+bold, because that is where things stand.
 
 - A lead has up to 200 notes, because every page of it has all of them. A note has up to 1,000
   characters, its author and the time it was written. It is plain text: line
