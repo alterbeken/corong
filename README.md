@@ -12,7 +12,8 @@ contractors, billiard halls, clinics and workshops. The web app is in Indonesian
 - **Reports** for a quarter or some days of it, next to as many days before, for all leads or
   for one source or partner: main figures and funnel, sources and partners side by side, waiting
   time until the first contact, at which hours leads come in, and how many of each week are won
-  within 7, 14 and 30 days. Every chart can be read as a table, and every page says how it counts.
+  within 7, 14 and 30 days. The overview also has what was won in the period, whenever those leads
+  came in. Every chart can be read as a table, and every page says how it counts.
 - **Differences that stand out.** The overview names a source, a partner or a response time
   only if it is far from the rest by more than chance would explain. The rules are written
   down in [docs/analytics.md](docs/analytics.md).
@@ -22,8 +23,10 @@ contractors, billiard halls, clinics and workshops. The web app is in Indonesian
   how long a new lead has been waiting, and opens a WhatsApp chat if the number was stored.
   Each lead has a timeline of its stages. Its data can be corrected, and its last move undone.
 - **Whom to contact today:** promised follow-ups first, then new leads that wait, then those nobody
-  wrote to for a week. A lead moves on with one button, has notes and one follow-up date, and a lost
-  one says why.
+  wrote to for a week. Each one has its last note next to it, moves on with one button, or is put off
+  to another day with two clicks. A lost lead says why.
+- **A start without a manual.** The form for the first lead offers the usual sources and asks whether
+  phone numbers should be kept.
 - **Several people, three roles.** Owners and admins invite by email, manage API keys and see
   in a log who changed what. Someone in several organizations can switch between them.
 
@@ -102,7 +105,7 @@ database responds within 2 seconds, and 503 otherwise.
 
 To put a free demo online, with pages at Cloudflare, the API at Vercel and the database at
 Neon, follow [docs/deploy.md](docs/deploy.md). It also says how to go back to an earlier
-version.
+version. A workflow makes the demo data new every week, so its follow-ups are never all overdue.
 
 ## Tests
 
@@ -207,7 +210,7 @@ docs/               reports, performance, roles, threats, deploy, decisions
   in Postgres would be a second wall and is not there yet.
 - Limits per minute are counted in the memory of one process. A second one would double them.
 - Old sessions, and leads after some years, are never deleted.
-- A free demo sleeps, and the first visitor waits until it has started.
+- A free demo sleeps, and the first visitor waits until it has started. The page says so meanwhile.
 - I have not tried it with a screen reader, on a real phone, in Firefox or in Safari. The browser
   tests run in Chromium, with automatic checks for accessibility.
 
